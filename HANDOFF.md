@@ -7079,7 +7079,7 @@ The user's answers in playtest-open-2026-11-26.md. The next list, with a test fo
   listing), in `src/Holotape.cpp` (`PoseDeck`, off with `[Pipboy] bTapeDeckOpens`). Next, if the user wants it (26c Q23): find a
   wrist view where the deck shows at 1x, then the open pose.
 
-### The 26 November answers, evening (batches 1413 to 1429; 82ad55d, c0a09a4, c1b8658, 23ac923, 30d9298)
+### The 26 November answers, evening (batches 1413 to 1434; 82ad55d, c0a09a4, c1b8658, 23ac923, 30d9298, f66e4d6, f4ac6e1, 397a98a)
 
 The user's answers in playtest-open-2026-11-26b.md, after a crash at the main menu. The next list is playtest-open-2026-11-26c.md,
 with graphics packages the user asked for ("feel free to suggest some graphics settings packages with settings that work well
@@ -7089,7 +7089,7 @@ together"; the INI's values are what they are, not what they chose).
 |---|---|---|
 | The 15:46 crash at the main menu | 82ad55d, `[Game] bFixEarlyPluginLookup` (on) | 0x1402e6910 (ID 4476758), the look-up of a loaded plugin by name, read the data handler's file list with the handler (0x1430e7100) still null; asked early by Bethesda.net's mod list and MainMenu's owned-DLC check (0x141070050 +0x450). The third such crash: 13, 15 and 26 Nov. The detour answers "not loaded" with no handler, "loaded" for the DLC check (hds0 to hds2 logged one, DLCRobot.esm). |
 | 1, "I asked for LT not B" | c0a09a4, `[Input] sPromptControl` (empty; LeftTrigger in the user's INI) | The named control presses the pad bit the gameplay map gives the prompt's event while a prompt waits; the VATS near-head gate skips it; the glyph is redone from the game's text when the route changes (lvM0 to lvM2). |
-| 1, the notices collided; the reminder | 23ac923, `[HandHud.<piece>] sStageMove` (0,400 for Prompt) | The reminder is sLevelUpAvailable, "You've leveled up! Pick a new perk in the Pip-Boy", every iLevelUpReminder ms (300000) while the timer's flag is set (0x140a79690, set at 0x140a79962). PromptMenu's panel (316 37 224 47) sat inside the notifications' box (55 30 359 348): the notice's end was drawn with the prompt and cut from the notice (lvR1, `setgs iLevelUpReminder 5`). Moved 400 down its stage: lvR2 whole. |
+| 1, the notices collided; the reminder | 23ac923, `[HandHud.<piece>] sStageMove` (0,400 for Prompt) | The reminder is sLevelUpAvailable, "You've leveled up! Pick a new perk in the Pip-Boy", on a timer of iLevelUpReminder x 0.001 (300000 by default) counted down by 0x14339f434 while its flag is set (0x140a79690, set at 0x140a79962). `setgs iLevelUpReminder 5` shows it at once and again and again; 5000 showed nothing within 12 s (lvR3), so the countdown isn't plain seconds and "every five minutes" in 23ac923's message is inferred. PromptMenu's panel (316 37 224 47) sat inside the notifications' box (55 30 359 348): the notice's end was drawn with the prompt and cut from the notice (lvR1, `setgs iLevelUpReminder 5`). Moved 400 down its stage: lvR2 whole. |
 | 6, the note under the HUD, lit by the world | c1b8658, `[Book] bNoteOnUi` (off; on in the user's INI) | The note on the panel: the page's own diffuse (Interface/Note/Note_d.dds, BC3 sRGB, drawn with the sRGB encode or it's dark) and the target-19 text, the world unfrozen behind, the HUD faded (ntV1, ntW1; ntV0 off). |
 | 18, Diamond City shakes on head turns | the user's INI, `[VR] bWaitWhenLate=0` (inferred) | The 15:46 session's log from 16:00, at Diamond City: the governor kept trying the pose wait at the world's render where 72 Hz doesn't hold without the G-buffer wait, a second of 15.6 ms frames each time. Not proven on the headset; the list asks. |
 | 4, the bench's highlight flickers | 30d9298, `[Stereo] sInterfaceDrawLast` (FlatScreenModel) | See below. |
@@ -7110,6 +7110,20 @@ together"; the INI's values are what they are, not what they chose).
 - **The deck (item 1 of the 26 morning list).** Corrected above: posable, hidden behind the bezel at 1x. The list asks (26c Q23).
 - **The user's INI.** bWaitWhenLate=0 at 16:06 (the judder), sPromptControl=LeftTrigger and bNoteOnUi=1 at 18:06, each with its
   dated note; backups `shots/work/NGVR.user.before-1114b-160611.ini` and `-180605.ini`.
+- **23ac923's message is wrong on one word:** lvR1's prompt read "Hold B", not "Hold LT" (base-user.ini had no sPromptControl
+  until 18:06; lvR1's log has NGVR_Glyph_B). The user's own collision at the game's 5-minute reminder isn't reproduced: the
+  reminder can't come within the prompt's 20 s at defaults, so theirs was another long notice in the same box (inferred). The
+  move clears the prompt of the whole box.
+- **The installed state as a whole (batch-1430, b353, the user's INI after 18:06).** lvR3: "Hold LT" on the moved panel, the chart
+  opened on LT; ntX1: the note on the panel; ctA0 and ctA1: a container the same with and without sInterfaceDrawLast, which engages
+  there too ("'FlatScreenModel' after 'HUDScreenModel'").
+- **The repo's own NGVR.ini at the bench (wbJ6 to wbJ9, wbK0 to wbK5).** The gun came out in fragments, a speck in the layer, with
+  or without sInterfaceDrawLast: so the highlight couldn't be judged there. `[UI] bMenuTurns=1` alone gives the whole gun with its
+  highlight (wbK3); the once-keys alone don't (wbK4, wbK5), nor DLSS (wbK0, wbK2). A later menu's turn blanks its boxes over the gun,
+  the case bMenuTurns exists for. 397a98a turns it on in the repo (on in the user's INI since 13 November): wbK6 every present, the
+  gun and the highlight; wbK7 with it off, neither.
+- **f66e4d6.** The wrapper of the interface calls was installed only for the keys that needed it before; on the repo's INI (no UI
+  depth target, no once-keys) sInterfaceDrawLast would have done nothing (inferred from the gate; wbJ6 to wbJ8 at b353 log it).
 - **Harness lessons.** `mkbase-user.py` must run after any key change, or BASEINI runs refuse (ntU0, ntU1, empty folders kept).
   `until ! pgrep -f "build.sh --install"` waits on its own command line: it hung 20 minutes on a build that had failed.
 
