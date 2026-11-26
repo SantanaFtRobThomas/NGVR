@@ -7070,10 +7070,48 @@ The user's answers in playtest-open-2026-11-26.md. The next list, with a test fo
   update, or after the arms at the world's render (through the scene nodes, even 10 units out), never showed in the stills, and
   read at Present the lid was back at its rest. Culling 'TapeDeck01' whole changed nothing in three views of the wrist, the screen
   side included (hdvb, hdr1, hdr2). Two Pip-Boys are drawn there, the first person's 'PipboyBody' and the body's
-  'PipboyBodyLowPlayer' (`[Body] bArms`): culling either alone left the housing whole, both took it away (hdv5, hdv8, hdv9). So
-  the deck that shows isn't one NGVR can reach that way (inferred). The work so far, the state machine and the measured poses, is
-  in `shots/work/s1112/item1-deck-wip.patch`. Next, if the user wants it: cull the first-person nodes under 'PipboyBody' and the
-  body's Pip-Boy shapes one at a time to find what draws the deck, and where the game sets the Pip-Boy's pose in the frame.
+  'PipboyBodyLowPlayer' (`[Body] bArms`): culling either alone left the housing whole, both took it away (hdv5, hdv8, hdv9).
+  **Corrected that evening (batches 1413, 1414):** the deck can be posed. Set on the scene nodes after `hands::Update` with a
+  downward update, 'TapeDeck01' at four times its size filled the view with its lid open (hds3), and an hdv9 read-back cut short by
+  `head -8` had hidden that the lid's pose held (local z 11.22 during the hold). At its real size the deck sits behind the screen's
+  bezel on the elbow side, and none of the views tried showed it. So "the deck that shows isn't one NGVR can reach" was wrong. The
+  work so far is in `shots/work/s1112/item1-deck-wip.patch` and, uncommitted with TEST lines (the 4x scale, a body cull, a node
+  listing), in `src/Holotape.cpp` (`PoseDeck`, off with `[Pipboy] bTapeDeckOpens`). Next, if the user wants it (26c Q23): find a
+  wrist view where the deck shows at 1x, then the open pose.
+
+### The 26 November answers, evening (batches 1413 to 1429; 82ad55d, c0a09a4, c1b8658, 23ac923, 30d9298)
+
+The user's answers in playtest-open-2026-11-26b.md, after a crash at the main menu. The next list is playtest-open-2026-11-26c.md,
+with graphics packages the user asked for ("feel free to suggest some graphics settings packages with settings that work well
+together"; the INI's values are what they are, not what they chose).
+
+| Item | Fix | What it was (measured unless marked) |
+|---|---|---|
+| The 15:46 crash at the main menu | 82ad55d, `[Game] bFixEarlyPluginLookup` (on) | 0x1402e6910 (ID 4476758), the look-up of a loaded plugin by name, read the data handler's file list with the handler (0x1430e7100) still null; asked early by Bethesda.net's mod list and MainMenu's owned-DLC check (0x141070050 +0x450). The third such crash: 13, 15 and 26 Nov. The detour answers "not loaded" with no handler, "loaded" for the DLC check (hds0 to hds2 logged one, DLCRobot.esm). |
+| 1, "I asked for LT not B" | c0a09a4, `[Input] sPromptControl` (empty; LeftTrigger in the user's INI) | The named control presses the pad bit the gameplay map gives the prompt's event while a prompt waits; the VATS near-head gate skips it; the glyph is redone from the game's text when the route changes (lvM0 to lvM2). |
+| 1, the notices collided; the reminder | 23ac923, `[HandHud.<piece>] sStageMove` (0,400 for Prompt) | The reminder is sLevelUpAvailable, "You've leveled up! Pick a new perk in the Pip-Boy", every iLevelUpReminder ms (300000) while the timer's flag is set (0x140a79690, set at 0x140a79962). PromptMenu's panel (316 37 224 47) sat inside the notifications' box (55 30 359 348): the notice's end was drawn with the prompt and cut from the notice (lvR1, `setgs iLevelUpReminder 5`). Moved 400 down its stage: lvR2 whole. |
+| 6, the note under the HUD, lit by the world | c1b8658, `[Book] bNoteOnUi` (off; on in the user's INI) | The note on the panel: the page's own diffuse (Interface/Note/Note_d.dds, BC3 sRGB, drawn with the sRGB encode or it's dark) and the target-19 text, the world unfrozen behind, the HUD faded (ntV1, ntW1; ntV0 off). |
+| 18, Diamond City shakes on head turns | the user's INI, `[VR] bWaitWhenLate=0` (inferred) | The 15:46 session's log from 16:00, at Diamond City: the governor kept trying the pose wait at the world's render where 72 Hz doesn't hold without the G-buffer wait, a second of 15.6 ms frames each time. Not proven on the headset; the list asks. |
+| 4, the bench's highlight flickers | 30d9298, `[Stereo] sInterfaceDrawLast` (FlatScreenModel) | See below. |
+
+- **The bench's highlight (item 4).** Per present, the green pixels of the panel's layer (`[Debug] bDumpFlipLayer`, 28 presents a
+  run): with `bInterfaceLayersOnce` alone every other present (wbH5), with both once-keys off or with four calls a frame some runs
+  always and some never (wbH3, wbH9, wbHb to wbHi, wbHw to wbHz, wbI0 to wbI7). A diff of the exe's .data after 16 calls (b349,
+  `snap TEST`, uncommitted and gone) found one dword that moved only in the runs with the highlight: 0x143e5e120, the light count
+  the renderer's draw writes (0x140a3d5ea), 0 after the first call and 2 after the second. Logged per call with the renderer array
+  (ID 4803746) it showed why: the order of FlatScreenModel and HUDScreenModel, of equal depth and both drawn in the second call,
+  flips at every call, from the game's quicksort that swaps equal keys (0x140a3cdf0, 0x140a3f550). FlatScreenModel last gave the
+  highlight. An interim fix that made the second call in both eyes in the mod menus (uncommitted, removed) only froze the coin
+  toss and drew the glow twice. 30d9298 raises FlatScreenModel one depth step for each call while no renderer of that call is
+  deeper: wbJ0 to wbJ2 and wbJ5 every present, wbJ3 off alternating. The power armor station and the robot bench aren't tried.
+- **The note on the panel (item 6).** `PaperOf` reads the page's lighting shader's material diffuse; the paper is BC3 sRGB (format
+  78) and came out dark until the panel's quad encodes sRGB formats (ntW1 against ntV1). Its layout is the projected Pip-Boy's
+  (`ui::CentredRect` with fProjectedTop and fProjectedHeight) at the page's aspect, 16.6 by 24.2 units.
+- **The deck (item 1 of the 26 morning list).** Corrected above: posable, hidden behind the bezel at 1x. The list asks (26c Q23).
+- **The user's INI.** bWaitWhenLate=0 at 16:06 (the judder), sPromptControl=LeftTrigger and bNoteOnUi=1 at 18:06, each with its
+  dated note; backups `shots/work/NGVR.user.before-1114b-160611.ini` and `-180605.ini`.
+- **Harness lessons.** `mkbase-user.py` must run after any key change, or BASEINI runs refuse (ntU0, ntU1, empty folders kept).
+  `until ! pgrep -f "build.sh --install"` waits on its own command line: it hung 20 minutes on a build that had failed.
 
 ### The grenadier, 26 November (batches 1360 to 1372; 2334933, 60997a2)
 
