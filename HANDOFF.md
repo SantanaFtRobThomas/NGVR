@@ -82,6 +82,11 @@ At y -1400, the wall and desk terminals, loose things, the talker, three melee d
 - The talker's lines are unvoiced, so they flash by. A silent voice file per line would hold them up; not done. A scene started
   again from the replies left the dialogue menu stuck and hidden (tc16), so picking a line ends the talk.
 - No navmesh, so nothing walks here on its own, but a fight moves an actor without one: the old talker went 380 units in 21 s (tkb0).
+  The exception is the arena, the yard's east end (x 3200 to 6900, y -1760 to -800), with the cell's only navmesh, for the bats:
+  `bat ngvr-raider` (a melee raider) and `bat ngvr-grenadier` (a raider that throws frag grenades; see the 26 November section on it).
+  The yard has four leveled raiders of its own near the arena (FE00996E, FE0099E8, FE0099EA, FE0099EC), so `ngvr.prid actor` often
+  finds one of them, not the actor a test placed: `ngvr.prid BASE` matches a placed leveled actor by the base it was placed from
+  (2334933), and both the bats hard-code the plugin's light slot FE009.
 - The talker, 2026-11-12. The user: "Remove the gun from the "test talker" NPC. He's out for blood now and is essential. Can you also
   restrain him so he can't chase me?" The record took the settler's inventory with its looks, and that has `LL_PipeGun`; its AI data
   was the range dummy's, unaggressive but foolhardy, so a hit made it fight to the end. Now it takes the settler's looks alone, wears
@@ -7032,6 +7037,38 @@ ones"). Two issues from that play (playtest-open-2026-11-22.md, "New Issues").
   GPU work 11.7 to 11.9 ms; the once-a-frame keys off 12.1. Sanctuary 9.2. AO (item 69's six keys) on top: 12.0 at Diamond City,
   9.4 at Sanctuary, the frame still 13.89 with no late frames. Both eyes match with AO and the fix (aoA1 128.3 and 128.6; batch-1298).
   AO is on in the user's INI since 19:39.
+
+### The grenadier, 26 November (batches 1360 to 1372; 2334933, 60997a2)
+
+The user, after catching a grenade with HIGGS and dying of it ("which is good"): "Can you add a raider that throws grenades to see
+if I can catch those? (a bat script like the melee one)". `bat ngvr-grenadier` (`tools/testcell/ngvr-grenadier.txt`, copied to the
+game folder) puts the player at x 3600 in the arena, `placeatme`s NGVRTestGrenadier (FE009A20) there, then moves the player to
+x 2000, y -1280, facing east: 1600 units west of it, off the arena's navmesh.
+
+- **The NPC.** The game's LvlRaiderGrenade (0F757E: a pipe pistol and one frag grenade, csRaiderRanged) with its template flags
+  0x100 and 0x10 cleared, so its inventory and AI data are its own. Inventory: 5 frag grenades (0EEBED), no gun. AI data: the
+  grenade raider's (very aggressive, foolhardy) with byte 6 set and an attack radius of 2048, as the game's Aggro raiders have
+  (LvlRaiderMeleeAggro1024: radius 0x400). The grenade is the game's own; a copy with a 600-unit NPC range was tried and dropped.
+- **Why the player is off the arena (measured).** With the player on the navmesh and no gun the grenadier ran in to 62 to 80 units
+  and punched (grn4, grn9, grn10). With the player out of its reach it stood 500 to 1400 units off and threw (grn16, grn22, grn24).
+  With a gun it held 800 to 950 units and shot (grn7, grn8). `setav speedmult 0` didn't keep it still (grn9). `placeatme` on a spot
+  off the navmesh put it on the navmesh anyway (grn5).
+- **Throws (measured).** grn16 and grn18: grenades in flight and on the floor by the player, smoke, the raider's "Have some
+  fireworks!". grn23, the game's own settings, no god mode: health 85, 76.6, 55.5, 38.6, 34.4, 21.7, 4.8, dead about 26 s after the
+  bat. grn24, health 5000, 120 s: it fell to 4103, damage in nearly every 5 s window; the grenadier stayed 809 to 1389 units off,
+  never inside the game's 512-unit throw floor (fCombatRangedGrenadeThrowMinimumRange). Without the attack radius it took 24 s to
+  notice the player (grn21).
+- **Void results.** Every "no throw" verdict from grn1 to grn15 was read from `getitemcount 0EEBED`, which never drops: an NPC doesn't
+  use up what it throws (grn16: 50 before and after). The stills of those runs show throws in some. The frag grenade's own NPC
+  range (WEAP DNAM min 1000, max 2000) isn't the gate either: grn16 threw the stock grenade from 670 to 880 units.
+- **The game's settings (read from the exe, `Setting` objects in .data).** fCombatRangedGrenadeThrowMinimumRange 512,
+  ThrowDelay 7.5, ThrowChanceMin 0, ThrowChanceMax 0.05, ThrowChanceMultInitial 2, MultMin 1, MultMax 10, MultTimeMin 7.5, MultTimeMax
+  30, ThrowUnreachableDelay 2.5, FlushTargetLastSeenTime 5, FlushTargetDelay 15. The chance (0x140868dd0) is the base chance times the
+  time, cover, suppressing and limited multipliers. The bat sets none of them.
+- `ngvr.prid actor` picked the yard's own raiders in most of these runs (the "unexplained" miss in the raider notes above is this).
+  `ngvr.prid FE009A20` (2334933) finds the grenadier, within the 1400-unit search.
+- At 12:09 the user's NGVR.ini gained `[PerfMeter] bEnabled=1` (item 21's answer); the reference was refreshed from it, the old one
+  kept as `shots/work/s1112/NGVR.user-installed-reference.ini.before-1209`.
 
 ### The test cell's comic, bobblehead and long note, 26 November (batches 1344 to 1357; ad67ed7, 22a9601)
 
