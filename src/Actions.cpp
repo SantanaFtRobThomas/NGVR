@@ -6,6 +6,7 @@
 #include "Config.h"
 #include "Debug.h"
 #include "InputLogic.h"
+#include "MenuRef.h"
 #include "RouteLogic.h"
 #include "Vats.h"
 
@@ -84,6 +85,7 @@ namespace ngvr::actions
             std::uint32_t      code = 0;        // as the game's map has it for that device
             Track              track;
             Repress            repress;         // [Input] bJetpackOnHold
+            bool               toPrompt = false;   // [Input] bPromptOnPad: left to the pad for the game's prompt
             RE::ButtonEvent*   event = nullptr;
             RE::ButtonEvent*   eventJet = nullptr;   // the same, for the jetpack's receiver
             // [Input] bStepEachReceiver: this frame's state as sent, and each receiver's own view of it, its own event and the serial that
@@ -337,6 +339,21 @@ namespace ngvr::actions
             REX::INFO("actions: the menus' contexts' pad buttons ([Input] bMenuLayout):{}", line);
         }
 
+        // The user event the game's prompt waits for, the level-up notice's Pipboy ("Hold (B) to open Perk chart"); empty with none up.
+        // PromptMenu's current prompt is at +0x100 (null from its constructor, 0x140af2680), its event at +0x10: the menu's input
+        // handler (0x140af30a0) matches a ButtonEvent's user event to it, then (0x140af3100) runs the prompt once it's held
+        // fPrompt_HoldDownSecs (0.3). That handler hears the pad's events, not NGVR's own (lvb1: held 2.5 s, nothing; lvb4, the pad: the
+        // perk chart).
+        RE::BSFixedString PromptEvent()
+        {
+            static const RE::BSFixedString& kPromptMenu = Forever<RE::BSFixedString>("PromptMenu");
+            const auto menu = menus::Get(RE::UI::GetSingleton(), kPromptMenu);
+            if (!menu) return {};
+            const auto prompt = *reinterpret_cast<const std::uintptr_t*>(reinterpret_cast<std::uintptr_t>(&*menu) + 0x100);
+            if (!prompt) return {};
+            return *reinterpret_cast<const RE::BSFixedString*>(prompt + 0x10);
+        }
+
         // Once a frame, at whichever receiver comes first: each slot's event for this frame, if it has one.
         void Build()
         {
@@ -353,6 +370,8 @@ namespace ngvr::actions
             // [VATS] bFire: in VATS the trigger's action goes to the play controls as in play, not to the pad, where VATS's map has the
             // trigger as Pick (queue an attack). vats::TriggerFires: VATSMenu up with fighting let through its layer.
             const bool vatsFire = s.sendActions && !play && vats::TriggerFires();
+            // [Input] bPromptOnPad: the prompt's action left to the pad, which the prompt hears.
+            const RE::BSFixedString prompt = s.sendActions && s.promptOnPad && play ? PromptEvent() : RE::BSFixedString{};
             static const RE::BSFixedString& kPrimaryAttack = Forever<RE::BSFixedString>("PrimaryAttack");
             const double now = Now();
             // For tests: the player's weapon out or away, which a held ReadyWeapon changes.
@@ -367,7 +386,13 @@ namespace ngvr::actions
                 const auto& text = SlotText(s, i);
                 if (!slot.resolved || text != slot.text) Resolve(i, slot, text);
                 const bool has = !slot.userEvent.empty();
-                const bool slotSends = sending || (vatsFire && slot.userEvent == kPrimaryAttack);
+                const bool toPrompt = has && !prompt.empty() && slot.userEvent == prompt;
+                if (toPrompt != slot.toPrompt) {
+                    slot.toPrompt = toPrompt;
+                    REX::INFO("actions: '{}' {} ([Input] bPromptOnPad)", slot.userEvent.c_str(),
+                        toPrompt ? "goes as the pad's button while the game's prompt waits for it" : "back to an action, the prompt gone");
+                }
+                const bool slotSends = (sending && !toPrompt) || (vatsFire && slot.userEvent == kPrimaryAttack);
                 g_takes[i] = slotSends && has;
                 bool down = slotSends && has && g_down[i].load();
                 slot.down = down;
