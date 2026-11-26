@@ -119,6 +119,11 @@ namespace ngvr
         void WrapInterface3D();
         bool g_uiBindTrace = false;
         int  g_uiBindSlot = -2;          // [Debug] bTraceUiBinds: the render target slot the first bound view is (-1: not a game target)
+        // [UI] bInspectNoGameCopy: the other menu's target NGVR draws onto the panel itself (set at Present for the next frame's draws), and
+        // whether the menus' layer is bound now; while both, a draw into the layer that reads that target is the game's copy, and skipped.
+        std::atomic<ID3D11Texture2D*> g_skipCopyOf{ nullptr };
+        bool g_menuLayerBound = false;
+        std::uint64_t g_copiesSkipped = 0;
         void TraceUiDraw(ID3D11DeviceContext* a_ctx, UINT a_count);
         bool g_layersDumpNow = false;    // this Present dumped the eyes: CarryUiLayers dumps the UI layers too, before it clears them
         // [UI] bMenuTurns: the menus' turns laid over each other since the last Present, in the layer's own format; a turn whose glow went
@@ -3708,6 +3713,7 @@ namespace ngvr
                 return true;
             }();
             bool eyesBlack = false;   // iBlackAfterPresents' black eyes this present: the back buffer is cleared after it (below)
+            g_skipCopyOf.store(nullptr, std::memory_order_relaxed);   // [UI] bInspectNoGameCopy: NGVR's own draws of the item below aren't skipped
             if (hs) {
                 ID3D11Texture2D* bb = nullptr;
                 if (SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
@@ -3718,6 +3724,8 @@ namespace ngvr
                         lockpick::WorldTick();                // [Lockpick] bWorld: its copies out of the scene once the menu's gone
                         book::WorldTick();                    // [Book] bWorld: the same for the book's
                         mark("before menu");
+                        ID3D11Texture2D* skipCopyNext = nullptr;   // [UI] bInspectNoGameCopy, for the next frame's draws, set as this block ends
+                        const struct SkipStore { ID3D11Texture2D*& next; ~SkipStore() { g_skipCopyOf.store(next, std::memory_order_relaxed); } } skipStore{ skipCopyNext };
                         menu::Update(g_device, g_context, menuFrame);
                         mark("after menu");
                         terminal::Update(menuFrame);   // [Terminal] bLaserOnMonitor, before the panel's decision: its menu may not want the panel
@@ -3752,14 +3760,17 @@ namespace ngvr
                                     // [UI] bInspectUnderMenus: under the menus, as the flat screen has it (the user's F10 of 23:18:42:
                                     // the bench's 10mm over the menu's title).
                                     static ID3D11Texture2D* s_underCopy = nullptr;
-                                    // [UI] bInspectOtherOver: an item from another menu's target (a comic) over, as the flat game has it.
-                                    const bool under = s.inspectUnderMenus && !(fromOther && s.inspectOtherOver);
+                                    // [UI] bInspectOtherOver: an item from another menu's target (a comic) over the game's copies of it.
+                                    // [UI] bInspectNoGameCopy: those copies not drawn, so under, as the flat game has its text over a comic.
+                                    const bool noCopy = fromOther && s.inspectNoGameCopy;
+                                    if (noCopy) skipCopyNext = item;
+                                    const bool under = s.inspectUnderMenus && !(fromOther && s.inspectOtherOver && !noCopy);
                                     const bool drawn = under ? blit::DrawKeyedUnder(g_context, item, layer, s_underCopy) : blit::DrawKeyed(g_context, item, layer);
                                     static int s_said = -1;
                                     if (s_said != target * 2 + (under ? 1 : 0)) {
                                         s_said = target * 2 + (under ? 1 : 0);
                                         REX::INFO("stereo: the inspected item from render target {} {} the menus' layer {} for the panel{}, [UI] sInspectLayerMenus{}", target, under ? "under" : "over",
-                                            s.menuLayer, drawn ? "" : ": not drawn", fromOther && s.inspectOtherOver ? " ([UI] bInspectOtherOver)" : "");
+                                            s.menuLayer, drawn ? "" : ": not drawn", noCopy ? " (the game's copy not drawn, [UI] bInspectNoGameCopy)" : fromOther && s.inspectOtherOver ? " ([UI] bInspectOtherOver)" : "");
                                     }
                                 }
                             }
@@ -4159,6 +4170,25 @@ namespace ngvr
             if (dsv) dsv->Release();
         }
         shaderswap::Originals DrawOriginals();   // after the hooks' originals below
+        // [UI] bInspectNoGameCopy: this draw is the game laying the inspected item's target into the menus' layer. The game draws the item
+        // into a target the eye's size (853 square at Quality), then lays it into the 1280x720 layer with the flat screen's mapping, which
+        // cuts and enlarges it (zcF's pixel trace, draw 483: rt45 read into the layer). NGVR draws the target whole itself.
+        bool IsGameItemCopy(ID3D11DeviceContext* a_ctx)
+        {
+            if (!g_menuLayerBound) return false;
+            auto* const item = g_skipCopyOf.load(std::memory_order_relaxed);
+            if (!item) return false;
+            ID3D11ShaderResourceView* srv = nullptr;
+            a_ctx->PSGetShaderResources(0, 1, &srv);
+            if (!srv) return false;
+            ID3D11Resource* res = nullptr;
+            srv->GetResource(&res);
+            const bool copy = res == item;
+            if (res) res->Release();
+            srv->Release();
+            if (copy && g_copiesSkipped++ < 3) REX::INFO("stereo: the game's copy of the inspected item into the menus' layer skipped ([UI] bInspectNoGameCopy)");
+            return copy;
+        }
         // Unbinds the render target to read it back: not needed, CopyResource reads a bound target.
         void STDMETHODCALLTYPE HookedDrawIndexed(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_start, INT a_base)
         {
@@ -4168,6 +4198,7 @@ namespace ngvr
             if (g_uiBindTrace) TraceUiDraw(a_ctx, a_count);
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
             if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
+            if (IsGameItemCopy(a_ctx)) return;
             g_drawIndexedOld(a_ctx, a_count, a_start, a_base);
             if (shaderswap::SideWanted()) shaderswap::SideAfter(a_ctx, { shaderswap::DrawKind::Indexed, a_count, 1, a_start, a_base, 0 }, DrawOriginals());
             if (shaderswap::ReplayWanted()) shaderswap::Replay(a_ctx, { shaderswap::DrawKind::Indexed, a_count, 1, a_start, a_base, 0 }, DrawOriginals());
@@ -4182,6 +4213,7 @@ namespace ngvr
             if (g_uiBindTrace) TraceUiDraw(a_ctx, a_count);
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
             if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
+            if (IsGameItemCopy(a_ctx)) return;
             g_drawOld(a_ctx, a_count, a_start);
             if (shaderswap::SideWanted()) shaderswap::SideAfter(a_ctx, { shaderswap::DrawKind::Plain, a_count, 1, a_start, 0, 0 }, DrawOriginals());
             if (shaderswap::ReplayWanted()) shaderswap::Replay(a_ctx, { shaderswap::DrawKind::Plain, a_count, 1, a_start, 0, 0 }, DrawOriginals());
@@ -4199,6 +4231,7 @@ namespace ngvr
             if (g_uiBindTrace) TraceUiDraw(a_ctx, a_count);
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
             if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
+            if (IsGameItemCopy(a_ctx)) return;
             g_drawIndexedInstancedOld(a_ctx, a_count, a_instances, a_start, a_base, a_startInstance);
             if (shaderswap::SideWanted()) shaderswap::SideAfter(a_ctx, { shaderswap::DrawKind::IndexedInstanced, a_count, a_instances, a_start, a_base, a_startInstance }, DrawOriginals());
             if (shaderswap::ReplayWanted()) shaderswap::Replay(a_ctx, { shaderswap::DrawKind::IndexedInstanced, a_count, a_instances, a_start, a_base, a_startInstance }, DrawOriginals());
@@ -4211,6 +4244,7 @@ namespace ngvr
             if (g_uiBindTrace) TraceUiDraw(a_ctx, a_count);
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
             if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
+            if (IsGameItemCopy(a_ctx)) return;
             g_drawInstancedOld(a_ctx, a_count, a_instances, a_start, a_startInstance);
             if (shaderswap::SideWanted()) shaderswap::SideAfter(a_ctx, { shaderswap::DrawKind::Instanced, a_count, a_instances, a_start, 0, a_startInstance }, DrawOriginals());
             if (shaderswap::ReplayWanted()) shaderswap::Replay(a_ctx, { shaderswap::DrawKind::Instanced, a_count, a_instances, a_start, 0, a_startInstance }, DrawOriginals());
@@ -4691,6 +4725,12 @@ namespace ngvr
             }
             if (const auto& s = GetSettings(); s.menuTurns && s.freshLayers) MenuTurnBind(a_ctx, a_count, a_rtvs, a_dsv);
             if (GetSettings().inspectLayerWhenDrawn) NoteTargetBind(a_count, a_rtvs);
+            if (g_skipCopyOf.load(std::memory_order_relaxed)) {   // [UI] bInspectNoGameCopy
+                const auto& s = GetSettings();
+                auto* rd = RE::BSGraphics::GetRendererData();
+                g_menuLayerBound = rd && s.menuLayer >= 0 && s.menuLayer < 101 && a_count && a_rtvs && a_rtvs[0] &&
+                    a_rtvs[0] == reinterpret_cast<ID3D11RenderTargetView*>(rd->renderTargets[s.menuLayer].rtView);
+            } else g_menuLayerBound = false;
             if (g_worldWatch && a_count && a_rtvs) NoteWorldTargetBind(a_rtvs[0]);
             g_omSetOld(a_ctx, a_count, onePass ? onePassRtvs : a_rtvs, BindDepth(a_count, onePass ? onePassRtvs : a_rtvs, onePass ? onePassDsv : a_dsv));
         }
@@ -5903,6 +5943,11 @@ namespace ngvr
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
         if ((GetSettings().menuTurns && GetSettings().freshLayers) || GetSettings().inspectLayerWhenDrawn || GetSettings().worldTargetOther >= 0 ||
             !GetSettings().itemWorldDepthMenus.empty()) InstallOmSetHook();
+        if (const auto& s = GetSettings(); s.inspectNoGameCopy && s.inspectLayerWhenDrawn && s.inspectLayerOtherDrawn && !s.inspectLayerMenus.empty()) {
+            InstallDrawHooks();   // [UI] bInspectNoGameCopy
+            InstallOmSetHook();
+            REX::INFO("stereo: the draw and render target hooks for [UI] bInspectNoGameCopy {}", g_drawIndexedOld && g_omSetOld ? "installed" : "FAILED");
+        }
         if (GetSettings().singlePass) {
             // [Stereo] bSinglePass: the left eye's G-buffer binds swapped and its draws made again for the right eye
             InstallDrawHooks();

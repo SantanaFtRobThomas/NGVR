@@ -303,6 +303,7 @@ namespace ngvr::config
         "UI.iInspectLayer",
         "UI.bInspectLayerOtherDrawn",
         "UI.bInspectOtherOver",
+        "UI.bInspectNoGameCopy",
         "UI.iMenuLayer",
         "UI.bUiOwnDepth",
         "UI.sItemWorldDepthMenus",

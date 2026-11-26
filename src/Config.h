@@ -914,6 +914,7 @@ namespace ngvr
         int         inspectLayer = 25;     // [UI] iInspectLayer: the render target the game draws an inspected item into, for the flat screen only
         bool        inspectLayerOtherDrawn = true;   // [UI] bInspectLayerOtherDrawn (dev): with bInspectLayerWhenDrawn, another listed target drawn this frame
         bool        inspectOtherOver = true;   // [UI] bInspectOtherOver (dev): the item from that other target over the menus' layer, whatever bInspectUnderMenus
+        bool        inspectNoGameCopy = true;   // [UI] bInspectNoGameCopy: the game's copy of that item into the menus' layer skipped, the item under it
         bool        inspectLayerWhenDrawn = false;   // [UI] bInspectLayerWhenDrawn: only on frames the game drew into that target
         bool        consoleFromScreen = false;   // [UI] bConsoleFromScreen: the console's part of the flat screen goes over the menus' layer
         float       consoleRegion[4]{ 0.0f, 0.58f, 1.0f, 0.42f };   // [UI] sConsoleRegion: x y w h fractions of both   // [UI] x y w h fractions of both: the part of modelLayer that goes over
