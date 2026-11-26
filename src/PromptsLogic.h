@@ -5,8 +5,8 @@
 // controller font ($Controller_Buttons, or _inverted), which draws a pad button; with the pad hidden for the laser's mouse mode, it holds
 // the key in the main font, as "R)". Read off the font (run bh6, a character a hint): A B C D are A B X Y, E the view button, G and L the
 // shoulders, H and M the stick clicks, I and N the triggers, O the menu button, F and K the sticks moved, X and Y the triggers again as
-// wide pills; the lower case is the PlayStation set. The d-pad is T U V W, its left, right, down and up, and P Q R S are positive,
-// negative, question and neutral (BSButtonHint's NameToTextMap, read from MainMenu.swf, 2026-11-26).
+// wide pills; the lower case is the PlayStation set. T U V W are Left, Right, Down and Up, the d-pad's directions drawn as arrows in a
+// ring (V seen in glF0), and P Q R S are positive, negative, question and neutral (BSButtonHint's NameToTextMap, MainMenu.swf).
 #include "InputLogic.h"
 #include "RouteLogic.h"
 #include "UiLogic.h"
@@ -349,6 +349,10 @@ namespace ngvr::prompts
         default: return glyphs::Glyph::None;
         }
     }
+    // [Prompts] bNvvrGlyphs: a glyph the game draws itself, no control's mark in its place, drawn as NVVR's image all the same where it's
+    // already the right button: as ImageOfGlyph, but not T U V W. The game draws its directions with those, an arrow in a ring, which
+    // a d-pad's cross would make a button a Touch controller hasn't; NVVR's d-pad is for a control's mark (the Frame's, sMarks' DUp).
+    inline glyphs::Glyph ImageOfGameGlyph(char a_glyph) { return a_glyph >= 'T' && a_glyph <= 'W' ? glyphs::Glyph::None : ImageOfGlyph(a_glyph); }
     // A mark's: its glyph's, or the words for the buttons the pad has none for as theirs: the grips, the wands' (and Windows') menu
     // buttons, the wands' pads. A hidden mark and any other word: none.
     inline glyphs::Glyph ImageOf(const Mark& a_m)
@@ -378,12 +382,13 @@ namespace ngvr::prompts
     // A text field of words with glyphs among them, as the HUD's tutorial ("Hold (A) to exit Power Armor."): each run in the controller
     // font holding one character is given a_swap's glyph for it (a_swap returns 0, or the same, to keep it). The rest of the html, the
     // font tags' size and colour included, is kept as it is. a_changed, if given, counts the runs changed. a_image, if given, is the html
-    // a run's glyph (after the swap) is drawn as instead, or empty for the glyph itself ([Prompts] bNvvrGlyphs). An image whose run is
+    // a run's glyph (after the swap) is drawn as instead, or empty for the glyph itself ([Prompts] bNvvrGlyphs); its second argument is
+    // true where a_swap gave that glyph (returned one), false for the game's own (ImageOfGameGlyph then). An image whose run is
     // followed at once by another font run goes at the start of that run, its own run dropped: an image in a run of its own with the
     // words in the next drew every letter after it as the image (wse2), while an image with words after it in one run draws right (the
     // crit label's).
     template <class F>
-    std::string SwapGlyphRuns(std::string_view a_html, F&& a_swap, int* a_changed = nullptr, const std::function<std::string(char)>& a_image = nullptr)
+    std::string SwapGlyphRuns(std::string_view a_html, F&& a_swap, int* a_changed = nullptr, const std::function<std::string(char, bool)>& a_image = nullptr)
     {
         const auto lower = Lower(a_html);
         std::string out;
@@ -400,7 +405,7 @@ namespace ngvr::prompts
                 const char was = a_html[tagEnd + 1];
                 const char now = a_swap(was);
                 out.append(a_html.substr(at, tagEnd + 1 - at));
-                const std::string image = a_image ? a_image(now != 0 ? now : was) : std::string();
+                const std::string image = a_image ? a_image(now != 0 ? now : was, now != 0) : std::string();
                 if ((now != 0 && now != was) || !image.empty()) ++changed;
                 const auto next = close + 7;
                 const auto nextEnd = image.empty() || lower.compare(next, 5, "<font") != 0 ? std::string::npos : lower.find('>', next);

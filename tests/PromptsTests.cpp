@@ -270,6 +270,18 @@ int main()
         CHECK(ImageOfGlyph('L') == Glyph::None && ImageOfGlyph('O') == Glyph::None && ImageOfGlyph('X') == Glyph::None);   // RB, menu, a pill
         CHECK(ImageOfGlyph('W') == Glyph::DUp && ImageOfGlyph('V') == Glyph::DDown && ImageOfGlyph('T') == Glyph::DLeft && ImageOfGlyph('U') == Glyph::DRight);
         CHECK(ImageOfGlyph('E') == Glyph::None && ImageOfGlyph('P') == Glyph::None);   // view; the font's "positive"
+        // the game's own direction arrows stay the font's; its letters, triggers and stick clicks become NVVR's as before
+        CHECK(ImageOfGameGlyph('V') == Glyph::None && ImageOfGameGlyph('W') == Glyph::None && ImageOfGameGlyph('T') == Glyph::None && ImageOfGameGlyph('U') == Glyph::None);
+        CHECK(ImageOfGameGlyph('A') == Glyph::A && ImageOfGameGlyph('N') == Glyph::RT && ImageOfGameGlyph('M') == Glyph::RS);
+        {   // a tutorial's runs: a V the game wrote keeps its arrow, a V a mark gave (the Frame's left A for the game's X) is the d-pad
+            const std::string v = "<font face=\"$Controller_Buttons\">V</font> and <font face=\"$Controller_Buttons\">C</font>";
+            int n = 0;
+            const auto out = SwapGlyphRuns(v, [](char c) { return c == 'C' ? 'V' : '\0'; }, &n, [](char a_c, bool a_mark) {
+                const auto g = a_mark ? ImageOfGlyph(a_c) : ImageOfGameGlyph(a_c);
+                return g == Glyph::None ? std::string() : "<" + std::string(ngvr::glyphs::Name(g)) + ">";
+            });
+            CHECK(out == "<font face=\"$Controller_Buttons\">V</font> and <font face=\"$Controller_Buttons\"><DDown></font>" && n == 1);
+        }
         CHECK(GlyphOfName("DDown") == 'V' && GlyphOfName("dpadup") == 'W' && GlyphOfName("DLeft") == 'T' && GlyphOfName("DpadRight") == 'U');
         const Marks touch = DefaultMarks(Kind::Touch);
         CHECK(ImageOf(touch[static_cast<int>(Control::RightGrip)]) == Glyph::RGrip && ImageOf(touch[static_cast<int>(Control::LeftGrip)]) == Glyph::LGrip);
@@ -300,13 +312,13 @@ int main()
         // The tutorial's runs: each glyph run's character drawn as its image, the words kept.
         const std::string tutorial = "Hold <font face=\"$Controller_Buttons\">A</font> to exit Power Armor.";
         int changed = 0;
-        const auto img = SwapGlyphRuns(tutorial, [](char) { return '\0'; }, &changed, [](char a_c) { return a_c == 'A' ? std::string("<img>") : std::string(); });
+        const auto img = SwapGlyphRuns(tutorial, [](char) { return '\0'; }, &changed, [](char a_c, bool) { return a_c == 'A' ? std::string("<img>") : std::string(); });
         CHECK(changed == 1 && img == "Hold <font face=\"$Controller_Buttons\"><img></font> to exit Power Armor.");
         CHECK(SwapGlyphRuns(tutorial, [](char) { return '\0'; }, &changed) == tutorial && changed == 0);
         // Words in a run of their own after it, as the game writes them: the image goes at that run's start, its own run dropped.
         const std::string runs = "<P><FONT FACE=\"$MAIN_Font\" SIZE=\"19\">Hold </FONT><FONT FACE=\"$Controller_Buttons_Inverted\" SIZE=\"26\">E</FONT>"
                                  "<FONT FACE=\"$MAIN_Font\" SIZE=\"19\"> to open</FONT></P>";
-        CHECK(SwapGlyphRuns(runs, [](char) { return 'D'; }, &changed, [](char a_c) { return a_c == 'D' ? std::string("<img>") : std::string(); }) ==
+        CHECK(SwapGlyphRuns(runs, [](char) { return 'D'; }, &changed, [](char a_c, bool) { return a_c == 'D' ? std::string("<img>") : std::string(); }) ==
                   "<P><FONT FACE=\"$MAIN_Font\" SIZE=\"19\">Hold </FONT><FONT FACE=\"$MAIN_Font\" SIZE=\"19\"><img> to open</FONT></P>" &&
               changed == 1);
         // Without an image the run stays, its glyph swapped.
@@ -315,7 +327,7 @@ int main()
                   "<FONT FACE=\"$MAIN_Font\" SIZE=\"19\"> to open</FONT></P>" && changed == 1);
         // Two glyph runs in a row: the first stays in its run (the next is a glyph's), the second moves.
         const std::string two = "<font face=\"$Controller_Buttons\">A</font><font face=\"$Controller_Buttons\">B</font><font face=\"m\">x</font>";
-        CHECK(SwapGlyphRuns(two, [](char) { return '\0'; }, &changed, [](char a_c) { return std::string("<i") + a_c + ">"; }) ==
+        CHECK(SwapGlyphRuns(two, [](char) { return '\0'; }, &changed, [](char a_c, bool) { return std::string("<i") + a_c + ">"; }) ==
                   "<font face=\"$Controller_Buttons\"><iA></font><font face=\"m\"><iB>x</font>" && changed == 2);
         // The crit label: an image mark's html first, a word's as before.
         Mark a;

@@ -468,7 +468,7 @@ namespace ngvr::prompts
                 REX::INFO("prompts: {}.{} shown again: \"{}\" ([Prompts] bTrueHints)", a_menuName, a_key, shown.text);
             }
             // [Prompts] bNvvrGlyphs: a glyph the game draws that's already the right button is drawn as NVVR's as well.
-            if (g_images && mark.None() && shown.glyph && shown.text.size() == 1 && ImageOfGlyph(shown.text[0]) != glyphs::Glyph::None)
+            if (g_images && mark.None() && shown.glyph && shown.text.size() == 1 && ImageOfGameGlyph(shown.text[0]) != glyphs::Glyph::None)
                 mark.glyph = shown.text[0];
             if (g_images && mark.None() && shown.glyph && shown.text == "J") {   // the triggers' pair as drawn: NVVR's LT and RT
                 mark.glyph = 'I';
@@ -581,8 +581,10 @@ namespace ngvr::prompts
                     const Marks& marks = CurrentMarks(a_s);
                     // [Prompts] bNvvrGlyphs with bTutorialGlyphs: each glyph run drawn as NVVR's image, as the hints' are (wse2, the
                     // workshop's tutorial after leaving workshop mode at Red Rocket).
-                    const std::function<std::string(char)> image = g_images && a_s.promptsTutorialGlyphs ?
-                        std::function<std::string(char)>([&before, &a_s](char a_c) { return ImageFor(ImageOfGlyph(a_c), before, a_s); }) : nullptr;
+                    const std::function<std::string(char, bool)> image = g_images && a_s.promptsTutorialGlyphs ?
+                        std::function<std::string(char, bool)>([&before, &a_s](char a_c, bool a_mark) {
+                            return ImageFor(a_mark ? ImageOfGlyph(a_c) : ImageOfGameGlyph(a_c), before, a_s);
+                        }) : nullptr;
                     const auto after = SwapGlyphRuns(before, [a_off, &marks, &a_s](char a_c) {
                         if (a_off >= 0)
                             if (const char armor = ArmorActivateGlyph(a_c, a_off, &marks)) return armor;
