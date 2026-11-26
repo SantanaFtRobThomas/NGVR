@@ -4,11 +4,13 @@
 #include "Config.h"
 #include "Forever.h"
 #include "HandLogic.h"
+#include "ShapeLogic.h"
 
 #include <atomic>
 #include <chrono>
 #include <cstring>
 #include <format>
+#include <mutex>
 
 namespace ngvr::book
 {
@@ -33,7 +35,7 @@ namespace ngvr::book
         std::atomic<bool>             g_shown{ false };
         std::atomic<bool>             g_failed{ false };   // the world's cull never reached the copy: the menu's own back
         // [Book] bNoteOnPanel: a note's text is the menu's movie, which its renderer (Interface3D, "BookMenu", made at 0x141034d1a)
-        // draws into render target 64 (its offscreen size 2, 0x140a3ceb2) and onto the model's page ("Base Page1:0", matched as
+        // draws into render target 19 (1024 square, in the right eye's pass only, nta7's bind trace) and onto the model's page ("Base Page1:0", matched as
         // "Base Page1" at 0x141034d74) only where it draws the model itself, into each eye's picture: the copy in the world was blank
         // paper (cbn1). Pointing the renderer at the copy instead (mode 1 with the copy as its world root, as a terminal's monitor
         // has it) drew no page at all, even at the terminal's offscreen size 0 (cbn5, cbo1, cbo6). The menu's own model with the world
@@ -43,6 +45,61 @@ namespace ngvr::book
         // message, which all 120 of Fallout4.esm's magazines have and none of its 207 other books.
         std::atomic<bool>             g_noteChecked{ false };
         bool                          g_note = false;
+        // [Book] bNoteText: the note's copy in the world too, and its text, the menu's movie, laid on the copy's page in each eye, as FO4VR
+        // shows a note's text on a panel in the world (its BookMenu at fBookMenuX, Y and Z:VRUI over WSBookMenuModel). The page's corners
+        // in its own shape's space, read once from its points and texture coordinates, and the part of the texture it spans; then each
+        // update its corners in the world, for the Present thread.
+        bool                          g_pageRead = false, g_pageOk = false;
+        math::Vec3                    g_pageLocal[4];
+        float                         g_pageUv[4]{};
+        RE::NiPointer<RE::NiAVObject> g_copyPage;
+        std::mutex                    g_quadMutex;
+        bool                          g_quadOn = false;
+        math::Vec3                    g_quad[4];
+        std::atomic<bool>             g_noteText{ false };
+
+        // The page's four corners as its texture has them: the points nearest the corners of the span of its texture coordinates.
+        bool ReadPage(RE::NiAVObject* a_page)
+        {
+            auto* const shape = a_page ? a_page->IsTriShape() : nullptr;
+            if (!shape || shape->skinInstance) return false;
+            auto* const rd = static_cast<RE::BSGraphics::TriShape*>(shape->rendererData);
+            auto* const vb = rd ? rd->vertexBuffer : nullptr;
+            const auto layout = shape::LayoutOf(shape->vertexDesc.desc);
+            const std::uint32_t count = shape->numVertices;
+            if (!vb || !vb->data || vb->invalidCpuData || !layout.hasUv || count < 3 || static_cast<std::size_t>(count) * layout.stride > vb->dataSize) return false;
+            const auto* const data = static_cast<const std::uint8_t*>(vb->data);
+            float u0 = 1e9f, v0 = 1e9f, u1 = -1e9f, v1 = -1e9f;
+            for (std::uint32_t i = 0; i < count; ++i) {
+                float u = 0, v = 0;
+                shape::UvAt(data, layout, i, u, v);
+                u0 = std::min(u0, u); u1 = std::max(u1, u); v0 = std::min(v0, v); v1 = std::max(v1, v);
+            }
+            if (!(u1 > u0 && v1 > v0)) return false;
+            const float want[4][2]{ { u0, v0 }, { u1, v0 }, { u0, v1 }, { u1, v1 } };
+            for (int c = 0; c < 4; ++c) {
+                float best = 1e9f;
+                for (std::uint32_t i = 0; i < count; ++i) {
+                    float u = 0, v = 0;
+                    shape::UvAt(data, layout, i, u, v);
+                    const float d = (u - want[c][0]) * (u - want[c][0]) + (v - want[c][1]) * (v - want[c][1]);
+                    if (d < best) { best = d; g_pageLocal[c] = shape::PositionAt(data, layout, i); }
+                }
+            }
+            g_pageUv[0] = u0; g_pageUv[1] = v0; g_pageUv[2] = u1; g_pageUv[3] = v1;
+            REX::INFO("book: the note's page '{}': {} points, its texture's ({:.3f} {:.3f}) to ({:.3f} {:.3f}), corners ({:.1f} {:.1f} {:.1f}) ({:.1f} {:.1f} {:.1f}) "
+                      "({:.1f} {:.1f} {:.1f}) ({:.1f} {:.1f} {:.1f}) ([Book] bNoteText)", a_page->name.c_str(), count, u0, v0, u1, v1, g_pageLocal[0].x, g_pageLocal[0].y,
+                g_pageLocal[0].z, g_pageLocal[1].x, g_pageLocal[1].y, g_pageLocal[1].z, g_pageLocal[2].x, g_pageLocal[2].y, g_pageLocal[2].z, g_pageLocal[3].x,
+                g_pageLocal[3].y, g_pageLocal[3].z);
+            return true;
+        }
+
+        void NoteQuadOff()
+        {
+            g_noteText = false;
+            std::scoped_lock l(g_quadMutex);
+            g_quadOn = false;
+        }
 
         // The book BookMenu shows: its menu's setup reads its art at +0x188 (0x141034b94) and its text offsets at +0x180 (0x141034dd4).
         const RE::TESObjectBOOK* MenuBook()
@@ -104,6 +161,9 @@ namespace ngvr::book
             g_failed = false;
             g_clearedBG = g_clearedPause = false;
             g_noteChecked = g_note = false;
+            g_pageRead = g_pageOk = false;
+            g_copyPage.reset();
+            NoteQuadOff();
             if (g_shown.exchange(false)) REX::INFO("book: the book in the world taken away: {} ([Book] bWorld)", a_why);
         }
 
@@ -171,7 +231,7 @@ namespace ngvr::book
                 }
                 return;
             }
-            if (s.bookNoteOnPanel && !g_noteChecked) {
+            if ((s.bookNoteOnPanel || s.bookNoteText) && !g_noteChecked) {
                 g_noteChecked = true;
                 auto* const r = BookRenderer();
                 auto* const page = r ? FindPage(model, r->screenGeomName) : nullptr;
@@ -180,9 +240,10 @@ namespace ngvr::book
                 g_note = page && !featured;
                 REX::INFO("book: {:08X} has {} and {} featured item message: {} ([Book] bNoteOnPanel)", book ? book->GetFormID() : 0,
                     page ? std::format("the menu's page '{}'", page->name.c_str()) : std::string("no page"), featured ? "a" : "no",
-                    g_note ? "a note, left to the game, its picture on the panel, where its text is drawn in both eyes" : "copied into the world");
+                    !g_note ? "copied into the world" : s.bookNoteText ? "a note, copied into the world with its text laid on its page ([Book] bNoteText)" :
+                    "a note, left to the game, its picture on the panel, where its text is drawn in both eyes");
             }
-            if (g_note) return;
+            if (g_note && !s.bookNoteText) return;
             if (!g_parent) {
                 auto* const player = RE::PlayerCharacter::GetSingleton();
                 auto* const body = player ? player->Get3D(false) : nullptr;
@@ -228,6 +289,23 @@ namespace ngvr::book
             RE::NiUpdateData data;
             g_copy->UpdateDownwardPass(data, 0);
             g_shown = true;
+            if (g_note) {   // [Book] bNoteText: the page's corners in the world, as the copy's now placed
+                if (!g_pageRead) {
+                    g_pageRead = true;
+                    auto* const r = BookRenderer();
+                    auto* const page = r ? FindPage(g_copy.get(), r->screenGeomName) : nullptr;
+                    g_pageOk = page && ReadPage(page);
+                    if (g_pageOk) g_copyPage.reset(page);
+                    else REX::WARN("book: the note's page couldn't be read: its text isn't laid on it ([Book] bNoteText)");
+                }
+                if (g_pageOk && g_copyPage) {
+                    const hands::Xform x = hands::ToXform(g_copyPage->world);
+                    std::scoped_lock l(g_quadMutex);
+                    for (int c = 0; c < 4; ++c) g_quad[c] = hands::Apply(x, g_pageLocal[c]);
+                    g_quadOn = true;
+                    g_noteText = true;
+                }
+            }
             if (!g_logged && NowMs() - g_madeAt > 2000) {
                 g_logged = true;
                 const auto& r = model->local.rotate.entry;
@@ -267,4 +345,16 @@ namespace ngvr::book
     }
 
     bool WorldShown() { return g_shown.load() && !g_failed.load(); }
+
+    bool NoteTextWanted() { return g_noteText.load() && !g_failed.load(); }
+
+    bool NoteQuad(math::Vec3 (&a_corners)[4], float (&a_uv)[4])
+    {
+        if (!NoteTextWanted()) return false;
+        std::scoped_lock l(g_quadMutex);
+        if (!g_quadOn) return false;
+        for (int c = 0; c < 4; ++c) a_corners[c] = g_quad[c];
+        for (int i = 0; i < 4; ++i) a_uv[i] = g_pageUv[i];
+        return true;
+    }
 }

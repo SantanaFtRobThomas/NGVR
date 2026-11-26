@@ -367,6 +367,22 @@ namespace ngvr::scope
         }
         return true;
     }
+    // Four points as they are, in the same order, into the eye's clip space as RectClip puts its corners; false with one not in front of
+    // the eye by a_nearest. [Book] bNoteText's page, whose corners come from its shape.
+    inline bool PointsClip(const Vec3 a_points[4], const EyeCamera& a_eye, float a_out[4][4], float a_nearest = 0.1f)
+    {
+        for (int i = 0; i < 4; ++i) {
+            const Vec3 d = math::Sub(a_points[i], a_eye.at);
+            const float z = math::Dot(d, a_eye.forward);
+            if (z < a_nearest) return false;
+            const float x = math::Dot(d, a_eye.right) / z, y = math::Dot(d, a_eye.up) / z;
+            a_out[i][0] = (2 * x - (a_eye.right_ + a_eye.left)) / (a_eye.right_ - a_eye.left) * z;
+            a_out[i][1] = (2 * y - (a_eye.top + a_eye.bottom)) / (a_eye.top - a_eye.bottom) * z;
+            a_out[i][2] = 0.5f * z;
+            a_out[i][3] = z;
+        }
+        return true;
+    }
     inline bool DiscClip(const Vec3& a_middle, const Vec3& a_forward, const Vec3& a_up, float a_radius, const EyeCamera& a_eye, float a_out[4][4],
         float a_nearest = 0.1f)
     {

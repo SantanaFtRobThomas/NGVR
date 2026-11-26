@@ -124,6 +124,13 @@ namespace ngvr
         std::atomic<ID3D11Texture2D*> g_skipCopyOf{ nullptr };
         bool g_menuLayerBound = false;
         std::uint64_t g_copiesSkipped = 0;
+        // [Book] bNoteText: inside the game's interface calls; render target 19 bound there and the draw count then, and NGVR's copy of it
+        // as its binding ended, the book menu's movie, a note's text (book::NoteQuad).
+        bool g_inInterface = false, g_noteBound = false, g_noteTexOk = false;
+        std::uint64_t g_noteBoundAt = 0;
+        ID3D11Texture2D* g_noteTex = nullptr;
+        int g_noteCopies = 0;
+        constexpr int kNoteTarget = 19;   // the book menu's offscreen target, 1024 square (nta7)
         void TraceUiDraw(ID3D11DeviceContext* a_ctx, UINT a_count);
         bool g_layersDumpNow = false;    // this Present dumped the eyes: CarryUiLayers dumps the UI layers too, before it clears them
         // [UI] bMenuTurns: the menus' turns laid over each other since the last Present, in the layer's own format; a turn whose glow went
@@ -425,6 +432,7 @@ namespace ngvr
         bool g_boundsAvailable = false;   // DXVK's extension context was found
         void DepthBounds(bool a_on);
         void DrawScopeOnEye(ID3D11Texture2D* a_eye, int a_eyeIndex);
+        void DrawNoteOnEye(ID3D11Texture2D* a_eye, int a_eyeIndex);
         bool g_passHooked = false;    // [Debug] bTracePasses: Dispatch is hooked
         bool g_dispatchHooked = false;   // Dispatch is hooked (bTracePasses or bAoDepthView)
         // [Stereo] bAoDepthView: while the AO's Render runs, its dispatches that read a view of g_aoDepthTex (the game's depth) at slot 0 read
@@ -979,6 +987,7 @@ namespace ngvr
                 a_valid = grey > 0.0f || edgeAa ? blit::DrawEye(g_context, src, a_dst, sharpen, grade, edgeAa) : sharpen > 0.0f ? blit::DrawSharpened(g_context, src, a_dst, sharpen) : blit::Draw(g_context, src, a_dst, true);
             else a_valid = false;
             if (a_valid && g_stereoFrame) DrawScopeOnEye(a_dst, a_eyeIndex);
+            if (a_valid && g_stereoFrame) DrawNoteOnEye(a_dst, a_eyeIndex);   // [Book] bNoteText
             if (a_valid) CompositeUI(a_dst, a_eyeIndex);
             // [Camera] fPowerArmorFadeSeconds: black over the eye through the way into or out of power armor.
             if (const float fade = armorspeed::FadeAlpha(); a_valid && g_stereoFrame && fade > 0.0f) {
@@ -2661,6 +2670,7 @@ namespace ngvr
         // first-person camera is turned as the world camera is (DrawWorld::Move1stPersonToOrigin), and its frustum is the same.
         scope::EyeCamera g_eyeCamera[2];
         bool             g_eyeCameraKept[2]{};
+        math::Vec3       g_eyeWorldAt[2];   // the eye's place in the world, where g_eyeCamera's is the first person's (the scope's space)
         // [VATS] bLog: whether anything rewrote the world camera's frustum while an eye was being drawn. In VATS the flat game's own
         // camera did, from the menu's job thread, so the left eye alone came out zoomed toward the target (vez0 to vez4, until [VATS]
         // bLeaveView). Counted each frame in VATS, logged once a second.
@@ -2710,6 +2720,7 @@ namespace ngvr
             const auto& f = nicam->viewFrustum;
             g_eyeCamera[a_eye] = { { fp[0], fp[1], fp[2] }, { r.entry[0].x, r.entry[0].y, r.entry[0].z }, { r.entry[1].x, r.entry[1].y, r.entry[1].z },
                 { r.entry[2].x, r.entry[2].y, r.entry[2].z }, f.left, f.right, f.top, f.bottom };
+            g_eyeWorldAt[a_eye] = { nicam->world.translate.x, nicam->world.translate.y, nicam->world.translate.z };
         }
         // [Stereo] bBorrowEdgeParts: the first person's forearms and hands, and what the hand holds, as balls where they're drawn, and the
         // right eye's first-person camera they're drawn from. The radii are generous, a forearm in a sleeve: its three bones are about 6
@@ -2764,6 +2775,32 @@ namespace ngvr
 
         // The eye's place on the scope's frame decides what it sees (ScopeLogic.h, SampleDisc): with no light through the exit pupil it's
         // not drawn, and the gun's own eyepiece shows.
+        // [Book] bNoteText: the note's text, the book menu's movie as NGVR kept it from render target 19, over the page of the note's copy in
+        // the world, from this eye: its corners from the page's shape, the part of the texture the page spans. Straight alpha, no depth:
+        // the page is the nearest thing ahead while the menu's up.
+        void DrawNoteOnEye(ID3D11Texture2D* a_eye, int a_eyeIndex)
+        {
+            if (!g_noteTexOk || !g_noteTex || a_eyeIndex < 0 || a_eyeIndex > 1 || !g_eyeCameraKept[a_eyeIndex]) return;
+            math::Vec3 corners[4];
+            float uv[4];
+            if (!book::NoteQuad(corners, uv)) { g_noteTexOk = false; return; }
+            scope::EyeCamera eye = g_eyeCamera[a_eyeIndex];
+            eye.at = g_eyeWorldAt[a_eyeIndex];
+            float clip[4][4];
+            if (!scope::PointsClip(corners, eye, clip, 1.0f)) return;
+            D3D11_TEXTURE2D_DESC d{};
+            g_noteTex->GetDesc(&d);
+            const float w = static_cast<float>(d.Width), h = static_cast<float>(d.Height);
+            const float src[4]{ uv[0] * w, uv[1] * h, (uv[2] - uv[0]) * w, (uv[3] - uv[1]) * h };
+            const bool drawn = blit::DrawQuad(g_context, g_noteTex, a_eye, clip, true, false, src);
+            static int s_said[2]{};
+            if (s_said[a_eyeIndex]++ % 600 == 0)
+                REX::INFO("book: the note's text {} on the page in eye {}: corners at pixels ({:.0f} {:.0f}) ({:.0f} {:.0f}) ({:.0f} {:.0f}) ({:.0f} {:.0f}) ([Book] bNoteText)",
+                    drawn ? "drawn" : "NOT drawn", a_eyeIndex, (0.5f + 0.5f * clip[0][0] / clip[0][3]) * 1000, (0.5f - 0.5f * clip[0][1] / clip[0][3]) * 1000,
+                    (0.5f + 0.5f * clip[1][0] / clip[1][3]) * 1000, (0.5f - 0.5f * clip[1][1] / clip[1][3]) * 1000, (0.5f + 0.5f * clip[2][0] / clip[2][3]) * 1000,
+                    (0.5f - 0.5f * clip[2][1] / clip[2][3]) * 1000, (0.5f + 0.5f * clip[3][0] / clip[3][3]) * 1000, (0.5f - 0.5f * clip[3][1] / clip[3][3]) * 1000);
+        }
+
         void DrawScopeOnEye(ID3D11Texture2D* a_eye, int a_eyeIndex)
         {
             const auto& s = GetSettings();
@@ -3447,7 +3484,9 @@ namespace ngvr
             auto* const gfx = GetSettings().dlssInterfaceNoJitter ? RE::BSGraphics::State::GetSingleton() : nullptr;
             const float offsetWas[2]{ gfx ? gfx->offsetX : 0.0f, gfx ? gfx->offsetY : 0.0f };
             if (gfx) { gfx->offsetX = 0; gfx->offsetY = 0; }
+            g_inInterface = true;
             const auto result = g_interfaceFn[N](a_1, a_2, a_3, a_4);
+            g_inInterface = false;
             if (gfx) { gfx->offsetX = offsetWas[0]; gfx->offsetY = offsetWas[1]; }
             if (iftTex) {
                 DumpBmp(iftTex, DumpDir() / std::format("ift{}-eye{}-end.bmp", ift, g_eyeIndex));
@@ -4178,6 +4217,38 @@ namespace ngvr
             }
             if (dsv) dsv->Release();
         }
+        // [Book] bNoteText: the book menu's movie reaches render target 19 (1024 square) in the first interface call of the right eye's
+        // pass, one draw, just before the menu's model is drawn with it on its page; the left eye's call binds 19 and draws nothing, so
+        // its page was blank (nta7's bind trace). As a binding of 19 in that call ends with draws into it, it's kept in NGVR's own texture.
+        void BookTextBind(ID3D11DeviceContext* a_ctx, UINT a_count, ID3D11RenderTargetView* const* a_rtvs)
+        {
+            auto* const rd = RE::BSGraphics::GetRendererData();
+            if (!rd || !book::NoteTextWanted()) { g_noteBound = false; return; }
+            auto* const tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[kNoteTarget].texture);
+            bool now = false;
+            if (g_inInterface && tex && a_count && a_rtvs && a_rtvs[0]) {
+                ID3D11Resource* res = nullptr;
+                a_rtvs[0]->GetResource(&res);
+                now = res == tex;
+                if (res) res->Release();
+            }
+            if (g_noteBound && g_drawCalls > g_noteBoundAt && tex && g_device) {
+                D3D11_TEXTURE2D_DESC td{}, nd{};
+                tex->GetDesc(&td);
+                if (g_noteTex) { g_noteTex->GetDesc(&nd); if (nd.Width != td.Width || nd.Height != td.Height || nd.Format != td.Format) { g_noteTex->Release(); g_noteTex = nullptr; } }
+                if (!g_noteTex) g_noteTex = CloneLike(tex, D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0);
+                if (g_noteTex) {
+                    a_ctx->CopyResource(g_noteTex, tex);
+                    g_noteTexOk = true;
+                    if (++g_noteCopies <= 2) {
+                        REX::INFO("book: the note's text kept from render target {} ({}x{} format {}) after {} draw(s) into it in the first interface call, eye {} ([Book] bNoteText)",
+                            kNoteTarget, td.Width, td.Height, static_cast<int>(td.Format), g_drawCalls - g_noteBoundAt, g_eyeIndex);
+                    }
+                }
+            }
+            if (now) g_noteBoundAt = g_drawCalls;
+            g_noteBound = now;
+        }
         shaderswap::Originals DrawOriginals();   // after the hooks' originals below
         // [UI] bInspectNoGameCopy: this draw is the game laying the inspected item's target into the menus' layer. The game draws the item
         // into a target the eye's size (853 square at Quality), then lays it into the 1280x720 layer with the flat screen's mapping, which
@@ -4734,6 +4805,7 @@ namespace ngvr
             }
             if (const auto& s = GetSettings(); s.menuTurns && s.freshLayers) MenuTurnBind(a_ctx, a_count, a_rtvs, a_dsv);
             if (GetSettings().inspectLayerWhenDrawn) NoteTargetBind(a_count, a_rtvs);
+            BookTextBind(a_ctx, a_count, a_rtvs);   // [Book] bNoteText
             if (g_skipCopyOf.load(std::memory_order_relaxed)) {   // [UI] bInspectNoGameCopy
                 const auto& s = GetSettings();
                 auto* rd = RE::BSGraphics::GetRendererData();
@@ -5952,6 +6024,7 @@ namespace ngvr
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
         if ((GetSettings().menuTurns && GetSettings().freshLayers) || GetSettings().inspectLayerWhenDrawn || GetSettings().worldTargetOther >= 0 ||
             !GetSettings().itemWorldDepthMenus.empty()) InstallOmSetHook();
+        if (const auto& s = GetSettings(); s.bookWorld && s.bookNoteText) { InstallDrawHooks(); InstallOmSetHook(); }   // [Book] bNoteText
         if (const auto& s = GetSettings(); s.inspectNoGameCopy && s.inspectLayerWhenDrawn && s.inspectLayerOtherDrawn && !s.inspectLayerMenus.empty()) {
             InstallDrawHooks();   // [UI] bInspectNoGameCopy
             InstallOmSetHook();

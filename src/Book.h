@@ -9,9 +9,17 @@
 // its book ([VRUI] fBookModelY 41.8 and Z -7 from the headset, fBookModelScale 1.4), turned and grown as the menu has its own, which is
 // hidden. The panel keeps the menu's buttons. Only for 1.11.240; read at load.
 
+#include "MathLogic.h"
+
 namespace ngvr::book
 {
     void Install();      // BookMenu's AdvanceMovie, with [Book] bWorld
     void WorldTick();    // each present: the copy out of the world once the menu's gone
     bool WorldShown();   // the copy's in the world
+
+    // [Book] bNoteText: a note's copy is in the world and its text is wanted: the menu's movie, which the game draws into render target 19
+    // for the note's page. NoteQuad: the page's corners in the world, top left, top right, bottom left, bottom right as its texture has
+    // them, and the part of the texture the page shows (u0, v0, u1, v1); false with none.
+    bool NoteTextWanted();
+    bool NoteQuad(math::Vec3 (&a_corners)[4], float (&a_uv)[4]);
 }

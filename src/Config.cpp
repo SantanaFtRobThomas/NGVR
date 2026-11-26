@@ -1537,6 +1537,7 @@ namespace ngvr
             }
             s.bookWorld = r.getBool("Book", "bWorld", s.bookWorld);
             s.bookNoteOnPanel = r.getBool("Book", "bNoteOnPanel", s.bookNoteOnPanel);
+            s.bookNoteText = r.getBool("Book", "bNoteText", s.bookNoteText);
             s.bookWorldAhead = std::clamp(r.getFloat("Book", "fWorldAhead", s.bookWorldAhead), 0.0f, 500.0f);
             s.bookWorldDown = std::clamp(r.getFloat("Book", "fWorldDown", s.bookWorldDown), -200.0f, 200.0f);
             s.bookWorldScale = std::clamp(r.getFloat("Book", "fWorldScale", s.bookWorldScale), 0.01f, 20.0f);

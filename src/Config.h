@@ -1195,6 +1195,7 @@ namespace ngvr
         float       bookWorldAhead = 41.8f, bookWorldDown = 7, bookWorldScale = 1.4f;   // [Book] fWorldAhead, fWorldDown (units), fWorldScale
         float       bookWorldTurn[3]{ 0, 0, 0 };   // [Book] sWorldTurn: pitch, yaw, roll degrees
         bool        bookNoteOnPanel = true;      // [Book] bNoteOnPanel (dev): with bWorld, a note is left to the game (its text is drawn only on its own)
+        bool        bookNoteText = false;        // [Book] bNoteText: with bWorld, a note in the world too, its text laid on its page in each eye
         bool        lockpickLog = false;         // [Lockpick] bLog (dev): the pick's and the lock's angles as they change
         bool        terminalKeepPlace = false;        // [Terminal] bKeepPlace: the view stays where you stood while a terminal is used, the player put back after
         float       terminalKeepPlaceMostUnits = 300; // [Terminal] fKeepPlaceMostUnits: not put back from further than this
