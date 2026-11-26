@@ -1284,6 +1284,7 @@ namespace ngvr
             s.quickExit = r.getBool("Game", "bQuickExit", s.quickExit);
             s.fixQuitMusicCrash = r.getBool("Game", "bFixQuitMusicCrash", s.fixQuitMusicCrash);
             s.fixQuitVatsCrash = r.getBool("Game", "bFixQuitVatsCrash", s.fixQuitVatsCrash);
+            s.fixEarlyPluginLookup = r.getBool("Game", "bFixEarlyPluginLookup", s.fixEarlyPluginLookup);
             s.fixQuitHang = r.getBool("Game", "bFixQuitHang", s.fixQuitHang);
             s.fixDrawListHang = r.getBool("Game", "bFixDrawListHang", s.fixDrawListHang);
             s.fastOccluderFill = r.getBool("Game", "bFastOccluderFill", s.fastOccluderFill);

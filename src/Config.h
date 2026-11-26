@@ -1073,6 +1073,7 @@ namespace ngvr
         bool        alwaysActive = true;   // [Game] bAlwaysActive: the game keeps running when its window isn't the active one
         bool        quickExit = false;     // [Game] bQuickExit: at the quit, the process ends once the headset's session is closed, before the game's teardown
         bool        fixQuitMusicCrash = true;   // [Game] bFixQuitMusicCrash: the game's own exit no longer crashes in TESObjectCELL::GetMusicType outdoors
+        bool        fixEarlyPluginLookup = true;   // [Game] bFixEarlyPluginLookup: a plugin looked up before the game's data exists answers, not crashes
         bool        fixQuitVatsCrash = true;    // [Game] bFixQuitVatsCrash: the game's own exit no longer crashes in VATS::GetUpdateMult where NPCs sit
         bool        fastOccluderFill = true;    // [Game] bFastOccluderFill: the occlusion grid's boxes filled eight cells a step
         int         visQueryJobs = 0;           // [Game] iVisQueryJobs: the culling in this many jobs, the game's four on its threads, the rest on NGVR's; 0 = four

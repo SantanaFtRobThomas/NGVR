@@ -1,5 +1,6 @@
 // main.cpp - NGVR plugin entry: version data for F4SE, initialisation, and the F4SE message listener.
 #include "BenchExit.h"
+#include <intrin.h>
 #include "Minigames.h"
 #include "Book.h"
 #include "Camera.h"
@@ -231,6 +232,69 @@ namespace
         std::memcpy(jump + 1, &r, sizeof r);
         if (!REL::WriteSafe(fn, jump, sizeof jump)) { REX::WARN("quit VATS fix: couldn't write VATS::GetUpdateMult"); return; }
         REX::INFO("quit VATS fix: VATS::GetUpdateMult answers 1 once the exit has deleted VATS");
+    }
+
+    // [Game] bFixEarlyPluginLookup. Three of the user's starts crashed at the main menu, 10 to 13 s in (13, 15 and 26 November), in
+    // the game's look-up of a loaded plugin by name (0x1402e6910, ID 4476758), which reads its data handler's file list (+0xfb0)
+    // without checking the handler: its global (0x1430e7100, ID 4796135) was still null. Two online answers ask before the game has
+    // made it: Bethesda.net's mod list (the caller at 0x140a87da5, which takes null as not loaded) and the main menu's check of the
+    // owned DLC (MainMenu's Call, 0x141070050 ID 2249302, the call at +0x450), which asks "$ChangedDLC_ConfirmReset" for an owned DLC
+    // whose plugin isn't loaded. With the fix, a look-up with no handler answers not loaded, except the main menu's DLC check, which
+    // is answered loaded: with no handler yet the game can't know, and the reset prompt would be wrong for everyone with the DLC.
+    namespace earlylookup
+    {
+        using Lookup = const void* (*)(const void*, const char*);
+        Lookup g_original = nullptr;
+        std::uintptr_t g_menuCheckReturn = 0;
+        std::atomic<int> g_early{ 0 };
+        constinit std::uint8_t g_loaded = 0;   // what the main menu's check gets: it only tests the answer for null
+
+        const void* Detour(const void* a_handler, const char* a_name)
+        {
+            if (a_handler) return g_original(a_handler, a_name);
+            const bool menu = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == g_menuCheckReturn;
+            if (g_early.fetch_add(1) < 16)
+                REX::WARN("early plugin lookup fix: the game looked for '{}' before its data handler existed; answered {} ([Game] bFixEarlyPluginLookup)",
+                    a_name ? a_name : "", menu ? "loaded, the main menu's DLC check" : "not loaded");
+            return menu ? &g_loaded : nullptr;
+        }
+    }
+
+    void InstallEarlyPluginLookupFix()
+    {
+        if (!ngvr::GetSettings().fixEarlyPluginLookup) return;
+        const std::uintptr_t fn = REL::ID{ 4476758 }.address();
+        const std::uintptr_t menuCall = REL::ID{ 2249302 }.address() + 0x450;
+        static constexpr std::uint8_t kExpect[]{ 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xF2 };
+        static constexpr std::uint8_t kMenu[]{ 0x48, 0x85, 0xC0, 0x0F, 0x95, 0x45, 0x6F };   // after the call: test rax,rax; setne [rbp+0x6f]
+        const auto* call = reinterpret_cast<const std::uint8_t*>(menuCall);
+        std::int32_t rel = 0;
+        std::memcpy(&rel, call + 1, sizeof rel);
+        const bool menuSame = call[0] == 0xE8 && menuCall + 5 + static_cast<std::intptr_t>(rel) == fn && std::memcmp(call + 5, kMenu, sizeof kMenu) == 0;
+        if (std::memcmp(reinterpret_cast<const void*>(fn), kExpect, sizeof kExpect) != 0) {
+            REX::WARN("early plugin lookup fix: the game's look-up of a plugin by name isn't as expected, so [Game] bFixEarlyPluginLookup does nothing");
+            return;
+        }
+        earlylookup::g_menuCheckReturn = menuSame ? menuCall + 5 : 0;
+
+        // The original: its first instruction (mov [rsp+8],rbx), then on at +5.
+        std::uint8_t cave[]{ 0x48, 0x89, 0x5C, 0x24, 0x08, 0xE9, 0, 0, 0, 0,
+            0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };   // and the jump to the detour, which may be far
+        auto* mem = static_cast<std::uint8_t*>(REL::GetTrampoline().allocate(sizeof cave));
+        const auto base = reinterpret_cast<std::uintptr_t>(mem);
+        const auto back = static_cast<std::int32_t>(static_cast<std::intptr_t>(fn + 5) - static_cast<std::intptr_t>(base + 10));
+        std::memcpy(cave + 6, &back, sizeof back);
+        const auto detour = reinterpret_cast<std::uintptr_t>(&earlylookup::Detour);
+        std::memcpy(cave + 16, &detour, sizeof detour);
+        std::memcpy(mem, cave, sizeof cave);
+        earlylookup::g_original = reinterpret_cast<earlylookup::Lookup>(base);
+
+        std::uint8_t jump[5]{ 0xE9, 0, 0, 0, 0 };
+        const auto r = static_cast<std::int32_t>(static_cast<std::intptr_t>(base + 10) - static_cast<std::intptr_t>(fn + 5));
+        std::memcpy(jump + 1, &r, sizeof r);
+        if (!REL::WriteSafe(fn, jump, sizeof jump)) { REX::WARN("early plugin lookup fix: couldn't write the look-up"); return; }
+        REX::INFO("early plugin lookup fix: a look-up of a plugin before the game's data handler exists answers, not crashes{}",
+            menuSame ? "" : " (the main menu's DLC check wasn't found, so it's answered not loaded too)");
     }
 
     // [UI] bHideCrosshair. The game's own switch, the Display menu's Crosshair: a pref named plain "bCrosshairEnabled", with no section
@@ -465,6 +529,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::workshop::InstallPatches();
     InstallQuitMusicFix();
     InstallQuitVatsFix();
+    InstallEarlyPluginLookupFix();
     ngvr::occluderfill::Install();   // [Game] bFastOccluderFill
     ngvr::visquery::Install();       // [Debug] bTraceVisQuery
     ngvr::fpcull::Install();         // [Game] bGuardFirstPersonCull, [Debug] bLogFirstPersonCull
