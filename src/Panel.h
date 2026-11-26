@@ -22,7 +22,10 @@ namespace ngvr::panel
     // a_menu: the menu whose movie is drawn into tex and hears the laser on it (PipboyMenu, or TerminalMenu with [Terminal] bProjected).
     // a_windowCursor: the window's cursor goes onto the screen where the game has it (u0..v1, the Pip-Boy's MenuCursor constraints);
     // false: the movie alone hears the laser, and the window's cursor stays put while the screen is up.
-    struct Screen { ID3D11Texture2D* tex = nullptr; float u0 = 0, v0 = 0, u1 = 1, v1 = 1; float crop[4]{ 0, 0, 1, 1 }; const char* menu = "PipboyMenu"; bool windowCursor = true; };
+    // drawOnly ([Book] bNoteOnUi's note): only drawn, at the projected layout with its own aspect (width over height), over laid over tex
+    // by its alpha, unframed and untinted; the laser works the panel as if there were no screen.
+    struct Screen { ID3D11Texture2D* tex = nullptr; float u0 = 0, v0 = 0, u1 = 1, v1 = 1; float crop[4]{ 0, 0, 1, 1 }; const char* menu = "PipboyMenu"; bool windowCursor = true;
+                    ID3D11Texture2D* over = nullptr; float aspect = 0; bool drawOnly = false; };
     // Once a frame, before Draw. a_up: the panel is on show this frame. a_aspect: the flat picture's width over its height. a_screen: or null.
     void Update(const Frame& a_frame, bool a_up, float a_aspect, int a_windowW, int a_windowH, const Screen* a_screen);
     // a_flat on the panel in eye a_eyeIndex, then the screen and the laser. a_clear: black first; a_blend: over what's there, by a_flat's alpha.

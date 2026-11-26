@@ -2781,6 +2781,7 @@ namespace ngvr
         void DrawNoteOnEye(ID3D11Texture2D* a_eye, int a_eyeIndex)
         {
             if (!g_noteTexOk || !g_noteTex || a_eyeIndex < 0 || a_eyeIndex > 1 || !g_eyeCameraKept[a_eyeIndex]) return;
+            if (book::NoteOnUiShown()) return;   // [Book] bNoteOnUi: on the panel instead
             math::Vec3 corners[4];
             float uv[4];
             if (!book::NoteQuad(corners, uv)) { g_noteTexOk = false; return; }
@@ -3639,6 +3640,17 @@ namespace ngvr
                 for (const auto& m : menus::Stack(uiSingleton)) { if (m && m->menuName == "PipboyMenu") open = true; }
             // [Terminal] bProjected: the terminal's screen, which the game draws into the same target, projected as the Pip-Boy's is; its
             // movie hears the laser itself, the whole texture its buffer (as bLaserOnMonitor's glass takes it).
+            // [Book] bNoteOnUi: a note's paper and its text, kept from target 19, drawn on the panel; the laser works the panel as with no
+            // screen, for the menu's buttons.
+            if (float uv[4], aspect = 0; !open && book::NoteOnUi(a_out.tex, uv, aspect)) {
+                a_out.over = g_noteTexOk ? g_noteTex : nullptr;
+                std::copy_n(uv, 4, a_out.crop);
+                a_out.aspect = aspect;
+                a_out.menu = "BookMenu";
+                a_out.windowCursor = false;
+                a_out.drawOnly = true;
+                return a_out.tex != nullptr || a_out.over != nullptr;
+            }
             if (!open && terminal::Projected()) {
                 a_out.tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.pipboyTarget].texture);
                 a_out.menu = "TerminalMenu";

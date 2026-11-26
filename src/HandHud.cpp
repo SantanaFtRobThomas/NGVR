@@ -1,4 +1,5 @@
 #include "HandHud.h"
+#include "Book.h"
 #include "Forever.h"
 #include "MenuRef.h"
 #include "Workshop.h"
@@ -337,9 +338,10 @@ namespace ngvr::handhud
             return Showing(a_movie, reverse ? a_shownBy.substr(1) : a_shownBy) != reverse;
         }
 
-        // On the UI thread: a menu of [HandHud] sHideWithMenus open.
+        // On the UI thread: a menu of [HandHud] sHideWithMenus open, or [Book] bNoteOnUi's note on the panel.
         bool HideWithMenu()
         {
+            if (book::NoteOnUiShown()) return true;
             for (const auto& name : GetSettings().handHudHideWithMenus)
                 if (MenuOpen(name)) return true;
             return false;
@@ -1200,7 +1202,7 @@ namespace ngvr::handhud
         // Between readings, only what can start or stop a piece cutting is looked at: sShownBy, a piece's menus, a covering menu.
         const bool anyChange = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.shownBy.empty() || !a_piece.withMenu.empty() || !IsHud(a_piece.menu) || a_piece.rest; });
         const bool anyHideWith = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.hideWith.empty(); });
-        if (!anyChange && !anyHideWith && s.handHudCovering.empty() && s.handHudHideWithMenus.empty()) { g_asked = false; return; }
+        if (!anyChange && !anyHideWith && s.handHudCovering.empty() && s.handHudHideWithMenus.empty() && !s.bookNoteOnUi) { g_asked = false; return; }
         task->AddUITask([] {
             if (ShownByChanged()) {
                 static int s_said = 0;

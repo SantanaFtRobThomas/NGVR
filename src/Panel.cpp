@@ -119,6 +119,8 @@ namespace ngvr::panel
         ui::PanelPose  g_pose;
         ui::PanelPose  g_wristPose;
         Screen         g_screen;                   // where the game has the Pip-Boy's screen in its window
+        Screen         g_paper;                    // [Book] bNoteOnUi: a note, only drawn (Screen::drawOnly)
+        ui::PanelRect  g_paperShown{};             // where on the panel
         ui::PanelRect  g_shown;                    // where it's drawn on the panel
         ui::PanelRect  g_part;                     // the part of the panel on show: all of it but for [UI] bConsoleSmallPanel's console
         bool           g_framed = false;           // projected in FO4VR's frame ([Pipboy] bFrame)
@@ -904,16 +906,22 @@ namespace ngvr::panel
         // The Pip-Boy: its screen on the panel, or on the wrist with the laser reading from it. Only while it's the menu in use:
         // with the pause menu over it, say, that menu has the panel and the laser.
         g_screen = a_screen ? *a_screen : Screen{};
+        g_paper = {};
+        if (g_screen.drawOnly) std::swap(g_paper, g_screen);
         std::vector<std::string> stack;
+        if (!a_up) g_paper = {};
         if (a_up) {
             if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : menus::Stack(ui)) { if (m) stack.emplace_back(m->menuName.c_str()); } }
             if (g_screen.tex && !ui::OnTopOfStack(stack, g_screen.menu, s.pipboyPassive)) g_screen = {};
+            if (g_paper.drawOnly && !ui::OnTopOfStack(stack, g_paper.menu, s.pipboyPassive)) g_paper = {};
+            // [Book] bNoteOnUi: the note where the projected Pip-Boy's screen goes ([Pipboy] fProjectedTop, fProjectedHeight), its own shape.
+            if (g_paper.drawOnly) g_paperShown = ui::CentredRect(s.pipboyTop, s.pipboyHeight, g_paper.aspect > 0 ? g_paper.aspect : 0.7f, a_aspect);
             // A backdrop if anything's up that doesn't have to keep the world in view. [Looks] bThirdPerson: your character's in front
             // of you in the Looks menu, not behind a dark panel (lkt1).
             // [Book] bWorld: the book's in the world behind the panel, which keeps only its buttons: no backdrop over it (zbk1: the book
             // greyed under it).
             g_backdrop = ui::NeedsPanel(MenusUp(), terminal::WorldMenus(s.worldMenus) + "," + s.noBackdropMenus + (LooksHeld() ? ",LooksMenu" : "") +
-                (book::WorldShown() ? ",BookMenu" : ""), s.panelOnlyForInput);
+                (book::WorldShown() || g_paper.drawOnly ? ",BookMenu" : ""), s.panelOnlyForInput);
         }
         // [UI] bConsoleSmallPanel: with only the console needing the panel, the panel is the console's part alone (sConsoleRegion,
         // which bConsoleFromScreen brings over the menus' layer), where it is on the whole panel; the world shows round it.
@@ -1347,6 +1355,28 @@ namespace ngvr::panel
                     EachStrip(screen, headPos, headRot, e, [&](const float (*q)[4], float u0, float u1) {
                         const float strip[4]{ part[0] + u0 * part[2], part[1], (u1 - u0) * part[2], part[3] };
                         return blit::DrawQuad(a_ctx, shown, a_eye, q, false, false, strip, 1.0f, false, ScreenTint());
+                    });
+                }
+            }
+            if (g_paper.drawOnly) {
+                // [Book] bNoteOnUi: the note's paper with no light on it, then its text over it by the text's alpha; the menu's buttons,
+                // in the flat picture, over both.
+                const ui::PanelPose paper = ui::SubPanel(g_pose, g_paperShown);
+                const float* c = g_paper.crop;
+                for (ID3D11Texture2D* const t : { g_paper.tex, g_paper.over }) {
+                    if (!t) continue;
+                    D3D11_TEXTURE2D_DESC td{};
+                    t->GetDesc(&td);
+                    const float tw = static_cast<float>(td.Width), th = static_cast<float>(td.Height);
+                    const float part[4]{ c[0] * tw, c[1] * th, (c[2] - c[0]) * tw, (c[3] - c[1]) * th };
+                    const bool blend = t == g_paper.over;
+                    // The paper's texture is sRGB (Note_d.dds, BC3 sRGB: ntV1's paper came out dark read as it is): encoded back, as the
+                    // eyes hold encoded colour.
+                    const bool srgb = td.Format == DXGI_FORMAT_BC1_UNORM_SRGB || td.Format == DXGI_FORMAT_BC2_UNORM_SRGB || td.Format == DXGI_FORMAT_BC3_UNORM_SRGB ||
+                                      td.Format == DXGI_FORMAT_BC7_UNORM_SRGB || td.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || td.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+                    EachStrip(paper, headPos, headRot, e, [&](const float (*q)[4], float u0, float u1) {
+                        const float strip[4]{ part[0] + u0 * part[2], part[1], (u1 - u0) * part[2], part[3] };
+                        return blit::DrawQuad(a_ctx, t, a_eye, q, blend, false, strip, 1.0f, srgb);
                     });
                 }
             }

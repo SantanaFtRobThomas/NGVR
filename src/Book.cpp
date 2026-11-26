@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <d3d11.h>
 #include <cstring>
 #include <format>
 #include <mutex>
@@ -57,6 +58,11 @@ namespace ngvr::book
         bool                          g_quadOn = false;
         math::Vec3                    g_quad[4];
         std::atomic<bool>             g_noteText{ false };
+        // [Book] bNoteOnUi: the note on the panel. The page's texture (the paper), held while it's up; its shape's width over its height.
+        std::atomic<bool>             g_ui{ false };
+        bool                          g_uiFrozen = false;
+        ID3D11Texture2D*              g_paper = nullptr;   // under g_quadMutex
+        float                         g_pageAspect = 0;
 
         // The page's four corners as its texture has them: the points nearest the corners of the span of its texture coordinates.
         bool ReadPage(RE::NiAVObject* a_page)
@@ -164,6 +170,13 @@ namespace ngvr::book
             g_pageRead = g_pageOk = false;
             g_copyPage.reset();
             NoteQuadOff();
+            g_uiFrozen = false;
+            if (g_ui.exchange(false)) REX::INFO("book: the note off the panel: {} ([Book] bNoteOnUi)", a_why);
+            {
+                std::scoped_lock l(g_quadMutex);
+                if (g_paper) g_paper->Release();
+                g_paper = nullptr;
+            }
             if (g_shown.exchange(false)) REX::INFO("book: the book in the world taken away: {} ([Book] bWorld)", a_why);
         }
 
@@ -218,6 +231,62 @@ namespace ngvr::book
                 ui->freezeFramePause);
         }
 
+        // The texture a shape's material draws as its colour: its lighting shader's diffuse, as the terminal's glass has it (Terminal.cpp).
+        ID3D11Texture2D* PaperOf(RE::NiAVObject* a_page, std::string& a_said)
+        {
+            auto* const geometry = a_page ? a_page->IsGeometry() : nullptr;
+            auto* const property = geometry ? geometry->properties[1].get() : nullptr;
+            auto* const lighting = property ? netimmerse_cast<RE::BSLightingShaderProperty*>(property) : nullptr;
+            auto* const material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
+            auto* const texture = material ? material->diffuseTexture.get() : nullptr;
+            auto* const renderer = texture ? texture->rendererTexture : nullptr;
+            auto* const tex = renderer ? reinterpret_cast<ID3D11Texture2D*>(renderer->texture) : nullptr;
+            if (!tex) {
+                a_said = !property ? "no shader" : !lighting ? "not a lighting shader" : !material ? "no material" : !texture ? "no diffuse texture" : "a texture not loaded";
+                return nullptr;
+            }
+            D3D11_TEXTURE2D_DESC d{};
+            tex->GetDesc(&d);
+            a_said = std::format("'{}', {}x{} format {} with {} mip level(s)", texture->name.c_str(), d.Width, d.Height, static_cast<int>(d.Format), d.MipLevels);
+            return tex;
+        }
+
+        // [Book] bNoteOnUi: a note on the panel. The world drawn behind the menu and its model hidden, as with bNoteText, but no copy in
+        // the world: the page's texture and its text drawn on the panel by Stereo.cpp's PipboyScreen. A page that can't be read leaves
+        // the note to the game.
+        void NoteOnUiTick(RE::IMenu* a_menu, RE::NiAVObject* a_model)
+        {
+            if (!g_pageRead) {
+                g_pageRead = true;
+                auto* const r = BookRenderer();
+                auto* const page = r ? FindPage(a_model, r->screenGeomName) : nullptr;
+                g_pageOk = page && ReadPage(page);
+                if (!g_pageOk) {
+                    REX::WARN("book: the note's page couldn't be read: the note is left to the game ([Book] bNoteOnUi)");
+                    return;
+                }
+                const float w = math::Length(math::Sub(g_pageLocal[1], g_pageLocal[0])), h = math::Length(math::Sub(g_pageLocal[2], g_pageLocal[0]));
+                std::string said;
+                ID3D11Texture2D* const paper = PaperOf(page, said);
+                {
+                    std::scoped_lock l(g_quadMutex);
+                    if (g_paper) g_paper->Release();
+                    g_paper = paper;
+                    if (g_paper) g_paper->AddRef();
+                    g_pageAspect = h > 0 ? w / h : 0.7f;
+                }
+                REX::INFO("book: the note on the panel, {:.1f} by {:.1f} units, its paper {} ([Book] bNoteOnUi)", w, h, paper ? said : "not found (" + said + "): its text alone");
+            }
+            if (!g_pageOk) return;
+            if (!g_uiFrozen) {
+                g_uiFrozen = true;
+                SetFreeze(a_menu, true);
+            }
+            if (!a_model->GetAppCulled()) a_model->SetAppCulled(true);
+            g_noteText = true;   // the text kept from target 19 (Stereo.cpp's BookTextBind)
+            g_ui = true;
+        }
+
         void AfterAdvance(RE::IMenu* a_menu)
         {
             const auto& s = GetSettings();
@@ -231,7 +300,7 @@ namespace ngvr::book
                 }
                 return;
             }
-            if ((s.bookNoteOnPanel || s.bookNoteText) && !g_noteChecked) {
+            if ((s.bookNoteOnPanel || s.bookNoteText || s.bookNoteOnUi) && !g_noteChecked) {
                 g_noteChecked = true;
                 auto* const r = BookRenderer();
                 auto* const page = r ? FindPage(model, r->screenGeomName) : nullptr;
@@ -240,8 +309,13 @@ namespace ngvr::book
                 g_note = page && !featured;
                 REX::INFO("book: {:08X} has {} and {} featured item message: {} ([Book] bNoteOnPanel)", book ? book->GetFormID() : 0,
                     page ? std::format("the menu's page '{}'", page->name.c_str()) : std::string("no page"), featured ? "a" : "no",
-                    !g_note ? "copied into the world" : s.bookNoteText ? "a note, copied into the world with its text laid on its page ([Book] bNoteText)" :
+                    !g_note ? "copied into the world" : s.bookNoteOnUi ? "a note, on the panel ([Book] bNoteOnUi)" :
+                    s.bookNoteText ? "a note, copied into the world with its text laid on its page ([Book] bNoteText)" :
                     "a note, left to the game, its picture on the panel, where its text is drawn in both eyes");
+            }
+            if (g_note && s.bookNoteOnUi) {   // on the panel, or left to the game if its page can't be read
+                NoteOnUiTick(a_menu, model);
+                return;
             }
             if (g_note && !s.bookNoteText) return;
             if (!g_parent) {
@@ -347,6 +421,18 @@ namespace ngvr::book
     bool WorldShown() { return g_shown.load() && !g_failed.load(); }
 
     bool NoteTextWanted() { return g_noteText.load() && !g_failed.load(); }
+
+    bool NoteOnUi(ID3D11Texture2D*& a_paper, float (&a_uv)[4], float& a_aspect)
+    {
+        if (!g_ui.load() || g_failed.load()) return false;
+        std::scoped_lock l(g_quadMutex);
+        a_paper = g_paper;
+        for (int i = 0; i < 4; ++i) a_uv[i] = g_pageUv[i];
+        a_aspect = g_pageAspect;
+        return true;
+    }
+
+    bool NoteOnUiShown() { return g_ui.load() && !g_failed.load(); }
 
     bool NoteQuad(math::Vec3 (&a_corners)[4], float (&a_uv)[4])
     {

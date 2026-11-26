@@ -11,6 +11,8 @@
 
 #include "MathLogic.h"
 
+struct ID3D11Texture2D;
+
 namespace ngvr::book
 {
     void Install();      // BookMenu's AdvanceMovie, with [Book] bWorld
@@ -22,4 +24,10 @@ namespace ngvr::book
     // them, and the part of the texture the page shows (u0, v0, u1, v1); false with none.
     bool NoteTextWanted();
     bool NoteQuad(math::Vec3 (&a_corners)[4], float (&a_uv)[4]);
+
+    // [Book] bNoteOnUi: a note on the panel, as a projected terminal's screen is: its paper, the page's own texture with no light on it,
+    // and its text over it, the part of each the page spans (a_uv: u0, v0, u1, v1), a_aspect the page's width over its height. The paper
+    // may be null (its texture not found): the text alone then. Present thread. NoteOnUiShown: such a note is up (any thread).
+    bool NoteOnUi(ID3D11Texture2D*& a_paper, float (&a_uv)[4], float& a_aspect);
+    bool NoteOnUiShown();
 }
