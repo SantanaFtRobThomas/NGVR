@@ -2,6 +2,8 @@
 #pragma once
 #include "HandLogic.h"
 
+#include <string>
+
 namespace RE { class NiAVObject; }
 
 namespace ngvr::reload
@@ -53,4 +55,9 @@ namespace ngvr::reload
     // Nothing is held across a load, and what guns held is the save's to say.
     void OnLoadStarting();
     void OnLoadDone();
+
+    // [Debug] bLogGraphEvents: the equipped gun's own animation graph (the first-person weapon slot's): its iWeaponCharge, fPercent and
+    // fTarget, as the Laser Musket's effect graph keeps them, and its model's controller sequences playing and its lights' dimmers. Empty
+    // with no gun graph. Game thread only.
+    std::string GunGraphState();
 }

@@ -547,6 +547,7 @@ namespace ngvr
             s.reloadCrankReachCm = std::clamp(r.getFloat("Reload", "fCrankReachCm", s.reloadCrankReachCm), 1.0f, 50.0f);
             s.reloadCrankRadiusCm = std::clamp(r.getFloat("Reload", "fCrankRadiusCm", s.reloadCrankRadiusCm), 0.1f, 20.0f);
             s.reloadCrankSound = r.getString("Reload", "sCrankSound", s.reloadCrankSound);
+            s.reloadCrankTellsGraph = r.getBool("Reload", "bCrankTellsGraph", s.reloadCrankTellsGraph);
             s.reloadLearnBreeches = r.getBool("Reload", "bLearnBreeches", s.reloadLearnBreeches);
             s.reloadLearnSeconds = std::clamp(r.getFloat("Reload", "fLearnSeconds", s.reloadLearnSeconds), 1.0f, 30.0f);
             s.reloadLearnTurnDegrees = std::clamp(r.getFloat("Reload", "fLearnTurnDegrees", s.reloadLearnTurnDegrees), 5.0f, 170.0f);
@@ -1816,6 +1817,7 @@ namespace ngvr
             s.wherePipboyModels = r.getBool("Debug", "bWherePipboyModels", s.wherePipboyModels);
             s.logMenuSounds = r.getBool("Debug", "bLogMenuSounds", s.logMenuSounds);
             s.logRolloverColours = r.getBool("Debug", "bLogRolloverColours", s.logRolloverColours);
+            s.logGraphEvents = r.getBool("Debug", "bLogGraphEvents", s.logGraphEvents);
             s.borrowAoKeepFill = r.getBool("Debug", "bBorrowAoKeepFill", s.borrowAoKeepFill);
             s.logRenderers = r.getBool("Debug", "bLogRenderers", s.logRenderers);
             s.traceUiLists = r.getBool("Debug", "bTraceUiLists", s.traceUiLists);

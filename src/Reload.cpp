@@ -6,6 +6,7 @@
 // Threads, as Physics does it: the rules, the count and the sounds run on the game's update thread, from where the controllers have the hands. The nodes are written on the render thread once the hands are
 // placed, from what's published here, so what's in the left hand follows it exactly.
 #include "Reload.h"
+#include "AimBlock.h"
 #include "Forever.h"
 #include "Rays.h"
 #include "MenuRef.h"
@@ -1082,6 +1083,52 @@ namespace ngvr::reload
             });
         }
 
+        // The Laser Musket's effect graph (LaserMusketWeaponFXHKB): its GunFrontPartsSM states set fTarget (0 in FrontLowPowerState, 1 in
+        // FrontMidPowerState and FrontIdleState), and in its ChargingState a BSInterpValueModifier carries fPercent to fTarget, so these
+        // two say which state it's in and whether it charges.
+        std::string GunGraphStateOf(RE::IAnimationGraphManagerHolder* a_holder)
+        {
+            if (!a_holder) return {};
+            std::int32_t charge = -1;
+            float percent = -1, target = -1;
+            const bool c = a_holder->GetGraphVariableImplInt(RE::BSFixedString("iWeaponCharge"), charge);
+            const bool p = a_holder->GetGraphVariableImplFloat(RE::BSFixedString("fPercent"), percent);
+            const bool t = a_holder->GetGraphVariableImplFloat(RE::BSFixedString("fTarget"), target);
+            if (!c && !p && !t) return {};
+            return std::format("iWeaponCharge {} fPercent {:.2f} fTarget {:.2f}", c ? std::to_string(charge) : std::string("none"), p ? percent : -1.0f, t ? target : -1.0f);
+        }
+
+        // [Reload] bCrankTellsGraph: the gun's own graph told its charge, then a_events, on the main thread as TellGunGraph. The Laser Musket's
+        // graph (Effects\EffectBehaviors\LaserMusketWeaponFXHKB) turns iWeaponCharge into its model's sequences with an
+        // EventsFromRangeModifier: MusketFXOff with none, MusketFXLowPower from 1 (lmv3, the game's own reload), then Mid and High. It refuses
+        // ReloadComplete outside the game's reload state.
+        void TellGunGraphCharge(int a_charge, std::vector<std::string> a_events)
+        {
+            auto* const task = F4SE::GetTaskInterface();
+            if (!task) return;
+            task->AddTask([a_charge, events = std::move(a_events)] {
+                auto* const player = RE::PlayerCharacter::GetSingleton();
+                if (!player) return;
+                const RE::BSFixedString charge("iWeaponCharge");
+                std::string said;
+                for (auto* const biped : { player->firstPersonBipedAnim.get(), player->biped.get() }) {
+                    if (!biped) continue;
+                    for (auto slot = static_cast<std::uint32_t>(RE::BIPED_OBJECT::kWeaponHand); slot < static_cast<std::uint32_t>(RE::BIPED_OBJECT::kTotal); ++slot) {
+                        auto* const holder = biped->object[slot].objectGraphManager.get();
+                        if (!holder) continue;
+                        const bool set = holder->SetGraphVariableInt(charge, a_charge);
+                        std::int32_t now = -1;
+                        const bool read = holder->GetGraphVariableImplInt(charge, now);
+                        said += std::format(" {}{}: {}", biped == player->biped.get() ? "third person " : "first person ", slot,
+                            set ? (read ? std::format("reads {}", now) : std::string("set")) : std::string("refused"));
+                        for (const auto& e : events) said += holder->NotifyAnimationGraphImpl(RE::BSFixedString(e.c_str())) ? " " + e : " " + e + " refused";
+                        if (const auto state = GunGraphStateOf(holder); !state.empty()) said += " (" + state + ")";
+                    }
+                }
+                if (GetSettings().reloadLog) REX::INFO("reload: the gun's graph told its charge, {} ([Reload] bCrankTellsGraph):{}", a_charge, said.empty() ? std::string(" no gun graph") : said);
+            });
+        }
+
         // ---- The game's reload ----
         // Each of the places that starts one calls PlayerControls::DoAction (0x140dda940) with the reload action. See HANDOFF for which is which.
         using DoActionFn = bool(void*, int, int);
@@ -1226,6 +1273,34 @@ namespace ngvr::reload
     bool OwnsOffHand() { return g_owns; }
     bool OwnsOffTrigger() { return g_ownsTrigger; }
 
+    std::string GunGraphState()
+    {
+        auto* const player = RE::PlayerCharacter::GetSingleton();
+        auto* const biped = player ? player->firstPersonBipedAnim.get() : nullptr;
+        if (!biped) return {};
+        for (auto slot = static_cast<std::uint32_t>(RE::BIPED_OBJECT::kWeaponHand); slot < static_cast<std::uint32_t>(RE::BIPED_OBJECT::kTotal); ++slot) {
+            auto state = GunGraphStateOf(biped->object[slot].objectGraphManager.get());
+            if (state.empty()) continue;
+            // What the graph drives on the model (the Laser Musket's NiControllerManager sequences MusketFXOff, MusketFXLowPower, Mid and
+            // High, and its core light): the sequences not inactive, with their time, and each light's dimmer.
+            std::string model;
+            const auto visit = [&](auto&& a_self, RE::NiAVObject* a_object) -> void {
+                if (!a_object) return;
+                for (auto* c = a_object->controllers.get(); c; c = c->next.get())
+                    if (auto* const manager = netimmerse_cast<RE::NiControllerManager*>(c))
+                        for (std::uint16_t i = 0; i < manager->GetSequenceCount(); ++i)
+                            if (auto* const q = manager->GetSequenceAt(i); q && q->state.underlying() != 0)
+                                model += std::format(" '{}' {} at {:.2f} weight {:.2f};", q->name.c_str(), q->state.underlying(), q->lastTime, q->seqWeight);
+                if (auto* const light = netimmerse_cast<RE::NiLight*>(a_object)) model += std::format(" light '{}' dimmer {:.2f};", a_object->name.c_str(), light->dimmer);
+                if (auto* const n = a_object->IsNode())
+                    for (auto& child : n->children) a_self(a_self, child.get());
+            };
+            visit(visit, biped->object[slot].partClone.get());
+            return model.empty() ? state : state + "; the model:" + model;
+        }
+        return {};
+    }
+
     void Update()
     {
         const auto& s = GetSettings();
@@ -1237,6 +1312,7 @@ namespace ngvr::reload
         auto* const player = RE::PlayerCharacter::GetSingleton();
         auto* const ui = RE::UI::GetSingleton();
         g_ejectLive = false;
+        if (s.logGraphEvents && player) aimblock::HookGraphEvents();   // [Debug] bLogGraphEvents
         static const RE::BSFixedString& s_loadingMenu = Forever<RE::BSFixedString>("LoadingMenu");
         if (!s.reloadEnabled || !player || !ui || g_loading || menus::IsOpen(ui, s_loadingMenu) || !hands::GunOut()) {
             if (g_serial) Forget();
@@ -1401,12 +1477,14 @@ namespace ngvr::reload
                 player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(a_count));
                 count = g_crankLast = g_said = a_count;
             };
+            static int s_graphCharge = -1;   // [Reload] bCrankTellsGraph: the charge the gun's graph was last told
             if (g_crankFor != g_serial) {
                 g_crankFor = g_serial;
                 g_crankState = {};
                 g_crankSettle = 0;
                 g_crankLast = g_said = count;
                 g_zeroed = 0;
+                s_graphCharge = -1;
                 if (s.reloadKeepCount)
                     if (const auto found = g_kept.find(g_form); found != g_kept.end() && found->second.ammo == g_ammo) {
                         const int gave = count;
@@ -1461,6 +1539,13 @@ namespace ngvr::reload
                     count, g_capacity, carriedNow());
             }
             if (cs.letGo) REX::INFO("reload: the crank let go, {:.0f} degrees past its last whole turn", g_crankState.turned);
+            if (s.reloadCrankTellsGraph && count != s_graphCharge) {
+                // As the game's own reload: ReloadComplete with each charge the crank adds (its graph event after each turn, lmv1).
+                std::vector<std::string> events;
+                if (s_graphCharge >= 0 && count > s_graphCharge) events.emplace_back("ReloadComplete");
+                s_graphCharge = count;
+                TellGunGraphCharge(count, std::move(events));
+            }
             Wanted out;
             out.crankDegrees = g_crankState.total;
             out.crankAxis = parts.crankAxis;

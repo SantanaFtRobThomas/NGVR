@@ -5,4 +5,6 @@ namespace ngvr::aimblock
 {
     // Hooks AttackBlockHandler's button events. At plugin load; the setting is read at each press.
     void Install();
+    // The player's animation graph events hooked, once the player exists: for [Melee] bLogBlock and [Debug] bLogGraphEvents.
+    void HookGraphEvents();
 }

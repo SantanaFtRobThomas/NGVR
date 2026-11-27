@@ -171,6 +171,7 @@ namespace ngvr
         bool        wherePipboyModels = true;  // [Debug] bWherePipboyModels (dev): with bWhereOnF10, each Pip-Boy mesh's hidden, fade and alpha too
         bool        logMenuSounds = false;     // [Debug] bLogMenuSounds (dev): every UIUtils::PlayMenuSound name, for tests
         bool        logRolloverColours = false; // [Debug] bLogRolloverColours (dev): the HUD rollover's colours as it changes
+        bool        logGraphEvents = false;    // [Debug] bLogGraphEvents (dev): every animation graph event the player's sink gets, for tests
         bool        atomicMenuRef = true;   // [Debug] bAtomicMenuRef: 0 = NGVR takes its references to menus as CommonLibF4 does, unlocked, test only (MenuRef.h)
         bool        logStretch = false;     // [Debug] bLogStretch: in VATS, once a second, how far the nearby actors' cloth bones (hair) reach from their heads
         bool        logRenderers = false;   // [Debug] bLogRenderers: each named Interface3D renderer's target and modes, as they change
@@ -474,6 +475,7 @@ namespace ngvr
         float       reloadCrankReachCm = 10;      // the left grip this near the crank's pivot takes it
         float       reloadCrankRadiusCm = 1.5f;   // the hand nearer the crank's axis than this doesn't turn it
         std::string reloadCrankSound;             // played for each charge, a sound form; blank = the gun's magazine in sound (sSounds, sGunSounds)
+        bool        reloadCrankTellsGraph = true;  // bCrankTellsGraph: the gun's own graph told its charge (iWeaponCharge) and ReloadComplete with each charge
         bool        reloadLearnBreeches = false;  // a gun the game reloads, without a magazine or a breech known, is watched through its reload: what turns, what comes out and goes back, saved as its sBreech in NGVR-Weapons.ini
         float       reloadLearnSeconds = 6;       // how long it's watched from the reload's start
         float       reloadLearnTurnDegrees = 20;  // the least an opener turns

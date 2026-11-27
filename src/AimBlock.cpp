@@ -3,6 +3,7 @@
 #include "CallSite.h"
 #include "EquippedWeapon.h"
 #include "Config.h"
+#include "Reload.h"
 
 #include <chrono>
 #include <string_view>
@@ -64,22 +65,29 @@ namespace ngvr::aimblock
                     std::chrono::duration<float>(now - g_graphLogFrom).count(), a_event.tag.c_str(), a_event.payload.c_str(), player && player->GetBlocking() ? 1 : 0,
                     player && player->wantBlocking ? 1 : 0);
             }
+            static int s_logged = 0;
+            if (GetSettings().logGraphEvents && s_logged < 3000) {
+                ++s_logged;
+                // With the gun's own graph's state where it has one (the Laser Musket's charge, reload::GunGraphState).
+                const auto gun = reload::GunGraphState();
+                REX::INFO("graph: '{}' ('{}'){} ([Debug] bLogGraphEvents)", a_event.tag.c_str(), a_event.payload.c_str(), gun.empty() ? std::string() : "; the gun's graph: " + gun);
+            }
             return g_graphEventOld(a_this, a_event, a_source);
         }
 
         // Once, at the first press: the player exists by then. Its vtable for that base is read off the object.
-        void HookGraphEvents(RE::PlayerCharacter* a_player)
+        void HookGraphEventsOf(RE::PlayerCharacter* a_player)
         {
             static bool s_tried = false;
             if (s_tried || !a_player) return;
             s_tried = true;
             auto** const vtable = *reinterpret_cast<void***>(reinterpret_cast<std::uintptr_t>(a_player) + 0x38);
             std::uint32_t old = 0;
-            if (!REX::W32::VirtualProtect(&vtable[1], sizeof(void*), 0x04, &old)) { REX::WARN("aim: bLogBlock: couldn't hook the player's graph events"); return; }
+            if (!REX::W32::VirtualProtect(&vtable[1], sizeof(void*), 0x04, &old)) { REX::WARN("aim: couldn't hook the player's graph events ([Melee] bLogBlock, [Debug] bLogGraphEvents)"); return; }
             g_graphEventOld = reinterpret_cast<GraphEvent_t*>(vtable[1]);
             vtable[1] = reinterpret_cast<void*>(&HookedGraphEvent);
             REX::W32::VirtualProtect(&vtable[1], sizeof(void*), old, &old);
-            REX::INFO("aim: bLogBlock: the player's graph events hooked (vtable {:#x})", reinterpret_cast<std::uintptr_t>(vtable) - REX::FModule::GetExecutingModule().GetBaseAddress());
+            REX::INFO("aim: the player's graph events hooked (vtable {:#x}) ([Melee] bLogBlock, [Debug] bLogGraphEvents)", reinterpret_cast<std::uintptr_t>(vtable) - REX::FModule::GetExecutingModule().GetBaseAddress());
         }
 
         bool ActionPress(void* a_this, std::uint32_t a_index, std::uint32_t a_how) { return LoggedAction(0, a_this, a_index, a_how); }
@@ -106,7 +114,7 @@ namespace ngvr::aimblock
                 // [Melee] bBlocks=0: with fists or a melee weapon out the event is the block, kept from the game as a gun's aim is.
                 const auto& set = GetSettings();
                 if (set.meleeLogBlock && fresh) {
-                    HookGraphEvents(player);
+                    HookGraphEventsOf(player);
                     g_actLogged = g_graphLogged = 0;   // the caps are each press's
                     g_graphLogFrom = std::chrono::steady_clock::now();
                     g_graphLogUntil = g_graphLogFrom + std::chrono::seconds(4);
@@ -141,6 +149,8 @@ namespace ngvr::aimblock
             (*g_hook)(a_this, a_event);
         }
     }
+
+    void HookGraphEvents() { HookGraphEventsOf(RE::PlayerCharacter::GetSingleton()); }
 
     void Install()
     {

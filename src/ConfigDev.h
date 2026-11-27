@@ -66,6 +66,7 @@ namespace ngvr::config
         "Debug.bWherePipboyModels",
         "Debug.bLogMenuSounds",
         "Debug.bLogRolloverColours",
+        "Debug.bLogGraphEvents",
         "Debug.bTraceWaits",
         "Debug.bTraceVisQuery",
         "Debug.bTraceCull",
