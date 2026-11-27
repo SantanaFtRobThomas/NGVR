@@ -391,6 +391,7 @@ namespace ngvr
             s.meleePowerAttackEvent = r.getString("Melee", "sPowerAttackEvent", s.meleePowerAttackEvent);
             s.meleeBash = r.getBool("Melee", "bBashSwings", s.meleeBash);
             s.meleeGunGripBash = r.getBool("Melee", "bGunGripBash", s.meleeGunGripBash);
+            s.meleeAwayGripBash = r.getBool("Melee", "bAwayGripBash", s.meleeAwayGripBash);
             s.meleeBlocks = r.getBool("Melee", "bBlocks", s.meleeBlocks);
             s.meleeLogBlock = r.getBool("Melee", "bLogBlock", s.meleeLogBlock);
             s.raiseToBlock = r.getBool("Melee", "bRaiseToBlock", s.raiseToBlock);

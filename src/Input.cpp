@@ -390,7 +390,10 @@ namespace ngvr
             // fist4) and with a melee weapon its shove. Under bNoNativeHit either lands nothing, and still uses action points.
             // [Melee] bGunGripBash=0: with a gun out its bash is the swing's alone ([Melee] bGunBash), not the grip's (the play test, 2026-11-14).
             const bool gunNoBash = !s.meleeGunGripBash && hands::GunOut() && !hands::SwungOut();
-            const bool noBash = (meleeOut && !s.meleeBash) || gunNoBash;
+            // [Melee] bAwayGripBash=0: nor with nothing out, where the game's bash draws the weapon: a grip the grab has nothing for did that
+            // (the user's play test of 27 November).
+            const bool awayNoBash = !s.meleeAwayGripBash && !hands::GunOut() && !hands::SwungOut() && !hands::FistsOut();
+            const bool noBash = (meleeOut && !s.meleeBash) || gunNoBash || awayNoBash;
             static bool s_noBashSaid = false;
             if (noBash != s_noBashSaid) {
                 REX::INFO("input: the bash {} the game", noBash ? "is kept from" : "goes to");
