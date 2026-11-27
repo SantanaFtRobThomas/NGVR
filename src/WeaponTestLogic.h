@@ -352,6 +352,25 @@ namespace ngvr::weapontest::logic
         return -1;
     }
 
+    // [WeaponTest] bResume: where the next-gun key starts in a new session once the queue's done. After the gun of the last verdict given
+    // by name (not from the queue; the file keeps them in the order given), the first gun with no verdict on any config, wrapping round.
+    // -1 when there's no verdict by name or every gun has one. The place was kept only in memory: on 2026-11-27 the key built the Acid
+    // Soaker, the gun after the 10mm in hand, when the user's last verdict by name was the Junk Jet's, 28 of 57.
+    inline int ResumeGun(const std::vector<Gun>& a_guns, const std::vector<Result>& a_results)
+    {
+        const int n = static_cast<int>(a_guns.size());
+        int last = -1;
+        for (auto r = a_results.rbegin(); r != a_results.rend() && last < 0; ++r)
+            for (int i = 0; i < n && r->queue.empty(); ++i)
+                if (a_guns[i].key == r->weapon) { last = i; break; }
+        if (last < 0) return -1;
+        for (int k = 1; k < n; ++k) {
+            const int i = (last + k) % n;
+            if (std::ranges::none_of(a_results, [&](const Result& a_r) { return a_r.weapon == a_guns[i].key; })) return i;
+        }
+        return -1;
+    }
+
     inline int PendingCount(const std::vector<Queued>& a_queue, const std::set<std::string>& a_done)
     {
         return static_cast<int>(std::count_if(a_queue.begin(), a_queue.end(), [&](const Queued& q) { return !a_done.contains(q.id); }));

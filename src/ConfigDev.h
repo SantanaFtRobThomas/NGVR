@@ -344,6 +344,7 @@ namespace ngvr::config
         "WeaponTest.bWrapLines",
         "WeaponTest.bRedraw",
         "WeaponTest.bQueueEndStops",
+        "WeaponTest.bResume",
         "WeaponTest.sFolder",
         "WeaponTest.sScopeSlot",
         "WeaponTest.sMagazineSlot",

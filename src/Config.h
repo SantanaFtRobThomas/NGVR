@@ -1455,6 +1455,7 @@ namespace ngvr
         bool        weaponTestWrapLines = true;                 // bWrapLines: a line wider than the panel wraps, not shrinks the text
         bool        weaponTestRedraw = true;                    // bRedraw: a gun built with one drawn is put away and drawn again
         bool        weaponTestQueueEndStops = true;             // bQueueEndStops: the next-gun key after the last queued config says so, builds nothing
+        bool        weaponTestResume = true;                    // bResume: by name on from the last by name; a session's first after the last verdict by name
         std::string weaponTestFolder = "NGVR-WeaponTest";       // sFolder: under Data\F4SE\Plugins, or a full path
         std::string weaponTestScopeSlot = "ap_gun_Scope";       // sScopeSlot: the attach point's editor ID
         std::string weaponTestMagazineSlot = "ap_gun_Mag";      // sMagazineSlot

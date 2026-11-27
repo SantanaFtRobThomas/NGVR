@@ -155,6 +155,20 @@ int main()
         CHECK(NextPending(q, doneIds, "") == -1);
         CHECK(PendingCount(q, doneIds) == 0);
     }
+    {   // Where a new session's next-gun key starts: after the last verdict given by name, the first gun with none.
+        std::vector<Gun> guns(6);
+        for (int i = 0; i < 6; ++i) guns[i].key = "g" + std::to_string(i);
+        const auto result = [](const char* a_weapon, const char* a_queue) { Result r; r.weapon = a_weapon; r.queue = a_queue; return r; };
+        CHECK(ResumeGun(guns, {}) == -1);
+        CHECK(ResumeGun(guns, { result("g3", "q1") }) == -1);                                     // from the queue only
+        CHECK(ResumeGun(guns, { result("g1", ""), result("g2", "") }) == 3);
+        CHECK(ResumeGun(guns, { result("g1", ""), result("g2", ""), result("g3", "q1") }) == 4);   // g3 judged from the queue: passed
+        CHECK(ResumeGun(guns, { result("g2", ""), result("g1", "") }) == 3);                      // the last given, not the furthest
+        CHECK(ResumeGun(guns, { result("g0", ""), result("g4", ""), result("g5", "") }) == 1);    // round to the start
+        CHECK(ResumeGun(guns, { result("g9", ""), result("g4", "") }) == 5);
+        CHECK(ResumeGun(guns, { result("g4", ""), result("g9", "") }) == 5);                      // a gun gone from the catalog: the one before
+        CHECK(ResumeGun(guns, { result("g0", ""), result("g1", ""), result("g2", ""), result("g3", ""), result("g4", ""), result("g5", "") }) == -1);
+    }
     {   // The panel's lines.
         Shown s;
         s.gunName = "10mm Pistol";

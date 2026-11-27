@@ -76,6 +76,7 @@ namespace ngvr::weapontest
         RE::BGSKeyword*     g_magSlot = nullptr;
         int                 g_gun = -1, g_scope = 0, g_mag = 0;
         std::string         g_queueId;            // the queue entry what's in hand came from
+        int                 g_byNameAt = -1;      // [WeaponTest] bResume: the gun the next-gun key or `gun` last put in hand by name this session
         std::vector<L::Queued> g_queue;
         std::set<std::string> g_queueBad;          // queued configs whose gun, scope or magazine isn't in the catalog: passed over
         std::filesystem::file_time_type g_queueTime{};
@@ -1026,11 +1027,23 @@ namespace ngvr::weapontest
                     Busy(std::format("{}the queue's all judged: {} again for the next gun by name", marked > 0 ? "OK'd; " : "", GetSettings().weaponTestKeyWeapon));
                     said = "the queue's all judged";
                 } else {
-                    if (g_gun < 0 && TakeFromHand()) {}
-                    g_gun = g_gun < 0 ? 0 : L::Next(g_gun, g_guns.size());
+                    // [WeaponTest] bResume: by name, on from the last gun put in hand by name, not from a queued one; the session's first
+                    // goes on from the results file, not from the gun in hand.
+                    const bool resumeOn = GetSettings().weaponTestResume;
+                    const int resume = resumeOn && g_byNameAt < 0 ? L::ResumeGun(g_guns, g_results) : -1;
+                    if (resume >= 0) {
+                        REX::INFO("weapon test: on from the last verdict given by name, at {}, {} of {}: the first gun after it with none ([WeaponTest] bResume)",
+                            g_guns[resume].name, resume + 1, g_guns.size());
+                        g_gun = resume;
+                    } else {
+                        if (resumeOn && g_byNameAt >= 0) g_gun = g_byNameAt;
+                        else if (g_gun < 0 && TakeFromHand()) {}
+                        g_gun = g_gun < 0 ? 0 : L::Next(g_gun, g_guns.size());
+                    }
+                    g_byNameAt = g_gun;
                     g_scope = g_mag = 0;
                     g_queueId.clear();
-                    said = BuildNow() ? "built the next gun" : "not built: " + g_busy;
+                    said = BuildNow() ? (resume >= 0 ? "built the first gun with no verdict" : "built the next gun") : "not built: " + g_busy;
                 }
                 break;
             }
@@ -1198,7 +1211,7 @@ namespace ngvr::weapontest
             if (found < 0) return "no gun " + rest + " in the catalog";
             g_engaged = true;
             NoteSeen();
-            g_gun = found;
+            g_gun = g_byNameAt = found;
             g_scope = g_mag = 0;
             g_queueId.clear();
             const bool built = BuildNow();
