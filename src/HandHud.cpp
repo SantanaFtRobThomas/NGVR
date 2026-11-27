@@ -792,6 +792,7 @@ namespace ngvr::handhud
         // it opens), and the offset goes from there.
         struct StageMoved { double x = 0, y = 0, setX = 0, setY = 0; bool known = false; };
         std::map<std::string, StageMoved> g_stageMoved;
+        std::set<std::string> g_stageHidden;   // sStageHide: menu.element hidden by MoveOnStage
         void MoveOnStage(Scaleform::GFx::Movie* a_movie, const Settings::HudPiece& a_piece)
         {
             if (!a_movie || (a_piece.stageMove[0] == 0 && a_piece.stageMove[1] == 0)) return;
@@ -813,6 +814,16 @@ namespace ngvr::handhud
                 v.SetMember("x", toX);
                 v.SetMember("y", toY);
             }
+            // sStageHide: hidden while they're moved, and given back with them (PutBackOnStage).
+            for (const auto& element : a_piece.stageHide) {
+                GV v, shown;
+                if (!Find(a_movie, element, v) || !v.GetMember("visible", &shown) || !shown.IsBoolean() || !shown.GetBoolean()) continue;
+                GV off(false);
+                v.SetMember("visible", off);
+                g_stageHidden.insert(a_piece.menu + "." + element);
+                static int s_lines = 0;
+                if (s_lines++ < 10) REX::INFO("hand HUD: {}'s {} hidden while its elements are moved on the stage ([HandHud.{}] sStageHide)", a_piece.name, element, a_piece.name);
+            }
         }
         // A piece that doesn't cut this reading has its elements put back where the game had them, so what stays on the overlay is
         // where the game draws it.
@@ -830,6 +841,13 @@ namespace ngvr::handhud
                 GV backX(m.x), backY(m.y);
                 v.SetMember("x", backX);
                 v.SetMember("y", backY);
+            }
+            for (const auto& element : a_piece.stageHide) {
+                if (!g_stageHidden.erase(a_piece.menu + "." + element)) continue;
+                GV v;
+                if (!Find(a_movie, element, v)) continue;
+                GV on(true);
+                v.SetMember("visible", on);
             }
         }
 

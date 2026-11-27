@@ -1025,6 +1025,10 @@ namespace ngvr
                 // The level-up prompt's panel sits inside the notifications' box: a long notice ran under it, its end cut with the prompt
                 // (the user's play test of 26 November, item 1; lvR1). Moved down the stage, below that box and above the subtitles.
                 floatsInto(r.getString(section, "sStageMove", name == "Prompt" ? "0,400" : "0,0"), piece.stageMove, 2);
+                // FallUI draws the prompt's text a second time, as its shadow, in a sprite of its own beside the panel. It stayed where
+                // the panel had been when sStageMove moved it, on the overlay, fixed to the headset (the play test of 27 November; lvG1);
+                // moved with the panel, its sprite went but what it draws didn't (lvG2). So it's hidden while the panel's moved.
+                piece.stageHide = stringList(r.getString(section, "sStageHide", name == "Prompt" ? "FallUIShadow_textField" : ""));
                 s.hudPieces.push_back(std::move(piece));
             }
             s.hudInEyes = r.getBool("UI", "bHudInEyes", s.hudInEyes);

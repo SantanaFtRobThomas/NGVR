@@ -882,6 +882,7 @@ namespace ngvr
             bool  rest = false;                  // sElements=*: every element of its menu no other piece names, each that shows where it sits
             std::vector<std::string> leaveOnOverlay;   // sLeaveOnOverlay: with sElements=*, elements it leaves on the overlay
             float stageMove[2]{};                // sStageMove: stage units its elements are moved by in their movie, out of another piece's box
+            std::vector<std::string> stageHide;  // sStageHide: elements hidden while those are moved (FallUI's shadow of the prompt, which stays put)
         };
         std::vector<HudPiece> hudPieces;
         std::string handHudEnemyName{ "TopCenterGroup_mc.EnemyHealthMeter_mc.DisplayText_tf" };   // [HandHud] sEnemyNameElement: the text field with the enemy's name
