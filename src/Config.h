@@ -476,6 +476,10 @@ namespace ngvr
         std::string reloadCovers = "fallout4.esm|0ff995:WeaponExtra1:80:-z,dlcnukaworld.esm|01a5be:WeaponExtra1:80:-z,fallout4.esm|0fe268:RailwayRifleLid:0:105:-x,fallout4.esm|221235:RailwayRifleLid:0:105:-x";   // sCovers: plugin|id:node:degrees:way, a cover opened while the magazine's out
         float       reloadCoverSeconds = 0.15f;   // fCoverSeconds: how long the cover takes to open or shut
         bool        reloadCoverOnEject = true;    // bCoverOnEject: a one-round gun's cover opened and shut by the eject button, its round in only while open
+        // sLatches: a cover the off hand turns open before the magazine comes out or goes in ("key:node:degrees:way", as sCovers)
+        std::string reloadLatches = "fallout4.esm|0e27bc:WeaponExtra2:50:-y,ccsbjfo4003-grenade.esl|000152:WeaponExtra2:50:-y";
+        float       reloadLatchReachCm = 8;       // fLatchReachCm: the off grip this near the latch's hinge takes it
+        float       reloadLatchOpenShare = 0.7f;  // fLatchOpenShare: turned this share of its way, it's open
         float       reloadCrankReachCm = 10;      // the left grip this near the crank's pivot takes it
         float       reloadCrankRadiusCm = 1.5f;   // the hand nearer the crank's axis than this doesn't turn it
         std::string reloadCrankSound;             // played for each charge, a sound form; blank = the gun's magazine in sound (sSounds, sGunSounds)

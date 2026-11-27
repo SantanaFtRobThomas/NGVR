@@ -156,6 +156,11 @@ namespace ngvr::reload
             bool          crank = false;
             Xform         crankOn;
             m::Vec3       crankAxis{ 1, 0, 0 };
+            // [Reload] sLatches: the latch's node on the gun, its origin the hinge, the axis it turns about in its own axes, and how far.
+            bool          latch = false;
+            Xform         latchOn;
+            m::Vec3       latchAxis{ 0, 0, 1 };
+            float         latchDegrees = 0;
         };
 
         // Where the render thread is to put them.
@@ -711,6 +716,9 @@ namespace ngvr::reload
             // [Reload] bCoverOnEject: the cover drawn open as the eject button has it, not by the magazine.
             bool          coverOnEject = false;
             bool          coverOpen = false;
+            // [Reload] sLatches: the latch drawn turned latchAngle (CrankTurn's) from its rest, as the off hand has it.
+            bool          latchOn = false;
+            float         latchAngle = 0;
             well::Memory  well;       // bCollide: where the game's thread last had the held magazine against the gun
         };
 
@@ -755,6 +763,11 @@ namespace ngvr::reload
         // [Reload] bCoverOnEject: this one-round gun's cover (sCovers) is opened and shut by the eject button, and is open now.
         bool          g_coverOnEject = false;
         bool          g_coverOpen = false;
+        // [Reload] sLatches: the latch in the off hand or not, how far it's turned from shut (CrankTurn's sense about its axis), and the hand's
+        // angle round its hinge last frame.
+        struct LatchState { bool held = false; float angle = 0, prev = 0; std::uint32_t serial = 0; };
+        LatchState    g_latch;
+        bool          g_latchOn = false;
         bool          g_extraRound = true;   // bExtraRoundInChamber, unless the gun's ammo is on sNoExtraRoundAmmo
         bool          g_cell = false;      // sCellWeapons: its magazine is a cell with no chamber
         bool          g_gameCount = false; // sGameCountWeapons: a cell whose seated count is the game's own reload's (a fusion core's charge)
@@ -912,6 +925,8 @@ namespace ngvr::reload
             a_wanted.inserts = g_ammoInserts;
             a_wanted.coverOnEject = g_coverOnEject;
             a_wanted.coverOpen = g_coverOnEject && g_coverOpen;
+            a_wanted.latchOn = g_latchOn;
+            a_wanted.latchAngle = g_latch.angle;
             std::scoped_lock l(g_mutex);
             g_wanted = a_wanted;
         }
@@ -957,6 +972,8 @@ namespace ngvr::reload
             g_manual = false;
             g_single = false;
             g_coverOnEject = g_coverOpen = false;
+            g_latchOn = false;
+            g_latch = {};
             g_cell = false;
             g_cellGun = false;
             g_wellMouth = 0;
@@ -2090,6 +2107,63 @@ namespace ngvr::reload
         const bool bolting = g_bolting;   // bWorkBolt
         in.cocking = cocking || bolting;
         in.emptyCounts = s.reloadEmptyTubeCounts;
+        // [Reload] sLatches: the off hand's grip near the latch's hinge takes it, and the hand going round the hinge's axis turns it, from shut
+        // to its open, and back; let go, it stays. With it short of fLatchOpenShare open the magazine doesn't come out or go in. The user's
+        // weapon test of 27 November: "It would be nice if the player had to move the 'latch' out of the way of the fusion core slot when
+        // reloading. Same goes for the baseball gun".
+        bool latchShut = false, atLatch = false;
+        g_latchOn = parts.latch && !g_single;
+        if (g_latchOn) {
+            if (g_latch.serial != g_serial) g_latch = { false, 0, 0, g_serial };
+            const m::Vec3 palm = hands::Apply(left, { s.reloadPalm, 0, 0 });
+            const m::Vec3 pivot = hands::Apply(gunFrame, parts.latchOn.t);
+            const float toLatch = m::Length(m::Sub(palm, pivot));
+            atLatch = toLatch <= s.reloadLatchReachCm * kUnitsPerCm;
+            const m::Vec3 axisOnGun = m::Mul(parts.latchOn.r, parts.latchAxis);
+            float degrees = 0;
+            const bool known = CrankAngle(hands::Apply(hands::Inverse(gunFrame), palm), parts.latchOn.t, axisOnGun,
+                s.reloadCrankRadiusCm * kUnitsPerCm / std::max(gunFrame.s, 0.01f), degrees);
+            const float lo = std::min(0.0f, parts.latchDegrees), hi = std::max(0.0f, parts.latchDegrees);
+            if (!g_latch.held && gripPressed && atLatch) {
+                g_latch.held = true;
+                g_latch.prev = degrees;
+                Pulse(0, 0.5f);
+                REX::INFO("reload: the latch taken, {:.1f} cm from its hinge, {:.0f} of its {:.0f} degrees open ([Reload] sLatches)", toLatch / kUnitsPerCm, g_latch.angle, parts.latchDegrees);
+            } else if (gripPressed && !g_latch.held && toLatch <= 3 * s.reloadLatchReachCm * kUnitsPerCm && s.reloadLog)
+                REX::INFO("reload: the grip missed the latch, {:.1f} cm from its hinge (it's taken within {:.0f})", toLatch / kUnitsPerCm, s.reloadLatchReachCm);
+            if (g_latch.held && !grip) {
+                g_latch.held = false;
+                REX::INFO("reload: the latch let go at {:.0f} of its {:.0f} degrees: {}", g_latch.angle, parts.latchDegrees,
+                    std::fabs(g_latch.angle) >= s.reloadLatchOpenShare * std::fabs(parts.latchDegrees) ? "open" : "shut");
+            }
+            if (g_latch.held && known) {
+                float d = degrees - g_latch.prev;
+                while (d > 180) d -= 360;
+                while (d < -180) d += 360;
+                g_latch.prev = degrees;
+                const float was = g_latch.angle;
+                g_latch.angle = std::clamp(g_latch.angle + d, lo, hi);
+                const bool openNow = std::fabs(g_latch.angle) >= s.reloadLatchOpenShare * std::fabs(parts.latchDegrees);
+                if (openNow != (std::fabs(was) >= s.reloadLatchOpenShare * std::fabs(parts.latchDegrees))) {
+                    Pulse(0, 0.6f);
+                    REX::INFO("reload: the latch turned {} ({:.0f} of {:.0f} degrees)", openNow ? "open" : "shut", g_latch.angle, parts.latchDegrees);
+                }
+            }
+            latchShut = std::fabs(g_latch.angle) < s.reloadLatchOpenShare * std::fabs(parts.latchDegrees);
+            // Where the left controller would put the palm on the hinge, as the head has it: a fake hand's place for tests.
+            static float s_latchClock = 0;
+            if (s.reloadLog && (s_latchClock += dt) >= 0.5f) {
+                s_latchClock = 0;
+                hands::FromHead toHinge, axisHead;
+                const bool where = hands::GameMoveFromHead(m::Sub(pivot, palm), toHinge) &&
+                                   hands::GameMoveFromHead(m::Scale(m::Normalized(m::Mul(gunFrame.r, axisOnGun)), 10 * kUnitsPerCm), axisHead);
+                REX::INFO("reload: latch {}, {:.0f} of {:.0f} degrees, the hand at {:.0f}{} round it, {:.1f} cm from the hinge{}", g_latch.held ? "held" : "free",
+                    g_latch.angle, parts.latchDegrees, degrees, known ? "" : " (on the axis)", toLatch / kUnitsPerCm,
+                    where ? std::format(", for the left controller at {:.1f} right, {:.1f} up, {:.1f} forward of the head, its axis ({:.2f} {:.2f} {:.2f}) right, up, forward",
+                                fromRight + toHinge.right, fromUp + toHinge.up, fromForward + toHinge.forward, axisHead.right / 10, axisHead.up / 10, axisHead.forward / 10)
+                          : std::string());
+            }
+        }
         if (g_single) {
             // The eject button does nothing on these, but open and shut a cover ([Reload] bCoverOnEject).
             if (Eject(g_tap, button, target, dt, s.reloadTapSeconds) && g_coverOnEject) {
@@ -2106,7 +2180,17 @@ namespace ngvr::reload
         in.pullOut = s.reloadPullOut;
         in.loseDropped = s.reloadLoseDropped && !g_gameCount;   // sGameCountWeapons: a core's charge isn't rounds to take
         in.atMagazine = heldFree <= s.reloadPullReachCm * kUnitsPerCm;
-        in.grip = grip;
+        in.grip = grip && !g_latch.held;   // sLatches: the latch's grip isn't the magazine's
+        // sLatches: with the latch shut the magazine stays in.
+        if (latchShut && (in.eject || in.ejectHeld)) {
+            static std::int64_t s_saidAt = 0;
+            if (in.eject && NowMs() - s_saidAt > 1000) {
+                s_saidAt = NowMs();
+                Pulse(0, 0.3f);
+                REX::INFO("reload: the eject with the latch shut ({:.0f} of {:.0f} degrees): the magazine stays in ([Reload] sLatches)", g_latch.angle, parts.latchDegrees);
+            }
+            in.eject = in.ejectHeld = false;
+        }
         // bTakeWithBoltOpen: a bolt-fed gun's round goes in only through the open bolt, so none is taken while it's shut.
         const bool boltShut = s.reloadTakeWithBoltOpen && g_boltFed && !g_bolt.back;
         in.atShoulder = atShoulder && !boltShut;
@@ -2127,7 +2211,7 @@ namespace ngvr::reload
         // bCollide: only up the well, and nearly home. Otherwise near enough is in.
         // sBoltFedWeapons: the way in is open only with the bolt back.
         in.atWell = g_single ? toNear <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back) && (!g_coverOnEject || g_coverOpen)
-                  : !g_pulling && !gunHidden && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
+                  : !g_pulling && !gunHidden && !latchShut && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
         in.count = count;
         in.capacity = g_capacity;
         in.extraInChamber = g_extraRound;
@@ -2475,7 +2559,7 @@ namespace ngvr::reload
         if (!onTrigger || !offTrigger) s_triggerLatched = false;
         else if (offTriggerPressed) s_triggerLatched = (wanted && atSlide) || (!carried && atBolt);
         g_ownsTrigger = onTrigger && (s_triggerLatched || g_slide.held || (!carried && g_bolt.held));
-        const bool wants = g_gun.phase == Phase::Held || (!onTrigger && (g_slide.held || (!carried && (g_bolt.held || atBolt)))) ||
+        const bool wants = g_gun.phase == Phase::Held || (g_latchOn && (g_latch.held || atLatch)) || (!onTrigger && (g_slide.held || (!carried && (g_bolt.held || atBolt)))) ||
             (!grab::Holding(0) && ((g_gun.phase == Phase::Out && atShoulder && in.carried > spareFrom) || (!onTrigger && wanted && atSlide) || (g_gun.phase == Phase::Loose && in.atMagazine) ||
                                    (g_single && g_gun.phase == Phase::In && atShoulder && RoundRoom(g_gun, count, g_capacity, g_extraRound) > 0 && SpareRounds(g_gun, count, in.carried) > 0)));
         g_owns = OwnsGrip(wants, grip, g_latched);
@@ -3198,7 +3282,7 @@ namespace ngvr::reload
             s_cover = nullptr;
             s_coverShare = 0;
             std::string coverKey = key;   // key is only a gun's without a magazine; a cover is on one with
-            if (coverKey.empty() && !s.reloadCovers.empty())
+            if (coverKey.empty() && (!s.reloadCovers.empty() || !s.reloadLatches.empty()))
                 if (auto* const player = RE::PlayerCharacter::GetSingleton())
                     if (auto* const form = EquippedGun(player).form) coverKey = KeyOf(form);
             if (CoverEntry coverEntry; CoverOf(s.reloadCovers, coverKey, coverEntry)) {
@@ -3210,6 +3294,26 @@ namespace ngvr::reload
                 }
                 if (s.reloadLog) REX::INFO("reload: '{}': on sCovers, its cover '{}' {}", a_held->name.c_str(), coverEntry.node, s_cover ? std::format("opens {:.0f} degrees about ({:.2f} {:.2f} {:.2f}) of its own while the magazine's out",
                     coverEntry.degrees, coverEntry.axis.x, coverEntry.axis.y, coverEntry.axis.z) : std::string("isn't there"));
+            }
+            // [Reload] sLatches: a cover the off hand moves, found as sCovers' are; its place on the gun for the hand.
+            if (CoverEntry latchEntry; !s_cover && CoverOf(s.reloadLatches, coverKey, latchEntry)) {
+                auto* const latch = a_held->GetObjectByName(RE::BSFixedString{ latchEntry.node.c_str() });
+                if (latch && latch != a_held && latch->parent) {
+                    s_cover = latch;
+                    s_coverRest = latch->local;
+                    s_coverEntry = latchEntry;
+                    parts.latch = true;
+                    parts.latchOn = chainOf(latch);
+                    parts.latchAxis = latchEntry.axis;
+                    parts.latchDegrees = latchEntry.degrees;
+                }
+                if (s.reloadLog) {
+                    const m::Vec3 axis = m::Mul(parts.latchOn.r, parts.latchAxis);
+                    REX::INFO("reload: '{}': on sLatches, its latch '{}' {}", a_held->name.c_str(), latchEntry.node, parts.latch
+                        ? std::format("hinged on the gun at ({:.2f} {:.2f} {:.2f}), turning {:.0f} degrees about ({:.2f} {:.2f} {:.2f}) of the gun", parts.latchOn.t.x,
+                              parts.latchOn.t.y, parts.latchOn.t.z, latchEntry.degrees, axis.x, axis.y, axis.z)
+                        : std::string("isn't there"));
+                }
             }
             // [Reload] sCrankWeapons: the crank by its node's name, turned about its own origin and the axis listed.
             s_crank = nullptr;
@@ -3444,26 +3548,39 @@ namespace ngvr::reload
             Wanted wanted;
             { std::scoped_lock l(g_mutex); wanted = g_wanted; }
             const bool open = wanted.serial == s_serial && (wanted.coverOnEject ? wanted.coverOpen : wanted.magazine != Shown::kInPlace);
-            static auto s_coverLast = std::chrono::steady_clock::now();
-            const auto coverNow = std::chrono::steady_clock::now();
-            const float coverDt = std::min(std::chrono::duration<float>(coverNow - s_coverLast).count(), 0.1f);
-            s_coverLast = coverNow;
-            const float was = s_coverShare;
-            const float step = s.reloadCoverSeconds > 1e-3f ? coverDt / s.reloadCoverSeconds : 1.0f;
-            s_coverShare = std::clamp(s_coverShare + (open ? step : -step), 0.0f, 1.0f);
-            if (s_coverShare > 0 || was > 0) {
-                Xform l = hands::ToXform(s_coverRest);
-                l.r = m::Mul(l.r, CrankTurn(s_coverEntry.axis, s_coverEntry.degrees * s_coverShare));
-                hands::FromXform(l, s_cover->local);
-                RE::NiUpdateData data;
-                s_cover->UpdateDownwardPass(data, 0);
-            }
-            if (s.reloadLog && (s_coverShare == 1) != (was == 1)) {
-                // Where a point a little behind the hinge (the Alien Blaster's cover's middle in its rest is 1.8 behind it) is drawn on the gun.
-                const Xform onGun = hands::Compose(hands::Inverse(hands::ToXform(s_cover->parent->world)), hands::ToXform(s_cover->world));
-                const m::Vec3 middle = hands::Apply(onGun, hands::Apply(hands::Inverse(hands::ToXform(s_coverRest)), m::Vec3{ -3.85f, 4.75f, 2.54f }));
-                REX::INFO("reload: the cover '{}' drawn {}: the point at (-3.85 4.75 2.54) in its rest drawn at ({:.2f} {:.2f} {:.2f}) on its parent (sCovers)",
-                    s_cover->name.c_str(), s_coverShare == 1 ? "open" : "shutting", middle.x, middle.y, middle.z);
+            // sLatches: where the off hand has it, every frame it's off its rest.
+            if (wanted.serial == s_serial && wanted.latchOn) {
+                static float s_latchDrawn = 0;
+                if (wanted.latchAngle != 0 || s_latchDrawn != 0) {
+                    Xform l = hands::ToXform(s_coverRest);
+                    l.r = m::Mul(l.r, CrankTurn(s_coverEntry.axis, wanted.latchAngle));
+                    hands::FromXform(l, s_cover->local);
+                    RE::NiUpdateData data;
+                    s_cover->UpdateDownwardPass(data, 0);
+                    s_latchDrawn = wanted.latchAngle;
+                }
+            } else {
+                static auto s_coverLast = std::chrono::steady_clock::now();
+                const auto coverNow = std::chrono::steady_clock::now();
+                const float coverDt = std::min(std::chrono::duration<float>(coverNow - s_coverLast).count(), 0.1f);
+                s_coverLast = coverNow;
+                const float was = s_coverShare;
+                const float step = s.reloadCoverSeconds > 1e-3f ? coverDt / s.reloadCoverSeconds : 1.0f;
+                s_coverShare = std::clamp(s_coverShare + (open ? step : -step), 0.0f, 1.0f);
+                if (s_coverShare > 0 || was > 0) {
+                    Xform l = hands::ToXform(s_coverRest);
+                    l.r = m::Mul(l.r, CrankTurn(s_coverEntry.axis, s_coverEntry.degrees * s_coverShare));
+                    hands::FromXform(l, s_cover->local);
+                    RE::NiUpdateData data;
+                    s_cover->UpdateDownwardPass(data, 0);
+                }
+                if (s.reloadLog && (s_coverShare == 1) != (was == 1)) {
+                    // Where a point a little behind the hinge (the Alien Blaster's cover's middle in its rest is 1.8 behind it) is drawn on the gun.
+                    const Xform onGun = hands::Compose(hands::Inverse(hands::ToXform(s_cover->parent->world)), hands::ToXform(s_cover->world));
+                    const m::Vec3 middle = hands::Apply(onGun, hands::Apply(hands::Inverse(hands::ToXform(s_coverRest)), m::Vec3{ -3.85f, 4.75f, 2.54f }));
+                    REX::INFO("reload: the cover '{}' drawn {}: the point at (-3.85 4.75 2.54) in its rest drawn at ({:.2f} {:.2f} {:.2f}) on its parent (sCovers)",
+                        s_cover->name.c_str(), s_coverShare == 1 ? "open" : "shutting", middle.x, middle.y, middle.z);
+                }
             }
         }
         // sCrankWeapons: the crank drawn as far round as the hand's turned it, every frame, so the game's own turning of it doesn't show.
