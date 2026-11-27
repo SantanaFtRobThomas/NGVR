@@ -554,6 +554,7 @@ namespace ngvr
             s.reloadLearnTravelUnits = std::clamp(r.getFloat("Reload", "fLearnTravelUnits", s.reloadLearnTravelUnits), 0.5f, 100.0f);
             s.reloadLeverDegrees = std::clamp(r.getFloat("Reload", "fLeverDegrees", s.reloadLeverDegrees), 5.0f, 90.0f);
             s.reloadWorkLever = r.getBool("Reload", "bWorkLever", s.reloadWorkLever);
+            s.reloadEmptyTubeCounts = r.getBool("Reload", "bEmptyTubeCounts", s.reloadEmptyTubeCounts);
             s.reloadLeverWristDegrees = std::clamp(r.getFloat("Reload", "fLeverWristDegrees", s.reloadLeverWristDegrees), 10.0f, 120.0f);
             s.reloadHandOnLever = r.getBool("Reload", "bHandOnLever", s.reloadHandOnLever);
             s.reloadHandOnBolt = r.getBool("Reload", "bHandOnBolt", s.reloadHandOnBolt);

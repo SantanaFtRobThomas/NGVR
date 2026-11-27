@@ -86,6 +86,7 @@ struct Frame {
     bool loseDropped = false;  // [Reload] bLoseDropped: a magazine's rounds leave the inventory with it, so a dropped one's are lost.
     bool single = false;       // [Reload] bSingleRounds: this gun takes single rounds through its gate; atWell is the held round at the gate.
     bool cocking = false;      // [Reload] bWorkLever on a single-round gun, bWorkBolt on a bolt action: each shot leaves the chamber empty until it's worked.
+    bool emptyCounts = false;  // [Reload] bEmptyTubeCounts: with cocking, a round fed into an empty gun is in the count at once, still to be chambered.
     bool cell = false;         // [Reload] sCellWeapons: Gun::cell.
     bool whole = false;        // Gun::whole.
     int count = 0;             // The game's count.
@@ -219,7 +220,7 @@ inline Step Update(Gun& g, const Frame& in) {
                 out.addRounds = g.taken;
                 if (g.cell) out.setCount = std::min(in.count + g.magazine, in.capacity);   // sAmmoModelWeapons: no lever or bolt, ready at once
                 else if (g.chambered) out.setCount = std::min(in.count + 1, in.capacity + (in.extraInChamber ? 1 : 0));
-                else if (in.count > 0) out.setCount = std::min(in.count + 1, in.capacity);   // the lever still to work: into the tube, in the count
+                else if (in.count > 0 || (in.emptyCounts && in.cocking)) out.setCount = std::min(in.count + 1, in.capacity);   // the lever still to work: into the tube, in the count
                 else g.waiting = std::min(std::max(g.waiting, 0) + 1, in.capacity);
             } else if (!in.grip) {
                 // Let go of over the shoulder it's put back; anywhere else it drops, and with bLoseDropped it's lost.

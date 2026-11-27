@@ -744,6 +744,29 @@ int main() {
         CHECK(!Update(g, f).gameReload && g.chambered);
         CHECK(Cocked(g, 1, false).removeRounds == 0 && !g.chambered && g.locked);   // the last one out: empty
     }
+    {   // bEmptyTubeCounts: fed into the emptied gun, the round's in the count at once; the trigger's held till the lever chambers it.
+        Gun g; Frame f = lever(1, false);
+        f.emptyCounts = true;
+        Update(g, f);
+        f.count = 0; Update(g, f);
+        f.grip = true; f.atShoulder = true; Update(g, f);
+        f.atShoulder = false; f.atWell = true;
+        Step s = Update(g, f);
+        CHECK(s.insert && s.setCount == 1 && g.waiting == -1 && !g.chambered);
+        f.count = 1; f.atWell = false; f.grip = false; Update(g, f);
+        CHECK(TriggerWithheld(g, 1, true));
+        f.grip = true; f.atShoulder = true; Update(g, f);
+        f.atShoulder = false; f.atWell = true;
+        CHECK(Update(g, f).setCount == 2);   // the second the same
+        Cocking c = Cocked(g, 2, false);
+        CHECK(c.chambered && c.setCount == -1 && g.chambered && !g.locked && !TriggerWithheld(g, 2, true));
+        f = single(0, false);   // without the lever worked by hand, it still waits for it
+        f.emptyCounts = true;
+        Gun n; n.weapon = 9; n.single = true; n.locked = true;
+        f.grip = true; f.atShoulder = true; Update(n, f);
+        f.atShoulder = false; f.atWell = true;
+        CHECK(Update(n, f).setCount == -1 && n.waiting == 1);
+    }
     {   // The last shot leaves it empty, as before: rounds fed wait in the tube, and the lever brings them up.
         Gun g; Frame f = lever(1, false);
         Update(g, f);

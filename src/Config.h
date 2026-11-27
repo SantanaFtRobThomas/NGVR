@@ -481,6 +481,7 @@ namespace ngvr
         float       reloadLearnTravelUnits = 5;   // the least the load travels out of the gun and back
         float       reloadLeverDegrees = 45;      // how far the lever swings down
         bool        reloadWorkLever = false;      // the lever worked by the gun hand's wrist after every shot, both hands on the gun (NVVR's way)
+        bool        reloadEmptyTubeCounts = true; // bEmptyTubeCounts: with bWorkLever or bWorkBolt, a round fed into an empty gun counts at once
         float       reloadLeverWristDegrees = 50; // the wrist's turn down for the lever's whole swing
         bool        reloadHandOnLever = false;    // the gun hand drawn going with the wrist as it works the lever, not left on the grip
         bool        reloadHandOnBolt = false;     // the left hand drawn carried with the bolt it holds, not where its controller is

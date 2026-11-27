@@ -1841,6 +1841,7 @@ namespace ngvr::reload
         const bool cocking = leverGun && s.reloadWorkLever;
         const bool bolting = g_bolting;   // bWorkBolt
         in.cocking = cocking || bolting;
+        in.emptyCounts = s.reloadEmptyTubeCounts;
         if (g_single) {
             // The eject button does nothing on these.
         } else if (s.reloadPullOut) {
