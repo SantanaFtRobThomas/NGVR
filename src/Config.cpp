@@ -1392,6 +1392,7 @@ namespace ngvr
             s.pipboyTapeDeckHeldOpen = r.getBool("Pipboy", "bTapeDeckHeldOpen", s.pipboyTapeDeckHeldOpen);
             s.pipboyTapeDeckScale = std::clamp(r.getFloat("Pipboy", "fTapeDeckScale", s.pipboyTapeDeckScale), 0.1f, 10.0f);
             s.pipboyTapeDeckHideLow = r.getBool("Pipboy", "bTapeDeckHideLowPipboy", s.pipboyTapeDeckHideLow);
+            s.pipboyTapeDeckLowEachBody = r.getBool("Pipboy", "bTapeDeckLowPipboyEachBody", s.pipboyTapeDeckLowEachBody);
             s.pipboyTapeLog = r.getBool("Pipboy", "bTapeLog", s.pipboyTapeLog);
             s.pipboyTapePlays = r.getBool("Pipboy", "bTapePlays", s.pipboyTapePlays);
             s.pipboyTapeLit = r.getBool("Pipboy", "bTapeLit", s.pipboyTapeLit);

@@ -323,6 +323,7 @@ namespace ngvr::config
         "Pipboy.bTapeDeckHeldOpen",
         "Pipboy.fTapeDeckScale",
         "Pipboy.bTapeDeckHideLowPipboy",
+        "Pipboy.bTapeDeckLowPipboyEachBody",
         "Sight.iLayer",
         "Body.bFirstPersonArmFollows",
         "Body.bFirstPersonForearmKeepsLength",

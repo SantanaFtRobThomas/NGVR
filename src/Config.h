@@ -1133,6 +1133,7 @@ namespace ngvr
         bool        pipboyTapeDeckHeldOpen = false; // [Pipboy] bTapeDeckHeldOpen (dev): the deck held open always, to look at it
         float       pipboyTapeDeckScale = 1.0f;   // [Pipboy] fTapeDeckScale (dev): the deck drawn this many times its size while NGVR has it (tests)
         bool        pipboyTapeDeckHideLow = true; // [Pipboy] bTapeDeckHideLowPipboy (dev): the body's low Pip-Boy hidden while NGVR has the deck
+        bool        pipboyTapeDeckLowEachBody = true; // [Pipboy] bTapeDeckLowPipboyEachBody (dev): looked for again on a new body
         bool        pipboyTapePull = false;        // [Pipboy] bTapePull: a tape the hand points at taken too, along [Grab]'s pull line
         bool        pipboyTapeLog = false;         // [Pipboy] bTapeLog: each second, the nearest tape from the eyes and the palm
         std::string pipboyMode = "projected";  // projected: its screen on the panel. wrist: on the arm. none: as any menu.

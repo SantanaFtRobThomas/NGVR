@@ -658,6 +658,20 @@ namespace ngvr::holotape
             }
             auto* const body = a_player ? a_player->Get3D(false) : nullptr;
             if (!body) return;
+            // [Pipboy] bTapeDeckLowPipboyEachBody: going into or out of power armor the game gives the player a new model, and the shapes
+            // found on the old one are no longer drawn: the new body's are looked for. The old ones are shown again, in case that model
+            // comes back.
+            if (!g_lowHidden.empty() && GetSettings().pipboyTapeDeckLowEachBody) {
+                const auto under = [body](const RE::NiAVObject* a_object) {
+                    for (const RE::NiAVObject* o = a_object; o; o = o->parent) if (o == body) return true;
+                    return false;
+                };
+                if (!std::ranges::all_of(g_lowHidden, [&](const auto& a_o) { return a_o && under(a_o.get()); })) {
+                    for (auto& o : g_lowHidden) if (o) o->SetAppCulled(false);
+                    REX::INFO("holotape: the body's model is a new one: its low Pip-Boy looked for again ([Pipboy] bTapeDeckLowPipboyEachBody)");
+                    g_lowHidden.clear();
+                }
+            }
             if (g_lowHidden.empty()) {
                 std::vector<RE::NiAVObject*> stack{ body };
                 while (!stack.empty()) {
