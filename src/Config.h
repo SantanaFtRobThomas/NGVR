@@ -565,6 +565,13 @@ namespace ngvr
         bool        scopeScreenDepth = true;        // [Scope] bScreenDepth: the screen hidden where the eye's depth has something nearer
         float       scopeScreenDepthMargin = 0.05f; // [Scope] fScreenDepthMargin: by more than this, in units
         bool        scopeEyepieceDepth = true;      // [Scope] bEyepieceDepth: a round eyepiece's picture hidden as bScreenDepth's screen
+        bool        targetingLock = false;          // [Scope] bTargetingLock: a targeting computer locks on while the eye looks down the gun
+        float       targetingEnterDegrees = 30;     // fTargetingEnterDegrees: the muzzle this near the view's middle to start
+        float       targetingLeaveDegrees = 35;     // fTargetingLeaveDegrees: and past this to stop
+        float       targetingAwayDegrees = 80;      // fTargetingAwayDegrees: the barrel this near the line from the eye to the muzzle to start
+        float       targetingAwayLeaveDegrees = 85; // fTargetingAwayLeaveDegrees: and past this to stop
+        bool        targetingLog = false;           // bTargetingLog: the eye down the gun and off it, and the lock's changes
+        float       targetingSwitchSeconds = 0.5f;  // fTargetingSwitchSeconds: a new auto-aim actor takes the lock once it has been it this long
         std::string scopeEyepieces = "dlccoast.esm|037cf3:-1.73/-13.78/5.78/1.1";   // [Scope] sEyepieces: plugin|id:x/y/z/r, a scope mod's eyepiece on its node
         bool        scopeRender = false;          // [Scope] bRender: a third render from a scoped gun's eyepiece, into a picture of its own
         float       scopeRenderScale = 0.3f;      // [Scope] fRenderScale: that picture's size a side, as a share of the eye's render

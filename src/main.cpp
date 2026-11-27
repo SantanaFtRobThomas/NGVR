@@ -22,6 +22,7 @@
 #include "Input.h"
 #include "Actions.h"
 #include "AimBlock.h"
+#include "TargetLock.h"
 #include "Panel.h"
 #include "Hands.h"
 #include "RenderTargets.h"
@@ -529,6 +530,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::InstallRenderTargetHooks();
     ngvr::InstallInputHooks();
     ngvr::aimblock::Install();
+    ngvr::targetlock::Install();
     ngvr::shake::Install();
     ngvr::stealth::Install();
     ngvr::actions::Install();

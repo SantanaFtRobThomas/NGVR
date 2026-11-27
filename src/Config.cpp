@@ -639,6 +639,13 @@ namespace ngvr
             s.scopeScreenDepth = r.getBool("Scope", "bScreenDepth", s.scopeScreenDepth);
             s.scopeScreenDepthMargin = r.getFloat("Scope", "fScreenDepthMargin", s.scopeScreenDepthMargin);
             s.scopeEyepieceDepth = r.getBool("Scope", "bEyepieceDepth", s.scopeEyepieceDepth);
+            s.targetingLock = r.getBool("Scope", "bTargetingLock", s.targetingLock);
+            s.targetingEnterDegrees = std::clamp(r.getFloat("Scope", "fTargetingEnterDegrees", s.targetingEnterDegrees), 1.0f, 90.0f);
+            s.targetingLeaveDegrees = std::clamp(r.getFloat("Scope", "fTargetingLeaveDegrees", s.targetingLeaveDegrees), s.targetingEnterDegrees, 90.0f);
+            s.targetingAwayDegrees = std::clamp(r.getFloat("Scope", "fTargetingAwayDegrees", s.targetingAwayDegrees), 1.0f, 180.0f);
+            s.targetingAwayLeaveDegrees = std::clamp(r.getFloat("Scope", "fTargetingAwayLeaveDegrees", s.targetingAwayLeaveDegrees), s.targetingAwayDegrees, 180.0f);
+            s.targetingLog = r.getBool("Scope", "bTargetingLog", s.targetingLog);
+            s.targetingSwitchSeconds = std::clamp(r.getFloat("Scope", "fTargetingSwitchSeconds", s.targetingSwitchSeconds), 0.0f, 5.0f);
             s.scopeEyepieces = r.getString("Scope", "sEyepieces", s.scopeEyepieces);
             s.scopeRender = r.getBool("Scope", "bRender", s.scopeRender);
             s.scopeRenderScale = std::clamp(r.getFloat("Scope", "fRenderScale", s.scopeRenderScale), 0.1f, 1.0f);
