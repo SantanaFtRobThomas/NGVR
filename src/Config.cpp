@@ -687,6 +687,7 @@ namespace ngvr
             s.scopeNightVision = r.getBool("Scope", "bNightVision", s.scopeNightVision);
             s.scopeNightVisionModifiers = r.getString("Scope", "sNightVisionModifiers", s.scopeNightVisionModifiers);
             s.grabEnabled = r.getBool("Grab", "bEnabled", s.grabEnabled);
+            s.grabHeldHits = r.getBool("Grab", "bHeldHits", s.grabHeldHits);
             s.grabReach = r.getFloat("Grab", "fReachUnits", s.grabReach);
             s.grabPalm = r.getFloat("Grab", "fPalmUnits", s.grabPalm);
             s.grabSearchMargin = r.getFloat("Grab", "fSearchMarginUnits", s.grabSearchMargin);

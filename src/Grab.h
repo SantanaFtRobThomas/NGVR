@@ -35,6 +35,9 @@ namespace ngvr::grab
 
     // This hand holds something now. On the game's update thread.
     bool Holding(int a_side);
+    // [Grab] bHeldHits: what this hand holds as a striking line in the game's world, in units, from its middle to its far side from the
+    // palm, and its form id. On the game's update thread. False when it holds nothing, or is still pulling it in.
+    bool HeldLine(int a_side, math::Vec3& a_from, math::Vec3& a_to, std::uint32_t& a_formId);
 
     // A reference's body in the player's physics world: its velocity, and setting it (woken), in units a second. On the game's update
     // thread. False if it has no body there ([Throw]: a grenade's flight is its body's, not its projectile's velocity).

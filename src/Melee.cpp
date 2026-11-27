@@ -12,6 +12,7 @@
 #include "EquippedWeapon.h"
 #include "Config.h"
 #include "GameState.h"
+#include "Grab.h"
 #include "Hands.h"
 #include "Headset.h"
 #include "BoneTree.h"
@@ -51,12 +52,16 @@ namespace ngvr::melee
         };
 
         Striker   g_strikers[2];
+        Striker   g_heldStrikers[2];   // [Grab] bHeldHits: what each hand holds
+        float     g_heldSince[2]{ -1, -1 };   // [Grab] bHeldHits: when each hand's held thing was first seen as held, -1 for none
         m::Vec3   g_playerWas{};
         float     g_turnWas = 0;
         Cooldowns g_cooldowns;
         float     g_scale = 1;     // during LandBlow
         bool      g_power = false; // during LandBlow: [Melee] bTriggerPowerAttack, the striking hand's trigger held
         float     g_damage = 0;    // the last blow's, as LandBlow made it
+        const RE::TESForm* g_blowWeapon = nullptr;   // the weapon the last blow's HitData was made with
+        std::uint32_t g_blowsMade = 0;   // the HitData setup's calls: whether LandBlow made a blow at all (the game skips a ghost or a disabled target)
         // [Melee] bStab: who the blade was last stuck in, and until when it's still coming out of them (-1 once it's out). A blade drawn
         // out strikes nothing it's still in: once it's let go, the one it was in can't be struck until the weapon's whole line doesn't
         // end on them, or for a second at most. Damage once (the user's decisions).
@@ -274,6 +279,8 @@ namespace ngvr::melee
 
         void HookedInitMelee(RE::HitData* a_hit, RE::Actor* a_attacker, RE::Actor* a_target, void* a_weapon, std::uint64_t a_equip, std::uint8_t a_flag)
         {
+            ++g_blowsMade;
+            g_blowWeapon = a_weapon ? static_cast<const RE::BGSObjectInstance*>(a_weapon)->object : nullptr;
             g_eyeAtContact = g_contact.have && g_contact.first;
             // [Melee] bTriggerPowerAttack: given the power attack's data, the setup makes the blow one itself: it takes the data only if the hit
             // has none (0x140e36cee; else the attacker's current attack's), sets the power attack flag (+C4 bit 17, from the data's flags,
@@ -392,11 +399,73 @@ namespace ngvr::melee
 
     bool TriggerWeaponOut() { return g_triggerWeapon; }
 
+    namespace
+    {
+        // [Grab] bHeldHits: each hand's held thing, from its middle to its far side, swung into someone lands a blow as a fist's does: the
+        // game's own blow (LandBlow), scaled by the swing's speed, once per [Melee] fCooldownSeconds on each. Not on what it holds.
+        void HeldStrikes(RE::Actor* a_me, bool a_on, const m::Vec3& a_moved, const m::Vec3& a_pivot, float a_turned, float a_dt, float a_now, float a_slowest, float a_fastest)
+        {
+            const auto& s = GetSettings();
+            for (int i = 0; i < 2; ++i) {
+                auto& striker = g_heldStrikers[i];
+                Segment seg;
+                std::uint32_t held = 0;
+                if (!a_on || !grab::HeldLine(i, seg.a, seg.b, held)) { striker.have = false; g_heldSince[i] = -1; continue; }
+                const Segment was = striker.was;
+                const bool had = striker.have;
+                striker.was = seg;
+                striker.have = true;
+                if (!had) continue;
+                // Not while it's coming into the hand: a caught thing's last stretch to the palm read as a swing of 27 m/s (hhI1).
+                if (g_heldSince[i] < 0) g_heldSince[i] = a_now;
+                if (a_now - g_heldSince[i] < 0.3f) continue;
+                const Segment carried = Carried(was, a_moved, a_pivot, a_turned);
+                const float speed = TipSpeed(carried, seg, a_dt);
+                if (s.meleeLog && speed >= a_slowest)
+                    REX::INFO("melee: what hand {} holds ({:X}) swung at {:.1f} m/s, from ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) ([Grab] bHeldHits)", i, held, speed / 70.0f,
+                        seg.a.x, seg.a.y, seg.a.z, seg.b.x, seg.b.y, seg.b.z);
+                if (speed < a_slowest) continue;
+                const Segment lines[] = { { Along(carried, 1), Along(seg, 1) }, { Along(carried, 0.6f), Along(seg, 0.6f) }, seg };
+                for (const Segment& ray : lines) {
+                    const auto hit = rays::Cast(ray.a, ray.b, static_cast<std::uint32_t>(s.meleeRayLayer));
+                    auto* const target = ActorHit(hit, a_me);
+                    if (s.meleeLog && hit.hit)
+                        REX::INFO("melee: held ray {} ended on layer {} at ({:.1f} {:.1f} {:.1f}), '{}'{}", &ray - lines, hit.layer, hit.point.x, hit.point.y, hit.point.z,
+                            hit.object ? hit.object->name.c_str() : "nothing", target ? " on someone" : "");
+                    if (!target || target->GetFormID() == held) continue;
+                    if (!g_cooldowns.Take(target->GetFormID(), a_now, s.meleeCooldownSeconds)) continue;
+                    const auto* const health = RE::ActorValue::GetSingleton()->health;
+                    const float before = health ? target->GetActorValue(*health) : 0;
+                    g_scale = DamageScale(speed, a_slowest, a_fastest, s.meleeDamageAtSlowest, s.meleeDamageAtFastest);
+                    const m::Vec3 tip = m::Sub(seg.b, carried.b);
+                    const float tipLength = m::Length(tip);
+                    g_contact = { s.meleeImpactAtContact || s.meleeLimbAtContact, hit.point, tipLength > 1e-4f ? m::Scale(tip, -1.0f / tipLength) : m::Vec3{},
+                        a_dt > 1e-5f ? m::Scale(tip, 1.0f / a_dt) : m::Vec3{}, s.meleeLimbAtContact };
+                    g_damage = 0;
+                    const std::uint32_t made = g_blowsMade;
+                    LandBlow(a_me, target);
+                    if (g_blowsMade == made)
+                        REX::INFO("melee: the game made no blow of it on {:X}: a ghost {}, its flags {:X} ([Grab] bHeldHits)", target->GetFormID(), target->GetGhost(), target->formFlags);
+                    softbody::Struck(target, hit.body, hit.point, tipLength > 1e-4f ? m::Scale(tip, 1.0f / tipLength) : m::Vec3{}, g_damage);
+                    const RE::TESForm* const with = g_blowsMade != made ? g_blowWeapon : nullptr;
+                    REX::INFO("melee: a blow with what hand {} holds ({:X}) on {:X} at {:.1f} m/s, {:.2f} of the damage, the weapon {}, the game's blow made as '{}' {:08X}; it had {:.1f} health, which the game takes off later ([Grab] bHeldHits)",
+                        i, held, target->GetFormID(), speed / 70.0f, g_scale, a_me->GetWeaponMagicDrawn() ? "out" : "put away", with ? RE::TESFullName::GetFullName(*with) : std::string_view{ "none" },
+                        with ? with->GetFormID() : 0, before);
+                    g_scale = 1;
+                    g_contact.have = false;
+                    g_limbWatch = { target->GetFormID(), a_now + 0.5f };   // its health once the game's blow is in
+                    if (auto* const headset = GetHeadset()) headset->Haptic(i, s.meleeHapticSeconds, s.meleeHapticStrength);
+                    break;
+                }
+            }
+        }
+    }
+
     void Update()
     {
         const auto& s = GetSettings();
         auto* const me = RE::PlayerCharacter::GetSingleton();
-        const auto reset = [] { g_strikers[0].have = g_strikers[1].have = false; };
+        const auto reset = [] { g_strikers[0].have = g_strikers[1].have = g_heldStrikers[0].have = g_heldStrikers[1].have = false; };
         // A throwable in the hand ([Throw]): the swing is a throw, and the gun's out of sight, so neither hand strikes.
         {
             // [Melee] sTriggerWeapons: read here, on the game's thread, for the input's (TriggerWeaponOut).
@@ -413,7 +482,11 @@ namespace ngvr::melee
                 REX::INFO("melee: the game's melee attack state is {}", state);
             }
         }
-        if (!s.meleeEnabled || g_gameLoading || !me || !me->GetWeaponMagicDrawn() || throwing::Active()) { reset(); return; }
+        // [Grab] bHeldHits: what a hand holds strikes too, with or without a weapon out.
+        const bool heldHits = s.grabHeldHits && !g_gameLoading && me && !throwing::Active() && (grab::Holding(0) || grab::Holding(1));
+        const bool weaponHits = s.meleeEnabled && !g_gameLoading && me && me->GetWeaponMagicDrawn() && !throwing::Active();
+        if (!weaponHits && !heldHits) { reset(); return; }
+        if (!weaponHits) g_strikers[0].have = g_strikers[1].have = false;
 
         static auto s_last = std::chrono::steady_clock::now();
         static const auto s_start = s_last;
@@ -448,7 +521,8 @@ namespace ngvr::melee
         bool    fists = false;   // the strikers are bare fists, each its own hand's
         hands::Xform frame;
         hands::WeaponLine line;
-        if (hands::WorldWeapon(frame, line)) {
+        if (!weaponHits) {
+        } else if (hands::WorldWeapon(frame, line)) {
             if (!hands::GunOut() || s.meleeGunBash) {
                 on[1] = true;
                 now_[1] = { hands::Apply(frame, line.a), hands::Apply(frame, line.b) };
@@ -458,6 +532,7 @@ namespace ngvr::melee
             for (int i = 0; i < 2; ++i) {
                 hands::Xform hand;
                 if (!hands::WorldHand(i, hand)) continue;
+                if (heldHits && grab::Holding(i)) continue;   // [Grab] bHeldHits: what it holds strikes instead
                 on[i] = true;
                 now_[i] = { hand.t, hands::Apply(hand, { s.physicsHandLength, 0, 0 }) };
             }
@@ -614,6 +689,7 @@ namespace ngvr::melee
                 break;
             }
         }
+        HeldStrikes(me, heldHits, moved, pivot, turned, dt, now, slowest, fastest);
     }
 
     void InstallHooks()

@@ -1849,6 +1849,31 @@ namespace ngvr::grab
 
     bool Holding(int a_side) { return g_held[a_side].Any(); }
 
+    bool HeldLine(int a_side, m::Vec3& a_from, m::Vec3& a_to, std::uint32_t& a_formId)
+    {
+        if (a_side < 0 || a_side > 1) return false;
+        const auto& held = g_held[a_side];
+        if (!held.Any() || held.pulling) return false;
+        const RE::NiPointer<RE::TESObjectREFR> ref = held.ref.get();
+        auto* const model = ref ? ref->Get3D() : nullptr;
+        if (!model || model->worldBound.fRadius <= 0) return false;
+        const m::Vec3 middle{ model->worldBound.center.x, model->worldBound.center.y, model->worldBound.center.z };
+        const m::Vec3 palm = m::Scale(held.palm, 1.0f / kHavokPerUnit);
+        m::Vec3 out = m::Sub(middle, palm);
+        const float length = m::Length(out);
+        if (length < 1.0f) {   // held by its middle: along the hand
+            hands::Xform hand;
+            if (!hands::WorldHand(a_side, hand)) return false;
+            out = m::Column(hand.r, 0);
+        } else {
+            out = m::Scale(out, 1.0f / length);
+        }
+        a_from = middle;
+        a_to = m::Add(middle, m::Scale(out, model->worldBound.fRadius));
+        a_formId = ref->GetFormID();
+        return true;
+    }
+
     bool BodyVelocity(RE::TESObjectREFR* a_ref, m::Vec3& a_out)
     {
         auto* const world = a_ref ? WorldOfPlayer() : nullptr;
