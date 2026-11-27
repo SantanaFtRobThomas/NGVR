@@ -215,6 +215,7 @@ namespace ngvr
             s.gripY = r.getFloat("Hands", "fGripUp", s.gripY);
             s.gripZ = r.getFloat("Hands", "fGripBack", s.gripZ);
             s.armScale = r.getFloat("Hands", "fArmScale", s.armScale);
+            s.powerArmorForearmScale = std::clamp(r.getFloat("Hands", "fPowerArmorForearmScale", s.powerArmorForearmScale), 0.1f, 2.0f);
             s.elbowOut = r.getFloat("Hands", "fElbowOut", s.elbowOut);
             s.elbowBack = r.getFloat("Hands", "fElbowBack", s.elbowBack);
             s.elbowDown = r.getFloat("Hands", "fElbowDown", s.elbowDown);

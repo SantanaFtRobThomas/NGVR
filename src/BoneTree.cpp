@@ -200,9 +200,18 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
         constexpr float kFolded = 0.01f;
     const bool fold = a_fold && a_arm.collar >= 0 && a_tree->bone[a_arm.collar].parent >= 0;
     const Xform upperWorld{ upperRot, fold ? elbow : shoulder, fold ? kFolded : 1 };
-        const Xform fore1World{ foreRot, elbow, 1 };
-        const Xform fore2World{ fore2Rot, m::Add(elbow, m::Scale(fx, forearm / 3)), 1 };
-        const Xform fore3World{ fore3Rot, m::Add(elbow, m::Scale(fx, forearm * 2 / 3)), 1 };
+        Xform fore1World{ foreRot, elbow, 1 };
+        Xform fore2World{ fore2Rot, m::Add(elbow, m::Scale(fx, forearm / 3)), 1 };
+        Xform fore3World{ fore3Rot, m::Add(elbow, m::Scale(fx, forearm * 2 / 3)), 1 };
+        // [Hands] fPowerArmorForearmScale: in power armor the forearm's bones scaled about the wrist, so what's on them shrinks towards the
+        // hand, which is put back where it was and at its own size below. The armor's plates on the forearm filled the view round the
+        // wrist's HUD (the play test of 27 November, F10 11:07:24).
+        if (const float fs = s.powerArmorForearmScale; fs != 1.0f && RE::PowerArmor::PlayerInPowerArmor()) {
+            for (Xform* x : { &fore1World, &fore2World, &fore3World }) {
+                x->t = m::Add(a_hand.t, m::Scale(m::Sub(x->t, a_hand.t), fs));
+                x->s = fs;
+            }
+        }
         if (fold) {
             Xform collarWorld = parentWorld;
             collarWorld.t = elbow;
