@@ -1,5 +1,3 @@
-prid FE0099ED
-removeallitems
 player.setpos x 6450
 player.setpos y -1280
 player.setpos z 180

@@ -44,9 +44,8 @@ The cell:
 The arena    The yard's east end (x 3200 to 6000, y -1760 to -800) has a navmesh, the only one in the cell, so an actor there
                   walks: `bat ngvr-raider` (tools/testcell/ngvr-raider.txt) puts the player there with a melee raider that comes at
                   them. For grenades: `bat ngvr-crate` (tools/testcell/ngvr-crate.txt) puts the player on three shipping crates east
-                  of it, 176 high, and empties the yard's dead raider, whose gun the grenadier went for; from there each `bat
-                  ngvr-grenadier` places a raider with frag grenades and no gun ahead of them. It can't reach the crate, so it stands
-                  off and throws. Everywhere else the dummies stand where they are put, and a companion brought here won't walk.
+                  of it, 176 high; from there each `bat ngvr-grenadier` places a raider with frag grenades and no gun ahead of them.
+                  It can't reach the crates, so it stands off and throws. Everywhere else the dummies stand where they are put, and a companion brought here won't walk.
 
 The plugin is light (ESL-flagged), its own form ids 0x800 up. Masters: Fallout4.esm, and DLCRobot.esm for the robot workbench (left out
 with --no-dlc or when it's missing).
@@ -640,7 +639,8 @@ def build(m, hostile=False):
     # 2026-11-27: "The first raider immediately found a gun, the second threw one grenade ... all subsequent ones just go for melee").
     # A navmesh never held the grenadier: it walked off it to a player on the floor and punched (grn30 to grn33). On the crate it can't
     # reach them, so it stands off 1000 to 1200 units and throws (grn44: eight grenades in 20 s, 112.5 each). `bat ngvr-crate` puts the
-    # player there; `bat ngvr-grenadier`, run from there, places one ahead of them. On one crate a blast knocked the player off after
+    # player there; `bat ngvr-grenadier`, run from there, places one ahead of them, 3500 units from the dead raider: it didn't go for
+    # that one's gun (grn47), as it did when placed near it (grn37, grn39 to grn41). On one crate a blast knocked the player off after
     # 20 s (grn45), so three. One bat can't do both: its lines run in one frame,
     # and its placeatme placed the grenadier where the player stood before the bat (grn39 to grn41). The last form made, so every
     # earlier one keeps its id.
