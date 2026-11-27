@@ -28,7 +28,7 @@ namespace ngvr
         float       waitLateShare = 0.01f;      // [VR] fWaitLateShare: a window's mean over the period by more than this share is late (dev)
         float       waitFirstProbeSeconds = 5.0f;   // [VR] fWaitFirstProbeSeconds: on, this long before it's tried off (dev)
         float       waitMaxProbeSeconds = 60.0f;    // [VR] fWaitMaxProbeSeconds: failed tries double the time to the next, to this (dev)
-        bool        ownHeadPrediction = true;   // [VR] bOwnHeadPrediction: with bWaitAtGBuffer, the head told ahead from its own samples when the runtime gives it no velocity
+        bool        ownHeadPrediction = false;  // [VR] bOwnHeadPrediction: with bWaitAtGBuffer, the head told ahead from its own samples when the runtime gives it no velocity (ALVR snaps it back: shudder)
         float       ownHeadGain = 0.75f;        // [VR] fOwnHeadGain: how much of the fitted turn rate is told ahead (dev)
         float       ownHeadWindowMs = 40.0f;    // [VR] fOwnHeadWindowMs: the samples the turn rate is fitted over (dev)
         bool        submitPredictedPose = true; // [VR] bSubmitPredictedPose: with bWaitAtGBuffer, the frame submitted with its pose (dev)
