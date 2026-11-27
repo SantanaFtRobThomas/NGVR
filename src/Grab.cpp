@@ -608,6 +608,9 @@ namespace ngvr::grab
             float                tooFarFor = 0;
             int                  said = 0;
             float                kg = 0;             // the whole body's, every part that can move, for bHeavySlows
+            // [Grab] fKnockedPullUnitsPerSecond: a live ragdoll's anchor starts at the part and goes to the palm at that speed.
+            bool                 easing = false;
+            m::Vec3              easeAt;             // the anchor's place while it eases, game units
             bool Any() const { return constraint != 0x7FFFFFFF || anchor.Valid(); }
         };
         Drag g_drag[2];
@@ -743,12 +746,15 @@ namespace ngvr::grab
         // as far again. Its point nearest the palm is what's held, and the palm's distance from it, less kLimbUnits, is its gap.
         // [Grab] bKnockedDown: a live actor the engine has as a ragdoll now, knocked down: its bodies move by physics as a dead one's do
         // (PLANCK's and HIGGS's grab of a live NPC lying down; the user's answer to 27c question 2). Not knock state 7, a feral ghoul's
-        // legless crawl, which is animated (SoftBody.cpp's EnginesRagdoll), nor a downed essential NPC.
+        // legless crawl, which is animated (SoftBody.cpp's EnginesRagdoll), nor a downed essential NPC. Nor 5 and 6, queued to get up and
+        // getting up: there the engine brings the body back to its feet, and a raider held in 5 rose 49 units and pulled 90 off the palm
+        // (knd9).
         bool KnockedDown(RE::Actor* a_actor)
         {
-            constexpr std::uint32_t kLeglessCrawl = 7;
+            constexpr std::uint32_t kQueued = 5, kGetUp = 6, kLeglessCrawl = 7;
+            const auto knock = a_actor->knockState;
             const auto life = a_actor->lifeState;
-            return a_actor->knockState != 0 && a_actor->knockState != kLeglessCrawl && life != static_cast<std::uint32_t>(RE::ACTOR_LIFE_STATE::kEssentialDown) &&
+            return knock != 0 && knock != kQueued && knock != kGetUp && knock != kLeglessCrawl && life != static_cast<std::uint32_t>(RE::ACTOR_LIFE_STATE::kEssentialDown) &&
                    life != static_cast<std::uint32_t>(RE::ACTOR_LIFE_STATE::kBleedout);
         }
 
@@ -803,6 +809,15 @@ namespace ngvr::grab
             const m::Vec3 centre = CentreOf(MotionOf(a_world, body));
             const m::Vec3 palm = m::Scale(at.t, kHavokPerUnit);
             const m::Vec3 point = a_what.point;   // on the part's line, nearest the palm (NearestLimb)
+            // [Grab] fKnockedPullUnitsPerSecond: a knocked-down live one is taken where its part is, and the anchor brought to the palm at
+            // that speed: joined at the palm from the start, the constraint snapped the head of a raider 119 units off to the hand in 0.13 s
+            // and it flew off as it was let go (knd6, with fReachUnits 300).
+            drag.easing = false;
+            if (s.grabKnockedPullUnitsPerSecond > 0 && a_what.ref->IsActor() && !a_what.ref->IsDead(false)) {
+                at.t = m::Scale(point, 1.0f / kHavokPerUnit);
+                drag.easing = true;
+                drag.easeAt = at.t;
+            }
             drag.anchor = physics::MakeAnchor(a_world, at);
             if (!drag.anchor.Valid()) { REX::WARN("grab: hand {} made no anchor for body {}", a_side, a_what.body); return false; }
             drag.pivot = m::Mul(m::Transpose(limb.r), m::Sub(point, limb.t));
@@ -839,14 +854,28 @@ namespace ngvr::grab
             if (ref->IsActor() && !ref->IsDead(false) && !KnockedDown(static_cast<RE::Actor*>(ref.get()))) { LetLimb(a_world, a_side, "it's getting up ([Grab] bKnockedDown)"); return; }
             Xform at = a_hand;
             at.t = hands::Apply(a_hand, { s.grabPalm, 0, 0 });
+            const m::Vec3 palmAt = at.t;
+            if (drag.easing) {
+                const m::Vec3 to = m::Sub(at.t, drag.easeAt);
+                const float left = m::Length(to), step = s.grabKnockedPullUnitsPerSecond * a_dt;
+                if (left <= step) {
+                    drag.easing = false;
+                    REX::INFO("grab: hand {} has body {} at the palm ([Grab] fKnockedPullUnitsPerSecond)", a_side, drag.body);
+                } else {
+                    drag.easeAt = m::Add(drag.easeAt, m::Scale(to, step / left));
+                    at.t = drag.easeAt;
+                }
+            }
             physics::DriveAnchor(a_world, drag.anchor, at, a_dt);
             const Xform limb = XformOf(*body);
             const m::Vec3 point = m::Add(limb.t, m::Mul(limb.r, drag.pivot));
             const float off = m::Length(m::Sub(m::Scale(point, 1.0f / kHavokPerUnit), at.t));
-            if (LostHold(off, s.grabBodyBreak, a_dt, s.grabBreakSeconds, drag.tooFarFor)) { LetLimb(a_world, a_side, std::format("kept {:.0f} units from the palm for {:.2f} s", off, drag.tooFarFor)); return; }
+            if (LostHold(off, s.grabBodyBreak, a_dt, s.grabBreakSeconds, drag.tooFarFor)) { LetLimb(a_world, a_side, std::format("kept {:.0f} units from the {} for {:.2f} s", off, drag.easing ? "anchor" : "palm", drag.tooFarFor)); return; }
             if (s.grabLog && ++drag.said % 30 == 1)
-                REX::INFO("grab: hand {} drags body {}: its point at ({:.1f} {:.1f} {:.1f}), {:.1f} units from the palm; {:08X} at ({:.1f} {:.1f} {:.1f})", a_side, drag.body, point.x / kHavokPerUnit,
-                    point.y / kHavokPerUnit, point.z / kHavokPerUnit, off, ref->GetFormID(), ref->data.location.x, ref->data.location.y, ref->data.location.z);
+                REX::INFO("grab: hand {} drags body {}: its point at ({:.1f} {:.1f} {:.1f}), {:.1f} units from the palm{}; {:08X} at ({:.1f} {:.1f} {:.1f})", a_side, drag.body, point.x / kHavokPerUnit,
+                    point.y / kHavokPerUnit, point.z / kHavokPerUnit, m::Length(m::Sub(m::Scale(point, 1.0f / kHavokPerUnit), palmAt)),
+                    drag.easing ? std::format(", {:.1f} from the anchor brought to it ([Grab] fKnockedPullUnitsPerSecond)", off) : std::string(), ref->GetFormID(), ref->data.location.x,
+                    ref->data.location.y, ref->data.location.z);
         }
 
         // With the world still there, things get back the filter they came with: one let go just before a door would otherwise keep the player's group until it's rebuilt.

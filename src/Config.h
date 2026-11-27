@@ -744,6 +744,7 @@ namespace ngvr
         float       grabThrowSpinMost = 0;        // m/s: its centre of mass goes round the palm no faster than this; 0, no limit (HIGGS's 5)
         float       grabBreak = 70;               // stuck further than this from the hand, in units
         bool        grabBodies = false;           // a dead body's part held by a constraint, HIGGS's way
+        float       grabKnockedPullUnitsPerSecond = 120;   // [Grab] fKnockedPullUnitsPerSecond: a live ragdoll's part brought to the palm this fast; 0 = at once
         bool        grabKnockedDown = false;      // [Grab] bKnockedDown: with bBodies, a live one's too while it's knocked down
         float       grabBodyBreak = 40;           // and let go once the held point's further than this from the palm, for grabBreakSeconds
         float       grabBreakSeconds = 0.4f;      // for this long, and it's dropped
