@@ -4,6 +4,7 @@
 #include "Config.h"
 #include "DlssLogic.h"
 #include "Debug.h"
+#include "SkyMotion.h"
 #include <chrono>
 #include <format>
 #include <unordered_map>
@@ -487,6 +488,9 @@ namespace ngvr::dlss
         sl::matrixFullInvert(clipToWorld, current);
         sl::matrixMul(c.clipToPrevClip, clipToWorld, previous);
         sl::matrixFullInvert(c.prevClipToClip, c.clipToPrevClip);
+        // [DLSS] bSkyCameraMotion: the sky's pixels given the camera's move before DLSS reads them (SkyMotion.h). Before the trace, so it shows what DLSS gets.
+        if (GetSettings().dlssSkyCameraMotion)
+            skymotion::Apply(g_device, a_context, a_f.motion, a_f.depth, reinterpret_cast<const float*>(c.clipToPrevClip.row), a_f.inputWidth, a_f.inputHeight, GetSettings().dlssDepthInverted);
         if (GetSettings().traceMotion) TraceMotion(a_context, g_device, a_eye, a_f.frame, a_f.motion, c.clipToPrevClip, a_f.inputWidth, a_f.inputHeight);
         c.jitterOffset = { a_f.jitterX, a_f.jitterY };
         const auto& s = GetSettings();

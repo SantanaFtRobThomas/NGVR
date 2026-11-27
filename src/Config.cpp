@@ -1836,6 +1836,7 @@ namespace ngvr
             s.dlssDepthInverted = r.getBool("DLSS", "bDepthInverted", s.dlssDepthInverted);
             s.dlssJitterSignX = r.getFloat("DLSS", "fJitterSignX", s.dlssJitterSignX);
             s.dlssJitterSignY = r.getFloat("DLSS", "fJitterSignY", s.dlssJitterSignY);
+            s.dlssSkyCameraMotion = r.getBool("DLSS", "bSkyCameraMotion", s.dlssSkyCameraMotion);
             s.dlssInterfaceNoJitter = r.getBool("DLSS", "bInterfaceNoJitter", s.dlssInterfaceNoJitter);
             s.dlssResetDistance = r.getFloat("DLSS", "fResetDistance", s.dlssResetDistance);
             s.perEyeTemporal = r.getBool("Stereo", "bPerEyeTemporal", s.perEyeTemporal);
