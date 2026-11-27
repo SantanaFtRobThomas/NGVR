@@ -61,6 +61,20 @@ namespace ngvr::reload
         Lever g_lever;                                  // [Reload] bWorkLever: the wrist's stroke
         Bolt g_bolt;                                    // [Reload] bWorkBolt: the bolt in the left hand
         bool g_bolting = false;                         // this gun's bolt is worked after every shot
+        // [Reload] bBoltHoldsShot: the game's own bolt cycle after a shot, on a gun whose bolt the hand works, held back. g_holdShot: this
+        // gun's is (Update). g_shotAt: the steady clock (ns) of its last shot's weaponFire graph event, g_shotDone its cycle's reloadEnd (the
+        // thread the graph's events come on). g_spentCase: a shot's case still in the chamber, thrown as the hand draws the bolt back.
+        std::atomic<bool> g_holdShot{ false }, g_shotDone{ false };
+        std::atomic<std::int64_t> g_shotAt{ 0 };
+        bool g_spentCase = false;
+        std::int64_t NowNs() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+        // bBoltHoldsShot: the game's bolt cycle after the last shot may still be playing ([Reload] fBoltHeldSeconds from its weaponFire).
+        bool HoldingShotCycle()
+        {
+            if (!g_holdShot.load(std::memory_order_relaxed)) return false;
+            const std::int64_t at = g_shotAt.load();
+            return at != 0 && std::chrono::nanoseconds(NowNs() - at) < std::chrono::duration<float>(GetSettings().reloadBoltHeldSeconds);
+        }
         // bWorkBolt: how far each gun's bolt turns (signed, the game's way round) and comes back (units), from the game's own animation of it
         // after a shot (PoseParts reads it before drawing the bolt where the hand has it). Per form, for the session.
         struct BoltMotion { float lift = 0, travel = 0; };
@@ -791,6 +805,20 @@ namespace ngvr::reload
             if (GetSettings().reloadLog) REX::INFO("reload: sound {:X}: {}", a_sound->GetFormID(), played ? "playing" : "failed");
         }
 
+        // [Reload] bBoltHoldsShot: the game's own casing for the gun in the hand, as its EjectShellCasing animation event throws one. The
+        // event's handler (0x140e01390) reads the equipped instance and calls this (0x140476060, ID 2198917) with the actor, that instance
+        // and the equip index: the ammo's casing model (AMMO NAM1, the .308's Casing308.nif) thrown from the gun.
+        void EjectCasing(RE::PlayerCharacter* a_player)
+        {
+            const auto equipped = EquippedGun(a_player);
+            if (!equipped.form) return;
+            const RE::BGSObjectInstanceT<RE::TESObjectWEAP> instance{ equipped.form, equipped.instance };
+            using Eject_t = void(RE::Actor*, const void*, std::uint32_t);
+            static REL::Relocation<Eject_t*> s_eject{ REL::ID{ 2198917 } };
+            s_eject(a_player, std::addressof(instance), EquipIndex().index);
+            if (GetSettings().reloadLog) REX::INFO("reload: the shot's case thrown out as the bolt came back, the game's own casing ([Reload] bBoltHoldsShot)");
+        }
+
         // [Reload] sSounds and sGunSounds: a sound named plugin|id, as the game has it in this load order.
         std::uint32_t LookupSound(std::string_view a_plugin, std::uint32_t a_id, void*)
         {
@@ -944,6 +972,8 @@ namespace ngvr::reload
             g_lever = {};
             g_bolt = {};
             g_bolting = false;
+            g_holdShot = false;
+            g_spentCase = false;
             g_withholdTrigger = false;
             g_ownsTrigger = false;
             g_fall = {};
@@ -1274,6 +1304,31 @@ namespace ngvr::reload
     }
     bool WithholdsTrigger() { return g_withholdTrigger; }
 
+    bool HoldsGraphEvent(std::string_view a_tag, std::string_view a_payload)
+    {
+        if (!g_holdShot.load(std::memory_order_relaxed)) return false;
+        const auto is = [&](std::string_view a_name) {
+            if (a_tag.size() != a_name.size()) return false;
+            for (std::size_t i = 0; i < a_tag.size(); ++i)
+                if (std::tolower(static_cast<unsigned char>(a_tag[i])) != std::tolower(static_cast<unsigned char>(a_name[i]))) return false;
+            return true;
+        };
+        if (is("weaponFire")) {
+            g_shotAt = NowNs();
+            g_shotDone = false;
+            return false;
+        }
+        if (g_shotDone || !HoldingShotCycle()) return false;
+        if (is("reloadEnd")) {
+            g_shotDone = true;
+            return false;
+        }
+        const auto& s = GetSettings();
+        const bool held = is("EjectShellCasing") || (is("SoundPlay") && NameHasAny(a_payload, s.reloadBoltHeldSounds));
+        if (held && s.reloadLog) REX::INFO("reload: the game's '{}' ('{}') after the shot held back ([Reload] bBoltHoldsShot)", a_tag, a_payload);
+        return held;
+    }
+
     bool OwnsEjectPress(int a_hand, std::uint32_t a_bit, bool a_down)
     {
         const auto& s = GetSettings();
@@ -1356,7 +1411,8 @@ namespace ngvr::reload
         auto* const player = RE::PlayerCharacter::GetSingleton();
         auto* const ui = RE::UI::GetSingleton();
         g_ejectLive = false;
-        if (s.logGraphEvents && player) aimblock::HookGraphEvents();   // [Debug] bLogGraphEvents
+        g_holdShot = g_bolting && s.reloadBoltHoldsShot;
+        if ((s.logGraphEvents || g_holdShot) && player) aimblock::HookGraphEvents();   // [Debug] bLogGraphEvents; [Reload] bBoltHoldsShot
         static const RE::BSFixedString& s_loadingMenu = Forever<RE::BSFixedString>("LoadingMenu");
         if (!s.reloadEnabled || !player || !ui || g_loading || menus::IsOpen(ui, s_loadingMenu) || !hands::GunOut()) {
             if (g_serial) Forget();
@@ -2003,7 +2059,10 @@ namespace ngvr::reload
         }
         const bool shot = g_gun.weapon == g_serial && count < g_gun.last;   // as Update reads one
         const Step step = Update(g_gun, in);
-        if (shot && bolting) ++g_boltShots;
+        if (shot && bolting) {
+            ++g_boltShots;
+            g_spentCase = s.reloadBoltHoldsShot;   // bBoltHoldsShot: its case waits in the chamber for the hand
+        }
         if (step.setCount >= 0) {
             player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(step.setCount));
             g_said = step.setCount;
@@ -2243,7 +2302,15 @@ namespace ngvr::reload
             const BoltStep bolt = StepBolt(g_bolt, boltTake && atBolt, boltGrip, s_side * s_turned, -off.y, liftMax, motion.travel, 0.9f, s.reloadBoltDropShare);
             if (bolt.grabbed) { Pulse(carried ? 1 : 0, 0.5f); REX::INFO("reload: bolt taken by the {} hand, {:.1f} cm from it, on its {} side; turned {:.0f}, back {:.1f} cm", carried ? "gun's" : "other", toBoltNow / kUnitsPerCm, s_side > 0 ? "right" : "left", g_bolt.lift, g_bolt.pull / kUnitsPerCm); }
             if (boltPressed && !g_bolt.held && !atBolt && g_gun.phase == Phase::In && toBoltNow <= 2 * s.reloadBoltReachCm * kUnitsPerCm) REX::INFO("reload: the grip missed the bolt, {:.1f} cm from it", toBoltNow / kUnitsPerCm);
-            if (bolt.back) { Play(g_sounds.boltOpen); Pulse(0, 0.7f); REX::INFO("reload: bolt back"); }
+            if (bolt.back) {
+                Play(g_sounds.boltOpen);
+                Pulse(0, 0.7f);
+                REX::INFO("reload: bolt back");
+                if (g_spentCase) {   // bBoltHoldsShot: the shot's case, held back from the game's own bolt cycle
+                    g_spentCase = false;
+                    EjectCasing(player);
+                }
+            }
             if (bolt.letGo) REX::INFO("reload: bolt let go, turned {:.0f} and back {:.1f} cm{}", g_bolt.lift, g_bolt.pull / kUnitsPerCm, bolt.dropped ? ": dropped shut (fBoltDropShare)" : "");
             if (bolt.worked) {
                 const int before = static_cast<int>(player->GetCurrentAmmoCount(index));
@@ -2423,6 +2490,8 @@ namespace ngvr::reload
         static bool s_single = false, s_leverMoved = false;
         static bool s_ammoModel = false;   // sAmmoModelWeapons: s_round is the ammo's model, shown only in the hand or falling
         static RE::NiAVObject* s_gate = nullptr;   // and the gun's gate, shown again after a round goes in (bShowGunRound)
+        static RE::NiAVObject* s_boltGate = nullptr;   // sBoltFedWeapons: the gate, kept at its rest through the game's bolt cycle (bBoltHoldsShot)
+        static RE::NiTransform s_boltGateRest;
         static std::uint32_t s_insertsSeen = 0;
         static bool s_insertsKnown = false;
         static RE::NiAVObject* s_round = nullptr;
@@ -2480,7 +2549,7 @@ namespace ngvr::reload
             s_round = s_lever = nullptr;
             s_roundShapes.clear();
             s_single = s_leverMoved = s_ammoModel = false;
-            s_gate = nullptr;
+            s_gate = s_boltGate = nullptr;
             s_insertsKnown = false;
             s_breech = s_breechMoved = false;
             s_opener = nullptr;
@@ -2892,6 +2961,8 @@ namespace ngvr::reload
                     s_round = round;
                     s_roundRest = round->local;
                     s_roundOnGun = parts.round = chainOf(gate);
+                    s_boltGate = gate;
+                    s_boltGateRest = gate->local;
                     s_roundShapes.clear();
                     CollectShapes(gate, gate, s_roundShapes);
                     // Held by its middle: the gate's origin is the case's mouth (the case runs 3.66 units back from it, the bullet 0.9 ahead,
@@ -3447,6 +3518,15 @@ namespace ngvr::reload
             g_holdingRound = wanted.magazine == Shown::kHeld;   // a round, not a magazine: the adjust mode moves its own hold
             RE::NiUpdateData data;
             const Xform gun = hands::ToXform(a_weaponNode->world);
+            // [Reload] bBoltHoldsShot: the game's bolt cycle after a shot throws the cartridge shown at the gate (sBoltFedGateNode) out of the
+            // gun and back by moving the gate node: the Pipe Bolt-Action's WPNBoltChargeReady and Sighted take WeaponMagazine 41 units out at
+            // 1.27 s and back by their end, 2.7 s. Held, it stays at its rest through the cycle; the hand drawing the bolt back throws the
+            // case (EjectCasing). Before the round's shapes are drawn, which are placed through the gate's frame.
+            if (s_boltGate && !s_lever && s_boltGate->parent && HoldingShotCycle() && std::memcmp(&s_boltGate->local, &s_boltGateRest, sizeof s_boltGateRest) != 0) {
+                s_boltGate->local = s_boltGateRest;
+                s_boltGate->UpdateDownwardPass(data, 0);
+                if (static int s_said = 0; s.reloadLog && s_said < 20 && ++s_said) REX::INFO("reload: the game's bolt cycle moved '{}': kept at its rest ([Reload] bBoltHoldsShot)", s_boltGate->name.c_str());
+            }
             // The round: where the gun's own reload keeps it, in the hand, or falling in the world.
             if (s_ammoModel) s_round->SetAppCulled(wanted.magazine != Shown::kHeld && wanted.magazine != Shown::kFalling);
             // bShowGunRound: the game hides the gate as the gun fires and shows it in its own reload only. A round in by hand shows it.

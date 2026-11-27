@@ -72,6 +72,10 @@ namespace ngvr::aimblock
                 const auto gun = reload::GunGraphState();
                 REX::INFO("graph: '{}' ('{}'){} ([Debug] bLogGraphEvents)", a_event.tag.c_str(), a_event.payload.c_str(), gun.empty() ? std::string() : "; the gun's graph: " + gun);
             }
+            // [Reload] bBoltHoldsShot: the game's bolt cycle's sounds and casing after a shot wait for the hand. This sink is the game's
+            // handling of the event for the player (0x140cab9a0: the reference's part first, 0x140528200, whose 0x140323090 plays a
+            // SoundPlay; then the actor's own), so a held event goes no further. 0: kContinue.
+            if (reload::HoldsGraphEvent(a_event.tag.c_str(), a_event.payload.c_str())) return 0;
             return g_graphEventOld(a_this, a_event, a_source);
         }
 

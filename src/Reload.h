@@ -42,6 +42,11 @@ namespace ngvr::reload
     // [Reload] bWorkLever: the gun's lever is still to be worked after a shot, so the trigger mustn't reach the game. Any thread.
     bool WithholdsTrigger();
 
+    // [Reload] bBoltHoldsShot: the player's animation graph event is one of the game's own bolt cycle after a shot, on a gun whose bolt
+    // the hand works (its bolt sounds by sBoltHeldSounds, its EjectShellCasing), so it isn't passed on: the hand's working of the bolt
+    // has them. Marks the shot at its weaponFire and the cycle's end at its reloadEnd. The thread the graph's events come on.
+    bool HoldsGraphEvent(std::string_view a_tag, std::string_view a_payload);
+
     // [Reload] bHammerFlick: a listed gun's hammer is down, with a round to fire, and the gun hand's thumb can cock it: its grip and a flick
     // back of its stick are the hammer's then, not the game's. Lapses if Update hasn't said so lately. Any thread.
     bool HammerThumbable();

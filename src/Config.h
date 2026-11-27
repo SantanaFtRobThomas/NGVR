@@ -502,6 +502,9 @@ namespace ngvr
         float       reloadBoltTravelCm = 8.9f;    // how far it comes back, likewise
         float       reloadBoltLearnSeconds = 2;   // the game's bolt writes learned only this long after a shot; 0 = any time, as before
         float       reloadBoltDropShare = 0;      // let go home, turned up no more than this share of its lift, it drops shut; 0 = it stays
+        bool        reloadBoltHoldsShot = true;   // bWorkBolt: the game's bolt cycle after a shot keeps its sounds and casing for the hand
+        float       reloadBoltHeldSeconds = 4;    // how long after the shot that cycle is held
+        std::string reloadBoltHeldSounds = "Reload,Bolt";   // parts of the names of its SoundPlay events held
         float       reloadInsertCm = 11;          // how near the well a magazine seats
         float       reloadPalm = 6;               // units along the hand from the wrist
         float       reloadHeldLiftCm = 0;         // the magazine above the palm
