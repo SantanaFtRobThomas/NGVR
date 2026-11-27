@@ -1403,6 +1403,55 @@ namespace ngvr::hands
             while (!g_kickToAdd.compare_exchange_weak(expected, expected + strength)) {}
         }
 
+        // The line a shot leaves along from the drawn muzzle: the controller as it is now, the gun on it, the muzzle on the gun by the gun's
+        // own nodes (the animation may have the nodes elsewhere right now). False with a_why where the game's aim stays.
+        struct MuzzleLine
+        {
+            m::Vec3          from, along, rootAt;
+            Xform            gunFrame;
+            RE::NiAVObject*  muzzle = nullptr;
+        };
+        bool LineFromMuzzle(RE::PlayerCharacter* a_player, MuzzleLine& a_line, const char*& a_why)
+        {
+            const auto& s = GetSettings();
+            auto* fp = a_player->firstPerson3D.get();
+            auto* tree = fp ? RE::BSUtilities::GetFlattenedBoneTree(fp) : nullptr;
+            auto* cam = RE::PlayerCamera::GetSingleton();
+            auto* root = cam ? cam->cameraRoot.get() : nullptr;
+            if (!tree || !root || !cam->currentState || cam->currentState->id.get() != RE::CameraState::kFirstPerson) { a_why = "the game's: not the first person's camera"; return false; }
+            const auto& bones = BonesOf(tree);
+            auto* muzzle = FireNode(tree, bones.weapon);
+            auto* weapon = bones.weapon >= 0 ? tree->bone[bones.weapon].node.get() : nullptr;
+            const Frame frame = GetLatestFrame();
+            const int gunSide = s.gunHand, offSide = 1 - gunSide;
+            const auto& hand = frame.hand[gunSide];
+            if (!muzzle || !weapon || !hand.tracked || !frame.head.valid) { a_why = "the game's: no muzzle, gun node or tracked hand"; return false; }
+
+            const Xform controller = ControllerNow(hand, frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
+            Grip held;
+            TwoHand two;
+            Carry carry;
+            m::Vec3 push;
+            Xform bipod;
+            { std::scoped_lock l(g_gripMutex); held = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; }
+            Xform at = Compose(controller, GunOnController(gunSide, held));
+            if (frame.hand[offSide].tracked) {
+                const Xform offController = ControllerNow(frame.hand[offSide], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
+                at = CarriedGun(HeldByTwo(at, two, PalmOn(offController, offSide)), offController, carry);
+            }
+            at = Compose(at, bipod);     // [Physics] bBipod: shots leave the rested gun
+            at.t = m::Add(at.t, push);   // shots leave from this side of the wall
+            a_line.gunFrame = at;
+            Xform chain;
+            for (RE::NiAVObject* n = muzzle; n && n != weapon; n = n->parent) chain = Compose(ToXform(n->local), chain);
+            at = Compose(at, chain);
+            a_line.rootAt = { root->world.translate.x, root->world.translate.y, root->world.translate.z };
+            a_line.from = m::Add(a_line.rootAt, at.t);
+            a_line.along = m::Column(at.r, 1);
+            a_line.muzzle = muzzle;
+            return true;
+        }
+
         bool HookedPrepareLaunch(RE::ProjectileLaunchData* a_data)
         {
             const auto& s = GetSettings();
@@ -1427,41 +1476,14 @@ namespace ngvr::hands
             if (!s.aimFromMuzzle) return gameAims("the game's: [Hands] bAimFromMuzzle off");
             if (!g_active) return gameAims("the game's: the hands not on");
             // VATS aims for itself (0x140e42fc4 in 1.11.240).
-            auto* fp = player->firstPerson3D.get();
-            auto* tree = fp ? RE::BSUtilities::GetFlattenedBoneTree(fp) : nullptr;
-            auto* cam = RE::PlayerCamera::GetSingleton();
-            auto* root = cam ? cam->cameraRoot.get() : nullptr;
-            if (!tree || !root || !cam->currentState || cam->currentState->id.get() != RE::CameraState::kFirstPerson) return gameAims("the game's: not the first person's camera");
-            const auto& bones = BonesOf(tree);
-            auto* muzzle = FireNode(tree, bones.weapon);
-            auto* weapon = bones.weapon >= 0 ? tree->bone[bones.weapon].node.get() : nullptr;
-            const Frame frame = GetLatestFrame();
-            const int gunSide = s.gunHand, offSide = 1 - gunSide;
-            const auto& hand = frame.hand[gunSide];
-            if (!muzzle || !weapon || !hand.tracked || !frame.head.valid) return gameAims("the game's: no muzzle, gun node or tracked hand");
-
-            // The controller as it is now, the gun on it, and the muzzle on the gun by the gun's own nodes: the animation may have the nodes elsewhere right now.
-            const Xform controller = ControllerNow(hand, frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
-            Grip held;
-            TwoHand two;
-            Carry carry;
-            m::Vec3 push;
-            Xform bipod;
-            { std::scoped_lock l(g_gripMutex); held = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; }
-            Xform at = Compose(controller, GunOnController(gunSide, held));
-            if (frame.hand[offSide].tracked) {
-                const Xform offController = ControllerNow(frame.hand[offSide], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
-                at = CarriedGun(HeldByTwo(at, two, PalmOn(offController, offSide)), offController, carry);
-            }
-            at = Compose(at, bipod);     // [Physics] bBipod: shots leave the rested gun
-            at.t = m::Add(at.t, push);   // shots leave from this side of the wall
-            const Xform gunFrame = at;
-            Xform chain;
-            for (RE::NiAVObject* n = muzzle; n && n != weapon; n = n->parent) chain = Compose(ToXform(n->local), chain);
-            at = Compose(at, chain);
-            const m::Vec3 rootAt{ root->world.translate.x, root->world.translate.y, root->world.translate.z };
-            const m::Vec3 from = m::Add(rootAt, at.t);
-            const m::Vec3 along = m::Column(at.r, 1);
+            MuzzleLine line;
+            const char* why = "";
+            if (!LineFromMuzzle(player, line, why)) return gameAims(why);
+            const Xform& gunFrame = line.gunFrame;
+            const m::Vec3& rootAt = line.rootAt;
+            const m::Vec3& from = line.from;
+            const m::Vec3& along = line.along;
+            auto* const muzzle = line.muzzle;
             if (s.logAim) {
                 // With a scope, the line its picture looks down: the eyepiece on the same gun the shot leaves, along the gun's forward.
                 m::Vec3 eyeOnGun;
@@ -1488,6 +1510,37 @@ namespace ngvr::hands
             }
             ++g_shots;
             a_data->origin = { from.x, from.y, from.z };
+            a_data->zAngle = angles.z;
+            a_data->xAngle = angles.x;
+            return ok;
+        }
+
+        // [Hands] bAimFlames: a flame's own update (0x140e2fd30, ID 2236729) prepares its launch again each frame, from the shooter as the game
+        // aims it (the call at +0x240, to the preparation Fire calls, ID 2236960), and turns the flame onto what it gets. So the Flamer's fire
+        // went where the view looked, whichever way the gun pointed (the user's weapon test of 27 November, F10s 23:29: "the flames go where
+        // I look"). Each such preparation leaves, as the shot did, from the drawn muzzle along its line. Not a shot: nothing's counted or
+        // spread.
+        REL::THook<bool(RE::ProjectileLaunchData*)>* g_flameLaunchHook = nullptr;
+        bool HookedFlameLaunch(RE::ProjectileLaunchData* a_data)
+        {
+            const bool ok = (*g_flameLaunchHook)(a_data);
+            const auto& s = GetSettings();
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            if (!ok || !a_data || !player || a_data->shooter != player || !s.aimFlames || !s.aimFromMuzzle || !g_active) return ok;
+            MuzzleLine line;
+            const char* why = "";
+            if (!LineFromMuzzle(player, line, why)) return ok;
+            const auto angles = AnglesFor(line.along);
+            if (s.logShots) {
+                static int s_said = 0;
+                if (s_said < 12) {
+                    ++s_said;
+                    REX::INFO("hands: a flame's own aim: the game's origin ({:.1f} {:.1f} {:.1f}) heading {:.1f} pitch {:.1f}; from the muzzle ({:.1f} {:.1f} {:.1f}) heading {:.1f} pitch {:.1f} ([Hands] bAimFlames){}",
+                        a_data->origin.x, a_data->origin.y, a_data->origin.z, m::Deg(a_data->zAngle), m::Deg(a_data->xAngle), line.from.x, line.from.y, line.from.z, m::Deg(angles.z),
+                        m::Deg(angles.x), s_said == 12 ? " (said 12 times, no more)" : "");
+                }
+            }
+            a_data->origin = { line.from.x, line.from.y, line.from.z };
             a_data->zAngle = angles.z;
             a_data->xAngle = angles.x;
             return ok;
@@ -1672,6 +1725,17 @@ namespace ngvr::hands
             g_flameHook = &flame;
             flame.Init();
             REX::INFO("hands: flames{} (bPlaceFlames, sCullNodes): {}", GetSettings().placeFlames ? " moved with the gun" : " seen", flame.Enable() ? "installed" : "FAILED");
+        }
+        // [Hands] bAimFlames: the flame's update prepares its launch again each frame, at +0x240 (see HookedFlameLaunch).
+        if (GetSettings().aimFlames && GetSettings().aimFromMuzzle) {
+            if (!callsite::CallsTo(2236729, 0x240, 2236960)) {
+                REX::WARN("hands: a flame's update doesn't prepare its launch where expected; flames aim as the game has them ([Hands] bAimFlames)");
+            } else {
+                static REL::THook<bool(RE::ProjectileLaunchData*)> flameLaunch{ "FlameProjectile::UpdateImpl prepare launch", REL::ID{ 2236729 }, 0x240, &HookedFlameLaunch };
+                g_flameLaunchHook = &flameLaunch;
+                flameLaunch.Init();
+                REX::INFO("hands: flames aimed from the drawn muzzle (bAimFlames): {}", flameLaunch.Enable() ? "installed" : "FAILED");
+            }
         }
     }
 

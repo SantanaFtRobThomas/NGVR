@@ -910,6 +910,7 @@ namespace ngvr
             s.placeBeams = r.getBool("Hands", "bPlaceBeams", s.placeBeams);
             s.turnBeams = r.getBool("Hands", "bTurnBeams", s.turnBeams);
             s.placeFlames = r.getBool("Hands", "bPlaceFlames", s.placeFlames);
+            s.aimFlames = r.getBool("Hands", "bAimFlames", s.aimFlames);
             s.weaponParticlesLocal = r.getString("Hands", "sWeaponParticlesLocal", s.weaponParticlesLocal);
             s.logShots = r.getBool("Hands", "bLogShots", s.logShots);
             s.eyeSizedTargets = r.getBool("Stereo", "bEyeSizedTargets", s.eyeSizedTargets);

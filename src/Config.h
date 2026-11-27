@@ -856,6 +856,7 @@ namespace ngvr
         bool        placeBeams = false;      // the player's beams (the Gatling Laser's, the Cryolator's) start at the gun in the hand, not where its animation holds it
         bool        turnBeams = true;        // [Hands] bTurnBeams: with placeBeams, each beam also turned onto its own line from the drawn muzzle
         bool        placeFlames = false;     // the player's flames (the Cryolator's stream) moved, in their own update, as far and turned as the gun is from where its animation holds it
+        bool        aimFlames = true;            // [Hands] bAimFlames: a flame's own per-frame aim from the drawn muzzle, as its shot's
         std::string weaponParticlesLocal = "fallout4.esm|0fa2f6,fallout4.esm|0e942b,fallout4.esm|0fe268,fallout4.esm|221235";   // [Hands] sWeaponParticlesLocal: these weapons' particle systems move with them, not the world
         bool        logShots = false;       // a line for every shot, not just the first few
 
