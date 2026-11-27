@@ -7258,7 +7258,7 @@ next list is playtest-open-2026-11-27b.md, the old graphics items 11 to 19 under
 - **The user's INI** at 17:55: bTapeDeckOpens=1, bTapeDeckHeldOpen=0, the fPowerArmorForearmScale note corrected (backup
   `shots/work/NGVR.user.before-1114b-175542.ini`).
 
-### The 27c answers (batches 1542 to 1554; 1367644, bddb4f0, 2a9d097, 14b42be, 4685c64, de179cc, 4a8d344, 93dde92, 6d7bf9e, bef55da, d98fe04, 9496e48, 4b748a2, 519cb9f, dce1bcb, 2e986cd, 325cfbb, fa7520e, bbb4205, fc4a13b, 036be0e, e29e297)
+### The 27c answers (batches 1542 to 1559; 1367644, bddb4f0, 2a9d097, 14b42be, 4685c64, de179cc, 4a8d344, 93dde92, 6d7bf9e, bef55da, d98fe04, 9496e48, 4b748a2, 519cb9f, dce1bcb, 2e986cd, 325cfbb, fa7520e, bbb4205, fc4a13b, 036be0e, e29e297, 0d13a28, 44c8fc9, 743d2d7, 2a69344)
 
 The user's answers in playtest-open-2026-11-27c.md (inline A: lines), the weapon test's NOKs of 27 November (23:xx) and the F10s in
 shots/f10. The next list is playtest-open-2026-11-27d.md.
@@ -7269,7 +7269,6 @@ shots/f10. The next list is playtest-open-2026-11-27d.md.
 | Q1, the Minigun's off hand | bddb4f0, `[Hands] sTwoHandGrips` (on) | The off hand takes the rear grip's place on the gun (fallout4.esm\|01f669): mgr0 no "two hands on", mgr1 15 lines at the place, the palm 4.4 to 6.1 units from it |
 | Q6, the Pipe Bolt-Action's bolt | 2a9d097, `[Reload] bBoltHoldsShot` (on) | The game's bolt cycle after a shot (ReloadA/C sounds, EjectShellCasing) held back until the hand works the bolt: bhk0 both sounds with the shot, bhk1/bhk2 held and the case thrown at "bolt back"; the receiver 3.2 to 7.7 grey levels a pixel apart against 1.3 for the sky. The 27c list's "they come with the shot, nothing to hold back" was wrong: the graph's SoundPlay events were the bolt cycle |
 | Q7, the Missile Launcher's lock | 14b42be, `[Scope] bTargetingLock` (off), `fTargetingSwitchSeconds` | The lock-on (ID 2233941) runs only in the sighted gun state, which NGVR never enters; its call from the player update is shown that state while the eye looks down the gun (FO4VR's cones 30/35 and 80/85, its idea and numbers). tlq0 0 lock changes, tlq2 (no switch time) 4,922 in 21 s, tlq3 one held lock |
-
 | Railway Rifle's smoke | 4685c64, `[Hands] sWeaponParticlesLocal` + 0fe268, 221235 | SuperSpray001/SuperSprayReload started where the animation holds the gun. rws2 (old list) a dark puff ahead of the view left of the drawn gun; rws3 both systems local, the puffs grey at the drawn gun's front |
 | Flamer, flames where I look | de179cc, `[Hands] bAimFlames` (on) | A flame's own update re-prepares its launch from the game's aim every frame (0x140e2fd30 +0x240 to ID 2236960). flm0 the fire near the view's middle; flm1 heading 20.4 to 5.6, the fire along the barrel; flm2 repo INI the same |
 | 13, the torch icon | 4a8d344, `[UI] sHideHudElements` (FlashLightWidget) | tor0 alpha 1.00, the Rest piece drew it at (1172 407 44 44); tor1 faded 0.04 to 0.00, Rest empty |
@@ -7288,13 +7287,17 @@ shots/f10. The next list is playtest-open-2026-11-27d.md.
 | 6, thin items off the palm | bbb4205, `[Grab] fSeatSlabUnits` (4) | The test cell's shovel has no points within 4 units of the palm along its handle, so the 8 nearest count. sea10 (0) 8.7 units off, the shaft under the hand; sea11 (4) 1.6, the shaft in the hand |
 | 6, grab re-arms the gun | fc4a13b, `[Melee] bAwayGripBash` (0); e29e297, `[Holsters] bZoneDrawAtSlot` (on) | Two ways. The grip is the game's bash, which draws a put-away weapon: gwp10 (1) an unmarked grip clear of the holster zones drew the 10mm, gwp11 (0) nothing. And the holster zones drew from anywhere in them: hzd0 (off) a grip 31 cm from the side slot drew; hzd1/hzd2 (on) refused it, hzd3/hzd2 drew at the slot. gwp2/4/6 never reached the game: the grab's pointer locked far things (FE00981C/D) |
 | Gatling and Baseball latch | 036be0e, `[Reload] sLatches`, `fLatchReachCm`, `fLatchOpenShare` | WeaponExtra2 50 degrees about -y (wgw1/2). lat0/lch0 (empty) freed at once; lat1/lch1 "the latch shut: stays in"; lat2/lch2 the closing way stayed shut; lat3/lch3/lat5 (repo INI) opened at 35, freed and a fresh one taken; stills show the handle and lever swung over |
+| Covers, follow-up | 0d13a28, bCoverOnEject counts a cover only once it's found on the gun | lid3 (221235) and lid4 (0fe268) on the user's INI with no sCovers of its own: the default list's lid found, opened by A, the spike in; lid5 (0fe268, no tap) the spike let go 1.5 cm from the gate; lid6 (sCovers naming NoSuchLid) "isn't there" and the spike went in |
+| Latch, a full cycle and the refusal | 44c8fc9, a pulse and a line at the well with the latch shut | lcy0: latch open, A, a core from the shoulder seated 2.0 cm from the well, count 500. lcy1: latch shut again, A "with the latch shut: stays in", the core at the well "with the latch shut: it doesn't go in" with a 0.24 pulse, nothing seated |
+| Q2, PLANCK's live grab, gentler | 2a69344, `[Grab] fKnockedPullUnitsPerSecond` (120); knock states 5 and 6 left out | knd8 (0, as before) threw the raider 4,781 units; knd7 (120) it fell back where pushed; knd10 the foot taken 147 units off reached the palm in 1.2 s, held there, let go; knd9 took one in state 5 that rose and pulled away, so 5 and 6 (getting up) no longer count. bKnockedDown stays off till the user tries it (27d item 23) |
+| Zone draw, the chest | (e29e297's bZoneDrawAtSlot) | Only the side had been tried. The 10mm put in the chest at (5 9 -15), then an empty-hand grip there, 22 cm from the chest's slot: hcd6 (on) "too far to draw (its radius 11)", the gun stayed away, and a grip at the slot 8 cm off drew it; hcd7 (off) the 22 cm grip drew it. hcd4/hcd5's grip had the pointer locked on FE00981D (disable it too) |
 
 Unexplained, not chased: with two raiders ahead the player's auto-aim actor (player +0xC58) changed every frame (tlq1, 4,795 lock
 changes in 21 s with no switch time). The game picks it each frame; whether NGVR's aim or its per-eye work makes two picks tie and
 alternate isn't known, nor what else reads that handle. fTargetingSwitchSeconds hides it from the lock-on only.
 
-- **Off, with the reason.** bKnockedDown takes a knocked-down raider but yanks it to the palm and flings it on release; the pull for a
-  live ragdoll needs to be gentler. bHammerFallsOnFire: the weapon test's "0 loaded" was never made again (thg0 to thg3).
+- **Off, with the reason.** bKnockedDown: 2a69344 made its pull gentle (the fling is gone in knd7/knd10); off until the user has
+  tried it (27d item 23). bHammerFallsOnFire: the weapon test's "0 loaded" was never made again (thg0 to thg3).
   bTargetingLock: the user chose "whilst looking down the launcher", built that way; the 27d list asks them to try it.
 - **docs/DRS.md** said PLANCK had no repository or licence. It's adamhynek/activeragdoll, GPL-3.0 (the user's link); the line now says
   so. Only its idea is used, so no UPSTREAM.tsv row.
@@ -7302,9 +7305,15 @@ alternate isn't known, nor what else reads that handle. fTargetingSwitchSeconds 
   right hand at the side, so the grip never reaches the game: roll the hand 90 (`RA...,90`) and it marks nothing. A grip with the hand
   low beside the body is in the holsters' side zone and holsters or draws; hold the hand at eye level 30 cm ahead to be clear of both
   zones (gwp10). `shots/work/latchpath.py LOG T SIGN` turns a latch from the "latch free ... for the left controller" line; on the
-  Gatling the opening way is SIGN -1. Run names lbb0/1 and lbl0/1 were taken; check `ls -d` before naming.
+  Gatling the opening way is SIGN -1. Run names lbb0/1 and lbl0/1 were taken; check `ls -d` before naming. Once the gun is drawn
+  the body faces 20 degrees off the view (hcd2), so fake hand places in head axes land off the holsters' body-frame places: read
+  "the hand at" in the log and adjust. QUIT counts from startup and the fake grips from the load (knd7's last grip was cut at 0.2 s).
+- **User INI only.** The repo INI keeps single rounds, working the bolt and pull seats off (bSingleRounds, bWorkBolt, bPullSeats),
+  so bBoltShutCue (bsc6) and fSeatSlabUnits (sea12: the shovel was taken in reach by bTakeDrawsIn, no pull) have nothing to act on
+  there; their proof is the user's INI. bAwayGripBash on the repo INI matched: gwp12 (0) nothing, gwp13 (1) drew.
 - **Asked in the 27d list:** AO "seconds long" (F10s while dark and after), the Pip-Boy case's effect (an F10 close up), shipping the
-  user's 16 sCellWeapons guns as the default (the latch needs a gun on it), and whether drawing should reach further than the square.
+  user's 16 sCellWeapons guns as the default (the latch needs a gun on it), whether drawing should reach further than the square,
+  and how long they waited for the grenadier.
 
 ### The 27b answers (batches 1513 to 1541; 479242d, b061778, 12b174a, 5c15ba1, 8e72007, bb9a42b, 9acd07e, be9503b, 9471cdd, 370e5bb, 817fa70, 7962a1e, 15d94fb, 15d55d4, 87a49bc, 9bb4bcc)
 
