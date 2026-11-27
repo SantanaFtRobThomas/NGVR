@@ -59,6 +59,10 @@ namespace ngvr::melee
         Striker   g_heldCarried[2];
         Segment   g_heldInHand[2];
         bool      g_heldInHandSet[2]{};
+        // The carried line's fastest in the last 0.1 s, and when: the body follows the hand a frame or more behind, so the two don't peak in
+        // the same frame (hhN5: the hand 10.5 m/s, then the body 6.7 with the hand 1.6).
+        float     g_handPeak[2]{};
+        float     g_handPeakAt[2]{ -1, -1 };
         m::Vec3   g_playerWas{};
         float     g_turnWas = 0;
         Cooldowns g_cooldowns;
@@ -418,7 +422,8 @@ namespace ngvr::melee
                 hands::Xform hand;
                 if (!a_on || !grab::HeldLine(i, seg.a, seg.b, held) || !hands::WorldHand(i, hand)) {
                     striker.have = g_heldCarried[i].have = g_heldInHandSet[i] = false;
-                    g_heldSince[i] = -1;
+                    g_heldSince[i] = g_handPeakAt[i] = -1;
+                    g_handPeak[i] = 0;
                     continue;
                 }
                 const Segment was = striker.was;
@@ -443,10 +448,12 @@ namespace ngvr::melee
                 if (!handHad) continue;
                 const Segment carried = Carried(was, a_moved, a_pivot, a_turned);
                 const float bodySpeed = TipSpeed(carried, seg, a_dt);
-                const float handSpeed = TipSpeed(Carried(handWas, a_moved, a_pivot, a_turned), inHand, a_dt);
+                const float handNow = TipSpeed(Carried(handWas, a_moved, a_pivot, a_turned), inHand, a_dt);
+                if (handNow >= g_handPeak[i] || a_now - g_handPeakAt[i] > 0.1f) { g_handPeak[i] = handNow; g_handPeakAt[i] = a_now; }
+                const float handSpeed = std::max(handNow, g_handPeak[i]);
                 const float speed = std::min(bodySpeed, handSpeed);
                 if (s.meleeLog && std::max(bodySpeed, handSpeed) >= a_slowest)
-                    REX::INFO("melee: what hand {} holds ({:X}) swung at {:.1f} m/s, the hand carrying it at {:.1f}, from ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) ([Grab] bHeldHits)", i, held,
+                    REX::INFO("melee: what hand {} holds ({:X}) swung at {:.1f} m/s, the hand carrying it at up to {:.1f} in the last 0.1 s, from ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) ([Grab] bHeldHits)", i, held,
                         bodySpeed / 70.0f, handSpeed / 70.0f, seg.a.x, seg.a.y, seg.a.z, seg.b.x, seg.b.y, seg.b.z);
                 if (speed < a_slowest) continue;
                 const Segment lines[] = { { Along(carried, 1), Along(seg, 1) }, { Along(carried, 0.6f), Along(seg, 0.6f) }, seg };
