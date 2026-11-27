@@ -851,7 +851,10 @@ namespace ngvr::grab
             if (!physics::AnchorStillOurs(a_world, drag.anchor)) { LetLimb(a_world, a_side, "the anchor's gone"); return; }
             if (!physics::StillJoined(a_world, drag.constraint, drag.data, drag.anchor.id, drag.body)) { LetLimb(a_world, a_side, "the constraint's gone"); return; }
             // bKnockedDown: a live one getting up is the animation's again, its bodies keyframed: let go before the engine takes them back.
-            if (ref->IsActor() && !ref->IsDead(false) && !KnockedDown(static_cast<RE::Actor*>(ref.get()))) { LetLimb(a_world, a_side, "it's getting up ([Grab] bKnockedDown)"); return; }
+            if (ref->IsActor() && !ref->IsDead(false) && !KnockedDown(static_cast<RE::Actor*>(ref.get()))) {
+                LetLimb(a_world, a_side, std::format("it's getting up, knock state {} ([Grab] bKnockedDown)", static_cast<std::uint32_t>(static_cast<RE::Actor*>(ref.get())->knockState)));
+                return;
+            }
             Xform at = a_hand;
             at.t = hands::Apply(a_hand, { s.grabPalm, 0, 0 });
             const m::Vec3 palmAt = at.t;
