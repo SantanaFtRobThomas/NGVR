@@ -41,8 +41,9 @@ The cell:
                   the player.
   Ownership       The cell is the player's, so taking things isn't stealing.
 
-The arena    The yard's east end (x 3200 to 6000, y -1760 to -800) has a navmesh, the only one in the cell, so an actor there
-                  walks: `bat ngvr-raider` (tools/testcell/ngvr-raider.txt) puts the player there with a melee raider that comes at
+The arena    The yard's east end (x 3200 to 6000, y -1760 to -800) has the cell's only navmesh, so an actor there walks. It's
+                  two islands, none from x 4880 to 5160, so the grenadier can't back off out of its range.
+                  `bat ngvr-raider` (tools/testcell/ngvr-raider.txt) puts the player there with a melee raider that comes at
                   them. For grenades: `bat ngvr-crate` (tools/testcell/ngvr-crate.txt) puts the player on the west one of four shipping
                   crates east of it, 176 high; from there each `bat ngvr-grenadier` places a raider with frag grenades and no gun ahead of them.
                   It can't reach the crates, so it stands off and throws. Everywhere else the dummies stand where they are put, and a companion brought here won't walk.
@@ -68,7 +69,8 @@ NORTH_FACING_SOUTH = math.pi    # an actor's heading to face south
 TILE = 512
 
 ARENA_X1 = 6000.0   # the arena navmesh's east end: east of it, to the floor's end at 6912, the grenadier's crates stand off it
-GRENADIER_CRATE = (6450.0, -1280.0)   # the second of the four shipping crates, 176 high; `bat ngvr-crate` puts the player on the first
+ARENA_GAP = (4880.0, 5160.0)   # no navmesh between: the arena is two islands, the raider's west of it and the grenadier's east
+GRENADIER_CRATE = (6450.0, -1280.0)   # the second of the four shipping crates, 176 high; `bat ngvr-crate` puts the player on the first (6266 -1380)
 GRENADIER_ATTACK_RADIUS = 2048   # units: the grenadier attacks a player inside this
 GRENADIER_COUNT = 5   # the grenadier's frag grenades: it throws without using them up, so these are only what its body leaves
 
@@ -544,7 +546,8 @@ def build(m, hostile=False):
     # attack"; rdr1 hit only from 105 units, where it stood). Only there: the range's dummies and the yard's melee ones keep standing
     # where they're put, with no navmesh under them. Its form id comes after every other.
     arena = b.new()
-    b.temporary.append(esp.Rec('NAVM', arena, [('NVNM', navmesh(cell, 3200.0, ARENA_X1, -1760.0, -800.0, 10, 3)), ('MNAM', b'')]))
+    # It ends at ARENA_GAP: the grenadier's island east of the gap is made last (below).
+    b.temporary.append(esp.Rec('NAVM', arena, [('NVNM', navmesh(cell, 3200.0, ARENA_GAP[0], -1760.0, -800.0, 6, 3)), ('MNAM', b'')]))
     # Row L: novice locks, for [Terminal] bSkipHacking and [Lockpick] bSkip and bVR (the user, 2026-11-20: "put some locked computers
     # and cases with novice level in the testcell"). XLOC level 0 is novice, as the yard's safe has it. The terminals are NGVR's own,
     # whose first page says it was unlocked; several of each, as a lock stays open in a save once picked. Their ids come after every
@@ -656,8 +659,23 @@ def build(m, hostile=False):
     cx, cy = GRENADIER_CRATE
     for dx in (-184.0, 0.0, 184.0, 368.0):
         b.place('ShippingCrate01Blue', (cx + dx, cy, 0.0))
+    # The grenadier's island: the arena east of ARENA_GAP, its own navmesh with none joining it to the raider's. On one navmesh to
+    # x 3200 the grenadier backed off to 1,850 to 2,050 units from the player and stopped throwing there for good (grx24, grx25: one
+    # launch every 2.8 s up to ~1,840, none past it even when it came back to 1,700; a move closer and it threw again at once). Its
+    # grenades reach ~1,650 (the hits stop there while it still throws). From here it is at most ~1,450 off. The last form made.
+    island = b.new()
+    b.temporary.append(esp.Rec('NAVM', island, [('NVNM', navmesh(cell, ARENA_GAP[1], ARENA_X1, -1760.0, -800.0, 3, 3)), ('MNAM', b'')]))
+    # Throwing on, it pushed the player the length of the row and off the floor's end (grx26, grx27: 37 and 38 hits in 110 s, x 6266
+    # to 6930). A fifth crate on the third, a wall at the player's back: they stopped against it at x 6517 (grx28, grx29), but the
+    # push runs ~20 degrees north of east (y -1280 to -1199 over x 6266 to 6483), so they slid north along it, off the row's north
+    # edge (y -1056) to the floor behind (y -1031; out of sight in grx29). A sixth, turned across the row on the first two along
+    # that edge: the two walls make a corner, open to the south-west where the grenadier stands; the bat starts the player at y -1380.
+    # grx30, grx31: held at (6517 -1326) and (6517 -1265), 1,357 and 1,426 units off, 47 and 48 launches one every 2.8 s and 45 hits
+    # each, to the end: the player's 5,000 extra health ran out at ~148 s.
+    b.place('ShippingCrate01Blue', (cx + 184.0, cy, 176.0))
+    b.place('ShippingCrate01Blue', (cx + 92.0 - 227.0, cy + 224.0 - 92.0, 176.0), (0.0, 0.0, math.pi / 2))
     print(f"the grenadier (NGVRTestGrenadier, 'Test Grenadier'): base {grenadier & 0xFFF:03X}, {GRENADIER_COUNT} frag grenades, no gun")
-    print(f"the grenadier's four crates from x {cx - 276:.0f} to {cx + 460:.0f} at y {cy:.0f}, 176 high; the arena's navmesh x 3200 to {ARENA_X1:.0f}")
+    print(f"the grenadier's four crates from x {cx - 276:.0f} to {cx + 460:.0f} at y {cy:.0f}, 176 high, a fifth on the third from x {cx + 92:.0f}, a sixth across the first two at y {cy + 40:.0f} to {cy + 224:.0f}; the arena's navmesh x 3200 to {ARENA_X1:.0f} with no navmesh from {ARENA_GAP[0]:.0f} to {ARENA_GAP[1]:.0f}")
     print(f"the locked row (novice), references for prid: {' '.join(f'{r & 0xFFF:03X}' for r in locked)}; it ends at x {lx:.0f}")
     print(f"{copied} references copied from DebugRange, {len(b.persistent) + len(b.temporary)} in the cell, forms 0x800 to {b.next - 1:#x}")
     print(f"for ngvr.prid, the low 12 bits of the runtime ids (FE, the light slot, then these): talker {talker_base & 0xFFF:03X}, "

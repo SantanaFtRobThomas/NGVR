@@ -1,4 +1,4 @@
 player.setpos x 6266
-player.setpos y -1280
+player.setpos y -1380
 player.setpos z 180
 player.setangle z 270
