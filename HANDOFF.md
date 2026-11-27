@@ -7170,7 +7170,7 @@ The user, away: "check the intro and outro cinematics/credits work OK with no gl
   Sound isn't heard in the harness (null sink). The repo INI's `iBlackAfterPresents=0` still leaves the last world, fixed to the head,
   round a video's panel; left as it is (it changes every loading screen), the user's INI has 2.
 
-### The 26c answers, 27 November (batches 1466 to 1481; 84224ae, 7906ce1, f184045, 67fbcb2, 979dbb7, b972bbe, bd7904b, d676560)
+### The 26c answers, 27 November (batches 1466 to 1483; 84224ae, 7906ce1, f184045, 67fbcb2, 979dbb7, b972bbe, bd7904b, d676560, 9ce7392, 6d4240f)
 
 The user's answers in playtest-open-2026-11-26c.md. The next list is playtest-open-2026-11-27.md: a test for each fix, the rest
 carried with their old numbers. Item 1 (the Diamond City shake) is settled by `[VR] bOwnHeadPrediction=0`, off by default since
@@ -7184,15 +7184,19 @@ carried with their old numbers. Item 1 (the Diamond City shake) is settled by `[
 | 8, the power armor forearms block the view | b972bbe, `[Hands] fPowerArmorForearmScale` (1; 0.3 in the user's INI) | The forearm bones scaled about the wrist in PoseArm while in power armor. paF0, paF1, paF3 stills at 1, 0.5, 0.3 |
 | Q23, force the deck open | 7906ce1's dev key `[Pipboy] bTapeDeckHeldOpen`, 1 in the user's INI | dkU1 on the user's INI as it is (bTapeDeckOpens=0): "the deck open" at load, a tape taken, loaded 9.4 cm from the deck, played 6 s later |
 | New, the sun's shadows step | bd7904b documents `[Game] sGameSettings` fSunShadowUpdateTime:Display=0,fSunUpdateThreshold:Display=0; in the user's INI | The game turns the sun's shadows once a second and only past 0.5 degree. snU0/snU1 at timescale 3000: the road's frame-to-frame change in spikes about a second apart against spread over every frame. Cost: see below |
-| New, hit NPCs with held things | d676560, `[Grab] bHeldHits` (off; on in the user's INI) | See below |
+| New, hit NPCs with held things | d676560 and 9ce7392, `[Grab] bHeldHits` (off; on in the user's INI) | See below |
 
 - **Held hits.** grab::HeldLine gives the held thing as a line from its middle to its far side from the palm; Melee's HeldStrikes
   swings it as a fist's line, with the same rays, cooldown, speed scale and haptic, and lands the game's blow (LandBlow). The game
-  makes it as UnarmedHuman (000C2C27) with the weapon put away (hhM6): a punch, perks and all. hhM4 and hhM6, the raider 1B498C:
-  health 30 to 17.3 and to 11.1, the head crippled; hhM5 (off): no blow made. hhI1, hhJ1 and hhM1 hit Sturges and nothing came off:
-  he's a ghost to the game (`Actor::GetGhost`, logged now when the game makes no blow), and LandBlow returns early on one
-  (0x140cd769f), as it would for a fist. The first 0.3 s of a hold isn't a swing: a catch's last stretch read as 27 m/s (hhI1).
-  Not run: a weapon out (inferred from 0x140cd0d10, which takes the equipped weapon and falls back to the race's unarmed one).
+  makes it as the equipped weapon (0x140cd0d10, equip index 0), drawn or put away: the 10mm's bash in hhN6 (put away) and hhN7
+  (drawn, the left hand's catch); UnarmedHuman (000C2C27) with nothing equipped (hhN1, hhN2; the Sanctuary save has none). The list
+  asks the user whether a punch always would be better. hhM4 and hhM6, the raider 1B498C: health 30 to 17.3 and to 11.1, the head
+  crippled; hhM5 (off): no blow made, health not read. hhI1, hhJ1 and hhM1 hit a console-placed Sturges and nothing came off: he's
+  a ghost to the game (`Actor::GetGhost`, logged now when the game makes no blow), and LandBlow returns early on one (0x140cd769f),
+  as it would for a fist. The first 0.3 s of a hold isn't a swing: a catch's last stretch read as 27 m/s (hhI1). 9ce7392: the
+  raider arriving at a still-held bear landed a blow at 2.4 m/s (hhN3), so the held line is also fixed in the hand's frame once
+  the hold settles and a blow needs that carried line past fSlowestMetresPerSecond too: hhN4, the same slow carry, no blow; hhN5,
+  a fast swing, a blow.
 - **The sun's cost.** batch-1480, unsampled, Diamond City, rotated 0 1 1 0: 14.37, 15.06, 15.85, 15.74 ms; GPU 11.36, 11.82,
   12.13, 12.02 ms. The two 0 runs differ by 1.37 ms, more than the 0.4 ms between the means. batch-1481,
   ABBA BAAB: the 0 runs 15.54, 15.42, 15.25, 14.84 ms, the 1 runs 14.72, 14.71, 14.81, 14.80 ms. Over all twelve: frame 15.19 ms
@@ -7202,7 +7206,8 @@ carried with their old numbers. Item 1 (the Diamond City shake) is settled by `[
   between the pointer and the bears (hhK1), and bears placed at the feet scattered off the pointer's line (hhK2); a long reach
   takes a bear but holds it at the floor, 100 units below the hand (hhL2).
 - **The user's INI** at 12:35: bTapeDeckHeldOpen=1, fPowerArmorForearmScale=0.3, the two sun settings added to sGameSettings, each
-  with its note; backup `shots/work/NGVR.user.before-1114b-123511.ini`. At 13:17 bHeldHits=1 (backup `-131730.ini`).
+  with its note; backup `shots/work/NGVR.user.before-1114b-123511.ini`. At 13:17 bHeldHits=1 (backup `-131730.ini`), its note
+  corrected at 13:34 (`-133435.ini`).
 
 ### The 26 November answers, evening (batches 1413 to 1434; 82ad55d, c0a09a4, c1b8658, 23ac923, 30d9298, f66e4d6, f4ac6e1, 397a98a)
 
