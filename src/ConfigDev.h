@@ -322,6 +322,7 @@ namespace ngvr::config
         "Pipboy.fTapeDeckOpenCm",
         "Pipboy.fTapeDeckSeconds",
         "Pipboy.fTapeSlideSeconds",
+        "Pipboy.fTapeSnapSeconds",
         "Pipboy.fTapeDeckHoldSeconds",
         "Pipboy.bTapeDeckHeldOpen",
         "Pipboy.fTapeDeckScale",

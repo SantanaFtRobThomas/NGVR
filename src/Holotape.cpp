@@ -15,6 +15,7 @@
 #include "Input.h"
 #include "MathLogic.h"
 #include "Rays.h"
+#include "ShapeLogic.h"
 
 #include <algorithm>
 #include <atomic>
@@ -50,12 +51,75 @@ namespace ngvr::holotape
         {
             float                                 open = 0;          // 0 shut to 1 open, as NGVR has it
             bool                                  inserting = false; // a tape went in: the slide, then the lid shut, then held till the game's done
+            bool                                  snapping = false;  // [Pipboy] bTapeSnaps: that insert began with the held copy's snap to the mouth
+            bool                                  snapEnded = false; // and the copy's been taken off the hand
             std::chrono::steady_clock::time_point insertAt{}, lastAt{};
             std::int64_t                          insertTick = 0;
             bool                                  posed = false;     // NGVR set the lid and flap last frame
             RE::NiTransform                       lidRest, flapRest; // as the game had them before NGVR moved them
         };
         DeckState g_deck;
+
+        // [Pipboy] bTapeSnaps: the held tape's copy, out of the hand's keeping, on its way into the deck's mouth. Handed over on the update
+        // thread as it goes in; posed on the render thread (PoseDeck), from where it was to the deck's own tape at the mouth, then hidden;
+        // taken off the hand on the update thread once it's there (EndSnap).
+        struct Snap
+        {
+            RE::NiPointer<RE::NiAVObject>         copy;
+            std::chrono::steady_clock::time_point at{};
+            bool                                  begun = false, done = false;
+            hands::Xform                          from, to;   // on the deck tape's parent's frame
+        };
+        std::mutex g_snapMutex;
+        Snap&      g_snap = Forever<Snap>();
+        void EndSnap()
+        {
+            std::scoped_lock l(g_snapMutex);
+            if (g_snap.copy) {
+                if (auto* const parent = g_snap.copy->parent) parent->DetachChild(g_snap.copy.get());
+                g_snap.copy.reset();
+            }
+            g_snap.begun = g_snap.done = false;
+        }
+        // The middle of every shape's points under a_object (those on the CPU, not skinned, not culled under it) on its own axes, and half
+        // its box's diagonal; with none, its bounds' sphere. False if neither is known.
+        bool OwnMiddle(RE::NiAVObject* a_object, math::Vec3& a_middle, float& a_half, math::Vec3& a_size, bool& a_points)
+        {
+            math::Vec3 lo{ 1e30f, 1e30f, 1e30f }, hi{ -1e30f, -1e30f, -1e30f };
+            a_points = false;
+            const auto walk = [&](auto&& a_self, RE::NiAVObject* a_o, const hands::Xform& a_to, int a_depth) -> void {
+                if (!a_o || a_depth > 8) return;
+                if (auto* const tri = a_o->IsTriShape()) {
+                    auto* const rd = tri->skinInstance ? nullptr : static_cast<RE::BSGraphics::TriShape*>(tri->rendererData);
+                    auto* const vb = rd ? rd->vertexBuffer : nullptr;
+                    if (!vb || !vb->data || vb->invalidCpuData || tri->numVertices == 0) return;
+                    shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, tri->numVertices, shape::LayoutOf(tri->vertexDesc.desc),
+                        [&](const math::Vec3& a_p) {
+                            const math::Vec3 q = hands::Apply(a_to, a_p);
+                            a_points = true;
+                            lo = { std::min(lo.x, q.x), std::min(lo.y, q.y), std::min(lo.z, q.z) };
+                            hi = { std::max(hi.x, q.x), std::max(hi.y, q.y), std::max(hi.z, q.z) };
+                        });
+                    return;
+                }
+                if (auto* const node = a_o->IsNode())
+                    for (auto& child : node->children)
+                        if (child && !child->GetAppCulled()) a_self(a_self, child.get(), hands::Compose(a_to, hands::ToXform(child->local)), a_depth + 1);
+            };
+            walk(walk, a_object, hands::Xform{}, 0);
+            if (a_points) {
+                a_middle = math::Scale(math::Add(lo, hi), 0.5f);
+                a_size = math::Sub(hi, lo);
+                a_half = 0.5f * math::Length(a_size);
+                return a_half > 0;
+            }
+            const auto& w = a_object->world;
+            if (a_object->worldBound.fRadius <= 0 || w.scale <= 0) return false;
+            a_middle = hands::Apply(hands::Inverse(hands::ToXform(w)), { a_object->worldBound.center.x, a_object->worldBound.center.y, a_object->worldBound.center.z });
+            a_half = a_object->worldBound.fRadius / w.scale;
+            a_size = { 0, 0, 0 };
+            return true;
+        }
         // What PoseDeck puts on the deck at the world's render, after the arms are posed: the game's animation sets the deck's parts each
         // frame after the camera's update, so set there they never showed (hdv1: the open deck's stills the same as the shut).
         struct DeckOut
@@ -330,12 +394,25 @@ namespace ngvr::holotape
         {
             auto ref = g_held.ref;
             auto* const note = ref ? static_cast<RE::BGSNote*>(ref->GetObjectReference()) : nullptr;
+            const auto now = std::chrono::steady_clock::now();
+            // [Pipboy] bTapeSnaps: the copy's left on the hand for PoseDeck to take into the deck's mouth.
+            const bool snaps = GetSettings().pipboyTapeDeckOpens && GetSettings().pipboyTapeSnaps && g_held.copy;
+            if (snaps) {
+                EndSnap();
+                std::scoped_lock l(g_snapMutex);
+                g_snap.copy = g_held.copy;
+                g_snap.at = now;
+                g_held.copy.reset();
+            }
             LetGo(std::format("in the deck, {:.1f} cm from it: taken and loaded", a_units / UnitsPerCm()).c_str());
             if (GetSettings().pipboyTapeDeckOpens) {   // [Pipboy] bTapeDeckOpens: it slides in, then the lid shuts (DeckUpdate)
                 g_deck.inserting = true;
-                g_deck.insertAt = std::chrono::steady_clock::now();
+                g_deck.snapping = snaps;
+                g_deck.snapEnded = false;
+                g_deck.insertAt = now;
                 g_deck.insertTick = g_deck.insertAt.time_since_epoch().count();
-                REX::INFO("holotape: sliding into the deck, the lid {:.0f}% open ([Pipboy] bTapeDeckOpens)", g_deck.open * 100.0f);
+                REX::INFO("holotape: {} the deck, the lid {:.0f}% open ([Pipboy] bTapeDeckOpens{})", snaps ? "snapping into" : "sliding into", g_deck.open * 100.0f,
+                    snaps ? ", bTapeSnaps" : "");
             }
             auto* const task = F4SE::GetTaskInterface();
             if (!ref || !note || !task) return;
@@ -588,7 +665,8 @@ namespace ngvr::holotape
             g_deck.lastAt = now;
             const auto stop = [&] {
                 if (g_deck.posed) Out({ false, true, false, g_deck.lidRest, g_deck.flapRest, {} });
-                g_deck.posed = g_deck.inserting = false;
+                if (g_deck.snapping && !g_deck.snapEnded) EndSnap();
+                g_deck.posed = g_deck.inserting = g_deck.snapping = false;
                 g_deck.open = 0;
             };
             if (!(s.pipboyTapeDeckOpens || s.pipboyTapeDeckHeldOpen) || !lid || !flap || g_gameLoading) { stop(); return false; }
@@ -598,11 +676,21 @@ namespace ngvr::holotape
             if (g_deck.inserting) {
                 const float t = std::chrono::duration<float>(now - g_deck.insertAt).count();
                 const float slide = std::max(s.pipboyTapeSlideSeconds, 0.01f);
-                if (t < slide) {
+                // [Pipboy] bTapeSnaps: first the held copy into the mouth (PoseDeck), the deck's own tape waiting there; the copy's taken
+                // off the hand once it's in.
+                const float snap = g_deck.snapping ? s.pipboyTapeSnapSeconds : 0.0f;
+                if (g_deck.snapping && !g_deck.snapEnded && t >= snap + 0.1f) {
+                    EndSnap();
+                    g_deck.snapEnded = true;
+                }
+                if (t < snap) {
                     g_deck.open = 1;
-                    tapeAt = Blend(kTapeMouth, kTapeSeat, Ease(t / slide));
+                    tapeAt = kTapeMouth;
+                } else if (t < snap + slide) {
+                    g_deck.open = 1;
+                    tapeAt = Blend(kTapeMouth, kTapeSeat, Ease((t - snap) / slide));
                 } else {
-                    const float shut = Ease((t - slide) / moveSeconds);
+                    const float shut = Ease((t - snap - slide) / moveSeconds);
                     g_deck.open = 1.0f - shut;
                     tapeAt = Blend(kTapeSeat, kTapeRest, shut);
                 }
@@ -613,7 +701,7 @@ namespace ngvr::holotape
                 const float since = SinceLoad(load);
                 const bool loading = load >= g_deck.insertTick && since >= 0 && since < s.pipboyTapeDeckHoldSeconds;
                 const bool waiting = load < g_deck.insertTick && t < 1.0f;
-                if (t >= slide + moveSeconds && !loading && !waiting) {
+                if (t >= snap + slide + moveSeconds && !loading && !waiting) {
                     REX::INFO("holotape: the deck shut and left to the game {:.2f} s after the tape went in, its load {} ([Pipboy] bTapeDeckOpens)", t,
                         load >= g_deck.insertTick ? std::format("{:.2f} s on", since) : std::string("never seen"));
                     stop();
@@ -733,6 +821,41 @@ namespace ngvr::holotape
         RE::NiUpdateData data;
         deck->UpdateDownwardPass(data, 0);
         HideLowPipboy(player, out.pose && s.pipboyTapeDeckHideLow);
+
+        // [Pipboy] bTapeSnaps: the held tape's copy from where it left the hand into the deck's mouth, turned and sized as the deck's own tape
+        // there, which is hidden till it's in; then the copy's hidden and the deck's tape slides in (DeckUpdate).
+        std::scoped_lock l(g_snapMutex);
+        auto* const copy = g_snap.copy.get();
+        auto* const tape = fp->GetObjectByName(s_tape);
+        if (!copy || g_snap.done || !out.pose || !out.tape || !tape || !tape->parent || !copy->parent) return;
+        const hands::Xform frame = hands::ToXform(tape->parent->world), holder = hands::ToXform(copy->parent->world);
+        if (!g_snap.begun) {
+            g_snap.begun = true;
+            g_snap.from = hands::Compose(hands::Inverse(frame), hands::Compose(holder, hands::ToXform(copy->local)));
+            const hands::Xform mouth = hands::ToXform(out.tapeAt);
+            m::Vec3 cm{}, tm{}, cs{}, ts{};
+            float ch = 0, th = 0;
+            bool cp = false, tp = false;
+            const bool known = OwnMiddle(copy, cm, ch, cs, cp) && OwnMiddle(tape, tm, th, ts, tp);
+            g_snap.to = known ? hands::FitInto(mouth.r, cm, ch, hands::Apply(mouth, tm), th * mouth.s) : mouth;
+            const float units = m::Length(m::Sub(g_snap.from.t, g_snap.to.t)) * frame.s;
+            REX::INFO("holotape: the held tape snapping into the deck's mouth from {:.1f} cm: its own box {:.2f} {:.2f} {:.2f}{}, the deck's tape's "
+                      "{:.2f} {:.2f} {:.2f}{}, scaled {:.3f} to it ([Pipboy] bTapeSnaps)",
+                units / UnitsPerCm(), cs.x, cs.y, cs.z, cp ? "" : " (its bounds)", ts.x, ts.y, ts.z, tp ? "" : " (its bounds)", g_snap.to.s / std::max(g_snap.from.s, 1e-6f));
+        }
+        const float f = std::chrono::duration<float>(std::chrono::steady_clock::now() - g_snap.at).count() / std::max(s.pipboyTapeSnapSeconds, 1e-3f);
+        if (f >= 1) {
+            copy->SetAppCulled(true);
+            tape->SetAppCulled(false);
+            g_snap.done = true;
+            REX::INFO("holotape: the held tape in the deck's mouth {:.2f} s on: the deck's own tape shown in its place ([Pipboy] bTapeSnaps)",
+                f * std::max(s.pipboyTapeSnapSeconds, 1e-3f));
+            return;
+        }
+        const hands::Xform world = hands::Compose(frame, hands::Blend(g_snap.from, g_snap.to, Ease(f)));
+        hands::FromXform(hands::Compose(hands::Inverse(holder), world), copy->local);
+        copy->UpdateDownwardPass(data, 0);
+        tape->SetAppCulled(true);
     }
 
     float SinceLoad(std::int64_t& a_load)

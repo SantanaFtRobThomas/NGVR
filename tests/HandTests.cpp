@@ -523,5 +523,14 @@ int main()
         k.back = 1;
         CHECK(Near(CarriedGun(gun, off, k).t, gun.t));
     }
+    {   // [Pipboy] bTapeSnaps: a tape 8 units across put on one 2 across, turned as it is: its middle on the other's, a quarter the size.
+        const Mat3 r = math::FromColumns({ 0, 1, 0 }, { -1, 0, 0 }, { 0, 0, 1 });
+        const Vec3 middle{ 1, 0, 0 }, at{ 5, 5, 5 };
+        const Xform fit = FitInto(r, middle, 4, at, 1);
+        CHECK(std::fabs(fit.s - 0.25f) < 1e-5f);
+        CHECK(Near(Apply(fit, middle), at));
+        CHECK(Near(Apply(fit, Vec3{ 1, 4, 0 }), Vec3{ 4, 5, 5 }));   // 4 along its +y is 1 along the frame's -x
+        CHECK(FitInto(r, middle, 0, at, 1).s == 1.0f);
+    }
     return 0;
 }

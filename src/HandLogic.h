@@ -473,6 +473,18 @@ namespace ngvr::hands
         return a_h.hidden;
     }
 
+    // [Pipboy] bTapeSnaps: a thing put where another sits, turned as it is and the same size, on their common frame. a_middle and
+    // a_half are the thing's own middle and half its box's diagonal on its own axes; a_at and a_size the other's middle and half
+    // diagonal on the frame, a_r the other's turn there. The thing's middle lands on a_at.
+    inline Xform FitInto(const Mat3& a_r, const Vec3& a_middle, float a_half, const Vec3& a_at, float a_size)
+    {
+        Xform o;
+        o.r = a_r;
+        o.s = a_half > 1e-6f && a_size > 0 ? a_size / a_half : 1.0f;
+        o.t = math::Sub(a_at, math::Mul(a_r, math::Scale(a_middle, o.s)));
+        return o;
+    }
+
     // Part of the way from a to b: the place along the line, the turn by the shorter arc. a_t 0 is a, 1 is b.
     inline Xform Blend(const Xform& a, const Xform& b, float a_t)
     {

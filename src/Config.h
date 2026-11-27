@@ -1137,6 +1137,8 @@ namespace ngvr
         float       pipboyTapeDeckOpenCm = 25.0f;  // [Pipboy] fTapeDeckOpenCm (dev): how near the deck the held tape's middle opens it
         float       pipboyTapeDeckSeconds = 0.15f; // [Pipboy] fTapeDeckSeconds (dev): the lid's opening and shutting
         float       pipboyTapeSlideSeconds = 0.25f;// [Pipboy] fTapeSlideSeconds (dev): the tape's slide in
+        bool        pipboyTapeSnaps = true;        // [Pipboy] bTapeSnaps: with bTapeDeckOpens, the held tape goes from the hand into the deck's mouth
+        float       pipboyTapeSnapSeconds = 0.1f;  // [Pipboy] fTapeSnapSeconds (dev): how long it takes
         float       pipboyTapeDeckHoldSeconds = 4.3f; // [Pipboy] fTapeDeckHoldSeconds (dev): held till the game's load is this far on
         bool        pipboyTapeDeckHeldOpen = false; // [Pipboy] bTapeDeckHeldOpen (dev): the deck held open always, to look at it
         float       pipboyTapeDeckScale = 1.0f;   // [Pipboy] fTapeDeckScale (dev): the deck drawn this many times its size while NGVR has it (tests)
