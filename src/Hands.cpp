@@ -2675,6 +2675,42 @@ namespace ngvr::hands
                     }
                     if (!still) s_thumbKept = true;
                 }
+                // [Reload] bHammerThumbStroke: a flick's thumb, its three joints bent so its tip goes to the hammer's spur (ReachTurns), and back
+                // again. Its tip is past its last joint by most of the joint before's length. All measured where NGVR draws them this frame: the
+                // hand from handAt and the thumb's locals, the spur on the drawn gun. The bones' and the gun's own worlds are the game's last
+                // pose (the tip was 58 units from the spur by them, trx1); a turn at the base alone left it 5.4 units off (trx3).
+                float thumbStroke = 0;
+                m::Vec3 spurOnGun{};
+                const int thChain[3] = { bones.finger[i][0][0], bones.finger[i][0][1], bones.finger[i][0][2] };
+                static float s_strokeMost = 0;
+                if (held && haveRightGun && thChain[0] >= 0 && thChain[1] >= 0 && thChain[2] >= 0 && reload::ThumbStrokeNow(thumbStroke, spurOnGun) && thumbStroke > 0) {
+                    const Xform thHandModel = Inverse(ModelOf(tree, arm.hand));
+                    Xform thWorld[3], thLocal[3];
+                    for (int tk = 0; tk < 3; ++tk) {
+                        thWorld[tk] = Compose(handAt, Compose(thHandModel, ModelOf(tree, thChain[tk])));
+                        thLocal[tk] = LocalOf(tree, thChain[tk]);
+                    }
+                    const m::Vec3 thSpur = Apply(rightGun, spurOnGun);
+                    const m::Vec3 thTipBefore = m::Add(thWorld[2].t, m::Scale(m::Sub(thWorld[2].t, thWorld[1].t), 0.7f));
+                    m::Vec3 thTip = thTipBefore;
+                    const auto thTurns = ReachTurns({ thWorld[0].t, thWorld[1].t, thWorld[2].t }, thTip, thSpur, 6, 45);
+                    m::Mat3 thParent = m::Mul(thWorld[0].r, m::Transpose(thLocal[0].r));
+                    float thDegrees[3]{};
+                    for (int tk = 0; tk < 3; ++tk) {
+                        const m::Mat3 thNow = m::Mul(thTurns[tk], thWorld[tk].r);
+                        Xform thL = thLocal[tk];
+                        const m::Quat thReached = m::QuatOf(m::Mul(m::Transpose(thParent), thNow));
+                        thL.r = m::MatOf(m::Slerp(m::QuatOf(thLocal[tk].r), thReached, thumbStroke));
+                        PutLocal(tree, thChain[tk], thL);
+                        const m::Quat thOwn = m::QuatOf(m::Mul(m::Transpose(thLocal[tk].r), m::MatOf(thReached)));
+                        thDegrees[tk] = m::Deg(2 * std::acos(std::clamp(std::fabs(thOwn.w), 0.0f, 1.0f)));
+                        thParent = thNow;
+                    }
+                    if (thumbStroke >= 0.999f && s_strokeMost < 0.999f && s.reloadLog)
+                        REX::INFO("hands: the thumb on the hammer's spur: its joints bent {:.0f}, {:.0f} and {:.0f} degrees, its tip {:.1f} units from the spur, "
+                                  "{:.1f} before ([Reload] bHammerThumbStroke)", thDegrees[0], thDegrees[1], thDegrees[2], m::Length(m::Sub(thTip, thSpur)), m::Length(m::Sub(thTipBefore, thSpur)));
+                    s_strokeMost = std::max(s_strokeMost, thumbStroke);
+                } else s_strokeMost = 0;
             }
             if (onGun > 0 && !s.leftHanded) {
                 for (int f = 0; f < 5; ++f)

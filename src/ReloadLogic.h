@@ -1426,6 +1426,43 @@ inline bool ThumbHammer(Hammer& h) {
     h.share = 1;
     return true;
 }
+// [Reload] bHammerThumbStroke: the gun hand's thumb as a flick cocks the hammer, a_t seconds after it. It turns to the hammer's spur over
+// a_reach (thumb 0 to 1, the hammer still drawn down), draws the hammer back over a_pull (hammer 0 down to 1 cocked, the thumb on it), and
+// goes back to the grip over a_back. on is false before and after.
+struct ThumbStroke {
+    float thumb = 0, hammer = 1;
+    bool  on = false;
+};
+inline ThumbStroke StrokeAt(float a_t, float a_reach, float a_pull, float a_back) {
+    ThumbStroke o;
+    if (!(a_t >= 0)) return o;
+    const auto ease = [](float f) { f = std::clamp(f, 0.0f, 1.0f); return f * f * (3.0f - 2.0f * f); };
+    if (a_t < a_reach) {
+        o.thumb = ease(a_t / a_reach);
+        o.hammer = 0;
+    } else if (a_t < a_reach + a_pull) {
+        o.thumb = 1;
+        o.hammer = ease((a_t - a_reach) / a_pull);
+    } else if (a_t < a_reach + a_pull + a_back) {
+        o.thumb = 1 - ease((a_t - a_reach - a_pull) / a_back);
+    } else {
+        return o;
+    }
+    o.on = true;
+    return o;
+}
+// The point of a part's shapes farthest from its origin, in its axes: a hammer's spur, where the thumb draws it.
+struct Farthest {
+    math::Vec3 at{};
+    float      r2 = -1;
+    int        points = 0;
+    void Add(const math::Vec3& a_p) {
+        ++points;
+        const float d = math::Dot(a_p, a_p);
+        if (std::isfinite(d) && d > r2) { r2 = d; at = a_p; }
+    }
+    bool Found() const { return r2 > 0; }
+};
 // A shot: the hammer falls.
 inline void HammerFell(Hammer& h) {
     h.cocked = false;

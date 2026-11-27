@@ -51,6 +51,9 @@ namespace ngvr::reload
     float SinceHammerFell();
     // [Reload] bHammerFlick: the gun hand's thumb flicked the hammer back; the next Update cocks it. Any thread.
     void ThumbHammerAsked();
+    // [Reload] bHammerThumbStroke: during a flick's stroke, how far the gun hand's thumb is turned to the hammer's spur (0 to 1) and where the
+    // spur is on the gun's node (the frame of hands' drawn gun), as last drawn. False with none, or no spur known. Any thread.
+    bool ThumbStrokeNow(float& a_thumb, math::Vec3& a_spurOnGun);
 
     // Nothing is held across a load, and what guns held is the save's to say.
     void OnLoadStarting();

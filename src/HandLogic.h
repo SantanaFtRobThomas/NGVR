@@ -615,4 +615,29 @@ namespace ngvr::hands
         const float t = std::max(a_c.back, 0.0f);
         return Blend(Compose(a_offController, a_c.gunInOff), a_held, t * t * (3 - 2 * t));
     }
+
+    // [Reload] bHammerThumbStroke: a finger's three joints (a_joints, world places, base first) turned so its tip comes to a_goal, by
+    // cyclic coordinate descent: each pass turns the last joint, then the one before, then the base, each the least turn that points the
+    // tip from it at the goal, no more than a_maxDegrees a turn. Returns each joint's world turn, about the joint, as it applies to that
+    // joint's bone (a joint's turn carries those after it); a_tip ends where the tip went. A goal past the straight finger's reach leaves
+    // it pointed at the goal.
+    inline std::array<Mat3, 3> ReachTurns(std::array<Vec3, 3> a_joints, Vec3& a_tip, const Vec3& a_goal, int a_passes, float a_maxDegrees)
+    {
+        std::array<Mat3, 3> turn{};
+        const float most = a_maxDegrees * math::kPi / 180.0f;
+        for (int pass = 0; pass < a_passes; ++pass) {
+            for (int i = 2; i >= 0; --i) {
+                const Vec3 from = math::Sub(a_tip, a_joints[i]), to = math::Sub(a_goal, a_joints[i]);
+                if (math::Length(from) < 1e-6f || math::Length(to) < 1e-6f) continue;
+                Mat3 r = math::TurnFromTo(from, to);
+                const math::Quat q = math::QuatOf(r);
+                const float angle = 2 * std::acos(std::clamp(std::fabs(q.w), 0.0f, 1.0f));
+                if (angle > most && angle > 1e-6f) r = math::MatOf(math::Slerp(math::Quat{}, q, most / angle));
+                for (int k = i + 1; k < 3; ++k) a_joints[k] = math::Add(a_joints[i], math::Mul(r, math::Sub(a_joints[k], a_joints[i])));
+                a_tip = math::Add(a_joints[i], math::Mul(r, math::Sub(a_tip, a_joints[i])));
+                for (int k = i; k < 3; ++k) turn[k] = math::Mul(r, turn[k]);
+            }
+        }
+        return turn;
+    }
 }

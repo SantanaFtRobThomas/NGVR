@@ -532,5 +532,24 @@ int main()
         CHECK(Near(Apply(fit, Vec3{ 1, 4, 0 }), Vec3{ 4, 5, 5 }));   // 4 along its +y is 1 along the frame's -x
         CHECK(FitInto(r, middle, 0, at, 1).s == 1.0f);
     }
+    {   // ReachTurns: a finger of three 2-long bones along x, its tip 1 past the last joint (7 from the base), to a goal it reaches bent.
+        std::array<Vec3, 3> joints{ Vec3{ 0, 0, 0 }, Vec3{ 2, 0, 0 }, Vec3{ 4, 0, 0 } };
+        Vec3 tip{ 5, 0, 0 };
+        const Vec3 goal{ 3, 3, 0 };
+        const auto turns = ReachTurns(joints, tip, goal, 8, 60);
+        CHECK(m::Length(m::Sub(tip, goal)) < 0.05f);
+        // Each joint's world turn carried those before it: the last bone's turn takes its own way onto where it went.
+        Vec3 j1 = m::Mul(turns[0], Vec3{ 2, 0, 0 });
+        Vec3 j2 = m::Add(j1, m::Mul(turns[1], Vec3{ 2, 0, 0 }));
+        Vec3 t = m::Add(j2, m::Mul(turns[2], Vec3{ 1, 0, 0 }));
+        CHECK(Near(t, tip, 1e-3f));
+        Vec3 far{ 5, 0, 0 };   // past its reach: pointed at it, straight
+        ReachTurns(joints, far, Vec3{ 0, 20, 0 }, 8, 60);
+        CHECK(Near(m::Normalized(far), Vec3{ 0, 1, 0 }, 0.02f) && Near(m::Length(far), 5, 0.02f));
+        Vec3 small{ 5, 0, 0 };   // one pass, each turn at most 10 degrees
+        const auto few = ReachTurns(joints, small, goal, 1, 10);
+        const float base = m::Deg(std::acos(std::clamp(few[0].m[0][0], -1.0f, 1.0f)));
+        CHECK(base <= 10.01f);
+    }
     return 0;
 }

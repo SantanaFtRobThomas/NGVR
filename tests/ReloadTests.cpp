@@ -780,6 +780,17 @@ int main() {
         Gun e; e.single = true; e.locked = true;
         CHECK(Cocked(e, 0, true).setCount == -1 && e.locked);   // nothing in it: nothing happens
     }
+    {   // bHammerThumbStroke: the thumb reaches the spur with the hammer down, draws it back, and goes back to the grip.
+        CHECK(!StrokeAt(-0.1f, 0.1f, 0.1f, 0.1f).on && !StrokeAt(0.31f, 0.1f, 0.1f, 0.1f).on);
+        const ThumbStroke reach = StrokeAt(0.05f, 0.1f, 0.1f, 0.1f), pull = StrokeAt(0.15f, 0.1f, 0.1f, 0.1f), back = StrokeAt(0.25f, 0.1f, 0.1f, 0.1f);
+        CHECK(reach.on && reach.hammer == 0 && std::fabs(reach.thumb - 0.5f) < 1e-5f);
+        CHECK(pull.on && pull.thumb == 1 && std::fabs(pull.hammer - 0.5f) < 1e-5f);
+        CHECK(back.on && back.hammer == 1 && std::fabs(back.thumb - 0.5f) < 1e-5f);
+        CHECK(StrokeAt(0.0f, 0.0f, 0.1f, 0.1f).on && StrokeAt(0.0f, 0.0f, 0.1f, 0.1f).thumb == 1);   // no reach: on the spur at once
+        Farthest f;
+        f.Add({ 0, 1, 0 }); f.Add({ 0, -2, 1 }); f.Add({ 0.5f, 0, 0 });
+        CHECK(f.Found() && f.points == 3 && f.at.y == -2);
+    }
     {   // Put away unworked, it comes back unworked; without bWorkLever a shot leaves the next round chambered.
         Gun g; Frame f = lever(5, false);
         Update(g, f);

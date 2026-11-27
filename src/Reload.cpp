@@ -51,6 +51,12 @@ namespace ngvr::reload
         std::atomic<std::int64_t> g_hammerDownAt{ 0 };   // HammerDownByHand
         std::atomic<std::int64_t> g_hammerFellAt{ 0 };   // SinceHammerFell
         std::atomic<bool> g_hammerThumbAsked{ false };
+        // bHammerThumbStroke: when the last flick cocked the hammer (steady clock, ms; 0 none), and the hammer's spur on the gun's node as
+        // last drawn by hand (render thread, under g_spurMutex).
+        std::atomic<std::int64_t> g_thumbStrokeAt{ 0 };
+        std::mutex                g_spurMutex;
+        m::Vec3                   g_spurOnGun{};
+        bool                      g_spurKnown = false;
         std::int64_t NowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
         Lever g_lever;                                  // [Reload] bWorkLever: the wrist's stroke
         Bolt g_bolt;                                    // [Reload] bWorkBolt: the bolt in the left hand
@@ -405,6 +411,24 @@ namespace ngvr::reload
             auto* vb = rd ? rd->vertexBuffer : nullptr;
             if (!vb || !vb->data || vb->invalidCpuData) return;
             const Xform to = ChainTo(shape, a_magazine);
+            shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, shape->numVertices, shape::LayoutOf(shape->vertexDesc.desc),
+                [&](const m::Vec3& a_p) { a_out.Add(hands::Apply(to, a_p)); });
+        }
+
+        // Every point of the shapes under a_root, in a_part's axes, to a_out (Farthest: bHammerThumbStroke's spur).
+        template <class Points>
+        void MeasurePoints(RE::NiAVObject* a_root, const RE::NiAVObject* a_part, Points& a_out, int a_depth = 0)
+        {
+            if (!a_root || a_depth > 16 || a_root->GetAppCulled()) return;
+            if (auto* node = a_root->IsNode()) {
+                for (auto& child : node->children) MeasurePoints(child.get(), a_part, a_out, a_depth + 1);
+                return;
+            }
+            auto* shape = a_root->IsTriShape();
+            auto* rd = shape && !shape->skinInstance ? static_cast<RE::BSGraphics::TriShape*>(shape->rendererData) : nullptr;
+            auto* vb = rd ? rd->vertexBuffer : nullptr;
+            if (!vb || !vb->data || vb->invalidCpuData) return;
+            const Xform to = ChainTo(shape, a_part);
             shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, shape->numVertices, shape::LayoutOf(shape->vertexDesc.desc),
                 [&](const m::Vec3& a_p) { a_out.Add(hands::Apply(to, a_p)); });
         }
@@ -1269,6 +1293,26 @@ namespace ngvr::reload
     bool HammerDownByHand() { const auto at = g_hammerDownAt.load(); return at != 0 && NowMs() - at < 200; }
     float SinceHammerFell() { const auto at = g_hammerFellAt.load(); return at != 0 ? static_cast<float>(NowMs() - at) / 1000.0f : 1e9f; }
     void ThumbHammerAsked() { g_hammerThumbAsked = true; }
+    namespace
+    {
+        ThumbStroke StrokeNow()
+        {
+            const auto& s = GetSettings();
+            const auto at = g_thumbStrokeAt.load();
+            if (!at || !s.reloadHammerThumbStroke) return {};
+            return StrokeAt(static_cast<float>(NowMs() - at) / 1000.0f, s.reloadThumbReachSeconds, s.reloadThumbPullSeconds, s.reloadThumbBackSeconds);
+        }
+    }
+    bool ThumbStrokeNow(float& a_thumb, m::Vec3& a_spur)
+    {
+        const ThumbStroke st = StrokeNow();
+        if (!st.on) return false;
+        std::scoped_lock l(g_spurMutex);
+        if (!g_spurKnown) return false;
+        a_thumb = st.thumb;
+        a_spur = g_spurOnGun;
+        return true;
+    }
 
     bool OwnsOffHand() { return g_owns; }
     bool OwnsOffTrigger() { return g_ownsTrigger; }
@@ -1779,7 +1823,8 @@ namespace ngvr::reload
                     if (const std::uint32_t sound = FormOf(s.reloadHammerSound); sound != 0) Play(sound);
                     else Play(g_sounds.boltClose);
                     Pulse(1, 0.7f);
-                    REX::INFO("reload: the hammer thumbed back by the gun hand: ready to fire");
+                    if (s.reloadHammerThumbStroke) g_thumbStrokeAt = NowMs();
+                    REX::INFO("reload: the hammer thumbed back by the gun hand: ready to fire{}", s.reloadHammerThumbStroke ? "; the thumb's stroke drawn ([Reload] bHammerThumbStroke)" : "");
                 }
                 const HammerStep hs = StepHammer(g_hammer, gripPressed, grip, atHammer, HammerAlong(handInGun, g_hammerGrab), s.reloadHammerPullCm * kUnitsPerCm);
                 if (hs.grabbed) {
@@ -1826,6 +1871,7 @@ namespace ngvr::reload
             out.ejector = ejector;
             out.hammerByHand = g_hammerGun && fall.degrees > 0;
             out.hammerShare = g_hammer.share;
+            if (const ThumbStroke st = StrokeNow(); st.on) out.hammerShare = std::min(out.hammerShare, st.hammer);   // bHammerThumbStroke: drawn back by the thumb
             out.hammerAxis = fall.axis;
             out.hammerDegrees = fall.degrees;
             out.hammerShots = g_hammerShots;
@@ -2393,6 +2439,7 @@ namespace ngvr::reload
         static m::Vec3 s_ejectorPush;   // a learned ejector's push, on the opener's frame
         // bHammers: the hammer's node and its rest, cocked; what this last wrote to it; and the game's fall watched after each shot, its widest.
         static RE::NiAVObject* s_hammer = nullptr;
+        static Farthest s_hammerSpur;   // bHammerThumbStroke: its spur, in its axes
         static RE::NiTransform s_hammerRest, s_hammerWritten;
         static bool s_hammerWrote = false, s_hammerMoved = false;
         static RE::NiAVObject* s_crank = nullptr;   // sCrankWeapons: the crank's node, drawn turned every frame
@@ -2716,6 +2763,8 @@ namespace ngvr::reload
                             s_hammerRest = hammer->local;
                             parts.hammer = true;
                             parts.hammerOn = chainOf(hammer);
+                            s_hammerSpur = {};
+                            MeasurePoints(hammer, hammer, s_hammerSpur);
                             if (s.reloadLog) {
                                 std::vector<RoundShape> on;
                                 CollectShapes(hammer, hammer, on);
@@ -2725,6 +2774,9 @@ namespace ngvr::reload
                                 REX::INFO("reload:   the hammer '{}', by {}, with {}: on the gun at ({:.2f} {:.2f} {:.2f}), its local ({:.3f} {:.3f} {:.3f}) rows ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f})",
                                     hammer->name.c_str(), how, names.empty() ? "no shapes" : names, parts.hammerOn.t.x, parts.hammerOn.t.y, parts.hammerOn.t.z, l.translate.x, l.translate.y, l.translate.z,
                                     l.rotate.entry[0].x, l.rotate.entry[0].y, l.rotate.entry[0].z, l.rotate.entry[1].x, l.rotate.entry[1].y, l.rotate.entry[1].z, l.rotate.entry[2].x, l.rotate.entry[2].y, l.rotate.entry[2].z);
+                                REX::INFO("reload:   the hammer's spur {} ([Reload] bHammerThumbStroke)", s_hammerSpur.Found()
+                                    ? std::format("at ({:.2f} {:.2f} {:.2f}) in its axes, {:.2f} from its pivot, of {} points", s_hammerSpur.at.x, s_hammerSpur.at.y, s_hammerSpur.at.z, std::sqrt(s_hammerSpur.r2), s_hammerSpur.points)
+                                    : std::format("not read, {} points", s_hammerSpur.points));
                             }
                         } else if (s.reloadLog) REX::INFO("reload:   on sHammerWeapons, but no hammer: no '{}', nor a shape named with Hammer", s.reloadHammerNode);
                     }
@@ -3288,6 +3340,11 @@ namespace ngvr::reload
                     s_hammer->UpdateDownwardPass(data, 0);
                     s_hammerWritten = s_hammer->local;
                     s_hammerWrote = s_hammerMoved = true;
+                    std::scoped_lock sl(g_spurMutex);   // bHammerThumbStroke: where the thumb goes
+                    g_spurKnown = s_hammerSpur.Found();
+                    // On the gun's node, from the locals just written: the nodes' worlds are the game's last pose of the gun, not where
+                    // NGVR draws it (the thumb's tip was 58 units from a spur placed by them, trx1).
+                    g_spurOnGun = hands::Apply(chainOf(s_hammer), s_hammerSpur.at);
                 } else {
                     s_hammerWrote = false;
                     if (s_hammerMoved) {
