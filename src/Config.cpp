@@ -1169,6 +1169,7 @@ namespace ngvr
             s.holstersZoneChestBottomCm = std::clamp(r.getFloat("Holsters", "fZoneChestBottomCm", s.holstersZoneChestBottomCm), -200.0f, 50.0f);
             s.holstersZoneChestBackCm = std::clamp(r.getFloat("Holsters", "fZoneChestBackCm", s.holstersZoneChestBackCm), -100.0f, 100.0f);
             s.holstersZoneFrontCm = std::clamp(r.getFloat("Holsters", "fZoneFrontCm", s.holstersZoneFrontCm), -100.0f, 200.0f);
+            s.holstersZoneDrawAtSlot = r.getBool("Holsters", "bZoneDrawAtSlot", s.holstersZoneDrawAtSlot);
             s.holstersDownDegrees = std::clamp(r.getFloat("Holsters", "fDownDegrees", s.holstersDownDegrees), -90.0f, 90.0f);
             s.holstersSquareCm = std::clamp(r.getFloat("Holsters", "fSquareCm", s.holstersSquareCm), 0.5f, 50.0f);
             s.holstersChestPistolsOnly = r.getBool("Holsters", "bChestPistolsOnly", s.holstersChestPistolsOnly);

@@ -673,6 +673,7 @@ namespace ngvr
         float       holstersZoneSideCm = 12.0f, holstersZoneTopCm = -10.0f;   // [Holsters] fZoneSideCm, fZoneTopCm (HolstersLogic.h Zones)
         float       holstersZoneChestAcrossCm = 35.0f, holstersZoneChestBottomCm = -55.0f, holstersZoneChestBackCm = -5.0f;   // fZoneChestAcrossCm, ...
         float       holstersZoneFrontCm = 20.0f;   // [Holsters] fZoneFrontCm: both zones end this far ahead of the eyes
+        bool        holstersZoneDrawAtSlot = true;  // [Holsters] bZoneDrawAtSlot: with bZones, an empty hand draws only within its slot's radius
         float       holstersDownDegrees = 30.0f;  // [Holsters] fDownDegrees: with bZones, the drawn gun this far below level to go in
         float       holstersSquareCm = 3.0f;      // [Holsters] fSquareCm: with bZones, iShowSlots' square at a slot, this wide
         bool        holstersChestPistolsOnly = true;   // [Holsters] bChestPistolsOnly: only a pistol (WeaponTypePistol) goes in the chest

@@ -703,6 +703,17 @@ namespace ngvr::holsters
         m::Vec3 marked;
         const bool grabMarked = zones && act == Act::Draw && grab::Marked(side, marked);
         if (zones && ((act == Act::Holster && !pointsDown) || grabMarked)) act = Act::None;
+        // [Holsters] bZoneDrawAtSlot: an empty hand draws only at the slot itself, within its radius (fMarginCm more once it's acted
+        // there), not anywhere in the zone: a grip near the body for something the grab hadn't marked drew the gun (the user's play test
+        // of 27 November, item 6).
+        bool farFromSlot = false;
+        if (zones && act == Act::Draw && s.holstersZoneDrawAtSlot && at >= 0) {
+            static bool s_nearWas = false;
+            const bool near = distanceCm[at] <= slots[at].radius + (s_nearWas ? s.holstersMarginCm : 0.0f);
+            s_nearWas = near;
+            if (!near) act = Act::None;
+            farFromSlot = !near;
+        }
         // [Throw] bBeforeHolsters: a hand where a throwable comes from, with one to take, is the throw's. The user's play test of
         // 2026-11-24: the side zone has no limit behind, and reaching for the grenade put the rifle away.
         const bool throwsHere = act != Act::None && throwing::Claims(side);
@@ -754,7 +765,8 @@ namespace ngvr::holsters
                 throwsHere ? "at [Throw]'s place for a throwable: not the holsters' ([Throw] bBeforeHolsters)" : "not at a slot that acts: the game's",
                 zones ? std::format("; the hand at ({:.0f} {:.0f} {:.0f}) from the eyes, {}{}{} ([Holsters] bZones)", handR, handF, handU,
                             at >= 0 ? std::string("in the ") + std::string(SlotName(at)) + "'s zone" : std::string("in no zone"),
-                            drawn ? std::format(", the barrel {:.0f} degrees down", down) : std::string(), grabMarked ? ", the grab has something marked" : "") : std::string());
+                            drawn ? std::format(", the barrel {:.0f} degrees down", down) : std::string(), grabMarked ? ", the grab has something marked" :
+                            farFromSlot ? std::format(", {:.0f} cm from the slot, too far to draw (its radius {:.0f}, [Holsters] bZoneDrawAtSlot)", distanceCm[at], slots[at].radius) : std::string()) : std::string());
         if (pressed && !g_wasDown && g_owner.owns && act != Act::None) {
             if (two && at == 0) {
                 if (act == Act::Holster) SideHolster(player, *weapon);
