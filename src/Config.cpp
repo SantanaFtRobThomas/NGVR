@@ -622,6 +622,7 @@ namespace ngvr
             s.scopeScreenViewDegrees = r.getFloat("Scope", "fScreenViewDegrees", s.scopeScreenViewDegrees);
             s.scopeScreenDepth = r.getBool("Scope", "bScreenDepth", s.scopeScreenDepth);
             s.scopeScreenDepthMargin = r.getFloat("Scope", "fScreenDepthMargin", s.scopeScreenDepthMargin);
+            s.scopeEyepieceDepth = r.getBool("Scope", "bEyepieceDepth", s.scopeEyepieceDepth);
             s.scopeEyepieces = r.getString("Scope", "sEyepieces", s.scopeEyepieces);
             s.scopeRender = r.getBool("Scope", "bRender", s.scopeRender);
             s.scopeRenderScale = std::clamp(r.getFloat("Scope", "fRenderScale", s.scopeRenderScale), 0.1f, 1.0f);

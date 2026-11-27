@@ -2861,8 +2861,8 @@ namespace ngvr
             look.cropX = crop.x;
             look.cropY = crop.y;
             // [Scope] bScreenDepth: the eye's depth as the laser sight reads it, so the scope's own rim over the screen's edge (the
-            // pistols' recon models, rtn1) and a hand in front stay in front.
-            if (v.screen && s.scopeScreenDepth) {
+            // pistols' recon models, rtn1) and a hand in front stay in front. [Scope] bEyepieceDepth: a round eyepiece's picture the same.
+            if (v.screen ? s.scopeScreenDepth : s.scopeEyepieceDepth) {
                 blit::GlowLook depth;
                 sight::DepthInto(depth, EyeDepthKept(a_eyeIndex));
                 look.depth = depth.depth;

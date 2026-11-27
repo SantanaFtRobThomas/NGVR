@@ -552,6 +552,7 @@ namespace ngvr
         float       scopeScreenViewDegrees = 75.0f; // [Scope] fScreenViewDegrees: the screen's picture for an eye within this of its axis
         bool        scopeScreenDepth = true;        // [Scope] bScreenDepth: the screen hidden where the eye's depth has something nearer
         float       scopeScreenDepthMargin = 0.05f; // [Scope] fScreenDepthMargin: by more than this, in units
+        bool        scopeEyepieceDepth = true;      // [Scope] bEyepieceDepth: a round eyepiece's picture hidden as bScreenDepth's screen
         std::string scopeEyepieces = "dlccoast.esm|037cf3:-1.73/-13.78/5.78/1.1";   // [Scope] sEyepieces: plugin|id:x/y/z/r, a scope mod's eyepiece on its node
         bool        scopeRender = false;          // [Scope] bRender: a third render from a scoped gun's eyepiece, into a picture of its own
         float       scopeRenderScale = 0.3f;      // [Scope] fRenderScale: that picture's size a side, as a share of the eye's render

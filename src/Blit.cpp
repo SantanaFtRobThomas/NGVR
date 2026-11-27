@@ -193,12 +193,12 @@ float4 PSFrameLine(VSOut i) : SV_Target
 // Off the disc nothing; on it, outside the field or the pupil, black. The picture is already sRGB. Premultiplied out.
 float4 PSScope(VSOut i) : SV_Target
 {
+    // Hidden where the eye's depth has something more than glowQ.x units nearer ([Scope] bScreenDepth for a recon screen, bEyepieceDepth
+    // for a round eyepiece; glowDepth as PSGlow's, in units): the scope's own rim over a screen's edge, a hand.
+    if (glowDepth.x > 0.5 && i.units - glowQ.x > SceneMetres(i.pos.xy)) discard;
     // frameColour.w 1: the quad is a recon screen (sScreenShapes), and the picture fills it as a display, whatever the eye: glow.zw the
-    // shares of its half extents shown (ScopeLogic.h's SampleScreen), the crosshair at its middle in the shorter half's share. Hidden
-    // where the eye's depth has something more than glowQ.x units nearer ([Scope] bScreenDepth, glowDepth as PSGlow's, in units): the
-    // scope's own rim over the screen's edge, a hand.
+    // shares of its half extents shown (ScopeLogic.h's SampleScreen), the crosshair at its middle in the shorter half's share.
     [branch] if (frameColour.w > 0.5) {
-        if (glowDepth.x > 0.5 && i.units - glowQ.x > SceneMetres(i.pos.xy)) discard;
         float3 sc = tex.Sample(smp, 0.5 + (i.uv - 0.5) * glow.zw).rgb;
         float2 e = glow.zw * glow.xy;
         float2 sf = (i.uv * 2 - 1) * float2(1, -1) * e / max(min(e.x, e.y), 1e-6);
@@ -663,7 +663,7 @@ float4 PSAntialias(VSOut i) : SV_Target
                 params[36] = o->relief; params[37] = o->pupil; params[38] = o->edge;
                 params[40] = o->tanX; params[41] = o->tanY;
                 params[39] = o->screen ? 1.0f : 0.0f; params[42] = o->cropX; params[43] = o->cropY;
-                if (o->screen && o->depth) {   // PSScope's depth test, in units: unitsPerMetre 1
+                if (o->depth) {   // PSScope's depth test, in units: unitsPerMetre 1
                     params[44] = o->depthMargin;
                     const float depth[8]{ 1.0f, o->p22, o->p32, 1.0f, o->drawnX / static_cast<float>(dd.Width), o->drawnY / static_cast<float>(dd.Height), o->firstTop, o->firstNear };
                     std::memcpy(params + 52, depth, sizeof depth);
@@ -709,7 +709,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         a_ctx->DSSetShader(nullptr, nullptr, 0);
         a_ctx->PSSetShader(a_job.glow ? g_psGlow : !a_src ? (a_job.frame ? g_psFrameLine : g_psSolid) : a_job.scope ? g_psScope : a_job.frame ? g_psFramed : a_job.antialias && g_psAntialias ? g_psAntialias : a_job.sharpen > 0.0f ? g_psSharpen : g_ps, nullptr, 0);
         a_ctx->PSSetShaderResources(0, 1, &srv);
-        ID3D11ShaderResourceView* depthSrv = a_job.glow ? a_job.glow->depth : a_job.scope && a_job.scope->screen ? a_job.scope->depth : nullptr;
+        ID3D11ShaderResourceView* depthSrv = a_job.glow ? a_job.glow->depth : a_job.scope ? a_job.scope->depth : nullptr;
         if (depthSrv) a_ctx->PSSetShaderResources(1, 1, &depthSrv);
         if (refSrv) a_ctx->PSSetShaderResources(2, 1, &refSrv);
         a_ctx->PSSetSamplers(0, 1, &g_sampler);
