@@ -1178,6 +1178,7 @@ namespace ngvr
             s.benchKeepPlace = r.getBool("UI", "bBenchKeepPlace", s.benchKeepPlace);
             s.benchQuickStand = r.getBool("UI", "bBenchQuickStand", s.benchQuickStand);
             s.hideCrosshair = r.getBool("UI", "bHideCrosshair", s.hideCrosshair);
+            s.hideCrosshairElement = r.getBool("UI", "bHideCrosshairElement", s.hideCrosshairElement);
             s.skipFeaturedItems = r.getBool("UI", "bSkipFeaturedItems", s.skipFeaturedItems);
             s.featuredKeep = r.getString("UI", "sFeaturedKeep", s.featuredKeep);
             s.weaponKeywords = r.getString("Game", "sWeaponKeywords", s.weaponKeywords);

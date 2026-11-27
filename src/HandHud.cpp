@@ -1213,6 +1213,56 @@ namespace ngvr::handhud
         }
     }
 
+    // [UI] bHideCrosshairElement: on the UI thread, each frame. With bHideCrosshair the game's pref keeps the HUD's crosshair off, but in
+    // power armor the game shows it anyway: every HUD dump of a run in armor had HUDCrosshair_mc visible at alpha 1 with the pref off
+    // (phc0, 8 of 8), against visible false in every other run with it off (about 140). The hand HUD's crosshair piece cuts it from the
+    // overlay at each reading, and the user saw it for a moment as power armor's tutorial showed (the play test of 27 November), when the
+    // HUD moved between readings. So its picture, CrosshairBase_mc, is faded out: the game fades and shows HUDCrosshair_mc itself, by its
+    // alpha and visible, and not the child. Logged once each time the game shows the element, with the menus open then.
+    void HideCrosshairElement()
+    {
+        const auto& s = GetSettings();
+        const bool want = s.hideCrosshair && s.hideCrosshairElement;
+        static bool s_faded = false, s_shownWas = false;
+        if (!want && !s_faded) return;
+        Movies movies;
+        auto* hud = movies.Of("HUDMenu").movie;
+        GV element, picture, alpha;
+        if (!hud || !hud->GetVariable(&element, "root.CenterGroup_mc.HUDCrosshair_mc") || !element.IsObject() || !element.GetMember("CrosshairBase_mc", &picture) ||
+            !picture.IsObject())
+            return;
+        if (!want) {
+            picture.SetMember("alpha", GV(1.0));
+            s_faded = false;
+            REX::INFO("crosshair: its picture shown again ([UI] bHideCrosshairElement off)");
+            return;
+        }
+        if (picture.GetMember("alpha", &alpha) && Num(alpha) > 0) {
+            picture.SetMember("alpha", GV(0.0));
+            static int s_again = 0;
+            if (!s_faded) REX::INFO("crosshair: its picture faded out ([UI] bHideCrosshairElement)");
+            else if (s_again < 10 && ++s_again)
+                REX::INFO("crosshair: its picture was faded in again by something else, alpha {:.2f}: out again{}", Num(alpha), s_again == 10 ? " (said 10 times, no more)" : "");
+            s_faded = true;
+        }
+        GV visible, shownAlpha;
+        const bool shown = element.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean() && element.GetMember("alpha", &shownAlpha) &&
+            Num(shownAlpha) > 0;
+        if (shown != s_shownWas) {
+            s_shownWas = shown;
+            static int s_said = 0;
+            if (s_said < 40) {
+                ++s_said;
+                std::string open;
+                if (auto* ui = RE::UI::GetSingleton())
+                    for (const auto& entry : ui->menuStack)
+                        if (entry) open += std::format(" {}", entry->menuName.c_str());
+                REX::INFO("crosshair: the game {} its crosshair{}; its picture stays faded out; menus:{}", shown ? "shows" : "hides",
+                    shown ? std::format(" (alpha {:.2f})", Num(shownAlpha)) : std::string(), open);
+            }
+        }
+    }
+
     bool ElementShowing(const std::string& a_menu, const std::string& a_element)
     {
         Movies movies;
@@ -1301,7 +1351,16 @@ namespace ngvr::handhud
     void Update()
     {
         const auto& s = GetSettings();
-        if (!s.handHudEnabled || s.hudPieces.empty()) return;
+        if (!s.handHudEnabled || s.hudPieces.empty()) {
+            // [UI] bHideCrosshairElement with no hand HUD: its own task.
+            static std::atomic<bool> s_crossAsked{ false };
+            if ((s.hideCrosshair && s.hideCrosshairElement) && !s_crossAsked.exchange(true)) {
+                auto* task = F4SE::GetTaskInterface();
+                if (task) task->AddUITask([] { HideCrosshairElement(); s_crossAsked = false; });
+                else s_crossAsked = false;
+            }
+            return;
+        }
         const auto now = std::chrono::steady_clock::now();
         if (AnyEnemyPiece()) FindEnemy();
         if (g_asked.exchange(true)) return;
@@ -1311,14 +1370,19 @@ namespace ngvr::handhud
         const bool everyFrame = s.vatsFloatChance && vats::MenuUp();
         if (now >= g_nextAsk || everyFrame) {
             g_nextAsk = now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(std::max(s.handHudRefresh, 0.02f)));
-            task->AddUITask([] { ReadBounds(); g_asked = false; });
+            task->AddUITask([] { HideCrosshairElement(); ReadBounds(); g_asked = false; });
             return;
         }
         // Between readings, only what can start or stop a piece cutting is looked at: sShownBy, a piece's menus, a covering menu.
         const bool anyChange = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.shownBy.empty() || !a_piece.withMenu.empty() || !IsHud(a_piece.menu) || a_piece.rest; });
         const bool anyHideWith = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.hideWith.empty(); });
-        if (!anyChange && !anyHideWith && s.handHudCovering.empty() && s.handHudHideWithMenus.empty() && !s.bookNoteOnUi) { g_asked = false; return; }
+        if (!anyChange && !anyHideWith && s.handHudCovering.empty() && s.handHudHideWithMenus.empty() && !s.bookNoteOnUi) {
+            if (s.hideCrosshair && s.hideCrosshairElement) task->AddUITask([] { HideCrosshairElement(); g_asked = false; });
+            else g_asked = false;
+            return;
+        }
         task->AddUITask([] {
+            HideCrosshairElement();
             if (ShownByChanged()) {
                 static int s_said = 0;
                 if (s_said++ < 10) REX::INFO("hand HUD: a piece's sShownBy or menus, or a covering menu, changed; reading now");
