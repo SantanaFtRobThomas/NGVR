@@ -1157,7 +1157,7 @@ namespace ngvr
         float       pipboyTapeShowCm = 3.0f;       // [Pipboy] fTapeShowCm: how near the deck it shows
         bool        pipboyTapeInHand = false;      // [Pipboy] bTapeInHand: a holotape in the world taken in the hand by its grip, played at the deck
         float       pipboyTapeReachCm = 15.0f;     // [Pipboy] fTapeReachCm: how near the palm a tape's middle is to be taken
-        float       pipboyTapeInsertCm = 10.0f;    // [Pipboy] fTapeInsertCm: how near the deck the held tape's middle goes in
+        float       pipboyTapeInsertCm = 20.0f;    // [Pipboy] fTapeInsertCm: how near the deck the held tape's middle goes in
         bool        pipboyTapePlays = true;        // [Pipboy] bTapePlays (dev): the tape put in the deck set as the player's to play, as the game's Play
         bool        pipboyTapeLit = true;          // [Pipboy] bTapeLit (dev): the tape a grip would take lit and dotted as [Grab]'s are
         bool        pipboyTapeHoldsPipboy = true;  // [Pipboy] bTapeHoldsPipboy (dev): the Pip-Boy kept on the forearm through a tape's load
