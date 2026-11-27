@@ -42,6 +42,7 @@
 #include "Keyboard.h"
 #include "Lockpick.h"
 #include "Book.h"
+#include "Holotape.h"
 #include "TreeGuard.h"
 #include "UiLists.h"
 #include "Config.h"
@@ -2957,6 +2958,7 @@ namespace ngvr
             if (g_stereoFrame) {
                 PlaceCameraFromNewestPose();
                 slowwork::Run("hands::Update", [] { hands::Update(g_renderFrame); });
+                holotape::PoseDeck();   // [Pipboy] bTapeDeckOpens, after the arms
             }
             slowwork::Run("body::Update", [] { body::Update(); });
             if (g_stereoFrame) lamp::Update();   // [Pipboy] bLightFollowsHead

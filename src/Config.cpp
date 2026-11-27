@@ -1376,6 +1376,14 @@ namespace ngvr
             s.pipboyTapeReachCm = std::clamp(r.getFloat("Pipboy", "fTapeReachCm", s.pipboyTapeReachCm), 1.0f, 100.0f);
             s.pipboyTapeInsertCm = std::clamp(r.getFloat("Pipboy", "fTapeInsertCm", s.pipboyTapeInsertCm), 1.0f, 100.0f);
             s.pipboyTapePull = r.getBool("Pipboy", "bTapePull", s.pipboyTapePull);
+            s.pipboyTapeDeckOpens = r.getBool("Pipboy", "bTapeDeckOpens", s.pipboyTapeDeckOpens);
+            s.pipboyTapeDeckOpenCm = std::clamp(r.getFloat("Pipboy", "fTapeDeckOpenCm", s.pipboyTapeDeckOpenCm), 0.0f, 100.0f);
+            s.pipboyTapeDeckSeconds = std::clamp(r.getFloat("Pipboy", "fTapeDeckSeconds", s.pipboyTapeDeckSeconds), 0.0f, 2.0f);
+            s.pipboyTapeSlideSeconds = std::clamp(r.getFloat("Pipboy", "fTapeSlideSeconds", s.pipboyTapeSlideSeconds), 0.0f, 2.0f);
+            s.pipboyTapeDeckHoldSeconds = std::clamp(r.getFloat("Pipboy", "fTapeDeckHoldSeconds", s.pipboyTapeDeckHoldSeconds), 0.0f, 10.0f);
+            s.pipboyTapeDeckHeldOpen = r.getBool("Pipboy", "bTapeDeckHeldOpen", s.pipboyTapeDeckHeldOpen);
+            s.pipboyTapeDeckScale = std::clamp(r.getFloat("Pipboy", "fTapeDeckScale", s.pipboyTapeDeckScale), 0.1f, 10.0f);
+            s.pipboyTapeDeckHideLow = r.getBool("Pipboy", "bTapeDeckHideLowPipboy", s.pipboyTapeDeckHideLow);
             s.pipboyTapeLog = r.getBool("Pipboy", "bTapeLog", s.pipboyTapeLog);
             s.pipboyTapePlays = r.getBool("Pipboy", "bTapePlays", s.pipboyTapePlays);
             s.pipboyTapeLit = r.getBool("Pipboy", "bTapeLit", s.pipboyTapeLit);

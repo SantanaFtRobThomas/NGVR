@@ -26,4 +26,7 @@ namespace ngvr::holotape
     // Seconds since bTapeInHand last started the game's load of a tape into the Pip-Boy, and that load's stamp (the same till the next);
     // -1 and 0 for none yet. Any thread.
     float SinceLoad(std::int64_t& a_load);
+    // [Pipboy] bTapeDeckOpens: the deck's lid and flap, and the tape sliding in, as Update last had them, put on at the world's render
+    // after the arms are posed (the game's animation sets them after Update). Render thread.
+    void PoseDeck();
 }

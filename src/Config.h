@@ -1119,6 +1119,14 @@ namespace ngvr
         bool        pipboyTapeLit = true;          // [Pipboy] bTapeLit (dev): the tape a grip would take lit and dotted as [Grab]'s are
         bool        pipboyTapeHoldsPipboy = true;  // [Pipboy] bTapeHoldsPipboy (dev): the Pip-Boy kept on the forearm through a tape's load
         float       pipboyTapeHoldSeconds = 4.0f;  // [Pipboy] fTapeHoldSeconds (dev): at most this long
+        bool        pipboyTapeDeckOpens = false;   // [Pipboy] bTapeDeckOpens: the deck opens as the held tape nears it, the tape slides in, the lid shuts
+        float       pipboyTapeDeckOpenCm = 25.0f;  // [Pipboy] fTapeDeckOpenCm (dev): how near the deck the held tape's middle opens it
+        float       pipboyTapeDeckSeconds = 0.15f; // [Pipboy] fTapeDeckSeconds (dev): the lid's opening and shutting
+        float       pipboyTapeSlideSeconds = 0.25f;// [Pipboy] fTapeSlideSeconds (dev): the tape's slide in
+        float       pipboyTapeDeckHoldSeconds = 4.3f; // [Pipboy] fTapeDeckHoldSeconds (dev): held till the game's load is this far on
+        bool        pipboyTapeDeckHeldOpen = false; // [Pipboy] bTapeDeckHeldOpen (dev): the deck held open always, to look at it
+        float       pipboyTapeDeckScale = 1.0f;   // [Pipboy] fTapeDeckScale (dev): the deck drawn this many times its size while NGVR has it (tests)
+        bool        pipboyTapeDeckHideLow = true; // [Pipboy] bTapeDeckHideLowPipboy (dev): the body's low Pip-Boy hidden while NGVR has the deck
         bool        pipboyTapePull = false;        // [Pipboy] bTapePull: a tape the hand points at taken too, along [Grab]'s pull line
         bool        pipboyTapeLog = false;         // [Pipboy] bTapeLog: each second, the nearest tape from the eyes and the palm
         std::string pipboyMode = "projected";  // projected: its screen on the panel. wrist: on the arm. none: as any menu.

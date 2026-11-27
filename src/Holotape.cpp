@@ -23,6 +23,7 @@
 #include <cstring>
 #include <format>
 #include <mutex>
+#include <vector>
 
 // The tape is the first-person tree's 'TapREF' (its shape 'TapREF_mesh:0'), a child of the Pip-Boy's 'TapeDeck01': as a holotape on the
 // test cell's desk was played, 0.5 s into the animation it was at (-21.9 -22.7 -13.3) from the deck, 34 units (hft1); the stills had it in
@@ -37,6 +38,32 @@ namespace ngvr::holotape
 
         bool  g_hidden = false;   // this hid the tape and hasn't shown it again
         float g_nearest = 0;      // while hidden, the nearest it came to the deck, units, for the log
+        float g_heldUnits = -1;   // the held tape's middle from the deck, units, this frame; -1 with none held
+
+        // [Pipboy] bTapeDeckOpens: the deck's lid ('TapeDeckLid') and its flap ('TapeDeck02', both under 'TapeDeck01') as the game's load
+        // has them open: it lifts the lid 0.8 units and swings the flap 18 degrees 0.95 to 1.1 s into its animation, a second after the
+        // tape went in by the hand, and shuts them at 2.05 to 2.2 s; its tape ('TapREF') slides in from 5.1 units along the deck's y to its
+        // seat at 1.5 to 1.65 s, and rests at (-0.05 1.94 0.01) after 4.1 s (hdk2, hdk3, the test cell desk's tape). Measured on the
+        // game's own Pip-Boy.
+        struct DeckState
+        {
+            float                                 open = 0;          // 0 shut to 1 open, as NGVR has it
+            bool                                  inserting = false; // a tape went in: the slide, then the lid shut, then held till the game's done
+            std::chrono::steady_clock::time_point insertAt{}, lastAt{};
+            std::int64_t                          insertTick = 0;
+            bool                                  posed = false;     // NGVR set the lid and flap last frame
+            RE::NiTransform                       lidRest, flapRest; // as the game had them before NGVR moved them
+        };
+        DeckState g_deck;
+        // What PoseDeck puts on the deck at the world's render, after the arms are posed: the game's animation sets the deck's parts each
+        // frame after the camera's update, so set there they never showed (hdv1: the open deck's stills the same as the shut).
+        struct DeckOut
+        {
+            bool            pose = false, restore = false, tape = false;
+            RE::NiTransform lid, flap, tapeAt;
+        };
+        std::mutex g_deckOutMutex;
+        DeckOut    g_deckOut;
 
         // [Pipboy] bTapeInHand. The tape stays where it was in the world while it's held: only its 3D is hidden and a copy of it shown in
         // the palm, so it's always either there or, once it's in the deck, the player's, taken as the activate button takes it.
@@ -303,6 +330,12 @@ namespace ngvr::holotape
             auto ref = g_held.ref;
             auto* const note = ref ? static_cast<RE::BGSNote*>(ref->GetObjectReference()) : nullptr;
             LetGo(std::format("in the deck, {:.1f} cm from it: taken and loaded", a_units / UnitsPerCm()).c_str());
+            if (GetSettings().pipboyTapeDeckOpens) {   // [Pipboy] bTapeDeckOpens: it slides in, then the lid shuts (DeckUpdate)
+                g_deck.inserting = true;
+                g_deck.insertAt = std::chrono::steady_clock::now();
+                g_deck.insertTick = g_deck.insertAt.time_since_epoch().count();
+                REX::INFO("holotape: sliding into the deck, the lid {:.0f}% open ([Pipboy] bTapeDeckOpens)", g_deck.open * 100.0f);
+            }
             auto* const task = F4SE::GetTaskInterface();
             if (!ref || !note || !task) return;
             task->AddTask([ref, note] {
@@ -353,6 +386,7 @@ namespace ngvr::holotape
             const auto now = std::chrono::steady_clock::now();
             m::Vec3 palm{};
             const bool palmOk = frame.hand[side].tracked && Palm(side, palm);
+            g_heldUnits = -1;
 
             // Held: the copy against the deck; a let-go anywhere else puts it back.
             if (g_held.ref) {
@@ -366,6 +400,7 @@ namespace ngvr::holotape
                     if (g_held.copy && DeckAt(deck) && Drawn(HandBone(side), side, Middle(g_held.copy.get()), held)) {
                         const float units = m::Length(m::Sub(held, deck));
                         g_held.nearest = std::min(g_held.nearest, units);
+                        g_heldUnits = units;
                         static std::chrono::steady_clock::time_point s_heldLogAt{};
                         if (s.pipboyTapeLog && now >= s_heldLogAt) {
                             s_heldLogAt = now + std::chrono::milliseconds(500);
@@ -483,6 +518,208 @@ namespace ngvr::holotape
         return true;
     }
 
+    namespace
+    {
+        RE::NiTransform Pose(float a_tx, float a_ty, float a_tz, std::initializer_list<float> a_rows)
+        {
+            RE::NiTransform x{};
+            x.scale = 1.0f;
+            x.translate = { a_tx, a_ty, a_tz };
+            const auto* r = a_rows.begin();
+            for (int i = 0; i < 3; ++i) { x.rotate.entry[i].x = r[i * 3]; x.rotate.entry[i].y = r[i * 3 + 1]; x.rotate.entry[i].z = r[i * 3 + 2]; x.rotate.entry[i].w = 0; }
+            return x;
+        }
+        // a to b by a_f: the place along the line, the turn by its rows' blend made a rotation again (the deck's turns are under 20 degrees)
+        RE::NiTransform Blend(const RE::NiTransform& a_a, const RE::NiTransform& a_b, float a_f)
+        {
+            RE::NiTransform x = a_a;
+            x.translate = { a_a.translate.x + (a_b.translate.x - a_a.translate.x) * a_f, a_a.translate.y + (a_b.translate.y - a_a.translate.y) * a_f,
+                a_a.translate.z + (a_b.translate.z - a_a.translate.z) * a_f };
+            const auto row = [&](int i) {
+                const auto& p = a_a.rotate.entry[i];
+                const auto& q = a_b.rotate.entry[i];
+                return m::Vec3{ p.x + (q.x - p.x) * a_f, p.y + (q.y - p.y) * a_f, p.z + (q.z - p.z) * a_f };
+            };
+            const m::Vec3 r0 = m::Normalized(row(0));
+            const m::Vec3 r1 = m::Normalized(m::Sub(row(1), m::Scale(r0, m::Dot(r0, row(1)))));
+            const m::Vec3 r2 = m::Cross(r0, r1);
+            const m::Vec3 rows[3]{ r0, r1, r2 };
+            for (int i = 0; i < 3; ++i) { x.rotate.entry[i].x = rows[i].x; x.rotate.entry[i].y = rows[i].y; x.rotate.entry[i].z = rows[i].z; }
+            return x;
+        }
+        float Ease(float a_f)
+        {
+            const float f = std::clamp(a_f, 0.0f, 1.0f);
+            return f * f * (3.0f - 2.0f * f);
+        }
+        void Place(RE::NiAVObject* a_node, const RE::NiTransform& a_local)
+        {
+            a_node->local = a_local;
+            RE::NiUpdateData data;
+            a_node->UpdateDownwardPass(data, 0);
+        }
+        void Out(const DeckOut& a_out)
+        {
+            std::scoped_lock l(g_deckOutMutex);
+            const bool restore = g_deckOut.restore;
+            g_deckOut = a_out;
+            g_deckOut.restore = g_deckOut.restore || restore;   // a put-back not yet done is kept
+        }
+
+        // [Pipboy] bTapeDeckOpens: the lid and flap open as the held tape nears the deck, the tape slides in once it's in, the lid shuts.
+        // Each frame after the game's animation, as the arms are posed. True while it has the tape ('TapREF') in its hands, so
+        // bHideFlyingTape leaves it be.
+        bool DeckUpdate(RE::NiAVObject* a_fp, RE::NiAVObject* a_tape)
+        {
+            static const RE::NiTransform kLidOpen = Pose(0.0f, -0.14f, 1.22f, { -1, 0, 0, 0, -1, -0.001f, 0, -0.001f, 1 });
+            static const RE::NiTransform kFlapOpen = Pose(-2.52f, 2.36f, 0.75f, { 0.001f, -0.985f, -0.175f, 0, -0.175f, 0.985f, -1, 0, -0.001f });
+            static const RE::NiTransform kTapeMouth = Pose(-0.17f, 5.1f, 0.95f, { 1, 0, 0, 0, 1, 0, 0, 0, 1 });
+            static const RE::NiTransform kTapeSeat = Pose(-0.16f, 1.72f, 0.96f, { 1, 0, 0, 0, 1, 0, 0, 0, 1 });
+            static const RE::NiTransform kTapeRest = Pose(-0.05f, 1.94f, 0.01f, { 1, 0, 0, 0, 1, 0, 0, 0, 1 });
+            static const RE::BSFixedString& s_lid = Forever<RE::BSFixedString>("TapeDeckLid");
+            static const RE::BSFixedString& s_flap = Forever<RE::BSFixedString>("TapeDeck02");
+            const auto& s = GetSettings();
+            auto* const lid = a_fp ? a_fp->GetObjectByName(s_lid) : nullptr;
+            auto* const flap = a_fp ? a_fp->GetObjectByName(s_flap) : nullptr;
+            const auto now = std::chrono::steady_clock::now();
+            const float dt = g_deck.lastAt == std::chrono::steady_clock::time_point{} ? 0.0f :
+                std::clamp(std::chrono::duration<float>(now - g_deck.lastAt).count(), 0.0f, 0.1f);
+            g_deck.lastAt = now;
+            const auto stop = [&] {
+                if (g_deck.posed) Out({ false, true, false, g_deck.lidRest, g_deck.flapRest, {} });
+                g_deck.posed = g_deck.inserting = false;
+                g_deck.open = 0;
+            };
+            if (!(s.pipboyTapeDeckOpens || s.pipboyTapeDeckHeldOpen) || !lid || !flap || g_gameLoading) { stop(); return false; }
+            const float moveSeconds = std::max(s.pipboyTapeDeckSeconds, 0.01f);
+            bool tapeHeld = false;
+            RE::NiTransform tapeAt{};
+            if (g_deck.inserting) {
+                const float t = std::chrono::duration<float>(now - g_deck.insertAt).count();
+                const float slide = std::max(s.pipboyTapeSlideSeconds, 0.01f);
+                if (t < slide) {
+                    g_deck.open = 1;
+                    tapeAt = Blend(kTapeMouth, kTapeSeat, Ease(t / slide));
+                } else {
+                    const float shut = Ease((t - slide) / moveSeconds);
+                    g_deck.open = 1.0f - shut;
+                    tapeAt = Blend(kTapeSeat, kTapeRest, shut);
+                }
+                tapeHeld = a_tape != nullptr;
+                // Held till the game's animation is over, as it would open and shut the lid again and fly its tape in: its load started
+                // after this insert and not fTapeDeckHoldSeconds ago; or, with no load seen a second on, once shut.
+                std::int64_t load = 0;
+                const float since = SinceLoad(load);
+                const bool loading = load >= g_deck.insertTick && since >= 0 && since < s.pipboyTapeDeckHoldSeconds;
+                const bool waiting = load < g_deck.insertTick && t < 1.0f;
+                if (t >= slide + moveSeconds && !loading && !waiting) {
+                    REX::INFO("holotape: the deck shut and left to the game {:.2f} s after the tape went in, its load {} ([Pipboy] bTapeDeckOpens)", t,
+                        load >= g_deck.insertTick ? std::format("{:.2f} s on", since) : std::string("never seen"));
+                    stop();
+                    return false;
+                }
+            } else {
+                // Open while the held tape's within fTapeDeckOpenCm of the deck, over fTapeDeckSeconds; shut again as it leaves.
+                // [Pipboy] bTapeDeckHeldOpen (dev): open always, to look at it.
+                const bool want = s.pipboyTapeDeckHeldOpen || (s.pipboyTapeDeckOpens && g_heldUnits >= 0 && g_heldUnits <= s.pipboyTapeDeckOpenCm * UnitsPerCm());
+                const float was = g_deck.open;
+                g_deck.open = std::clamp(g_deck.open + (want ? dt : -dt) / moveSeconds, 0.0f, 1.0f);
+                if ((was == 0) != (g_deck.open == 0) || (was < 1) != (g_deck.open < 1))
+                    REX::INFO("holotape: the deck {} {}", g_deck.open == 1 ? "open" : g_deck.open > 0 && was == 0 ? "opening" : g_deck.open == 0 ? "shut" : "shutting",
+                        s.pipboyTapeDeckHeldOpen ? std::string("([Pipboy] bTapeDeckHeldOpen)") : g_heldUnits < 0 ? std::string("with no tape held ([Pipboy] bTapeDeckOpens)")
+                            : std::format("with the held tape {:.1f} cm from it ([Pipboy] bTapeDeckOpens)", g_heldUnits / UnitsPerCm()));
+            }
+            if (g_deck.open <= 0 && !g_deck.inserting) { stop(); return false; }
+            if (!g_deck.posed) {   // the game's own pose, put back when NGVR's done
+                g_deck.lidRest = lid->local;
+                g_deck.flapRest = flap->local;
+                g_deck.posed = true;
+            }
+            const float open = Ease(g_deck.open);
+            Out({ true, false, tapeHeld, Blend(g_deck.lidRest, kLidOpen, open), Blend(g_deck.flapRest, kFlapOpen, open), tapeAt });
+            return tapeHeld;
+        }
+    }
+
+    namespace
+    {
+        // [Pipboy] bTapeDeckHideLowPipboy: with [Body] bArms the body's own low Pip-Boy ('PipboyBodyLowPlayer', one mesh, its deck shut)
+        // is drawn on the wrist round the first person's, so its shut lid stays over the open one. Hidden while NGVR has the deck,
+        // shown again as it was after. Render thread.
+        std::vector<RE::NiPointer<RE::NiAVObject>> g_lowHidden;
+        void HideLowPipboy(RE::PlayerCharacter* a_player, bool a_hide)
+        {
+            if (!a_hide) {
+                if (g_lowHidden.empty()) return;
+                for (auto& o : g_lowHidden) if (o) o->SetAppCulled(false);
+                REX::INFO("holotape: the body's low Pip-Boy shown again: {} shapes ([Pipboy] bTapeDeckHideLowPipboy)", g_lowHidden.size());
+                g_lowHidden.clear();
+                return;
+            }
+            auto* const body = a_player ? a_player->Get3D(false) : nullptr;
+            if (!body) return;
+            if (g_lowHidden.empty()) {
+                std::vector<RE::NiAVObject*> stack{ body };
+                while (!stack.empty()) {
+                    auto* o = stack.back();
+                    stack.pop_back();
+                    if (!o) continue;
+                    if (std::strncmp(o->name.c_str(), "PipboyBodyLowPlayer", 19) == 0 && !o->GetAppCulled()) g_lowHidden.emplace_back(o);
+                    if (auto* node = o->IsNode()) for (auto& ch : node->children) stack.push_back(ch.get());
+                }
+                REX::INFO("holotape: the body's low Pip-Boy hidden while the deck's NGVR's: {} shapes ([Pipboy] bTapeDeckHideLowPipboy)", g_lowHidden.size());
+            }
+            for (auto& o : g_lowHidden) if (o) o->SetAppCulled(true);
+        }
+    }
+
+    void PoseDeck()
+    {
+        DeckOut out;
+        {
+            std::scoped_lock l(g_deckOutMutex);
+            if (!g_deckOut.pose && !g_deckOut.restore) return;
+            out = g_deckOut;
+            g_deckOut.restore = false;
+        }
+        // The deck's parts are scene nodes under 'TapeDeck01', under the first person's 'PipboyBody', none of them bones of its flattened
+        // tree (FindBone -1). Set here, after hands::Update, with a downward update, they reach the picture (hds3, the deck at 4x, its lid
+        // open); set at the camera's update, the game's animation put them back first (hdv1).
+        auto* const player = RE::PlayerCharacter::GetSingleton();
+        auto* const fp = player ? player->firstPerson3D.get() : nullptr;
+        if (!fp) return;
+        static const RE::BSFixedString& s_deck = Forever<RE::BSFixedString>("TapeDeck01");
+        static const RE::BSFixedString& s_lid = Forever<RE::BSFixedString>("TapeDeckLid");
+        static const RE::BSFixedString& s_flap = Forever<RE::BSFixedString>("TapeDeck02");
+        static const RE::BSFixedString& s_tape = Forever<RE::BSFixedString>("TapREF");
+        auto* const deck = fp->GetObjectByName(s_deck);
+        auto* const lid = fp->GetObjectByName(s_lid);
+        auto* const flap = fp->GetObjectByName(s_flap);
+        if (!deck || !lid || !flap) return;
+        const auto& s = GetSettings();
+        static float s_deckScale = -1;   // the deck's own scale, put back after [Pipboy] fTapeDeckScale (dev)
+        if (out.pose) {
+            if (s_deckScale < 0) s_deckScale = deck->local.scale;
+            deck->local.scale = s_deckScale * std::clamp(s.pipboyTapeDeckScale, 0.1f, 10.0f);
+            lid->local = out.lid;
+            flap->local = out.flap;
+            if (out.tape) {
+                if (auto* const tape = fp->GetObjectByName(s_tape)) {
+                    tape->local = out.tapeAt;
+                    if (tape->GetAppCulled()) tape->SetAppCulled(false);
+                }
+            }
+        } else {
+            if (s_deckScale >= 0) deck->local.scale = s_deckScale;
+            s_deckScale = -1;
+            lid->local = out.lid;
+            flap->local = out.flap;
+        }
+        RE::NiUpdateData data;
+        deck->UpdateDownwardPass(data, 0);
+        HideLowPipboy(player, out.pose && s.pipboyTapeDeckHideLow);
+    }
+
     float SinceLoad(std::int64_t& a_load)
     {
         a_load = g_loadStarted.load();
@@ -499,6 +736,7 @@ namespace ngvr::holotape
         auto* const player = RE::PlayerCharacter::GetSingleton();
         auto* const fp = player ? player->firstPerson3D.get() : nullptr;
         auto* const tape = fp ? fp->GetObjectByName(s_tape) : nullptr;
+        if (DeckUpdate(fp, tape)) { g_hidden = false; return; }   // [Pipboy] bTapeDeckOpens has the tape
         if (!tape) { g_hidden = false; return; }
         const auto& t = tape->local.translate;
         const float off = std::sqrt(t.x * t.x + t.y * t.y + t.z * t.z);
