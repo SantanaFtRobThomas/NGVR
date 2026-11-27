@@ -2214,6 +2214,17 @@ namespace ngvr::reload
         // sBoltFedWeapons: the way in is open only with the bolt back.
         in.atWell = g_single ? toNear <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back) && (!g_coverOnEject || !g_coverSeen || g_coverOpen)
                   : !g_pulling && !gunHidden && !latchShut && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
+        // sLatches: a magazine that would have gone in but for the shut latch is answered, once a time it's there.
+        {
+            static bool s_latchRefusedWas = false;
+            const bool refused = latchShut && g_gun.phase == Phase::Held && !g_pulling && !gunHidden &&
+                                 (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
+            if (refused && !s_latchRefusedWas) {
+                Pulse(0, 0.3f);
+                REX::INFO("reload: the magazine at the well with the latch shut ({:.0f} of {:.0f} degrees): it doesn't go in ([Reload] sLatches)", g_latch.angle, parts.latchDegrees);
+            }
+            s_latchRefusedWas = refused;
+        }
         in.count = count;
         in.capacity = g_capacity;
         in.extraInChamber = g_extraRound;
