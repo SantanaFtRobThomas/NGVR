@@ -7170,7 +7170,7 @@ The user, away: "check the intro and outro cinematics/credits work OK with no gl
   Sound isn't heard in the harness (null sink). The repo INI's `iBlackAfterPresents=0` still leaves the last world, fixed to the head,
   round a video's panel; left as it is (it changes every loading screen), the user's INI has 2.
 
-### The 26c answers, 27 November (batches 1466 to 1483; 84224ae, 7906ce1, f184045, 67fbcb2, 979dbb7, b972bbe, bd7904b, d676560, 9ce7392, 6d4240f)
+### The 26c answers, 27 November (batches 1466 to 1486; 84224ae, 7906ce1, f184045, 67fbcb2, 979dbb7, b972bbe, bd7904b, d676560, 9ce7392, 6d4240f, 6a79189)
 
 The user's answers in playtest-open-2026-11-26c.md. The next list is playtest-open-2026-11-27.md: a test for each fix, the rest
 carried with their old numbers. Item 1 (the Diamond City shake) is settled by `[VR] bOwnHeadPrediction=0`, off by default since
@@ -7184,7 +7184,7 @@ carried with their old numbers. Item 1 (the Diamond City shake) is settled by `[
 | 8, the power armor forearms block the view | b972bbe, `[Hands] fPowerArmorForearmScale` (1; 0.3 in the user's INI) | The forearm bones scaled about the wrist in PoseArm while in power armor. paF0, paF1, paF3 stills at 1, 0.5, 0.3 |
 | Q23, force the deck open | 7906ce1's dev key `[Pipboy] bTapeDeckHeldOpen`, 1 in the user's INI | dkU1 on the user's INI as it is (bTapeDeckOpens=0): "the deck open" at load, a tape taken, loaded 9.4 cm from the deck, played 6 s later |
 | New, the sun's shadows step | bd7904b documents `[Game] sGameSettings` fSunShadowUpdateTime:Display=0,fSunUpdateThreshold:Display=0; in the user's INI | The game turns the sun's shadows once a second and only past 0.5 degree. snU0/snU1 at timescale 3000: the road's frame-to-frame change in spikes about a second apart against spread over every frame. Cost: see below |
-| New, hit NPCs with held things | d676560 and 9ce7392, `[Grab] bHeldHits` (off; on in the user's INI) | See below |
+| New, hit NPCs with held things | d676560, 9ce7392 and 6a79189, `[Grab] bHeldHits` (off; on in the user's INI) | See below |
 
 - **Held hits.** grab::HeldLine gives the held thing as a line from its middle to its far side from the palm; Melee's HeldStrikes
   swings it as a fist's line, with the same rays, cooldown, speed scale and haptic, and lands the game's blow (LandBlow). The game
@@ -7195,12 +7195,18 @@ carried with their old numbers. Item 1 (the Diamond City shake) is settled by `[
   a ghost to the game (`Actor::GetGhost`, logged now when the game makes no blow), and LandBlow returns early on one (0x140cd769f),
   as it would for a fist. The first 0.3 s of a hold isn't a swing: a catch's last stretch read as 27 m/s (hhI1). 9ce7392: the
   raider arriving at a still-held bear landed a blow at 2.4 m/s (hhN3), so the held line is also fixed in the hand's frame once
-  the hold settles and a blow needs that carried line past fSlowestMetresPerSecond too: hhN4, the same slow carry, no blow; hhN5,
-  a fast swing, a blow.
+  the hold settles and a blow needs that carried line past fSlowestMetresPerSecond too. 9ce7392's own proof was wrong: hhN5's blow
+  was the start pose's one-frame jump at 16.5 s, not the swing, and the hand and the body peaked a frame apart (hand 10.5, then
+  body 6.7 with the hand 1.6). 6a79189 takes the hand's fastest in the last 0.1 s: hhN8, the fast swing from a pose set at 16 s,
+  a blow at 17.04 s, health 30 to 23.1; hhNb and hhNc, a smooth slow carry through the raider (in the stills), no blow; the
+  raider's arrival at the still bear landed nothing in any of the three. hhN9's "slow" carry (10 cm steps every 0.15 s) did land
+  one: each step is a jump in one frame. Fake hand moves for speed tests need small steps (`swn` in shots/work/s1112/sw.sh).
 - **The sun's cost.** batch-1480, unsampled, Diamond City, rotated 0 1 1 0: 14.37, 15.06, 15.85, 15.74 ms; GPU 11.36, 11.82,
   12.13, 12.02 ms. The two 0 runs differ by 1.37 ms, more than the 0.4 ms between the means. batch-1481,
   ABBA BAAB: the 0 runs 15.54, 15.42, 15.25, 14.84 ms, the 1 runs 14.72, 14.71, 14.81, 14.80 ms. Over all twelve: frame 15.19 ms
   with the game's steps, 14.99 smooth; GPU 11.71 and 11.72 ms. No cost shows above the runs' own spread of about 0.5 ms.
+- **Not run.** The prompt's shadow in the first 0.3 s after the prompt appears: FallUI shows it again two or three times per
+  prompt ("hidden while" in the log each time), and the stills start a second or more later, so a one-frame flash isn't ruled out.
 - **Harness lessons.** Sturges (19FDA) is a ghost: no blow lands on him. A raider placed at load and moved 50 units ahead later
   never arrived (hhM2, hhM3); placed after the catch, selected and moved within 0.4 s it did (hhM4). In the test cell the dummy sat
   between the pointer and the bears (hhK1), and bears placed at the feet scattered off the pointer's line (hhK2); a long reach
