@@ -1090,6 +1090,7 @@ namespace ngvr
 
         // [Pipboy]
         std::string gameSettings = "bDialogueCameraEnable:Interface=0,bPlayDialogueRotations:Dialogue=0";   // the game's own, set at load
+        bool        noScreenBlood = true;   // [Game] bNoScreenBlood: the game's screen blood splatter kept off
         bool        alwaysActive = true;   // [Game] bAlwaysActive: the game keeps running when its window isn't the active one
         bool        quickExit = false;     // [Game] bQuickExit: at the quit, the process ends once the headset's session is closed, before the game's teardown
         bool        fixQuitMusicCrash = true;   // [Game] bFixQuitMusicCrash: the game's own exit no longer crashes in TESObjectCELL::GetMusicType outdoors

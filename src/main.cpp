@@ -310,6 +310,23 @@ namespace
         REX::INFO("crosshair: off ([UI] bHideCrosshair)");
     }
 
+    // [Game] bNoScreenBlood: the game's screen blood splatter, drawn over the whole picture when the player is hurt; the same in both eyes,
+    // it sits at infinity. bBloodSplatterEnabled:ScreenSplatter is read once, by the splatter's init as the renderer starts (re/text.asm
+    // 0x140376500, ID 2194784), into a byte (ID 4796957) that adding a splatter (0x140376340, 2194782) checks first. That init runs
+    // before GameDataReady, so the setting is too late alone: the byte is cleared too.
+    void ApplyScreenBlood()
+    {
+        if (!ngvr::GetSettings().noScreenBlood) return;
+        if (auto* setting = RE::GetINISetting("bBloodSplatterEnabled:ScreenSplatter")) {
+            ngvr::hands::KeepOutOfPrefs(setting);
+            setting->SetBinary(false);
+        }
+        auto* const enabled = reinterpret_cast<std::uint8_t*>(REL::ID{ 4796957 }.address());
+        const bool was = *enabled != 0;
+        *enabled = 0;
+        REX::INFO("screen blood: off, the game's splatter {} ([Game] bNoScreenBlood)", was ? "was on" : "already off");
+    }
+
     // [UI] bSkipFeaturedItems: the screen a legendary item opens when it's first picked up (the inspect screen, the item turning beside
     // Vault Boy, the game paused) comes from the default object FeaturedItem_DO, a keyword "to indicate a reference is a featured item,
     // triggering the inspect menu the first time the player activates it" (its description in Fallout4.exe). Its BGSDefaultObject is
@@ -415,6 +432,7 @@ namespace
             ApplyAutoAimWindow();
             ApplyPipboyEffects();
             ApplyCrosshair();
+            ApplyScreenBlood();
             ApplyFeaturedItems();
             ApplyWeaponKeywords();
             ngvr::subtitles::OnGameData();

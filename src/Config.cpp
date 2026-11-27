@@ -1304,6 +1304,7 @@ namespace ngvr
             s.hiddenHints = r.getString("Prompts", "sHiddenHints", s.hiddenHints);
             s.wholePictureMenus = r.getString("UI", "sWholePictureMenus", s.wholePictureMenus);
             s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);
+            s.noScreenBlood = r.getBool("Game", "bNoScreenBlood", s.noScreenBlood);
             s.alwaysActive = r.getBool("Game", "bAlwaysActive", s.alwaysActive);
             s.quickExit = r.getBool("Game", "bQuickExit", s.quickExit);
             s.fixQuitMusicCrash = r.getBool("Game", "bFixQuitMusicCrash", s.fixQuitMusicCrash);
