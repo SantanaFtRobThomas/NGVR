@@ -407,8 +407,10 @@ namespace ngvr::hands
     // a_box: [Hands] bTwoHandReachBox, the box round what's held, or null. A palm out of reach of the barrel's line but in reach of the box,
     // at least boxLeast along the barrel, takes hold where it is on the gun: the gun doesn't turn as the hand closes on it. The Junk Jet's
     // sides are 20 units from its barrel, out of the line's reach (the user's weapon test, 2026-11-22: "twohand grip detection is flaky").
+    // a_place: [Hands] sTwoHandGrips, this weapon's own place for the off hand on the gun's frame, or null. A press in reach of it takes hold
+    // there, before the barrel's line or the box: the Minigun's left rear grip is beside the gun hand, off both.
     inline void StepTwoHand(TwoHand& a_two, bool a_grip, const Xform& a_gun, float a_length, const Vec3& a_palm, float a_dt, const TwoHandSettings& a_s,
-        const HeldBounds* a_box = nullptr)
+        const HeldBounds* a_box = nullptr, const Vec3* a_place = nullptr)
     {
         const bool pressed = a_grip && !a_two.gripWas;
         a_two.gripWas = a_grip;
@@ -416,6 +418,9 @@ namespace ngvr::hands
         if (a_two.on) {
             if (a_s.toggle ? pressed : !a_grip) a_two.on = false;
             else if (Length(Sub(a_palm, a_gun.t)) > a_s.letGo) a_two.on = false;
+        } else if (pressed && a_place && Length(Sub(a_palm, Add(a_gun.t, Mul(a_gun.r, *a_place)))) <= a_s.reach) {
+            a_two.on = true;
+            a_two.held = *a_place;
         } else if (pressed && point.away <= a_s.reach && point.along > 0) {
             a_two.on = true;
             a_two.held = { 0, point.along, 0 };

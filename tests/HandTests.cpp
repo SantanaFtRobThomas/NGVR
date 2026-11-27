@@ -344,6 +344,24 @@ int main()
         CHECK(Near(m::Column(held.r, 1), m::Normalized(palm)));
         // A level turn leaves the gun's up where it was: the main hand's roll stays.
         CHECK(Near(m::Column(held.r, 2), m::Vec3{ 0, 0, 1 }));
+        // sTwoHandGrips: a weapon's own place, beside the main hand and off the barrel's line, takes hold there, not where the palm is.
+        {
+            TwoHand fixed;
+            const m::Vec3 place{ -20.7f, 1.8f, 0.7f };
+            StepTwoHand(fixed, true, gun, 40, { -18, 4, 0 }, 0.01f, s);
+            CHECK(!fixed.on);   // no place given: off the line and no box
+            fixed = {};
+            StepTwoHand(fixed, true, gun, 40, { -18, 4, 0 }, 0.01f, s, nullptr, &place);
+            CHECK(fixed.on);
+            CHECK(Near(fixed.held, place));
+            fixed = {};
+            StepTwoHand(fixed, true, gun, 40, { -20.7f, 14, 0.7f }, 0.01f, s, nullptr, &place);   // 12.2 from it, past reach
+            CHECK(!fixed.on);
+            fixed = {};
+            StepTwoHand(fixed, true, gun, 40, { 2, 20, 0 }, 0.01f, s, nullptr, &place);           // the barrel's line still takes hold
+            CHECK(fixed.on);
+            CHECK(Near(fixed.held, m::Vec3{ 0, 20, 0 }));
+        }
         // Hands too far apart let go, and so does the grip.
         StepTwoHand(two, true, gun, 40, { 0, 100, 0 }, 0.01f, s);
         CHECK(!two.on);

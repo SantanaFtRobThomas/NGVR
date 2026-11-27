@@ -851,6 +851,35 @@ inline bool MagazineWayOf(std::string_view list, std::string_view key, math::Vec
     }
     return false;
 }
+// A point on a weapon, "plugin|id:x y z", comma-separated, in units on its node's frame ([Hands] sTwoHandGrips). False, a_at left, for
+// a weapon not listed or a point that isn't three numbers.
+inline bool PointOf(std::string_view list, std::string_view key, math::Vec3& a_at) {
+    while (!list.empty()) {
+        const auto comma = list.find(',');
+        const std::string_view entry = list.substr(0, comma);
+        list.remove_prefix(comma == std::string_view::npos ? list.size() : comma + 1);
+        const auto bar = entry.find('|');
+        const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
+        if (colon == std::string_view::npos || !OnKeys(entry.substr(0, colon), key)) continue;
+        const std::string_view text = entry.substr(colon + 1);
+        if (text.size() > 63) return false;
+        char buf[64]{};
+        for (std::size_t i = 0; i < text.size(); ++i) buf[i] = text[i];
+        float v[3]{};
+        const char* p = buf;
+        for (float& c : v) {
+            char* end = nullptr;
+            c = std::strtof(p, &end);
+            if (end == p) return false;
+            p = end;
+        }
+        while (*p == ' ' || *p == '\t') ++p;
+        if (*p != 0) return false;
+        a_at = { v[0], v[1], v[2] };
+        return true;
+    }
+    return false;
+}
 // [Reload] sGraphEvents: a gun whose own animation graph is told of a reload done by hand, "plugin|id:event/event...", comma-separated,
 // the events sent in that order. The Acid Soaker's jar empties a step at each shot and fills on its graph's weaponFireEffect (any state to
 // full), which the game's reload animation sends at 1.37 s and a reload by hand didn't. False,

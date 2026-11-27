@@ -465,6 +465,19 @@ int main() {
         CHECK(!MagazineWayOf("", "fallout4.esm|00463f", down));
         CHECK((down.x == 0 && down.y == 0 && down.z == -1));
     }
+    {   // PointOf, [Hands] sTwoHandGrips: the Minigun's left rear grip.
+        ngvr::math::Vec3 at{ 9, 9, 9 };
+        CHECK(PointOf("fallout4.esm|01f669:-20.7 1.8 0.7", "Fallout4.esm|01F669", at));
+        CHECK((std::fabs(at.x + 20.7f) < 1e-4f && std::fabs(at.y - 1.8f) < 1e-4f && std::fabs(at.z - 0.7f) < 1e-4f));
+        CHECK(PointOf("fallout4.esm|00463f:1 2 3, fallout4.esm|01f669 : 4 5 6 ", "fallout4.esm|01f669", at));
+        CHECK((at.x == 4 && at.y == 5 && at.z == 6));
+        at = { 9, 9, 9 };
+        CHECK(!PointOf("fallout4.esm|01f669:-20.7 1.8", "fallout4.esm|01f669", at));      // two numbers
+        CHECK(!PointOf("fallout4.esm|01f669:1 2 3 4", "fallout4.esm|01f669", at));       // four
+        CHECK(!PointOf("fallout4.esm|01f669:1 2 3", "fallout4.esm|00463f", at));         // not listed
+        CHECK(!PointOf("", "fallout4.esm|01f669", at));
+        CHECK((at.x == 9 && at.y == 9 && at.z == 9));
+    }
     {   // sGraphEvents: the Acid Soaker's graph told it's reloaded, its events in order.
         std::vector<std::string> events{ "kept" };
         CHECK(GraphEventsOf("dlcnukaworld.esm|007bc6:weaponFireEffect/reloadComplete", "DLCNukaWorld.esm|007BC6", events));

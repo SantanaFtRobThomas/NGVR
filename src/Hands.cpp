@@ -2245,7 +2245,19 @@ namespace ngvr::hands
         // went up to the lid and back (the user's weapon test, 23 Nov).
         const bool gameReloading = player && static_cast<RE::GUN_STATE>(static_cast<std::uint32_t>(player->gunState)) == RE::GUN_STATE::kReloading;
         const bool keepHold = s.twoHandGripKeptInReload && gameReloading && s_hold.ok;
-        if (gun && g_support.ok && !keepHold && OnTheGun(g_support.inWeapon, barrel, s.twoHandAnimationGripMost)) s_hold = g_support;
+        // [Hands] sTwoHandGrips: this weapon's own place for the off hand. Its off hand isn't moved to the animation's hold: the Minigun's
+        // animation holds its top handle 30 units along, and the user wanted the rear grip (the weapon test of 27 November).
+        static std::string s_placeKey = "-";
+        static bool s_placed = false;
+        static m::Vec3 s_place{};
+        if (s_heldKey != s_placeKey) {
+            s_placeKey = s_heldKey;
+            s_placed = !s_heldKey.empty() && reload::PointOf(s.twoHandGrips, s_heldKey, s_place);
+            if (s_placed) REX::INFO("hands: {} has its own place for the off hand, ({:.1f} {:.1f} {:.1f}) on it ([Hands] sTwoHandGrips)", s_heldKey, s_place.x, s_place.y, s_place.z);
+        }
+        const bool placed = gun && s_placed;
+        if (placed) s_hold = {};
+        else if (gun && g_support.ok && !keepHold && OnTheGun(g_support.inWeapon, barrel, s.twoHandAnimationGripMost)) s_hold = g_support;
         if (static bool s_reloadSaid = false; gameReloading != s_reloadSaid && (s.logShots || s.logGrip)) {
             s_reloadSaid = gameReloading;
             if (gameReloading)
@@ -2267,7 +2279,10 @@ namespace ngvr::hands
             const bool boxed = s.twoHandReachBox && HeldBox(box.lo, box.hi);
             const bool wasOn = s_two.on;
             StepTwoHand(s_two, (input::PlayButtons(offSide, a_frame.hand[offSide].buttons) & kGrip) != 0 && !reload::OwnsOffHand() && !throwing::Active(), gunNow, barrel, palm, kickDt, s.twoHandSettings,
-                boxed ? &box : nullptr);
+                boxed ? &box : nullptr, placed ? &s_place : nullptr);
+            if (s_two.on && !wasOn && placed && m::Length(m::Sub(s_two.held, s_place)) < 1e-3f)
+                REX::INFO("hands: two hands on at the weapon's own place ([Hands] sTwoHandGrips): ({:.1f} {:.1f} {:.1f}) on it, the palm {:.1f} units from it",
+                    s_place.x, s_place.y, s_place.z, m::Length(m::Sub(palm, Apply(gunNow, s_place))));
             leftOnGun = s_two.on || OnBarrel(gunNow, barrel, palm).away <= s.twoHandSettings.reach || (boxed && OffBox(gunNow, box, palm) <= s.twoHandSettings.reach);
             if (s_two.on && !wasOn && s.logShots && (s_two.held.x != 0 || s_two.held.z != 0))
                 REX::INFO("hands: two hands on by the box round the gun ([Hands] bTwoHandReachBox): held at ({:.1f} {:.1f} {:.1f}) on it, the box ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f})",
