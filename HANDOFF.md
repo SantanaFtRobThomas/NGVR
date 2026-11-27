@@ -7258,6 +7258,46 @@ next list is playtest-open-2026-11-27b.md, the old graphics items 11 to 19 under
 - **The user's INI** at 17:55: bTapeDeckOpens=1, bTapeDeckHeldOpen=0, the fPowerArmorForearmScale note corrected (backup
   `shots/work/NGVR.user.before-1114b-175542.ini`).
 
+### The 27b answers (batches 1513 to 1538; 479242d, b061778, 12b174a, 5c15ba1, 8e72007, bb9a42b, 9acd07e, be9503b, 9471cdd, 370e5bb, 817fa70, 7962a1e, 15d94fb)
+
+The user's answers in playtest-open-2026-11-27b.md (inline A: lines and "# New Issues") and the weapon test's NOKs. The next list
+is playtest-open-2026-11-27c.md: what to test for each fix, and the questions below.
+
+| Item | Fix | What it was (measured unless marked) |
+|---|---|---|
+| Weapon test, the place in the gun list after a restart | 479242d, `[WeaponTest] bResume` (on) | The first next-gun press stepped by name from the gun in hand (the 10mm gave the Acid Soaker). It now goes to the first unjudged gun after the last verdict given by name: wrm1 the Laser Musket, 30 of 57, on copies of the user's files |
+| New, eject's "denied" noise | b061778, `[Reload] bEjectKeepsPress` (on) | Right A is sEject and the game's Activate: with nothing to activate the press also went to the game, which played UIVATSNoTarget on release. ejl0 Activate and the sound each eject, ejl1 neither (`[Debug] bLogMenuSounds`, dev) |
+| New, the red prompt | 12b174a, `[Activate] bCardWarnColour` (on) | The hand card takes the HUD prompt's colour, read again as it changes. rwd1 red, rwd0 green at the Science! Center's door, the same frame (`[Debug] bLogRolloverColours`, dev) |
+| New, round scopes over the hand | 5c15ba1, `[Scope] bEyepieceDepth` (on) | PSScope's depth test ran only for recon screens. It now runs for a round eyepiece: the picture is discarded where something is more than fScreenDepthMargin nearer. sdh1 the hand over the picture, sdh0 the disc on the palm, sdn1 the picture with the hand away |
+| New, an untracked arm in the face | 8e72007, `[Hands] bUntrackedAtSide` (on) | An untracked hand holds its last pose 0.5 s, then over 0.4 s hangs at the side (ArmLogic.h HangingPose). sFakeInput's RU and LU untrack. hng4 no left hand in view, hng5 the Pip-Boy arm across the face |
+| 2, the tape snaps in | bb9a42b, `[Pipboy] bTapeSnaps` (on) | The held tape goes to the deck's mouth over 0.1 s, shrunk to the deck's own tape (FitInto, 0.636 for the C.I.T. Recon Report), which takes over 0.5 s on. tsp1 against tsp0, batch-1526 |
+| New, HIGGS grab stops at the second stage | 9acd07e, `[Grab] bTakeDrawsIn`, `bSeatByMesh` (on) | Something taken within reach stayed where it lay (gdk0, z 10.0); now it comes to the palm (gdk1, z 45.2), seated by its mesh not its box (gso5 against gso4) |
+| New, blood in the sky | be9503b, `[Game] bNoScreenBlood` (on) | The game's screen splatter, drawn after NGVR's own overlays. Its setting is cached before GameDataReady, so the byte is cleared (bls1 blots, bls0 none) |
+| Lever Action, the count | 9471cdd, `[Reload] bEmptyTubeCounts` (on) | A round fed into the empty tube waited for the lever to count. Now 000, 001, 002 as they go in; the trigger clicks until the lever is worked (lzt runs) |
+| Minigun, won't take a drum | 370e5bb, and the user INI's well (`useredit minigunway`) | The well's length was the dot of the magazine box's diagonal with the well's way: 4.2 units for the drum, against its true 37.1 along it. `well::ExtentAlong` sums each side's share. mgs5 seated, mgs4 never |
+| Laser Musket, no glow | 817fa70, `[Reload] bCrankTellsGraph` (on) | Its effect graph turns iWeaponCharge into the model's sequences: MusketFXOff with none, LowPower from 1 (lmv3, the game's own reload), then Mid and High; the core light 'object3' dimmer 1, 9 at the shot. The crank now sets it and sends ReloadComplete with each charge; the graph refuses ReloadComplete outside the game's reload state. `[Debug] bLogGraphEvents` (dev) logs the gun's graph vars and the model's sequences. lmc8 on, lmc7 off |
+| New, the thumb working the hammer | 7962a1e, `[Reload] bHammerThumbStroke` (on) | The thumb's three joints bent to the hammer's spur by CCD (hands::ReachTurns): trx7 the thumb up on the hammer 0.1 to 0.3 s after the flick, tip 4.6 units from the spur (7.8 before); trx6 off, round the grip |
+| 7, the Pip-Boy's grid | 15d94fb, `[Body] bHideLowPipboy` (on) | The 18:49 where line: the body's PipboyBodyLowPlayer (seven shapes) drawn round the first person's Pip-Boy; the deck's hide acts only while NGVR has the deck. With DLSS off, lpb4 and lpb6 (on) match over the Pip-Boy (0.016 RMSE, the grass's wind only); lpb5 (off) differs by 0.032 over the whole Pip-Boy and sleeve. Not yet shown to be the user's grain: their next F10 will say |
+| Prototype Railway Rifle | the user INI (`useredit railwayproto`, 22:11) | Not on sAmmoModelWeapons, so its reload was the game's. Added as the Railway Rifle is, :WeaponMagazineChild5: rrs1 against rrs0 |
+
+- **Answered, nothing done.** Old 3 (controls locked as a tape loads) is the game's load. Old 14 was a retest, no change. Salvaged
+  Assaultron Head and Syringer have no open state; the Saw Blade's gauge is a fixed part. Pipe Bolt-Action: the shot's graph events
+  (gev1) carry no bolt sound or casing, so they come with the shot (question 6).
+- **Not reproduced.** The power armor tutorial's crosshair: pct2, 31 stills 0.5 s apart, the box and no crosshair. Puddles: see the harness lessons (question 8).
+- **Researched.** Missile Launcher's Targeting Computer: flat FO4 (0x140da2b80) and FO4VR (0x140f7a600) run the same lock function:
+  the weapon's targeting flag (form +0xC0 bit 13), and the actor state's gun state (+0x134 bits 14 to 17) 6 or 8, sighted or firing
+  sighted; then it stores the target handle at +0xC68 and plays UIVATSTargetLock. NGVR never sets the sighted state, so no lock
+  (question 7). HIGGS's IsObjectSelectable takes only movable motion types, so a standing NPC (keyframed) is never grabbable; a
+  ragdolled one is (question 2).
+- **Harness lessons.** Holding reload (L1 3 s) holsters the gun: tap it (lmv2 against lmv3). A grip with the gun hand in the side
+  zone goes to the holsters ("Grip pressed at a slot that acts"): keep the hand ahead of the chest (trx5 against trx7). A thumb
+  or other bone measured from the game's last pose: compose handAt with Inverse(ModelOf(hand)), and place gun parts through the
+  gun node's chain (the first try was 58 units off). Rain: `fw 1CA7E4` darkens the test cell's ground within a minute but never made
+  it shine as in the user's shots (pud3 to pud6, 190 s; `SetForceWetness 1`, `SetWetnessLevel 1` no better; pud7, timescale 2000 for 22 s, went to night still dull). SSR is off in the user's
+  INI and in theirs at 19:23, so the shine is the wet material's own.
+- **The user's INI** at 22:11: the Prototype Railway Rifle on sAmmoModelWeapons and the Minigun drum's way `0.06 -0.86 0.51` on
+  sCellWeapons (backup `shots/work/NGVR.user.before-1114b-221154.ini`).
+
 ### The 26 November answers, evening (batches 1413 to 1434; 82ad55d, c0a09a4, c1b8658, 23ac923, 30d9298, f66e4d6, f4ac6e1, 397a98a)
 
 The user's answers in playtest-open-2026-11-26b.md, after a crash at the main menu. The next list is playtest-open-2026-11-26c.md,
