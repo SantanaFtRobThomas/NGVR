@@ -448,7 +448,7 @@ namespace ngvr
         std::string reloadBoltFedGateNode = "WeaponMagazine";      // where their rounds go in: the round in the chamber
         float       reloadGateCm = 6;             // how near the gate a held round goes in
         bool        reloadBreeches = false;       // sBreechWeapons open with the eject button, take a load from over the shoulder and close with a flick (NVVR's way)
-        std::string reloadBreechWeapons = "fallout4.esm|0ce97d:y:100,dlcnukaworld.esm|0415b3:y:100,fallout4.esm|14831b:y:100,fallout4.esm|092217:x:55,fallout4.esm|05bba7:y:100,fallout4.esm|05df30:x:55,fallout4.esm|1025ac:x:55";   // plugin|id:axis:degrees
+        std::string reloadBreechWeapons = "fallout4.esm|0ce97d:y:100,dlcnukaworld.esm|0415b3:y:100,fallout4.esm|14831b:y:100,fallout4.esm|092217:x:55,fallout4.esm|05bba7:y:100,fallout4.esm|05df30:x:55,fallout4.esm|1025ac:x:55,fallout4.esm|2492a8:y:100,dlcnukaworld.esm|05221e:y:100";   // plugin|id:axis:degrees
         std::string reloadBreechOpenerNode = "WeaponMagazine";   // what turns to open them: the revolvers' crane, the double-barrel's barrels
         std::string reloadBreechLoadShapes = "MoonClip,BulletCase,Bullets,SpeedLoader,ShotgunShell,FlaregunShell";   // the shapes that are the load, by parts of their names
         float       reloadBreechOpenSeconds = 0.2f;   // how long the opener takes to swing open or shut
@@ -463,7 +463,7 @@ namespace ngvr
         float       reloadBreechEjectorSeconds = 0.3f;   // a learned ejector pushes out and back this long as the load's thrown out; 0 = not drawn
         bool        reloadWatchAmmoGate = true;    // bWatchAmmoGate: a gun on sAmmoModelWeapons is measured once its gate node is still too
         bool        reloadHammers = false;        // a single-action revolver's hammer falls with each shot and is cocked by hand before the next (with bBreeches)
-        std::string reloadHammerWeapons = "dlcnukaworld.esm|0415b3,fallout4.esm|0ce97d,fallout4.esm|14831b";   // plugin|id: the guns cocked by hand (the Western, the .44, the Pipe Revolver)
+        std::string reloadHammerWeapons = "dlcnukaworld.esm|0415b3,fallout4.esm|0ce97d,fallout4.esm|14831b,dlcnukaworld.esm|05221e";   // plugin|id: the guns cocked by hand (the Western, the .44, the Pipe Revolver, Nuka-World's .44)
         std::string reloadHammerNode = "WeaponExtra1";   // the node the hammer turns on; a gun without it, the node holding a shape named with "Hammer"
         std::string reloadHammerTurn = "1 0 0 45";   // its fall from cocked, as sBreech's turn reads (axis, degrees), until the game's own fire animation has shown it
         float       reloadHammerReachCm = 12;     // the left grip this near the hammer's pivot takes it
