@@ -233,4 +233,39 @@ namespace ngvr::arm
         out.ok = std::isfinite(out.at.x) && std::isfinite(out.at.y) && std::isfinite(out.at.z);
         return out;
     }
+
+    // [Hands] bUntrackedAtSide: where a hand whose controller has lost tracking hangs, in tracking space (metres, y up, OpenVR's axes:
+    // a controller aims along its -z with its top along y). From the head turned by its heading alone: a_place's x out to the hand's side
+    // (a_side 0 left, 1 right), y up, z forward. Aimed straight down (its -z) with its -y, where NGVR's hand has its palm (a controller
+    // aimed ahead shows the palm down), toward the body's middle: the palm against the thigh. a_headRot's columns are the head's axes.
+    // False when the head looks straight up or down, which leaves no heading.
+    inline bool HangingPose(const math::Vec3& a_headPos, const math::Mat3& a_headRot, int a_side, const math::Vec3& a_place, math::Vec3& a_pos, math::Mat3& a_rot)
+    {
+        const math::Vec3 back{ a_headRot.m[0][2], 0, a_headRot.m[2][2] };   // the head's z column, flattened
+        if (math::Length(back) < 1e-3f) return false;
+        const math::Vec3 forward = math::Scale(math::Normalized(back), -1.0f);
+        const math::Vec3 up{ 0, 1, 0 };
+        const math::Vec3 right = math::Cross(forward, up);
+        const float out = a_side == 0 ? -a_place.x : a_place.x;
+        a_pos = math::Add(a_headPos, math::Add(math::Scale(right, out), math::Add(math::Scale(up, a_place.y), math::Scale(forward, a_place.z))));
+        const math::Vec3 inward = a_side == 0 ? right : math::Scale(right, -1.0f);   // where the palm faces: -y
+        const math::Vec3 y = math::Scale(inward, -1.0f);
+        a_rot = math::FromColumns(math::Cross(y, up), y, up);   // z (back along the aim) up: aimed down
+        return true;
+    }
+
+    // From a_from to a_to by a_t (0 to 1): places in a line, axes turned between and made square again.
+    inline void BlendPose(const math::Vec3& a_fromPos, const math::Mat3& a_fromRot, const math::Vec3& a_toPos, const math::Mat3& a_toRot, float a_t,
+        math::Vec3& a_pos, math::Mat3& a_rot)
+    {
+        const float t = std::clamp(a_t, 0.0f, 1.0f);
+        a_pos = math::Add(math::Scale(a_fromPos, 1 - t), math::Scale(a_toPos, t));
+        const auto col = [](const math::Mat3& a_m, int c) { return math::Vec3{ a_m.m[0][c], a_m.m[1][c], a_m.m[2][c] }; };
+        math::Vec3 y = math::Normalized(math::Add(math::Scale(col(a_fromRot, 1), 1 - t), math::Scale(col(a_toRot, 1), t)));
+        const math::Vec3 z0 = math::Add(math::Scale(col(a_fromRot, 2), 1 - t), math::Scale(col(a_toRot, 2), t));
+        math::Vec3 x = math::Normalized(math::Cross(y, z0));
+        if (math::Length(x) < 0.5f) { a_rot = t < 0.5f ? a_fromRot : a_toRot; return; }   // turned right round: no way between to take
+        const math::Vec3 z = math::Cross(x, y);
+        a_rot = math::FromColumns(x, y, z);
+    }
 }

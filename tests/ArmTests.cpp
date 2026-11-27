@@ -166,6 +166,33 @@ int main()
         std::printf("right elbow, hand behind: (%.2f %.2f %.2f)\n", b.at.x, b.at.y, b.at.z);
     }
 
+    // [Hands] bUntrackedAtSide: hanging beside the body, aimed down, the head's pitch and roll left out.
+    {
+        Mat3 head = math::FromColumns({ 0, 0, 1 }, { 0, 1, 0 }, { -1, 0, 0 });   // turned 90 degrees right: looking along +x
+        Vec3 pos; Mat3 rot;
+        CHECK(arm::HangingPose({ 1, 1.7f, 2 }, head, 1, { 0.2f, -0.6f, 0.05f }, pos, rot));
+        // forward is +x, right is cross(forward, up) = (0, 0, 1)
+        CHECK(Near(pos.x, 1 + 0.05f) && Near(pos.y, 1.1f) && Near(pos.z, 2 + 0.2f));
+        CHECK(Near(rot.m[1][2], 1) && Near(rot.m[2][1], 1));     // z (back along the aim) up, so it aims down; -y, the palm, inward (-z here)
+        CHECK(Near(rot.m[0][0], -1));                            // x back, so the axes are right-handed
+        CHECK(arm::HangingPose({ 1, 1.7f, 2 }, head, 0, { 0.2f, -0.6f, 0.05f }, pos, rot) && Near(pos.z, 2 - 0.2f));   // the left on the other side
+        CHECK(Near(rot.m[2][1], -1) && Near(rot.m[0][0], 1) && Near(rot.m[1][2], 1));   // its palm inward too (+z here), x forward
+        CHECK(arm::HangingPose({ 1, 1.7f, 2 }, head, 1, { 0.2f, -0.6f, 0.05f }, pos, rot));
+        const float c = std::cos(0.6f), sn = std::sin(0.6f);   // pitched down 0.6 rad as well: the same place
+        Mat3 pitched = math::FromColumns({ 0, 0, 1 }, { sn, c, 0 }, { -c, sn, 0 });
+        Vec3 pp; Mat3 pr;
+        CHECK(arm::HangingPose({ 1, 1.7f, 2 }, pitched, 1, { 0.2f, -0.6f, 0.05f }, pp, pr) && Near(pp.x, 1.05f) && Near(pp.z, 2.2f));
+        CHECK(!arm::HangingPose({ 0, 0, 0 }, math::FromColumns({ 1, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 }), 1, { 0.2f, -0.6f, 0 }, pos, rot));   // straight up
+        // Blended halfway: the place between, the axes square.
+        Vec3 bp; Mat3 br;
+        arm::BlendPose({ 0, 0, 0 }, math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }), { 2, 0, 0 }, rot, 0.5f, bp, br);
+        CHECK(Near(bp.x, 1));
+        const Vec3 bx{ br.m[0][0], br.m[1][0], br.m[2][0] }, by{ br.m[0][1], br.m[1][1], br.m[2][1] };
+        CHECK(Near(math::Length(bx), 1) && Near(math::Length(by), 1) && Near(math::Dot(bx, by), 0));
+        arm::BlendPose({ 0, 0, 0 }, head, { 2, 0, 0 }, rot, 1.0f, bp, br);
+        CHECK(Near(br.m[1][2], 1) && Near(bp.x, 2));
+    }
+
     std::printf("ArmTests: all passed\n");
     return 0;
 }

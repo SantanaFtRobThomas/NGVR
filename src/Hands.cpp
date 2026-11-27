@@ -121,6 +121,54 @@ namespace ngvr::hands
             return x;
         }
 
+        // [Hands] bUntrackedAtSide: the hand drawn for a controller that has lost tracking. It holds where it was for fUntrackedHoldSeconds,
+        // then goes down to hang at the body's side (ArmLogic.h HangingPose) over fUntrackedDropSeconds, and is back on its controller as
+        // soon as that's tracked again. Left alone, the hand fell back to the game's own first-person animation, palms up before the face
+        // (the user's play test of 2026-11-27, F10s 18:37 and 18:49). Only the drawing: what reads a_frame's hands still sees it untracked.
+        // Render thread, from the hands' placing. a_out holds it when it's made; otherwise the frame's own controller comes back.
+        const Controller& HandShown(const Frame& a_frame, int a_side, Controller& a_out)
+        {
+            const auto& s = GetSettings();
+            struct Kept { bool had = false, lost = false, said = false; m::Vec3 pos; m::Mat3 rot; std::chrono::steady_clock::time_point since{}; };
+            static Kept s_kept[2];
+            auto& k = s_kept[a_side];
+            const auto& real = a_frame.hand[a_side];
+            const char* name = a_side == 0 ? "left" : "right";
+            if (real.tracked && real.pose.valid) {
+                if (k.lost && k.said) REX::INFO("hands: the {} controller tracked again: its hand back on it", name);
+                k.had = true;
+                k.lost = k.said = false;
+                k.pos = { real.pose.pos[0], real.pose.pos[1], real.pose.pos[2] };
+                std::memcpy(k.rot.m, real.pose.rot, sizeof k.rot.m);
+                return real;
+            }
+            if (!s.untrackedAtSide || !a_frame.head.valid) return real;
+            const auto now = std::chrono::steady_clock::now();
+            if (!k.lost) { k.lost = true; k.since = now; }
+            m::Mat3 headRot;
+            std::memcpy(headRot.m, a_frame.head.rot, sizeof headRot.m);
+            m::Vec3 side; m::Mat3 sideRot;
+            if (!arm::HangingPose({ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] }, headRot, a_side,
+                    { s.untrackedSide, -s.untrackedDown, s.untrackedForward }, side, sideRot)) return real;
+            const float gone = std::chrono::duration<float>(now - k.since).count();
+            const float t = !k.had ? 1.0f : s.untrackedDropSeconds > 0 ? (gone - s.untrackedHoldSeconds) / s.untrackedDropSeconds : gone >= s.untrackedHoldSeconds ? 1.0f : 0.0f;
+            m::Vec3 pos; m::Mat3 rot;
+            arm::BlendPose(k.had ? k.pos : side, k.had ? k.rot : sideRot, side, sideRot, t, pos, rot);
+            if (!k.said) {
+                REX::INFO("hands: the {} controller isn't tracked: its hand held {:.1f} s, then down to hang at the side over {:.1f} s ([Hands] bUntrackedAtSide)",
+                    name, s.untrackedHoldSeconds, s.untrackedDropSeconds);
+                k.said = true;
+            }
+            a_out = real;
+            a_out.tracked = true;
+            a_out.pose.valid = true;
+            a_out.pose.pos[0] = pos.x; a_out.pose.pos[1] = pos.y; a_out.pose.pos[2] = pos.z;
+            std::memcpy(a_out.pose.rot, rot.m, sizeof rot.m);
+            a_out.buttons = 0;
+            a_out.trigger = a_out.grip = 0;
+            return a_out;
+        }
+
         // Where the gun's own frame (x right, y along the barrel, z up) sits on the right controller, or the left mirrored.
         Grip GunGripDefault()
         {
@@ -2556,7 +2604,8 @@ namespace ngvr::hands
         const float ride = s.reloadHandOnLever ? stroke : 0.0f;
         bool rodeRight = false;
         for (const int i : { gunSide, offSide }) {
-            const auto& hand = a_frame.hand[i];
+            Controller hanging;
+            const auto& hand = HandShown(a_frame, i, hanging);   // [Hands] bUntrackedAtSide
             const auto& arm = bones.arm[i];
             if (!hand.tracked || arm.upper < 0) continue;
             const bool gunHand = i == gunSide;

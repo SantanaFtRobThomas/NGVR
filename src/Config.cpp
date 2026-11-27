@@ -239,6 +239,12 @@ namespace ngvr
             s.frikArm.twistRetention = std::clamp(r.getFloat("Hands", "fArmTwistRetention", s.frikArm.twistRetention), 0.0f, 0.99f);
             s.frikArm.zoneScale = std::clamp(r.getFloat("Hands", "fArmZoneScale", s.frikArm.zoneScale), 0.25f, 4.0f);
             s.handDamping = r.getBool("Hands", "bHandDamping", s.handDamping);
+            s.untrackedAtSide = r.getBool("Hands", "bUntrackedAtSide", s.untrackedAtSide);
+            s.untrackedHoldSeconds = std::clamp(r.getFloat("Hands", "fUntrackedHoldSeconds", s.untrackedHoldSeconds), 0.0f, 10.0f);
+            s.untrackedDropSeconds = std::clamp(r.getFloat("Hands", "fUntrackedDropSeconds", s.untrackedDropSeconds), 0.0f, 10.0f);
+            s.untrackedSide = std::clamp(r.getFloat("Hands", "fUntrackedSide", s.untrackedSide), -1.0f, 1.0f);
+            s.untrackedDown = std::clamp(r.getFloat("Hands", "fUntrackedDown", s.untrackedDown), -1.0f, 2.0f);
+            s.untrackedForward = std::clamp(r.getFloat("Hands", "fUntrackedForward", s.untrackedForward), -1.0f, 1.0f);
             s.handDampingRotation = std::clamp(r.getFloat("Hands", "fHandDampingRotation", s.handDampingRotation), 0.0f, 0.95f);
             s.handDampingTranslation = std::clamp(r.getFloat("Hands", "fHandDampingTranslation", s.handDampingTranslation), 0.0f, 0.95f);
             s.meleePitch = r.getFloat("Hands", "fMeleeGripPitchDegrees", s.meleePitch);

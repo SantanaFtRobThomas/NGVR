@@ -177,6 +177,11 @@ namespace ngvr
                         h.pose.pos[0] = a_f.head.pos[0] + handAt.x; h.pose.pos[1] = a_f.head.pos[1] + handAt.y; h.pose.pos[2] = a_f.head.pos[2] + handAt.z;
                         for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) h.pose.rot[r][c] = aim.m[r][c];
                     }
+                } else if (what.size() == 2 && (what[0] == 'L' || what[0] == 'R') && what[1] == 'U') {
+                    // RU: the controller isn't tracked from then, as one put down or out of view (an RA after tracks it again).
+                    auto& h = a_f.hand[what[0] == 'L' ? 0 : 1];
+                    h.tracked = false;
+                    h.pose.valid = false;
                 } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && (what[1] == 'X' || what[1] == 'Y') && config::parseFloat(what.substr(2), v)) {
                     auto& h = a_f.hand[what[0] == 'L' ? 0 : 1];
                     (what[1] == 'X' ? h.stickX : h.stickY) = v;

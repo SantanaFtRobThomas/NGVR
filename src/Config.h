@@ -236,6 +236,9 @@ namespace ngvr
         arm::wrist::Settings wrist;
         arm::Settings frikArm;              // and its tunables
         bool        handDamping = false;    // FRIK's hand damping: the controllers' poses eased each frame, against shake (ArmLogic.h's Damp)
+        bool        untrackedAtSide = true;  // bUntrackedAtSide: a hand whose controller lost tracking hangs at the side
+        float       untrackedHoldSeconds = 0.5f, untrackedDropSeconds = 0.4f;   // fUntrackedHoldSeconds, fUntrackedDropSeconds
+        float       untrackedSide = 0.2f, untrackedDown = 0.72f, untrackedForward = 0.0f;   // fUntrackedSide, fUntrackedDown, fUntrackedForward (m)
         float       handDampingRotation = 0.6f, handDampingTranslation = 0.6f;   // how much of last frame's turn and place each keeps, at 90 Hz
         float       meleePitch = -40, meleeYaw = 0, meleeRoll = 0, meleeX = 0, meleeY = 0, meleeZ = 0;   // the hand on the controller with something swung
         float       adjustHoldSeconds = 2.0f;    // holding both sticks in this long starts and stops adjusting; 0: never
