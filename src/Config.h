@@ -169,6 +169,7 @@ namespace ngvr
         bool        borrowAoKeepFill = false;  // [Debug] bBorrowAoKeepFill: bBorrowAoDepth's filled depth left in after the AO, a test of where its seam comes from
         bool        whereOnF10 = false;        // [Debug] bWhereOnF10: F10 logs where the player, head and controllers are, and the harness input for it
         bool        wherePipboyModels = true;  // [Debug] bWherePipboyModels (dev): with bWhereOnF10, each Pip-Boy mesh's hidden, fade and alpha too
+        bool        logMenuSounds = false;     // [Debug] bLogMenuSounds (dev): every UIUtils::PlayMenuSound name, for tests
         bool        atomicMenuRef = true;   // [Debug] bAtomicMenuRef: 0 = NGVR takes its references to menus as CommonLibF4 does, unlocked, test only (MenuRef.h)
         bool        logStretch = false;     // [Debug] bLogStretch: in VATS, once a second, how far the nearby actors' cloth bones (hair) reach from their heads
         bool        logRenderers = false;   // [Debug] bLogRenderers: each named Interface3D renderer's target and modes, as they change
@@ -417,6 +418,7 @@ namespace ngvr
         bool        reloadDryFire = true;         // the trigger on an empty gun clicks
         float       reloadTapSeconds = 0.4f;      // how long the button can be held and still eject
         bool        reloadPullOut = false;        // the eject button held frees the magazine for the other hand to pull out; let go, it drops
+        bool        reloadEjectKeepsPress = true; // bEjectKeepsPress: a press of the eject button that ejects doesn't reach the game too
         float       reloadPullReachCm = 15;       // with bPullOut: how near the loose magazine the hand takes it
         bool        reloadLoseDropped = false;    // a magazine's rounds leave the inventory with it, so a dropped one's are lost
         bool        reloadMagazineOnPlug = false; // P-Mag is the magazine moved when WeaponMagazine holds nothing to see and P-Mag isn't under it

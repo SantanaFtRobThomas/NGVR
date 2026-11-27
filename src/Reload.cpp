@@ -42,6 +42,7 @@ namespace ngvr::reload
         std::atomic<bool> g_holdingMagazine{ false };
         std::atomic<bool> g_holdingRound{ false };      // HoldingRound
         std::atomic<bool> g_withholdTrigger{ false };   // WithholdsTrigger
+        std::atomic<bool> g_ejectLive{ false };         // Update reached the eject this frame: a gun out with its parts (OwnsEjectPress)
         std::atomic<bool> g_ownsTrigger{ false };       // OwnsOffTrigger: [Reload] bOffTriggerWorks, the off hand's trigger on a slide or bolt
         // [Reload] bHammerFlick: when the hammer last could be thumbed (steady clock, ms; 0 never), so a frame Update skips lets it lapse; and a
         // thumb asked for by Input, for the next Update.
@@ -1201,6 +1202,22 @@ namespace ngvr::reload
         return g_wanted.serial ? g_wanted.stroke : 0.0f;
     }
     bool WithholdsTrigger() { return g_withholdTrigger; }
+
+    bool OwnsEjectPress(int a_hand, std::uint32_t a_bit, bool a_down)
+    {
+        const auto& s = GetSettings();
+        Button eject;
+        if (!s.reloadEjectKeepsPress || !ButtonFrom(s.reloadEjectAt, eject) || eject.hand != a_hand || eject.bit != a_bit) return false;
+        static bool s_down = false, s_taken = false;
+        if (a_down && !s_down) {
+            // As Update's target: the game's activate target, unless the other hand's line has the pick ([Activate] bEitherHand).
+            s_taken = g_ejectLive && !(SomethingToActivate() && !(hands::PickFound() && hands::PickHand() != s.gunHand));
+            if (s_taken && s.reloadLog) REX::INFO("reload: the eject button's press kept from the game, nothing to activate ([Reload] bEjectKeepsPress)");
+        }
+        if (!a_down) s_taken = false;
+        s_down = a_down;
+        return s_taken;
+    }
     bool HammerThumbable() { const auto at = g_hammerThumbableAt.load(); return at != 0 && NowMs() - at < 200; }
     bool HammerDownByHand() { const auto at = g_hammerDownAt.load(); return at != 0 && NowMs() - at < 200; }
     float SinceHammerFell() { const auto at = g_hammerFellAt.load(); return at != 0 ? static_cast<float>(NowMs() - at) / 1000.0f : 1e9f; }
@@ -1219,6 +1236,7 @@ namespace ngvr::reload
 
         auto* const player = RE::PlayerCharacter::GetSingleton();
         auto* const ui = RE::UI::GetSingleton();
+        g_ejectLive = false;
         static const RE::BSFixedString& s_loadingMenu = Forever<RE::BSFixedString>("LoadingMenu");
         if (!s.reloadEnabled || !player || !ui || g_loading || menus::IsOpen(ui, s_loadingMenu) || !hands::GunOut()) {
             if (g_serial) Forget();
@@ -1280,6 +1298,7 @@ namespace ngvr::reload
         }
 
         const bool inMenu = ui->GameIsPaused();
+        g_ejectLive = true;   // OwnsEjectPress: from here a press of the eject button with nothing to activate ejects
         Button eject;
         ButtonFrom(s.reloadEjectAt, eject);   // the gun's hand's, left-handed with [Reload] bEjectSwaps
         const bool button = !inMenu && (input::PlayButtons(eject.hand, frame.hand[eject.hand].buttons) & eject.bit) != 0;   // [Input] bMenuLayout

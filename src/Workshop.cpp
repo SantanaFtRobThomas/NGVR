@@ -151,7 +151,8 @@ namespace ngvr::workshop
         REL::THook<void*(const char*)>* g_soundHook = nullptr;
         void* HookedSoundLookup(const char* a_name)
         {
-            if (a_name && std::strncmp(a_name, "UIWorkshop", 10) == 0) REX::INFO("workshop: sound {}", a_name);
+            if (a_name && GetSettings().logMenuSounds) REX::INFO("debug: menu sound {} ([Debug] bLogMenuSounds)", a_name);
+            else if (a_name && std::strncmp(a_name, "UIWorkshop", 10) == 0) REX::INFO("workshop: sound {}", a_name);
             return (*g_soundHook)(a_name);
         }
 
@@ -946,7 +947,7 @@ namespace ngvr::workshop
         RE::Workshop::RegisterForWorkshopModeEvent(&mode);
         static PlacedLog placed;   // the log's, with bLog, and bHaptics' tick
         RE::Workshop::RegisterForItemPlaced(&placed);
-        if (!GetSettings().workshopLog) return;
+        if (!GetSettings().workshopLog && !GetSettings().logMenuSounds) return;
         // UIUtils::PlayMenuSound (Address Library 2249707, 0x141086570 in 1.11.240; WorkshopMenu calls it with the sounds' names, re/text.asm
         // 0x140b2d6a3 to 0x140b2d7da) still holds the name in rcx at its first call, +0xD. Only for the log, and only on 1.11.240.
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
@@ -955,6 +956,7 @@ namespace ngvr::workshop
             const bool ok = callsite::CallsTo(2249707, 0xD, 2214758) && sound.Init() && sound.Enable();
             REX::INFO("workshop: menu sound log {}", ok ? "on" : "FAILED");
         }
+        if (!GetSettings().workshopLog) return;   // [Debug] bLogMenuSounds alone: only the sounds
         if (auto* av = RE::ActorValue::GetSingleton()) {
             auto id = [](const RE::ActorValueInfo* a_info) { return a_info ? a_info->GetFormID() : 0u; };
             REX::INFO("workshop: the budget's actor values: current draws {:08X}, max draws {:08X}, current triangles {:08X}, max triangles {:08X}; player owned {:08X}",

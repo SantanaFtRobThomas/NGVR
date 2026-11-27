@@ -19,6 +19,9 @@ namespace ngvr::reload
     // The left grip is the reload's: a magazine or the slide is in that hand, or the hand's where the next press would take one. Any thread. The game, the two-handed grip and grabbing leave it alone then.
     bool OwnsOffHand();
     bool OwnsOffTrigger();   // [Reload] bOffTriggerWorks: the off hand's trigger is on a slide or bolt, so the game doesn't get it
+    // [Reload] bEjectKeepsPress: the control on a_hand's a_bit is sEject's and its press, down now (a_down), ejects: the game doesn't get it.
+    // Decided as it goes down, as Update arms the eject: a gun out with its parts known and nothing to activate. Input's thread.
+    bool OwnsEjectPress(int a_hand, std::uint32_t a_bit, bool a_down);
 
     // A magazine is in the left hand, as the render thread last drew it: the hand closes round it. Any thread.
     bool HoldingMagazine();

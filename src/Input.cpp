@@ -588,6 +588,7 @@ namespace ngvr
                     if (c.bit == kTrigger && throwing::OwnsTrigger(hand)) held = false;   // [Throw]: the gun's out of sight
                     if (hand == off && c.bit == kGrip && reload::OwnsOffHand()) held = false;
                     if (hand == off && c.bit == kTrigger && reload::OwnsOffTrigger()) held = false;
+                    if (reload::OwnsEjectPress(hand, c.bit, held)) held = false;   // [Reload] bEjectKeepsPress: its eject's
                     if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;   // [Hands] bOffHandCarries: the carry's
                     if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) held = false;   // [Reload] bHammerFlick: the hammer's
                 }

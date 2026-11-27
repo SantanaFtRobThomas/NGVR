@@ -489,6 +489,7 @@ namespace ngvr
             s.reloadDryFire = r.getBool("Reload", "bDryFire", s.reloadDryFire);
             s.reloadTapSeconds = r.getFloat("Reload", "fTapSeconds", s.reloadTapSeconds);
             s.reloadPullOut = r.getBool("Reload", "bPullOut", s.reloadPullOut);
+            s.reloadEjectKeepsPress = r.getBool("Reload", "bEjectKeepsPress", s.reloadEjectKeepsPress);
             s.reloadPullReachCm = std::max(0.0f, r.getFloat("Reload", "fPullReachCm", s.reloadPullReachCm));
             s.reloadLoseDropped = r.getBool("Reload", "bLoseDropped", s.reloadLoseDropped);
             s.reloadQuietRounds = r.getBool("Reload", "bQuietRounds", s.reloadQuietRounds);
@@ -1797,6 +1798,7 @@ namespace ngvr
             s.logParticleAxes = r.getBool("Debug", "bLogParticleAxes", s.logParticleAxes);
             s.whereOnF10 = r.getBool("Debug", "bWhereOnF10", s.whereOnF10);
             s.wherePipboyModels = r.getBool("Debug", "bWherePipboyModels", s.wherePipboyModels);
+            s.logMenuSounds = r.getBool("Debug", "bLogMenuSounds", s.logMenuSounds);
             s.borrowAoKeepFill = r.getBool("Debug", "bBorrowAoKeepFill", s.borrowAoKeepFill);
             s.logRenderers = r.getBool("Debug", "bLogRenderers", s.logRenderers);
             s.traceUiLists = r.getBool("Debug", "bTraceUiLists", s.traceUiLists);
