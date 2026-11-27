@@ -7258,6 +7258,54 @@ next list is playtest-open-2026-11-27b.md, the old graphics items 11 to 19 under
 - **The user's INI** at 17:55: bTapeDeckOpens=1, bTapeDeckHeldOpen=0, the fPowerArmorForearmScale note corrected (backup
   `shots/work/NGVR.user.before-1114b-175542.ini`).
 
+### The 27c answers (batches 1542 to 1554; 1367644, bddb4f0, 2a9d097, 14b42be, 4685c64, de179cc, 4a8d344, 93dde92, 6d7bf9e, bef55da, d98fe04, 9496e48, 4b748a2, 519cb9f, dce1bcb, 2e986cd, 325cfbb, fa7520e, bbb4205, fc4a13b, 036be0e, e29e297)
+
+The user's answers in playtest-open-2026-11-27c.md (inline A: lines), the weapon test's NOKs of 27 November (23:xx) and the F10s in
+shots/f10. The next list is playtest-open-2026-11-27d.md.
+
+| Item | Fix | What it was (measured unless marked) |
+|---|---|---|
+| Q3, the crosshair | 1367644, `[UI] bHideCrosshairElement` (on) | The HUD movie's crosshair element faded out in power armor too: cxh0 alpha 1.00, cxh1 0.00 |
+| Q1, the Minigun's off hand | bddb4f0, `[Hands] sTwoHandGrips` (on) | The off hand takes the rear grip's place on the gun (fallout4.esm\|01f669): mgr0 no "two hands on", mgr1 15 lines at the place, the palm 4.4 to 6.1 units from it |
+| Q6, the Pipe Bolt-Action's bolt | 2a9d097, `[Reload] bBoltHoldsShot` (on) | The game's bolt cycle after a shot (ReloadA/C sounds, EjectShellCasing) held back until the hand works the bolt: bhk0 both sounds with the shot, bhk1/bhk2 held and the case thrown at "bolt back"; the receiver 3.2 to 7.7 grey levels a pixel apart against 1.3 for the sky. The 27c list's "they come with the shot, nothing to hold back" was wrong: the graph's SoundPlay events were the bolt cycle |
+| Q7, the Missile Launcher's lock | 14b42be, `[Scope] bTargetingLock` (off), `fTargetingSwitchSeconds` | The lock-on (ID 2233941) runs only in the sighted gun state, which NGVR never enters; its call from the player update is shown that state while the eye looks down the gun (FO4VR's cones 30/35 and 80/85, its idea and numbers). tlq0 0 lock changes, tlq2 (no switch time) 4,922 in 21 s, tlq3 one held lock |
+
+| Railway Rifle's smoke | 4685c64, `[Hands] sWeaponParticlesLocal` + 0fe268, 221235 | SuperSpray001/SuperSprayReload started where the animation holds the gun. rws2 (old list) a dark puff ahead of the view left of the drawn gun; rws3 both systems local, the puffs grey at the drawn gun's front |
+| Flamer, flames where I look | de179cc, `[Hands] bAimFlames` (on) | A flame's own update re-prepares its launch from the game's aim every frame (0x140e2fd30 +0x240 to ID 2236960). flm0 the fire near the view's middle; flm1 heading 20.4 to 5.6, the fire along the barrel; flm2 repo INI the same |
+| 13, the torch icon | 4a8d344, `[UI] sHideHudElements` (FlashLightWidget) | tor0 alpha 1.00, the Rest piece drew it at (1172 407 44 44); tor1 faded 0.04 to 0.00, Rest empty |
+| Heavy Incinerator from the side | d98fe04, `[Reload] sNearEnoughWeapons` | bCollide takes a magazine only by the mouth. hin0 pushed 3.0 units off the line, let go 5.3 cm away unseated; hin1 seated 10.0 cm away. The Minigun's drum: mgn2 (Heavy Incinerator only) pushed 37.9 away, let go 50.9 cm off unseated; mgn3 seated 10.9 cm away, count 500 |
+| Pipe Revolver's thumb | 93dde92, `[Reload] fHammerThumbStillSeconds` (2), `bHammerFallsOnFire` (off) | The game's fire animation thumbs the hammer ~0.6 s after each shot; WeaponFire now holds the thumb 2 s. thf0 drawn up to 39 degrees with the animation; thf1 0 while the animation turned 46. bHammerFallsOnFire (the hammer falls on the gun's own shot when the count missed it) is off: the weapon test's "0 loaded" wasn't made again (thg0 to thg3 counted every shot) |
+| Nuka-World .44's hammer | 6d7bf9e, `[Reload] sHammerWeapons` + 05221e | n440 a shot, nothing more; n441 the hammer down with the shot, thumbed back at the flick, the thumb held |
+| 3, the circle in some scopes | bef55da, `[Scope] bLensRearFace` (on) | The Combat Scope's lens bulges toward the eye; with the picture at its middle the glass was nearer and showed as a disc. sco2 (margin 0.05) the grey disc; sco3 the picture 0.14 back, whole with its crosshair. sco4 (margin 1.5, bLensRearFace 0) clean too: either clears it |
+| Harpoon Short Scope occluded | bef55da, `[Scope] fEyepieceDepthMargin` (1.5) | Its glass is tilted 42 degrees, about 1 unit nearer than the picture. The F10 replayed: hpm2 (0.05) the glass over the lower right on a diagonal; hpm3 (1.5) whole to a thin rim |
+| 5, the tape from further | 9496e48, `[Pipboy] fTapeInsertCm` 10 to 20 | tpi0 held 18.1 cm off, never in; tpi1 in at 19.8 cm |
+| Lever Action wrist | 4b748a2, `[Hands] fTwoHandAnimationTurn` (0.5) | The hand took the animation's 81 degree turn whole while the arm came from the controller. lvt0 (1) the bent wrist of the F10; lvt1 (0.5) forearm and hand nearly in line; lvt2 (0) off the gun's line. Hunting Rifle and Laser Gun still on the fore-end at 0.5 (lvc, lvd) |
+| 4, the arm hangs inside the body | 519cb9f, `[Hands] fUntrackedSide` 0.2 to 0.4 | uts2 (0.2) the sleeve across the torso; uts3 (0.4) further out to the left. Seen from above only |
+| Pipe Bolt-Action, nothing over the shoulder | dce1bcb, `[Reload] bBoltShutCue` (on), `fBoltShutCueSeconds` | A shoulder take refused for a shut bolt said nothing. bsc2 only the bolt's and round's pulses; bsc5 a 0.30 s pulse and the line at each of two refused presses |
+| Q2, PLANCK's live grab | 2e986cd, `[Grab] bKnockedDown` (off) | A knocked-down NPC's ragdoll taken as a dead one's. knd5 "0 dead about"; knd6 took the raider's head 119 units off to 4.2 units of the palm in 0.13 s, and it flew off on release: too hard to turn on |
+| Q5, the grenadier keeps throwing | Test cell bat only (not in the repo): `setgs fPickupWeaponUnarmedDistanceMin/Max 0` before the placeatme | Not shown to matter: the bat as it was (grx2) and with the lines (grx3) both took two 112.5 grenade hits about 20 s apart in 50 s. The user is asked to retest |
+| Prototype's top on A | fa7520e, `[Reload] bCoverOnEject` (on) + sCovers' lid entries; 325cfbb dev `[Reload] bWatchGameReload` | sCovers now reads a node name with a colon (RailwayRifleLid:0). lid0 (off) the lid opened as the spike was taken; lid1 opened at the A tap, upright in the stills, spike in; lid2 (no tap) shut, the spike let go 8.7 cm off. The user's INI has no sCovers, so the default with the lid applies; fa7520e's message says otherwise, wrongly |
+| 6, thin items off the palm | bbb4205, `[Grab] fSeatSlabUnits` (4) | The test cell's shovel has no points within 4 units of the palm along its handle, so the 8 nearest count. sea10 (0) 8.7 units off, the shaft under the hand; sea11 (4) 1.6, the shaft in the hand |
+| 6, grab re-arms the gun | fc4a13b, `[Melee] bAwayGripBash` (0); e29e297, `[Holsters] bZoneDrawAtSlot` (on) | Two ways. The grip is the game's bash, which draws a put-away weapon: gwp10 (1) an unmarked grip clear of the holster zones drew the 10mm, gwp11 (0) nothing. And the holster zones drew from anywhere in them: hzd0 (off) a grip 31 cm from the side slot drew; hzd1/hzd2 (on) refused it, hzd3/hzd2 drew at the slot. gwp2/4/6 never reached the game: the grab's pointer locked far things (FE00981C/D) |
+| Gatling and Baseball latch | 036be0e, `[Reload] sLatches`, `fLatchReachCm`, `fLatchOpenShare` | WeaponExtra2 50 degrees about -y (wgw1/2). lat0/lch0 (empty) freed at once; lat1/lch1 "the latch shut: stays in"; lat2/lch2 the closing way stayed shut; lat3/lch3/lat5 (repo INI) opened at 35, freed and a fresh one taken; stills show the handle and lever swung over |
+
+Unexplained, not chased: with two raiders ahead the player's auto-aim actor (player +0xC58) changed every frame (tlq1, 4,795 lock
+changes in 21 s with no switch time). The game picks it each frame; whether NGVR's aim or its per-eye work makes two picks tie and
+alternate isn't known, nor what else reads that handle. fTargetingSwitchSeconds hides it from the lock-on only.
+
+- **Off, with the reason.** bKnockedDown takes a knocked-down raider but yanks it to the palm and flings it on release; the pull for a
+  live ragdoll needs to be gentler. bHammerFallsOnFire: the weapon test's "0 loaded" was never made again (thg0 to thg3).
+  bTargetingLock: the user chose "whilst looking down the launcher", built that way; the 27d list asks them to try it.
+- **docs/DRS.md** said PLANCK had no repository or licence. It's adamhynek/activeragdoll, GPL-3.0 (the user's link); the line now says
+  so. Only its idea is used, so no UPSTREAM.tsv row.
+- **Harness lessons.** The grab's pointer runs along the palm and locks far things (FE00981C, then FE00981D 366 units off) through a
+  right hand at the side, so the grip never reaches the game: roll the hand 90 (`RA...,90`) and it marks nothing. A grip with the hand
+  low beside the body is in the holsters' side zone and holsters or draws; hold the hand at eye level 30 cm ahead to be clear of both
+  zones (gwp10). `shots/work/latchpath.py LOG T SIGN` turns a latch from the "latch free ... for the left controller" line; on the
+  Gatling the opening way is SIGN -1. Run names lbb0/1 and lbl0/1 were taken; check `ls -d` before naming.
+- **Asked in the 27d list:** AO "seconds long" (F10s while dark and after), the Pip-Boy case's effect (an F10 close up), shipping the
+  user's 16 sCellWeapons guns as the default (the latch needs a gun on it), and whether drawing should reach further than the square.
+
 ### The 27b answers (batches 1513 to 1541; 479242d, b061778, 12b174a, 5c15ba1, 8e72007, bb9a42b, 9acd07e, be9503b, 9471cdd, 370e5bb, 817fa70, 7962a1e, 15d94fb, 15d55d4, 87a49bc, 9bb4bcc)
 
 The user's answers in playtest-open-2026-11-27b.md (inline A: lines and "# New Issues") and the weapon test's NOKs. The next list
