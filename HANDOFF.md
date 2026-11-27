@@ -7216,7 +7216,7 @@ carried with their old numbers. Item 1 (the Diamond City shake) is settled by `[
   with its note; backup `shots/work/NGVR.user.before-1114b-123511.ini`. At 13:17 bHeldHits=1 (backup `-131730.ini`), its note
   corrected at 13:34 (`-133435.ini`).
 
-### The 27 November answers (batches 1487 to 1511; caaa0cc, c522a5e, 687a60a, 0c6f16f, 576d918, 49928f5, 1d8049c, 611ea7f)
+### The 27 November answers (batches 1487 to 1512; caaa0cc, c522a5e, 687a60a, 0c6f16f, 576d918, 49928f5, 1d8049c, 611ea7f, 7dcf3aa)
 
 The user's answers in playtest-open-2026-11-27.md: "ran into some graphical issues so won't proceed with the graphical ones yet". The
 next list is playtest-open-2026-11-27b.md, the old graphics items 11 to 19 under "after item 10 is fixed" as the user asked.
@@ -7230,7 +7230,7 @@ next list is playtest-open-2026-11-27b.md, the old graphics items 11 to 19 under
 | 3, "continue with this" | the user's INI: `[Pipboy] bTapeDeckOpens=1`, `bTapeDeckHeldOpen=0` | 7906ce1's open, slide and shut ran in dkW2 and dkW3: opening at 20.9 cm, open in 0.12 s, shut 4.31 s after the tape went in |
 | 5, "have it hit like a punch" | 687a60a, `[Grab] bHeldHitsAsPunch` (on, under bHeldHits) | The race's unarmed weapon given to the HitData setup during a held thing's LandBlow. The game's damage is 17.42 or 11.74 from run to run with the same setup, punch or not (hhP0 and hhP5 11.74; hhP2 and hhP3 17.42); made as the 10mm, 15.32 (hhP4). The cause of the two values isn't known |
 | 4, the shadows still don't move smoothly | not fixed | The user's 14:59 session applied both sun settings (`game setting fSunShadowUpdateTime:Display = 0`). snW0/snW1 at Sanctuary 10:00, timescale 600, stills every 0.05 s: the ground's change between stills is flat (0.2 to 0.3) in both, no steps a second apart either way, so the stills can't tell them apart at 600. The list asks what the user sees. `[Debug] bLogSunShadow` (never committed) dropped: the light's direction changes every frame whatever the settings, so it isn't what they throttle |
-| 6, the grenadier finds a gun or punches | 611ea7f: `bat ngvr-crate`, then `bat ngvr-grenadier` | Three causes. A navmesh never held it (walked off to the player, grn30 to grn33). It fetched the yard's dead raider's gun (grn37: 4.22-multiple health steps and stills of it at the body; grn39 to grn41). A bat's `placeatme` places where the player stood before the bat, whatever `setpos` came first or a selected marker (grn39 to grn41). Now ngvr-crate empties the dead raider (FE0099ED) and stands the player on three ShippingCrate01Blue at 6450 (176 high, off the navmesh, which ends at 6000); ngvr-grenadier, run from there, places one 660 ahead. It backs off to 1000 to 1400 and throws: 112.5 steps only (grn44, grn45); one crate, knocked off after 20 s (grn45); three, on for the minute with two grenadiers (grn46) |
+| 6, the grenadier finds a gun or punches | 611ea7f: `bat ngvr-crate`, then `bat ngvr-grenadier` | Three causes. A navmesh never held it (walked off to the player, grn30 to grn33). It fetched the yard's dead raider's gun (grn37: 4.22-multiple health steps and stills of it at the body; grn39 to grn41). A bat's `placeatme` places where the player stood before the bat, whatever `setpos` came first or a selected marker (grn39 to grn41). Now ngvr-crate stands the player on three ShippingCrate01Blue at 6450 (176 high, off the navmesh, which ends at 6000); ngvr-grenadier, run from there, places one 660 ahead. It backs off to 1000 to 1450 and throws: 112.5 steps (grn44, grn45), scorch marks on the crate tops (grn46 stills); one crate, knocked off after 20 s (grn45); three, on for the minute with two grenadiers (grn46). 611ea7f also emptied the dead raider; grn47 without that never went for its gun 3500 units off, so 7dcf3aa dropped it |
 | 12, "DLSS maxes out at 0.67?" | answered in the list | With `fRenderFraction=0` Quality's 0.67 is the top; `[DLSS] bDynamic` with `fRenderFraction=1` runs from the whole size, DLAA's, down to fDynamicMin (NGVR.ini's own advice) |
 
 - **The Pip-Boy ghost hunt.** The F10 15:10:53: the right eye's Pip-Boy shows a road crack and grass through it and a fine grid; the
@@ -7240,7 +7240,11 @@ next list is playtest-open-2026-11-27b.md, the old graphics items 11 to 19 under
   Pip-Boy light on at 15:10:37; their 15:10:53 F10 has no light, so on and off again: the light on (ngGb, ngGc with bLightFollowsHead=0)
   and on then off (ngGd, ngGe DLSS off; the right B held 1.6 s, `3:R2 4.6:R0 6:R2 7.6:R0`) all solid. Between the exit and the F10 the
   user also loaded a tape (15:03:22) and travelled to Sanctuary (LoadingMenu 15:07:08); the day F10s (15:13, hour 10) came after a
-  console command, the same place. Not tried: a load or coc after the way out, the tape playing.
+  console command, the same place; they show the sky only, no Pip-Boy ("slightly visible in the sky" is the sky's smear). ngGf, the
+  user's order without the armor (the tape into the deck, the Pip-Boy opened and shut, `cow` to Sanctuary, night, the deck held open):
+  solid. Left untried: the way out of the armor itself. To repro that session's state on today's user INI, add
+  `Pipboy.bTapeDeckHeldOpen=1 Pipboy.bTapeDeckOpens=0` (changed at 17:55). In the user's next log grep "where: the Pip-Boy's
+  meshes" (1d8049c) and "looked for again" (49928f5, whose proof is log lines only: the harness exit went back into the armor).
 - **Harness lessons.** Power armor's way out: the fake X is `L1` (`L4` reaches nothing). With pam2.sh's `tai` the armor took the
   player back 0.45 s after the way out began, held 0.8 s or 2 s (paH2 to paH5); pam3.sh is pam2.sh without it, and with it the way
   in never finished (paH6, paH7, two tries each). No harness way out of the armor yet. QUIT counts
@@ -7249,6 +7253,8 @@ next list is playtest-open-2026-11-27b.md, the old graphics items 11 to 19 under
 - **Grenadier lessons.** Health alone doesn't prove throws: a fetched gun gives 4.22-multiple steps, grenades 112.5. An enabled
   disabled-at-start reference never moved or fought (grn42; grn43 with `startcombat 14`); SetRestrained stood still and threw
   nothing (grn35, grn38 at 1000 units). Steps at their own times in sTimedCommands are not a bat: they placed it right (grn44).
+  `tools/testcell/ngvr-raider.txt` has the same one-frame fault: its `player.placeatme` places the raider where the player stood
+  before the bat, not at x 4400.
 - **The user's INI** at 17:55: bTapeDeckOpens=1, bTapeDeckHeldOpen=0, the fPowerArmorForearmScale note corrected (backup
   `shots/work/NGVR.user.before-1114b-175542.ini`).
 
