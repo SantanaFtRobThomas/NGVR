@@ -1,8 +1,1 @@
-player.setpos x 3600
-player.setpos y -1280
-player.setpos z 0
 player.placeatme FE009A20 1
-player.setpos x 2000
-player.setpos y -1280
-player.setpos z 0
-player.setangle z 90
