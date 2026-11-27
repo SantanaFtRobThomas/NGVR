@@ -763,6 +763,8 @@ namespace ngvr::reload
         // [Reload] bCoverOnEject: this one-round gun's cover (sCovers) is opened and shut by the eject button, and is open now.
         bool          g_coverOnEject = false;
         bool          g_coverOpen = false;
+        // bCoverOnEject: the cover listed was found on the gun's model (the render thread's measure), so a misnamed one can't keep a round out.
+        std::atomic<bool> g_coverSeen{ false };
         // [Reload] sLatches: the latch in the off hand or not, how far it's turned from shut (CrankTurn's sense about its axis), and the hand's
         // angle round its hinge last frame.
         struct LatchState { bool held = false; float angle = 0, prev = 0; std::uint32_t serial = 0; };
@@ -2166,7 +2168,7 @@ namespace ngvr::reload
         }
         if (g_single) {
             // The eject button does nothing on these, but open and shut a cover ([Reload] bCoverOnEject).
-            if (Eject(g_tap, button, target, dt, s.reloadTapSeconds) && g_coverOnEject) {
+            if (Eject(g_tap, button, target, dt, s.reloadTapSeconds) && g_coverOnEject && g_coverSeen) {
                 g_coverOpen = !g_coverOpen;
                 REX::INFO("reload: the cover {} by the eject button ([Reload] bCoverOnEject)", g_coverOpen ? "opened" : "shut");
             }
@@ -2210,7 +2212,7 @@ namespace ngvr::reload
         }
         // bCollide: only up the well, and nearly home. Otherwise near enough is in.
         // sBoltFedWeapons: the way in is open only with the bolt back.
-        in.atWell = g_single ? toNear <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back) && (!g_coverOnEject || g_coverOpen)
+        in.atWell = g_single ? toNear <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back) && (!g_coverOnEject || !g_coverSeen || g_coverOpen)
                   : !g_pulling && !gunHidden && !latchShut && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
         in.count = count;
         in.capacity = g_capacity;
@@ -2722,6 +2724,7 @@ namespace ngvr::reload
             s_crank = nullptr;
             s_cover = nullptr;
             s_coverShare = 0;
+            g_coverSeen = false;
             s_hammerShots = 0;
             s_hammerWidest = s_hammerPublished = 0;
             s_openerShapes.clear();
@@ -3281,6 +3284,7 @@ namespace ngvr::reload
             // [Reload] sCovers: a cover by its node's name, opened about its own origin and the axis listed while the magazine's out.
             s_cover = nullptr;
             s_coverShare = 0;
+            g_coverSeen = false;
             std::string coverKey = key;   // key is only a gun's without a magazine; a cover is on one with
             if (coverKey.empty() && (!s.reloadCovers.empty() || !s.reloadLatches.empty()))
                 if (auto* const player = RE::PlayerCharacter::GetSingleton())
@@ -3291,6 +3295,7 @@ namespace ngvr::reload
                     s_cover = cover;
                     s_coverRest = cover->local;
                     s_coverEntry = coverEntry;
+                    g_coverSeen = true;
                 }
                 if (s.reloadLog) REX::INFO("reload: '{}': on sCovers, its cover '{}' {}", a_held->name.c_str(), coverEntry.node, s_cover ? std::format("opens {:.0f} degrees about ({:.2f} {:.2f} {:.2f}) of its own while the magazine's out",
                     coverEntry.degrees, coverEntry.axis.x, coverEntry.axis.y, coverEntry.axis.z) : std::string("isn't there"));
