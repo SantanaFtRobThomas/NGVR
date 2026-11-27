@@ -490,6 +490,8 @@ namespace ngvr
         bool        reloadHandOnBolt = false;     // the left hand drawn carried with the bolt it holds, not where its controller is
         bool        reloadBoltGrabAtHandle = false;   // the grip takes a bolt at its handle's knob, measured from its shapes, not at its origin
         bool        reloadHammerThumbStill = false;   // bHammers: the gun hand's thumb held as it was before the shot while the hammer's down
+        bool        reloadHammerFallsOnFire = false;   // [Reload] bHammerFallsOnFire: the gun's own shot lets the hammer fall when the count missed it
+        float       reloadHammerThumbStillSeconds = 2;   // fHammerThumbStillSeconds: and this long after each shot the game's graph says
         bool        reloadHammerThumbStroke = true;   // bHammerThumbStroke: with bHammerFlick, the gun hand's thumb drawn reaching the hammer's spur and drawing it back
         float       reloadThumbReachSeconds = 0.08f, reloadThumbPullSeconds = 0.12f, reloadThumbBackSeconds = 0.15f;   // (dev) its three parts
         bool        reloadHammerHoldStill = false;    // bHammers: the gun hand's hold on the gun as before the shot, for a while after it

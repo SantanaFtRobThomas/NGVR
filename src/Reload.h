@@ -52,6 +52,11 @@ namespace ngvr::reload
     bool HammerThumbable();
     // [Reload] bHammers: a listed gun's hammer is down, to be cocked by hand. Lapses if Update hasn't said so lately. Any thread.
     bool HammerDownByHand();
+    // [Reload] fHammerThumbStillSeconds: with bHammerThumbStill, a listed gun fired (its graph's WeaponFire) less than that long ago. Any thread.
+    bool HammerFireThumbHeld();
+    // Seconds since a listed gun in the hand fired, by its graph's WeaponFire; very many if none has. Recorded while the player's graph
+    // events are hooked (bHammerThumbStill with fHammerThumbStillSeconds, or [Reload] bLog). Any thread.
+    float SinceHammerGunFired();
     // [Reload] bHammerHoldStill: seconds since a shot last let a listed gun's hammer fall; very many if none has. Any thread.
     float SinceHammerFell();
     // [Reload] bHammerFlick: the gun hand's thumb flicked the hammer back; the next Update cocks it. Any thread.

@@ -2743,17 +2743,42 @@ namespace ngvr::hands
             if (gunHand) {
                 static Xform s_thumb[3]{};
                 static bool  s_thumbKept = false;
-                const bool still = held && s.reloadHammerThumbStill && reload::HammerDownByHand();
+                // fHammerThumbStillSeconds: and for a while after the gun's own WeaponFire, the hammer seen down or not.
+                const bool afterFire = held && s.reloadHammerThumbStill && reload::HammerFireThumbHeld();
+                const bool still = held && s.reloadHammerThumbStill && (reload::HammerDownByHand() || afterFire);
+                // With [Reload] bLog, for 2.5 s after each of a hand-cocked gun's shots (its graph's WeaponFire): the thumb's turn from where it
+                // was drawn at the shot, the animation's and as drawn, the most of each, flick strokes left out.
+                static Xform s_atShot[3]{};
+                static float s_animMost = 0, s_drawnMost = 0;
+                static bool  s_watching = false, s_byFireOnly = false;
+                const float sinceFire = reload::SinceHammerGunFired();
+                const auto turnOf = [](const Xform& a_from, const Xform& a_to) {
+                    const m::Quat q = m::QuatOf(m::Mul(m::Transpose(a_from.r), a_to.r));
+                    return m::Deg(2 * std::acos(std::clamp(std::fabs(q.w), 0.0f, 1.0f)));
+                };
+                if (s_watching && (sinceFire > 2.5f || !held)) {
+                    s_watching = false;
+                    if (s.reloadLog)
+                        REX::INFO("hands: the thumb in the 2.5 s after the shot: the animation's turned up to {:.0f} degrees from where it was at the shot, drawn up "
+                                  "to {:.0f}{} ([Reload] bHammerThumbStill, fHammerThumbStillSeconds)", s_animMost, s_drawnMost,
+                            s_byFireOnly ? "; held by the shot's time with the hammer not seen down" : "");
+                }
+                const bool watchStart = held && s.reloadLog && sinceFire < 0.05f && !s_watching;
                 if (!held) s_thumbKept = false;
                 else {
                     for (int j = 0; j < 3; ++j) {
                         const int bone = bones.finger[i][0][j];
                         if (bone < 0) continue;
-                        if (!still) s_thumb[j] = LocalOf(tree, bone);
+                        const Xform anim = LocalOf(tree, bone);
+                        if (watchStart) s_atShot[j] = still && s_thumbKept ? s_thumb[j] : anim;
+                        if (s_watching) s_animMost = std::max(s_animMost, turnOf(s_atShot[j], anim));
+                        if (!still) s_thumb[j] = anim;
                         else if (s_thumbKept) PutLocal(tree, bone, s_thumb[j]);
                     }
                     if (!still) s_thumbKept = true;
                 }
+                if (watchStart) { s_watching = true; s_animMost = s_drawnMost = 0; s_byFireOnly = false; }
+                if (s_watching && still && afterFire && !reload::HammerDownByHand()) s_byFireOnly = true;
                 // [Reload] bHammerThumbStroke: a flick's thumb, its three joints bent so its tip goes to the hammer's spur (ReachTurns), and back
                 // again. Its tip is past its last joint by most of the joint before's length. All measured where NGVR draws them this frame: the
                 // hand from handAt and the thumb's locals, the spur on the drawn gun. The bones' and the gun's own worlds are the game's last
@@ -2792,7 +2817,12 @@ namespace ngvr::hands
                             m::Length(m::Sub(thWorld[1].t, thWorld[0].t)) + m::Length(m::Sub(thWorld[2].t, thWorld[1].t)) + m::Length(m::Sub(thTipBefore, thWorld[2].t)),
                             m::Length(m::Sub(thSpur, thWorld[0].t)));
                     s_strokeMost = std::max(s_strokeMost, thumbStroke);
-                } else s_strokeMost = 0;
+                } else {
+                    s_strokeMost = 0;
+                    if (s_watching && held)
+                        for (int j = 0; j < 3; ++j)
+                            if (bones.finger[i][0][j] >= 0) s_drawnMost = std::max(s_drawnMost, turnOf(s_atShot[j], LocalOf(tree, bones.finger[i][0][j])));
+                }
             }
             if (onGun > 0 && !s.leftHanded) {
                 for (int f = 0; f < 5; ++f)

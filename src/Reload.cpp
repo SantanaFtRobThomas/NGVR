@@ -50,6 +50,11 @@ namespace ngvr::reload
         std::atomic<std::int64_t> g_hammerThumbableAt{ 0 };
         std::atomic<std::int64_t> g_hammerDownAt{ 0 };   // HammerDownByHand
         std::atomic<std::int64_t> g_hammerFellAt{ 0 };   // SinceHammerFell
+        // [Reload] fHammerThumbStillSeconds: the gun in the hand is cocked by hand and its thumb is held (bHammerThumbStill), and when the
+        // player's graph last said WeaponFire (steady clock, ms; 0 none): HammerFireThumbHeld.
+        std::atomic<bool>         g_thumbHoldsFire{ false };
+        std::atomic<bool>         g_hammerGunNow{ false };
+        std::atomic<std::int64_t> g_hammerFireAt{ 0 };
         std::atomic<bool> g_hammerThumbAsked{ false };
         // bHammerThumbStroke: when the last flick cocked the hammer (steady clock, ms; 0 none), and the hammer's spur on the gun's node as
         // last drawn by hand (render thread, under g_spurMutex).
@@ -1306,13 +1311,14 @@ namespace ngvr::reload
 
     bool HoldsGraphEvent(std::string_view a_tag, std::string_view a_payload)
     {
-        if (!g_holdShot.load(std::memory_order_relaxed)) return false;
         const auto is = [&](std::string_view a_name) {
             if (a_tag.size() != a_name.size()) return false;
             for (std::size_t i = 0; i < a_tag.size(); ++i)
                 if (std::tolower(static_cast<unsigned char>(a_tag[i])) != std::tolower(static_cast<unsigned char>(a_name[i]))) return false;
             return true;
         };
+        if (g_hammerGunNow.load(std::memory_order_relaxed) && is("weaponFire")) g_hammerFireAt = NowMs();   // fHammerThumbStillSeconds
+        if (!g_holdShot.load(std::memory_order_relaxed)) return false;
         if (is("weaponFire")) {
             g_shotAt = NowNs();
             g_shotDone = false;
@@ -1346,6 +1352,12 @@ namespace ngvr::reload
     }
     bool HammerThumbable() { const auto at = g_hammerThumbableAt.load(); return at != 0 && NowMs() - at < 200; }
     bool HammerDownByHand() { const auto at = g_hammerDownAt.load(); return at != 0 && NowMs() - at < 200; }
+    float SinceHammerGunFired() { const auto at = g_hammerFireAt.load(); return g_hammerGunNow.load() && at != 0 ? static_cast<float>(NowMs() - at) / 1000.0f : 1e9f; }
+    bool HammerFireThumbHeld()
+    {
+        const auto at = g_hammerFireAt.load();
+        return g_thumbHoldsFire.load() && at != 0 && static_cast<float>(NowMs() - at) < GetSettings().reloadHammerThumbStillSeconds * 1000.0f;
+    }
     float SinceHammerFell() { const auto at = g_hammerFellAt.load(); return at != 0 ? static_cast<float>(NowMs() - at) / 1000.0f : 1e9f; }
     void ThumbHammerAsked() { g_hammerThumbAsked = true; }
     namespace
@@ -1412,7 +1424,12 @@ namespace ngvr::reload
         auto* const ui = RE::UI::GetSingleton();
         g_ejectLive = false;
         g_holdShot = g_bolting && s.reloadBoltHoldsShot;
-        if ((s.logGraphEvents || g_holdShot) && player) aimblock::HookGraphEvents();   // [Debug] bLogGraphEvents; [Reload] bBoltHoldsShot
+        // [Reload] fHammerThumbStillSeconds: the gun's own WeaponFire, for the thumb. NGVR's count can miss the shot that lets the hammer
+        // fall (the user's weapon test of 27 November: the Pipe Revolver read 0 loaded for its first three shots), and the game's fire
+        // animation then thumbed the hammer back with no hand doing it.
+        g_thumbHoldsFire = g_hammerGun && s.reloadHammerThumbStill && s.reloadHammerThumbStillSeconds > 0;
+        g_hammerGunNow = g_hammerGun;
+        if ((s.logGraphEvents || g_holdShot || g_thumbHoldsFire || (g_hammerGun && (s.reloadLog || s.reloadHammerFallsOnFire))) && player) aimblock::HookGraphEvents();   // [Debug] bLogGraphEvents; [Reload] bBoltHoldsShot
         static const RE::BSFixedString& s_loadingMenu = Forever<RE::BSFixedString>("LoadingMenu");
         if (!s.reloadEnabled || !player || !ui || g_loading || menus::IsOpen(ui, s_loadingMenu) || !hands::GunOut()) {
             if (g_serial) Forget();
@@ -1873,6 +1890,24 @@ namespace ngvr::reload
             if (g_hammerGun && fall.degrees > 0) {
                 const bool atHammer = toHammer <= s.reloadHammerReachCm * kUnitsPerCm && g_breechState.phase == BreechPhase::Closed;
                 if (!g_hammer.held) g_hammerGrab = handInGun;
+                // [Reload] bHammerFallsOnFire: the gun's own WeaponFire lets the hammer fall when the count wasn't seen to drop with it within
+                // 0.3 s. In the user's weapon test of 27 November the Pipe Revolver read 0 loaded through its first three shots, so its
+                // hammer stayed cocked by hand and the game's animation thumbed it back after each.
+                {
+                    static std::int64_t s_fireSeen = 0;
+                    static bool s_firePending = false;
+                    const std::int64_t fireAt = g_hammerFireAt.load();
+                    if (fireAt != s_fireSeen) { s_fireSeen = fireAt; s_firePending = fireAt != 0; }
+                    if (s_firePending && NowMs() - fireAt > 300) {
+                        s_firePending = false;
+                        if (s.reloadHammerFallsOnFire && g_hammer.cocked && !g_hammer.held && g_hammerFellAt.load() < fireAt - 500) {   // no fall by the count about it
+                            HammerFell(g_hammer);
+                            g_hammerFellAt = NowMs();
+                            ++g_hammerShots;
+                            if (s.reloadLog) REX::INFO("reload: the hammer down by the gun's own shot, the count not seen to drop ({}): shot {} ([Reload] bHammerFallsOnFire)", count, g_hammerShots);
+                        }
+                    }
+                }
                 const bool wasDown = !g_hammer.cocked;
                 // bHammerFlick: the gun hand's thumb (its grip and a flick back of its stick, Input.cpp) cocks it at once.
                 if (g_hammerThumbAsked.exchange(false) && s.reloadHammerFlick && g_breechState.phase == BreechPhase::Closed && ThumbHammer(g_hammer)) {
