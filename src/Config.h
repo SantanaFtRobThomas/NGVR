@@ -170,6 +170,7 @@ namespace ngvr
         bool        whereOnF10 = false;        // [Debug] bWhereOnF10: F10 logs where the player, head and controllers are, and the harness input for it
         bool        wherePipboyModels = true;  // [Debug] bWherePipboyModels (dev): with bWhereOnF10, each Pip-Boy mesh's hidden, fade and alpha too
         bool        logMenuSounds = false;     // [Debug] bLogMenuSounds (dev): every UIUtils::PlayMenuSound name, for tests
+        bool        logRolloverColours = false; // [Debug] bLogRolloverColours (dev): the HUD rollover's colours as it changes
         bool        atomicMenuRef = true;   // [Debug] bAtomicMenuRef: 0 = NGVR takes its references to menus as CommonLibF4 does, unlocked, test only (MenuRef.h)
         bool        logStretch = false;     // [Debug] bLogStretch: in VATS, once a second, how far the nearby actors' cloth bones (hair) reach from their heads
         bool        logRenderers = false;   // [Debug] bLogRenderers: each named Interface3D renderer's target and modes, as they change
@@ -1358,6 +1359,7 @@ namespace ngvr
         float       pickBothWidth = 0.38f;    // [Activate] fBothWidth: metres across, at the picture's full width
         bool        pickCardBenches = true;   // [Activate] bCardBenches: a workbench's prompt as that card, on the hand, in place of the loot list at the bench
         bool        pickCardPrompt = false;   // [Activate] bCardPrompt: the game's prompt as a card like bBothPrompts', in place of the HUD's rollover
+        bool        pickCardWarnColour = true;   // [Activate] bCardWarnColour: that card in the HUD's colour for its name, red where the HUD's is
         float       pickCardWait = 0.1f;      // [Activate] fCardWaitSeconds: the HUD's rollover pieces wait this long as they come up, for a card to take their place
         bool        pickBothSameCard = true;  // [Activate] bBothPromptsSameCard: both hands on the one thing with an X line: the other hand shows the game's card, its X the game's
         float       pickSmoothSeconds = 0;   // [Activate] fSmoothSeconds: the pick's line eased toward the hand's over this, so a hand's shake at an edge doesn't flip it

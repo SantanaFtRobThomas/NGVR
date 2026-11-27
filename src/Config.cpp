@@ -1700,6 +1700,7 @@ namespace ngvr
             s.pickBothWidth = std::clamp(r.getFloat("Activate", "fBothWidth", s.pickBothWidth), 0.02f, 3.0f);
             s.pickCardPrompt = r.getBool("Activate", "bCardPrompt", s.pickCardPrompt);
             s.pickCardBenches = r.getBool("Activate", "bCardBenches", s.pickCardBenches);
+            s.pickCardWarnColour = r.getBool("Activate", "bCardWarnColour", s.pickCardWarnColour);
             s.pickCardWait = std::clamp(r.getFloat("Activate", "fCardWaitSeconds", s.pickCardWait), 0.0f, 1.0f);
             s.pickBothSameCard = r.getBool("Activate", "bBothPromptsSameCard", s.pickBothSameCard);
             s.pickSmoothSeconds = std::clamp(r.getFloat("Activate", "fSmoothSeconds", s.pickSmoothSeconds), 0.0f, 1.0f);
@@ -1799,6 +1800,7 @@ namespace ngvr
             s.whereOnF10 = r.getBool("Debug", "bWhereOnF10", s.whereOnF10);
             s.wherePipboyModels = r.getBool("Debug", "bWherePipboyModels", s.wherePipboyModels);
             s.logMenuSounds = r.getBool("Debug", "bLogMenuSounds", s.logMenuSounds);
+            s.logRolloverColours = r.getBool("Debug", "bLogRolloverColours", s.logRolloverColours);
             s.borrowAoKeepFill = r.getBool("Debug", "bBorrowAoKeepFill", s.borrowAoKeepFill);
             s.logRenderers = r.getBool("Debug", "bLogRenderers", s.logRenderers);
             s.traceUiLists = r.getBool("Debug", "bTraceUiLists", s.traceUiLists);

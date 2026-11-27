@@ -1241,12 +1241,59 @@ namespace ngvr::handhud
         };
         GV name;
         if (w.GetMember("RolloverName_tf", &name) && name.IsDisplayObject()) text(name, "text", a_out.name);
+        // [Activate] bCardWarnColour: the colour the game gives the name, the widget's colour transform times the name's own.
+        const auto multipliers = [](GV& a_obj, float (&a_to)[3]) {
+            GV t, c, v;
+            if (!a_obj.GetMember("transform", &t) || !t.IsObject() || !t.GetMember("colorTransform", &c) || !c.IsObject()) return false;
+            const char* names[3]{ "redMultiplier", "greenMultiplier", "blueMultiplier" };
+            for (int i = 0; i < 3; ++i) {
+                if (!c.GetMember(names[i], &v) || !v.IsNumber()) return false;
+                a_to[i] = static_cast<float>(v.GetNumber());
+            }
+            return true;
+        };
+        if (float own[3]{ 1, 1, 1 }; GetSettings().pickCardWarnColour && name.IsDisplayObject() && multipliers(name, own)) {
+            float outer[3]{ 1, 1, 1 };
+            multipliers(w, outer);
+            // FallUI puts its colour on the widget or on the name itself (rwc1): warned when the two together aren't the HUD's colour.
+            const float* hud = panel::HudShows();
+            for (int i = 0; i < 3; ++i) a_out.tint[i] = std::clamp(own[i] * outer[i], 0.0f, 1.0f);
+            a_out.warned = std::fabs(a_out.tint[0] - hud[0]) > 0.12f || std::fabs(a_out.tint[1] - hud[1]) > 0.12f || std::fabs(a_out.tint[2] - hud[2]) > 0.12f;
+        }
         button(w, "ActivateButton", a_out.activate, a_out.activateText);
         button(w, "PlayHolotapeButton", a_out.play, a_out.playText);
         // [Activate] bCardBenches: the loot list's buttons, a workbench's Craft and Transfer.
         if (GV q; a_out.loot && Find(movie, "CenterGroup_mc.QuickContainerWidget_mc", q)) {
             button(q, "AButton", a_out.lootA, a_out.lootAText);
             button(q, "XButton", a_out.lootX, a_out.lootXText);
+        }
+        // [Debug] bLogRolloverColours (dev): what colours the HUD's rollover has as it changes, to learn how the game shows a prompt red.
+        if (static std::string s_was; GetSettings().logRolloverColours && a_out.name + "|" + a_out.activateText != s_was) {
+            s_was = a_out.name + "|" + a_out.activateText;
+            const auto num = [](GV& a_obj, const char* a_member) { GV v; return a_obj.GetMember(a_member, &v) && v.IsNumber() ? std::format("{}", v.GetNumber()) : std::string("-"); };
+            const auto str = [](GV& a_obj, const char* a_member) { GV v; return a_obj.GetMember(a_member, &v) && v.IsString() && v.GetString() ? std::string(v.GetString()) : std::string("-"); };
+            const auto ct = [&](GV& a_obj) {
+                GV t, c;
+                if (!a_obj.GetMember("transform", &t) || !t.IsObject() || !t.GetMember("colorTransform", &c) || !c.IsObject()) return std::string("-");
+                return std::format("x({} {} {}) +({} {} {})", num(c, "redMultiplier"), num(c, "greenMultiplier"), num(c, "blueMultiplier"), num(c, "redOffset"),
+                    num(c, "greenOffset"), num(c, "blueOffset"));
+            };
+            std::string out = std::format("hand HUD: rollover '{}' '{}': widget {}", a_out.name, a_out.activateText, ct(w));
+            if (GV n; w.GetMember("RolloverName_tf", &n) && n.IsDisplayObject())
+                out += std::format("; name textColor {} {} html '{}'", num(n, "textColor"), ct(n), str(n, "htmlText"));
+            if (GV bar; w.GetMember("ButtonHintBar_mc", &bar) && bar.IsDisplayObject()) {
+                out += std::format("; bar {}", ct(bar));
+                GV count;
+                const int children = bar.GetMember("numChildren", &count) && count.IsNumber() ? static_cast<int>(count.GetNumber()) : 0;
+                for (int i = 0; i < children && i < 6; ++i) {
+                    GV child, arg(static_cast<double>(i));
+                    if (!bar.Invoke("getChildAt", &child, &arg, 1) || !child.IsDisplayObject()) continue;
+                    out += std::format("; child {} {}", i, ct(child));
+                    if (GV tf; child.GetMember("textField_tf", &tf) && tf.IsDisplayObject())
+                        out += std::format(" text '{}' textColor {} {} html '{}'", str(tf, "text"), num(tf, "textColor"), ct(tf), str(tf, "htmlText"));
+                }
+            }
+            REX::INFO("{} ([Debug] bLogRolloverColours)", out);
         }
         return true;
     }

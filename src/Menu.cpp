@@ -1263,7 +1263,7 @@ namespace ngvr::menu
             const auto& s = GetSettings();
             ImFont* font = QuickFont();
             const float size = s.menuFontSize, under = size * 0.85f, pad = size * 0.4f, glyph = size * 1.1f, gap = size * 0.3f;
-            const float* hud = panel::HudShows();
+            const float* hud = a_line.warned ? a_line.tint : panel::HudShows();   // [Activate] bCardWarnColour: the HUD's red where it shows it
             const auto in = [&](float a_alpha) {
                 const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
                 return IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), byte(a_alpha));

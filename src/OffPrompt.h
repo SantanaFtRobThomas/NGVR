@@ -24,6 +24,8 @@ namespace ngvr::offprompt
         glyphs::Glyph glyph = glyphs::Glyph::None;   // the other hand's lower button; for the game's, the control that presses Activate
         std::string   verb2;   // the game's: a second button's word (a holotape's Play), or empty
         glyphs::Glyph glyph2 = glyphs::Glyph::None;
+        bool          warned = false;          // the game's: [Activate] bCardWarnColour, the HUD shows it in tint, not its own colour
+        float         tint[3]{ 1, 1, 1 };
         std::uint64_t serial = 0;   // changes as any of the above does
     };
     bool Current(Line& a_out, Which a_which = Which::Other);   // any thread: false while there's no prompt

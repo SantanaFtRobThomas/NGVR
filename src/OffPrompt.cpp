@@ -162,16 +162,24 @@ namespace ngvr::offprompt
                 line.verb2 = PlayWord(a_shown);
                 if (!line.verb2.empty()) line.glyph2 = a_shown->play;
                 line.glyph = a_glyph;
+                // [Activate] bCardWarnColour: the HUD shows the name red (a lock beyond the player, someone else's things); the card the same.
+                if (a_shown && a_shown->rollover.warned) {
+                    line.warned = true;
+                    std::copy(std::begin(a_shown->rollover.tint), std::end(a_shown->rollover.tint), line.tint);
+                }
                 ok = !line.verb.empty() || !line.name.empty();
                 std::scoped_lock l(a_card.mutex);
                 const bool changed = !a_card.has || a_card.handle != a_handle || a_card.line.name != line.name || a_card.line.verb != line.verb ||
-                                     a_card.line.glyph != line.glyph || a_card.line.verb2 != line.verb2 || a_card.line.glyph2 != line.glyph2;
+                                     a_card.line.glyph != line.glyph || a_card.line.verb2 != line.verb2 || a_card.line.glyph2 != line.glyph2 ||
+                                     a_card.line.warned != line.warned || !std::equal(std::begin(line.tint), std::end(line.tint), a_card.line.tint);
                 a_card.readAt = Clock::now();
                 if (ok && changed) {
                     if (s.logActivate)
-                        REX::INFO("offprompt: {} line meets {:08X} '{}': '{}' by {}{} (the game's text '{}'{}) ({})", a_card.what, ref->GetFormID(), line.name, line.verb,
+                        REX::INFO("offprompt: {} line meets {:08X} '{}': '{}' by {}{} (the game's text '{}'{}) ({}){}", a_card.what, ref->GetFormID(), line.name, line.verb,
                             glyphs::Name(line.glyph), line.verb2.empty() ? std::string() : std::format(", '{}' by {}", line.verb2, glyphs::Name(line.glyph2)), text,
-                            a_shown ? std::format("; the HUD's rollover '{}': '{}'", a_shown->rollover.name, a_shown->rollover.activateText) : std::string(), a_card.key);
+                            a_shown ? std::format("; the HUD's rollover '{}': '{}'", a_shown->rollover.name, a_shown->rollover.activateText) : std::string(), a_card.key,
+                            line.warned ? std::format("; in the HUD's warning colour {:.2f} {:.2f} {:.2f} ([Activate] bCardWarnColour)", line.tint[0], line.tint[1], line.tint[2])
+                                        : std::string());
                     line.serial = ++a_card.serial;
                     a_card.line = std::move(line);
                     a_card.handle = a_handle;
@@ -218,7 +226,9 @@ namespace ngvr::offprompt
         {
             {
                 std::scoped_lock l(a_card.mutex);
-                if (a_card.has && !a_card.same && a_card.handle == a_handle && a_card.line.glyph == a_glyph && Clock::now() - a_card.readAt < std::chrono::milliseconds(500)) {
+                if (a_card.has && !a_card.same && a_card.handle == a_handle && a_card.line.glyph == a_glyph && Clock::now() - a_card.readAt < std::chrono::milliseconds(500) &&
+                    (!a_shown || (a_shown->rollover.warned == a_card.line.warned &&
+                                     (!a_card.line.warned || std::equal(std::begin(a_card.line.tint), std::end(a_card.line.tint), a_shown->rollover.tint))))) {
                     if (PlayWord(a_shown ? &*a_shown : nullptr) == a_card.line.verb2) return;
                 }
             }

@@ -27,6 +27,10 @@ namespace ngvr::handhud
         std::string name, activateText, playText;   // RolloverName_tf's text, the buttons' ButtonText
         bool        lootA = false, lootX = false;   // with loot: the loot list's own buttons (QuickContainerWidget_mc's AButton, XButton):
         std::string lootAText, lootXText;           // Take, or a workbench's Craft; Transfer
+        // The name's own colour transform, times the widget's: the HUD's colour, or the game's red (FallUI: name 0.93 0.33 0.21, the widget
+        // white) for a lock beyond the player's skill or someone else's things. warned while it isn't the HUD's colour.
+        bool        warned = false;
+        float       tint[3]{ 1, 1, 1 };
     };
     // On the UI thread: false when the HUD or the widget isn't there.
     bool ReadRollover(Rollover& a_out);

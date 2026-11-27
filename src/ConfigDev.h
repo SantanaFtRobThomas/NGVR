@@ -65,6 +65,7 @@ namespace ngvr::config
         "Debug.iSinglePassStencilBits",
         "Debug.bWherePipboyModels",
         "Debug.bLogMenuSounds",
+        "Debug.bLogRolloverColours",
         "Debug.bTraceWaits",
         "Debug.bTraceVisQuery",
         "Debug.bTraceCull",
