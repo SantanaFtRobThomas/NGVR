@@ -304,6 +304,30 @@ namespace
         box.t = { 6, 9.5f, 0 };
         box.s = 0.5f;
         CHECK(Near(SeatDepth(box, lo, hi, math::Vec3{ 0, -1, 0 }, 1.5f), 11));
+        // bSeatByMesh: a ball of radius 10 at the palm, as points round it, its box turned 45 degrees about z: the box's corner says 10 * 1.41
+        // + 1.5 out; the points say 10 + 1.5.
+        std::vector<math::Vec3> ball;
+        for (int i = 0; i < 24; ++i)
+            for (int j = 1; j < 12; ++j) {
+                const float a = i * 0.2618f, b = j * 0.2618f;
+                ball.push_back({ 10 * std::sin(b) * std::cos(a), 10 * std::sin(b) * std::sin(a), 10 * std::cos(b) });
+            }
+        ball.push_back({ 0, 0, 10 });
+        ball.push_back({ 0, 0, -10 });
+        Xform turned;
+        turned.r = math::FromColumns({ 0.7071f, 0.7071f, 0 }, { -0.7071f, 0.7071f, 0 }, { 0, 0, 1 });
+        turned.t = { 6, 0, 0 };
+        CHECK(Near(SeatDepth(turned, { -10, -10, -10 }, { 10, 10, 10 }, math::Vec3{ 0, -1, 0 }, 1.5f), 15.64f, 0.02f));
+        CHECK(Near(SeatDepthOfPoints(turned, ball, math::Vec3{ 0, -1, 0 }, 1.5f), 11.5f, 0.05f));
+        CHECK(SeatDepthOfPoints(turned, {}, math::Vec3{ 0, -1, 0 }, 1.5f) == 0);
+        // bTakeDrawsIn: that ball 25 in front of the palm and 4 along: its nearest point comes to 1.5 in front of the palm.
+        turned.t = { 10, -25, 0 };
+        const math::Vec3 palm{ 6, 0, 0 };
+        const math::Vec3 move = DrawIn(turned, ball, palm, math::Vec3{ 0, -1, 0 }, 1.5f);
+        float nearest = 1e9f;
+        for (const auto& p : ball) nearest = std::min(nearest, math::Length(math::Sub(math::Add(Apply(turned, p), move), math::Add(palm, math::Vec3{ 0, -1.5f, 0 }))));
+        CHECK(nearest < 1e-3f && move.y > 10 && move.y < 15);
+        CHECK(Near(DrawIn(turned, {}, palm, math::Vec3{ 0, -1, 0 }, 1.5f), math::Vec3{}, 1e-6f));
     }
 
     void TwoHands()

@@ -785,6 +785,10 @@ namespace ngvr
             s.grabAidArmRadiusCm = std::clamp(r.getFloat("Grab", "fAidArmRadiusCm", s.grabAidArmRadiusCm), 0.0f, 30.0f);
             s.grabPullSeats = r.getBool("Grab", "bPullSeats", s.grabPullSeats);
             s.grabSeatUnits = std::clamp(r.getFloat("Grab", "fSeatUnits", s.grabSeatUnits), 0.0f, 10.0f);
+            s.grabSeatByMesh = r.getBool("Grab", "bSeatByMesh", s.grabSeatByMesh);
+            s.grabTakeDrawsIn = r.getBool("Grab", "bTakeDrawsIn", s.grabTakeDrawsIn);
+            s.grabTakeDrawInLeast = std::clamp(r.getFloat("Grab", "fTakeDrawInLeastUnits", s.grabTakeDrawInLeast), 0.0f, 100.0f);
+            s.grabTakeDrawInMost = std::clamp(r.getFloat("Grab", "fTakeDrawInMostUnits", s.grabTakeDrawInMost), 0.0f, 500.0f);
             s.grabFingersClose = r.getBool("Grab", "bFingersClose", s.grabFingersClose);
             s.grabFingerRadius = std::clamp(r.getFloat("Grab", "fFingerRadiusUnits", s.grabFingerRadius), 0.0f, 5.0f);
             s.grabFingerTip = std::clamp(r.getFloat("Grab", "fFingerTipUnits", s.grabFingerTip), 0.0f, 10.0f);

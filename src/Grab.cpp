@@ -25,6 +25,8 @@
 #include "Rays.h"
 #include "Reload.h"
 #include "ReloadLogic.h"
+#include "ShapeLogic.h"
+#include "BoneTree.h"
 
 #include <algorithm>
 #include <atomic>
@@ -315,6 +317,7 @@ namespace ngvr::grab
             bool                modelKnown = false;
             Xform               modelInBody;
             m::Vec3             modelLo, modelHi;
+            std::vector<m::Vec3> modelPoints;   // [Grab] bSeatByMesh, bTakeDrawsIn: its shapes' points on the model's frame, as many as kMostPoints
             // bCarryContents: the linear velocity Drive gave it last frame, in Havok's metres a second, and its change this frame, in units a second.
             bool                driven = false;
             m::Vec3             drivenLinear, drivenChange;
@@ -1011,6 +1014,33 @@ namespace ngvr::grab
             m::Vec3 t, lo, hi, middle, along;
             float   s = 1;
         };
+        // [Grab] bSeatByMesh, bTakeDrawsIn: the points of every shape under a_object whose points are on the CPU (not skinned), on a_top's frame,
+        // a_top's own place left out, every so many for a big mesh so there are about kMostPoints. Culled shapes are left out.
+        constexpr std::size_t kMostPoints = 4096;
+        hands::Xform ChainTo(const RE::NiAVObject* a_node, const RE::NiAVObject* a_stop)
+        {
+            hands::Xform chain;
+            for (const RE::NiAVObject* n = a_node; n && n != a_stop; n = n->parent) chain = hands::Compose(hands::ToXform(n->local), chain);
+            return chain;
+        }
+        void ModelPoints(RE::NiAVObject* a_object, const RE::NiAVObject* a_top, std::vector<m::Vec3>& a_out, int a_depth = 0)
+        {
+            if (!a_object || a_depth > 8 || a_object->GetAppCulled() || a_out.size() >= kMostPoints) return;
+            if (auto* const tri = a_object->IsTriShape()) {
+                auto* const rd = tri->skinInstance ? nullptr : static_cast<RE::BSGraphics::TriShape*>(tri->rendererData);
+                auto* const vb = rd ? rd->vertexBuffer : nullptr;
+                if (!vb || !vb->data || vb->invalidCpuData || tri->numVertices == 0) return;
+                const hands::Xform to = ChainTo(tri, a_top);
+                const std::uint32_t every = std::max<std::uint32_t>(1, tri->numVertices / static_cast<std::uint32_t>(kMostPoints / 4));
+                std::uint32_t n = 0;
+                shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, tri->numVertices, shape::LayoutOf(tri->vertexDesc.desc),
+                    [&](const m::Vec3& a_p) { if (n++ % every == 0 && a_out.size() < kMostPoints) a_out.push_back(hands::Apply(to, a_p)); });
+                return;
+            }
+            if (auto* const node = a_object->IsNode())
+                for (auto& child : node->children) ModelPoints(child.get(), a_top, a_out, a_depth + 1);
+        }
+
         bool BoxOf(RE::TESObjectREFR* a_ref, ModelBox& a_box)
         {
             auto* const base = a_ref ? a_ref->GetObjectReference() : nullptr;
@@ -1131,6 +1161,7 @@ namespace ngvr::grab
             held.modelInBody = other.modelInBody;
             held.modelLo = other.modelLo;
             held.modelHi = other.modelHi;
+            held.modelPoints = other.modelPoints;
             g_two = { true, 1 - a_side, false, {} };
             const float apart = m::Length(m::Sub(hands::Inverse(held.inHand).t, hands::Inverse(other.inHand).t)) / kHavokPerUnit;
             REX::INFO("grab: hand {} takes hold of body {} too, which hand {} holds: their places on it {:.1f} units apart", a_side, held.body, 1 - a_side, apart);
@@ -1180,6 +1211,7 @@ namespace ngvr::grab
                 held.modelLo = box.lo;
                 held.modelHi = box.hi;
                 held.modelKnown = true;
+                if (s.grabSeatByMesh || s.grabTakeDrawsIn) ModelPoints(a_what.ref->Get3D(), a_what.ref->Get3D(), held.modelPoints);
             }
             const auto* const motion = MotionOf(a_world, body);
             if (a_what.pulled) {
@@ -1284,12 +1316,37 @@ namespace ngvr::grab
                     end.t = m::Sub(held.palmAt, m::Mul(end.r, held.inside));
                 }
                 const m::Vec3 normal = PalmNormal(a_side);
-                const float depth = SeatDepth(Compose(InUnits(end), held.modelInBody), held.modelLo, held.modelHi, normal, s.grabSeatUnits);
+                const Xform box = Compose(InUnits(end), held.modelInBody);
+                const bool byMesh = s.grabSeatByMesh && !held.modelPoints.empty();   // [Grab] bSeatByMesh
+                const float byBox = SeatDepth(box, held.modelLo, held.modelHi, normal, s.grabSeatUnits);
+                const float depth = byMesh ? SeatDepthOfPoints(box, held.modelPoints, normal, s.grabSeatUnits) : byBox;
                 const m::Vec3 seat = m::Scale(normal, depth * kHavokPerUnit);
                 if (held.presenting) held.palmAt = m::Add(held.palmAt, seat);
                 else if (held.easing) held.easeTo.t = m::Add(held.easeTo.t, seat);
                 else held.inHand.t = m::Add(held.inHand.t, seat);
-                REX::INFO("grab: hand {} seats it {:.1f} units off the palm, along ({:.2f} {:.2f} {:.2f}) in the hand", a_side, depth, normal.x, normal.y, normal.z);
+                REX::INFO("grab: hand {} seats it {:.1f} units off the palm, along ({:.2f} {:.2f} {:.2f}) in the hand{}", a_side, depth, normal.x, normal.y, normal.z,
+                    byMesh ? std::format(", by its {} points (its bounds' corners: {:.1f}) ([Grab] bSeatByMesh)", held.modelPoints.size(), byBox) : std::string());
+            }
+            // [Grab] bTakeDrawsIn: a thing taken in reach, with no saved hold, comes over fHoldEaseSeconds till the point of its model nearest the
+            // palm is fSeatUnits in front of it, as HIGGS brings what's grabbed to the palm, instead of being held where it was met, which could
+            // be a hand's width off, the fingers closing on nothing (the user's play test of 2026-11-27, F10 18:44:03: "stops at the second stage
+            // of the grab, rather than being gripped by the player's hand").
+            if (s.grabTakeDrawsIn && !a_what.pulled && !saved && !held.easing && !held.modelPoints.empty()) {
+                const m::Vec3 normal = PalmNormal(a_side);
+                const m::Vec3 palm{ s.grabPalm, 0, 0 };
+                const m::Vec3 move = DrawIn(Compose(InUnits(held.inHand), held.modelInBody), held.modelPoints, palm, normal, s.grabSeatUnits);
+                const float far = m::Length(move);
+                if (far > s.grabTakeDrawInLeast && far <= s.grabTakeDrawInMost) {
+                    held.easeFrom = held.inHand;
+                    held.easeTo = held.inHand;
+                    held.easeTo.t = m::Add(held.inHand.t, m::Scale(move, kHavokPerUnit));
+                    held.easeTo_ = "the palm";
+                    held.easeSeconds = s.grabHoldEaseSeconds;
+                    held.easing = held.easeSeconds > 0;
+                    if (!held.easing) held.inHand = held.easeTo;
+                }
+                REX::INFO("grab: hand {} {} the point of its {} nearest the palm {:.1f} units ({:.1f} {:.1f} {:.1f} in the hand) ([Grab] bTakeDrawsIn)", a_side,
+                    far > s.grabTakeDrawInLeast && far <= s.grabTakeDrawInMost ? "draws in" : "leaves where it is", held.modelPoints.size(), far, move.x, move.y, move.z);
             }
             REX::INFO("grab: hand {} {} {:08X}, base {:08X}, body {}, {:.1f} units from the hand, preset {} now {}, {:.2f} kg, filter {:#x} now {:#x}", a_side, a_what.pulled ? "pulls" : "took", a_what.ref->GetFormID(),
                 a_what.ref->GetObjectReference()->GetFormID(), a_what.body, a_what.gap, preset, PresetOf(motion), MassOf(motion), filter, ours);

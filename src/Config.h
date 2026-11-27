@@ -768,6 +768,9 @@ namespace ngvr
         float       grabAidArmRadiusCm = 5.0f;
         bool        grabPullSeats = false;        // a thing pulled, with no saved hold, sits in front of the palm instead of through it
         float       grabSeatUnits = 1.5f;         // how far in front of the hand's bone its near side sits, the way the palm faces
+        bool        grabSeatByMesh = true;        // bSeatByMesh: that seat measured on the model's points, not its bounds' corners
+        bool        grabTakeDrawsIn = true;       // bTakeDrawsIn: a thing taken in reach comes to the palm, its nearest point fSeatUnits in front
+        float       grabTakeDrawInLeast = 0.5f, grabTakeDrawInMost = 60.0f;   // fTakeDrawInLeastUnits, fTakeDrawInMostUnits: moves it's given
         bool        grabFingersClose = false;     // the holding hand's fingers close till they meet the held thing's bounds, whatever the controller says
         float       grabFingerRadius = 0.6f;      // units: how thick a finger is taken to be, half across
         float       grabFingerTip = 2.0f;         // units: how far a fingertip is past its last joint

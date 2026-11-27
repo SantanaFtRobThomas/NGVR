@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <string_view>
+#include <vector>
 
 namespace ngvr::grab
 {
@@ -310,6 +311,33 @@ namespace ngvr::grab
             least = std::min(least, math::Dot(Apply(a_box, corner), a_normal));
         }
         return std::max(0.0f, a_clear - least);
+    }
+
+    // [Grab] bSeatByMesh: SeatDepth for the model's own points (on a_box's frame), not its bounds' corners: a round thing's box sticks out
+    // up to 1.7 times its radius at a slant, so the box seated a ball well off the palm (the user's play test of 2026-11-27, F10 18:43:54).
+    // 0 with no points.
+    inline float SeatDepthOfPoints(const Xform& a_box, const std::vector<math::Vec3>& a_points, const math::Vec3& a_normal, float a_clear)
+    {
+        if (a_points.empty()) return 0;
+        float least = 1e30f;
+        for (const auto& p : a_points) least = std::min(least, math::Dot(Apply(a_box, p), a_normal));
+        return std::max(0.0f, a_clear - least);
+    }
+
+    // [Grab] bTakeDrawsIn: how far a thing taken in reach moves, in the hand's frame, to bring the point of its model (a_points on a_box's
+    // frame) nearest the palm (a_palm) to a_clear in front of it along a_normal, as HIGGS brings the nearest point of what's grabbed to the
+    // palm. Zero with no points.
+    inline math::Vec3 DrawIn(const Xform& a_box, const std::vector<math::Vec3>& a_points, const math::Vec3& a_palm, const math::Vec3& a_normal, float a_clear)
+    {
+        if (a_points.empty()) return {};
+        float best = 1e30f;
+        math::Vec3 nearest;
+        for (const auto& p : a_points) {
+            const math::Vec3 at = Apply(a_box, p);
+            const math::Vec3 d = math::Sub(at, a_palm);
+            if (const float dd = math::Dot(d, d); dd < best) { best = dd; nearest = at; }
+        }
+        return math::Sub(math::Add(a_palm, math::Scale(a_normal, a_clear)), nearest);
     }
 
     // [Grab] bFingersClose: one finger as the hand's bones have it. Its three joints' places, each in the one before and the first in the
