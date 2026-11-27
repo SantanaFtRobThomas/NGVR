@@ -1338,13 +1338,20 @@ namespace ngvr::grab
                 const Xform box = Compose(InUnits(end), held.modelInBody);
                 const bool byMesh = s.grabSeatByMesh && !held.modelPoints.empty();   // [Grab] bSeatByMesh
                 const float byBox = SeatDepth(box, held.modelLo, held.modelHi, normal, s.grabSeatUnits);
-                const float depth = byMesh ? SeatDepthOfPoints(box, held.modelPoints, normal, s.grabSeatUnits) : byBox;
+                // [Grab] fSeatSlabUnits: the points where the hand closes, not a wider part past it.
+                int slabPoints = 0;
+                const float depth = byMesh ? SeatDepthNearPalm(box, held.modelPoints, normal, s.grabSeatUnits, m::Vec3{ s.grabPalm, 0, 0 },
+                                                 GripLine(a_side, s.grabPresentTilt), s.grabSeatSlabUnits, 4, &slabPoints)
+                                           : byBox;
+                const float byAll = byMesh && s.grabSeatSlabUnits > 0 ? SeatDepthOfPoints(box, held.modelPoints, normal, s.grabSeatUnits) : depth;
                 const m::Vec3 seat = m::Scale(normal, depth * kHavokPerUnit);
                 if (held.presenting) held.palmAt = m::Add(held.palmAt, seat);
                 else if (held.easing) held.easeTo.t = m::Add(held.easeTo.t, seat);
                 else held.inHand.t = m::Add(held.inHand.t, seat);
                 REX::INFO("grab: hand {} seats it {:.1f} units off the palm, along ({:.2f} {:.2f} {:.2f}) in the hand{}", a_side, depth, normal.x, normal.y, normal.z,
-                    byMesh ? std::format(", by its {} points (its bounds' corners: {:.1f}) ([Grab] bSeatByMesh)", held.modelPoints.size(), byBox) : std::string());
+                    byMesh ? std::format(", by its {} points (its bounds' corners: {:.1f}; all its points: {:.1f}, the hand's slab {:.1f} each way, by {} of them, [Grab] fSeatSlabUnits) ([Grab] bSeatByMesh)",
+                                 held.modelPoints.size(), byBox, byAll, s.grabSeatSlabUnits, slabPoints)
+                           : std::string());
             }
             // [Grab] bTakeDrawsIn: a thing taken in reach, with no saved hold, comes over fHoldEaseSeconds till the point of its model nearest the
             // palm is fSeatUnits in front of it, as HIGGS brings what's grabbed to the palm, instead of being held where it was met, which could

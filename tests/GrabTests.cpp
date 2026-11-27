@@ -320,6 +320,35 @@ namespace
         CHECK(Near(SeatDepth(turned, { -10, -10, -10 }, { 10, 10, 10 }, math::Vec3{ 0, -1, 0 }, 1.5f), 15.64f, 0.02f));
         CHECK(Near(SeatDepthOfPoints(turned, ball, math::Vec3{ 0, -1, 0 }, 1.5f), 11.5f, 0.05f));
         CHECK(SeatDepthOfPoints(turned, {}, math::Vec3{ 0, -1, 0 }, 1.5f) == 0);
+        // fSeatSlabUnits: a shovel along the grip line, its shaft (radius 1) through the palm and its blade 25 to 35 along, reaching 11 to the
+        // back of the hand. By all its points it's seated 12.5 off; by the hand's slab, 4 each way, its shaft's 2.5.
+        std::vector<math::Vec3> shovel;
+        for (int k = -30; k <= 30; k += 2)
+            for (int i = 0; i < 8; ++i) shovel.push_back({ std::cos(i * 0.785f), std::sin(i * 0.785f), static_cast<float>(k) });
+        for (int k = 25; k <= 35; k += 2)
+            for (int y = -1; y <= 11; ++y) shovel.push_back({ 0, static_cast<float>(y), static_cast<float>(k) });
+        Xform shaft;
+        shaft.t = { 6, 0, 0 };
+        const math::Vec3 line = GripLine(0, 0);
+        CHECK(Near(SeatDepthOfPoints(shaft, shovel, math::Vec3{ 0, -1, 0 }, 1.5f), 12.5f, 0.01f));
+        CHECK(Near(SeatDepthNearPalm(shaft, shovel, math::Vec3{ 0, -1, 0 }, 1.5f, math::Vec3{ 6, 0, 0 }, line, 4), 2.5f, 0.01f));
+        CHECK(Near(SeatDepthNearPalm(shaft, shovel, math::Vec3{ 0, -1, 0 }, 1.5f, math::Vec3{ 6, 0, 0 }, line, 0), 12.5f, 0.01f));
+        // Held by the blade, the slab takes the blade; slid off the end, the 8 nearest are the blade's end, the widest of them first.
+        shaft.t = { 6, 0, -30 };
+        CHECK(Near(SeatDepthNearPalm(shaft, shovel, math::Vec3{ 0, -1, 0 }, 1.5f, math::Vec3{ 6, 0, 0 }, line, 4), 12.5f, 0.01f));
+        shaft.t = { 6, 0, -60 };
+        CHECK(Near(SeatDepthNearPalm(shaft, shovel, math::Vec3{ 0, -1, 0 }, 1.5f, math::Vec3{ 6, 0, 0 }, line, 4), 12.5f, 0.01f));
+        // A handle's points only at its ends (rings at -30 and 20), none in the slab: the 8 nearest along the line, the ring at 20, seat it.
+        std::vector<math::Vec3> sparse;
+        for (int k : { -30, 20 })
+            for (int i = 0; i < 8; ++i) sparse.push_back({ std::cos(i * 0.785f), std::sin(i * 0.785f), static_cast<float>(k) });
+        for (int k = 25; k <= 35; k += 2)
+            for (int y = -1; y <= 11; ++y) sparse.push_back({ 0, static_cast<float>(y), static_cast<float>(k) });
+        shaft.t = { 6, 0, 0 };
+        int used = 0;
+        CHECK(Near(SeatDepthOfPoints(shaft, sparse, math::Vec3{ 0, -1, 0 }, 1.5f), 12.5f, 0.01f));
+        CHECK(Near(SeatDepthNearPalm(shaft, sparse, math::Vec3{ 0, -1, 0 }, 1.5f, math::Vec3{ 6, 0, 0 }, line, 4, 4, &used), 2.5f, 0.01f));
+        CHECK(used == 8);
         // bTakeDrawsIn: that ball 25 in front of the palm and 4 along: its nearest point comes to 1.5 in front of the palm.
         turned.t = { 10, -25, 0 };
         const math::Vec3 palm{ 6, 0, 0 };

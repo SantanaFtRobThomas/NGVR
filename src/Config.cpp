@@ -813,6 +813,7 @@ namespace ngvr
             s.grabPullSeats = r.getBool("Grab", "bPullSeats", s.grabPullSeats);
             s.grabSeatUnits = std::clamp(r.getFloat("Grab", "fSeatUnits", s.grabSeatUnits), 0.0f, 10.0f);
             s.grabSeatByMesh = r.getBool("Grab", "bSeatByMesh", s.grabSeatByMesh);
+            s.grabSeatSlabUnits = std::clamp(r.getFloat("Grab", "fSeatSlabUnits", s.grabSeatSlabUnits), 0.0f, 50.0f);
             s.grabTakeDrawsIn = r.getBool("Grab", "bTakeDrawsIn", s.grabTakeDrawsIn);
             s.grabTakeDrawInLeast = std::clamp(r.getFloat("Grab", "fTakeDrawInLeastUnits", s.grabTakeDrawInLeast), 0.0f, 100.0f);
             s.grabTakeDrawInMost = std::clamp(r.getFloat("Grab", "fTakeDrawInMostUnits", s.grabTakeDrawInMost), 0.0f, 500.0f);

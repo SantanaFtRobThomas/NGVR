@@ -324,6 +324,38 @@ namespace ngvr::grab
         return std::max(0.0f, a_clear - least);
     }
 
+    // [Grab] fSeatSlabUnits: SeatDepthOfPoints for the points within a_half of the palm (a_palm) along the grip line (a_line): the part the
+    // hand closes round, not the whole thing. A long thing presented along the grip line has its middle at the palm; measured by all its
+    // points, a part past the hand that's wider than where it's held kept that off the palm: the shovel the user pulled in the play test of
+    // 27 November (F10 23:22:56, "thinner items still don't") was seated 12.4 units off it by all 250 of its points. A long handle's points
+    // are only at its ends, so with fewer than a_least in the slab the 2 x a_least nearest the palm along the line are taken instead (the
+    // test cell's shovel: none of its 250 within 4 units; ties go to the points standing out most). All the points when there are no
+    // more than that, or a_half is 0. a_used, if given, says how many were measured.
+    inline float SeatDepthNearPalm(const Xform& a_box, const std::vector<math::Vec3>& a_points, const math::Vec3& a_normal, float a_clear,
+        const math::Vec3& a_palm, const math::Vec3& a_line, float a_half, int a_least = 4, int* a_used = nullptr)
+    {
+        if (a_used) *a_used = static_cast<int>(a_points.size());
+        if (a_half > 0 && a_least > 0 && static_cast<int>(a_points.size()) > 2 * a_least) {
+            std::vector<std::pair<float, float>> along;   // how far along the line from the palm, and how far toward the palm
+            along.reserve(a_points.size());
+            int in = 0;
+            for (const auto& p : a_points) {
+                const math::Vec3 at = Apply(a_box, p);
+                const float d = std::fabs(math::Dot(math::Sub(at, a_palm), a_line));
+                if (d <= a_half) ++in;
+                along.emplace_back(d, math::Dot(at, a_normal));
+            }
+            const std::size_t take = in >= a_least ? static_cast<std::size_t>(in) : static_cast<std::size_t>(2 * a_least);
+            // Ties along the line go to the points that stand out most toward the palm, so the pick doesn't hang on the points' order.
+            std::nth_element(along.begin(), along.begin() + (take - 1), along.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first < b.first : a.second < b.second; });
+            float least = 1e30f;
+            for (std::size_t k = 0; k < take; ++k) least = std::min(least, along[k].second);
+            if (a_used) *a_used = static_cast<int>(take);
+            return std::max(0.0f, a_clear - least);
+        }
+        return SeatDepthOfPoints(a_box, a_points, a_normal, a_clear);
+    }
+
     // [Grab] bTakeDrawsIn: how far a thing taken in reach moves, in the hand's frame, to bring the point of its model (a_points on a_box's
     // frame) nearest the palm (a_palm) to a_clear in front of it along a_normal, as HIGGS brings the nearest point of what's grabbed to the
     // palm. Zero with no points.
