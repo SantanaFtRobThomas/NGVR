@@ -25,6 +25,27 @@ void FromXform(const Xform& a_x, RE::NiTransform& a_t)
         a_t.scale = a_x.s;
 }
 
+// A bone's turn with its own y and z scaled by a_across, its x kept: r times diag(1, a_across, a_across).
+static m::Mat3 ThinAcross(const m::Mat3& a_r, float a_across)
+{
+        m::Mat3 o = a_r;
+        for (int row = 0; row < 3; ++row) { o.m[row][1] *= a_across; o.m[row][2] *= a_across; }
+        return o;
+}
+
+// The inverse of a bone's transform whose turn ThinAcross thinned by a_across (1 = not): diag(1, 1/a_across, 1/a_across) times the
+// turn's transpose, where Inverse's transpose alone would hold for a turn only.
+static Xform ThinInverse(const Xform& a_x, float a_across)
+{
+        if (a_across == 1.0f) return Inverse(a_x);
+        Xform o;
+        o.r = m::Transpose(ThinAcross(a_x.r, 1.0f / a_across));
+        for (int col = 0; col < 3; ++col) { o.r.m[1][col] /= a_across; o.r.m[2][col] /= a_across; }
+        o.s = a_x.s != 0 ? 1.0f / a_x.s : 1.0f;
+        o.t = m::Scale(m::Mul(o.r, a_x.t), -o.s);
+        return o;
+}
+
 int FindBone(const RE::BSFlattenedBoneTree* a_tree, const char* a_name)
 {
         for (int i = 0; i < a_tree->boneCount; ++i) {
@@ -203,15 +224,14 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
         Xform fore1World{ foreRot, elbow, 1 };
         Xform fore2World{ fore2Rot, m::Add(elbow, m::Scale(fx, forearm / 3)), 1 };
         Xform fore3World{ fore3Rot, m::Add(elbow, m::Scale(fx, forearm * 2 / 3)), 1 };
-        // [Hands] fPowerArmorForearmScale: in power armor the forearm's bones scaled about the wrist, so what's on them shrinks towards the
-        // hand, which is put back where it was and at its own size below. The armor's plates on the forearm filled the view round the
-        // wrist's HUD (the play test of 27 November, F10 11:07:24).
-        if (const float fs = s.powerArmorForearmScale; fs != 1.0f && RE::PowerArmor::PlayerInPowerArmor()) {
-            for (Xform* x : { &fore1World, &fore2World, &fore3World }) {
-                x->t = m::Add(a_hand.t, m::Scale(m::Sub(x->t, a_hand.t), fs));
-                x->s = fs;
-            }
-        }
+        // [Hands] fPowerArmorForearmScale: in power armor the forearm's bones thinned across their own y and z, their x (along the forearm)
+        // kept, so the plates on them come in round the arm and still run from the elbow to the wrist. The armor's plates on the forearm
+        // filled the view round the wrist's HUD (the play test of 27 November, F10 11:07:24); a scale of the whole bone shortened them too
+        // (the user, 27 November: "they need to retain their length"). A node's scale is one number, so the thinning goes in its matrix,
+        // and what hangs off these bones is placed through the matrix's true inverse (ThinInverse), which puts the hand back as it was.
+        const float thin = s.powerArmorForearmScale != 1.0f && RE::PowerArmor::PlayerInPowerArmor() ? s.powerArmorForearmScale : 1.0f;
+        if (thin != 1.0f)
+            for (Xform* x : { &fore1World, &fore2World, &fore3World }) x->r = ThinAcross(x->r, thin);
         if (fold) {
             Xform collarWorld = parentWorld;
             collarWorld.t = elbow;
@@ -224,11 +244,11 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
         PutLocal(a_tree, a_arm.fore1, Compose(Inverse(upperWorld), fore1World));
         if (onFore1) {
             // ForeArm2 and ForeArm3 are side bones there, left as they are, and nothing of the power armor's arm is on them.
-            PutLocal(a_tree, a_arm.hand, Compose(Inverse(fore1World), a_hand));
+            PutLocal(a_tree, a_arm.hand, Compose(ThinInverse(fore1World, thin), a_hand));
         } else {
-            PutLocal(a_tree, a_arm.fore2, Compose(Inverse(fore1World), fore2World));
-            PutLocal(a_tree, a_arm.fore3, Compose(Inverse(fore2World), fore3World));
-            PutLocal(a_tree, a_arm.hand, Compose(Inverse(fore3World), a_hand));
+            PutLocal(a_tree, a_arm.fore2, Compose(ThinInverse(fore1World, thin), fore2World));
+            PutLocal(a_tree, a_arm.fore3, Compose(ThinInverse(fore2World, thin), fore3World));
+            PutLocal(a_tree, a_arm.hand, Compose(ThinInverse(fore3World, thin), a_hand));
         }
 }
 

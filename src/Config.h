@@ -223,7 +223,7 @@ namespace ngvr
         float       gripPitch = -40, gripYaw = 0, gripRoll = 0;  // the gun against the controller, degrees; negative pitch tips the barrel down
         float       gripX = 0, gripY = 0, gripZ = 0;             // and its place, metres: the controller's right, up and back
         float       armScale = 1;           // the arm's bones against the skeleton's, for where the elbow goes
-        float       powerArmorForearmScale = 1; // [Hands] fPowerArmorForearmScale: in power armor, the forearms drawn this size about the wrist
+        float       powerArmorForearmScale = 1; // [Hands] fPowerArmorForearmScale: in power armor, the forearms drawn this many times as thick, their length kept
         float       elbowOut = 0.5f, elbowBack = 0.2f, elbowDown = 1;  // the way the elbows stick out, against the body
         float       forearmTwist = 0.67f;   // how much of the wrist's roll the forearm takes up
         bool        frikArms = false;       // FRIK's arm solve: the shoulder reaches after the hand and the elbow follows the wrist (ArmLogic.h)
