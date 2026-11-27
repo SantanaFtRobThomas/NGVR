@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -769,5 +770,44 @@ namespace ngvr::holotape
             tape->SetAppCulled(false);
             REX::INFO("holotape: the tape shown, {:.1f} units from the deck ([Pipboy] bHideFlyingTape)", off);
         }
+    }
+
+    std::string DescribePipboyModels()
+    {
+        auto* const player = RE::PlayerCharacter::GetSingleton();
+        if (!player) return "no player";
+        const auto drawn = [](const RE::NiAVObject* a_o) {
+            for (const RE::NiAVObject* o = a_o; o; o = o->parent) if (o->GetAppCulled()) return false;
+            return true;
+        };
+        const auto pipboy = [](const char* a_name) {
+            std::string n = a_name ? a_name : "";
+            std::ranges::transform(n, n.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return n.find("pipboy") != std::string::npos;
+        };
+        std::string out;
+        for (const bool first : { true, false }) {
+            auto* const root = player->Get3D(first);
+            out += first ? "first person:" : "; body:";
+            if (!root) { out += " none"; continue; }
+            int n = 0;
+            std::vector<RE::NiAVObject*> stack{ root };
+            while (!stack.empty() && n < 24) {
+                auto* const o = stack.back();
+                stack.pop_back();
+                if (auto* const node = o->IsNode()) {
+                    for (auto& c : node->children) if (c) stack.push_back(c.get());
+                    continue;
+                }
+                auto* const geo = o->IsGeometry();
+                if (!geo || !pipboy(o->name.c_str())) continue;
+                auto* const shader = static_cast<RE::BSShaderProperty*>(geo->properties[1].get());
+                out += std::format(" '{}' {} fade {:.2f} alpha {:.2f} fade node {}", o->name.c_str(), drawn(o) ? "drawn" : "hidden", o->fadeAmount,
+                    shader ? shader->alpha : -1.0f, shader && shader->fadeNode ? std::format("'{}' {:.2f}", shader->fadeNode->name.c_str(), shader->fadeNode->currentFade) : std::string("none"));
+                ++n;
+            }
+            if (!n) out += " no Pip-Boy mesh";
+        }
+        return out + std::format("; the low Pip-Boy's hide holds {} shapes", g_lowHidden.size());
     }
 }

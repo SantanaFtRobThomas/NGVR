@@ -9,6 +9,7 @@
 #include "Config.h"
 #include "Panel.h"
 #include "WhereLogic.h"
+#include "Holotape.h"
 #include <cmath>
 #include <cstring>
 #include <format>
@@ -88,6 +89,7 @@ namespace ngvr::where
         REX::INFO("where: again: sStartupCommands={}; sLoadedCommands=player.setpos x {:.1f}; player.setpos y {:.1f}; player.setpos z {:.1f}; player.setangle z {:.1f}; "
                   "set gamehour to {:.2f}; fw {:08X}; sFakeInput={}",
             go, at.x, at.y, at.z, math::Deg(PlayHeading()), hour, weather, input);
+        if (GetSettings().wherePipboyModels) REX::INFO("where: the Pip-Boy's meshes ([Debug] bWherePipboyModels): {}", holotape::DescribePipboyModels());
     }
 
     void PollKey()

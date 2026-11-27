@@ -3,6 +3,7 @@
 #include "MathLogic.h"
 
 #include <cstdint>
+#include <string>
 
 namespace RE { class TESObjectREFR; }
 
@@ -29,4 +30,7 @@ namespace ngvr::holotape
     // [Pipboy] bTapeDeckOpens: the deck's lid and flap, and the tape sliding in, as Update last had them, put on at the world's render
     // after the arms are posed (the game's animation sets them after Update). Render thread.
     void PoseDeck();
+    // [Debug] bWherePipboyModels: for an F10's where line, each Pip-Boy mesh of the first person's model and the body's: drawn or hidden,
+    // its fade, its shader's alpha and its fade node's fade; and the shapes bTapeDeckHideLowPipboy holds. The thread that draws the world.
+    std::string DescribePipboyModels();
 }
