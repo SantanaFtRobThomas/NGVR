@@ -92,6 +92,7 @@ namespace ngvr::reload
         struct HammerFall { m::Vec3 axis{ 1, 0, 0 }; float degrees = 0; std::uint32_t serial = 0; };
         Hammer g_hammer;
         bool g_hammerGun = false;
+        bool g_nearEnough = false;   // [Reload] sNearEnoughWeapons: the gun in the hand seats its magazine when near, from any side
         // [Reload] sCrankWeapons: charged by a crank turned by the left hand.
         bool          g_crank = false;
         Crank         g_crankState;
@@ -964,6 +965,7 @@ namespace ngvr::reload
             g_ejectPending = false;
             g_breechFor = 0;
             g_breechSettle = 0;
+            g_nearEnough = false;
             g_perChamber = false;
             g_loadedAtClose = 0;
             g_fallChambers = 0xFF;
@@ -1060,6 +1062,9 @@ namespace ngvr::reload
             if (s.reloadLog && g_breech && a_parts.chambers >= 2)
                 REX::INFO("reload: '{}': its load is in {} chambers{}", key, a_parts.chambers, g_perChamber ? ", loaded one a push, and only the spent come out"
                     : !s.reloadBreechChambers ? ", and bBreechChambers is off: all out and in at once" : std::format(", but it holds {}: all out and in at once", g_capacity));
+            // [Reload] sNearEnoughWeapons: its magazine or cell seats near its place from any side, as with bCollide off, though it's on.
+            g_nearEnough = OnKeys(s.reloadNearEnoughWeapons, key);
+            if (g_nearEnough) REX::INFO("reload: '{}': its magazine seats within fInsertCm of its place, from any side (sNearEnoughWeapons)", key);
             // bHammers: a single-action revolver on sHammerWeapons, its hammer found: it falls with each shot and is cocked by hand.
             const bool hammerListed = s.reloadHammers && OnKeys(s.reloadHammerWeapons, key);
             g_hammerGun = g_breech && hammerListed && a_parts.hammer;
@@ -1525,7 +1530,11 @@ namespace ngvr::reload
         // The held magazine's top, which goes into the well: where it's drawn.
         m::Vec3 heldPoint = hands::Apply(left, { s.reloadPalm, 0, 0 });
         heldPoint.z += s.reloadHeldLiftCm * kUnitsPerCm;
-        const bool collide = s.reloadCollide && parts.complete && !gunHidden;
+        // [Reload] sNearEnoughWeapons: not for a listed gun. The Heavy Incinerator's tank sits on the gun's right side, open above; held
+        // against the gun from that side it was pushed 4.4 to 6.0 units off the well's line and not taken, as it's taken only by the
+        // mouth, along the gun, and the user wanted it "accepted like the laser rifle, just from the side" (the weapon test of 27 November,
+        // 23:35:03 to 23:35:05).
+        const bool collide = s.reloadCollide && parts.complete && !gunHidden && !g_nearEnough;
         static well::Memory s_well;   // the last frame's, so it goes in only by the mouth; the render thread draws from it too
         well::Placed placed;
         const float wellLength = WellLength(parts.length, parts.geometry.get(), parts.ownDown);
