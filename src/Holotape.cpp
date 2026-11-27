@@ -736,9 +736,13 @@ namespace ngvr::holotape
         // is drawn on the wrist round the first person's, so its shut lid stays over the open one. Hidden while NGVR has the deck,
         // shown again as it was after. Render thread.
         std::vector<RE::NiPointer<RE::NiAVObject>> g_lowHidden;
+        // The body last looked through while the deck's posed, by address only, never read through. With [Body] bHideLowPipboy the
+        // body has hidden its low Pip-Boy already, so the look finds none: looked for once a body, not each frame.
+        const void* g_lowLookedOn = nullptr;
         void HideLowPipboy(RE::PlayerCharacter* a_player, bool a_hide)
         {
             if (!a_hide) {
+                g_lowLookedOn = nullptr;
                 if (g_lowHidden.empty()) return;
                 for (auto& o : g_lowHidden) if (o) o->SetAppCulled(false);
                 REX::INFO("holotape: the body's low Pip-Boy shown again: {} shapes ([Pipboy] bTapeDeckHideLowPipboy)", g_lowHidden.size());
@@ -761,7 +765,8 @@ namespace ngvr::holotape
                     g_lowHidden.clear();
                 }
             }
-            if (g_lowHidden.empty()) {
+            if (g_lowHidden.empty() && g_lowLookedOn != body) {
+                g_lowLookedOn = body;
                 std::vector<RE::NiAVObject*> stack{ body };
                 while (!stack.empty()) {
                     auto* o = stack.back();

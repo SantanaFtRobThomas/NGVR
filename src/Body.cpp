@@ -271,8 +271,10 @@ namespace ngvr::body
         }
 
         // [Body] bHideLowPipboy: with bArms the body's own low Pip-Boy ('PipboyBodyLowPlayer', its shapes under the skeleton) is on the
-        // same wrist as the first person's, round it, and the two z-fight: a grain or a fine grid over the first person's, unlike in each
-        // eye (the user's F10s of 2026-11-27 18:49, whose where line had both drawn). Hidden in first person, shown again outside it.
+        // same wrist as the first person's, and with both drawn the picture of the Pip-Boy is a mix of the two (DLSS off: lpb4 and lpb6
+        // hidden alike, lpb5 drawn changed over the whole Pip-Boy and sleeve). The user's F10s of 2026-11-27 18:49 had both drawn; the
+        // mottled patch on its top there shows with it hidden too (lpb7, lpb8), its own texture. Hidden in first person, shown again
+        // outside it.
         void ShowLowPipboy(RE::NiAVObject* a_third, bool a_hide)
         {
             static HiddenByName s_state;
