@@ -1074,7 +1074,7 @@ namespace ngvr::reload
                 CoverEntry coverEntry;
                 g_coverOnEject = s.reloadCoverOnEject && g_single && !g_boltFed && CoverOf(s.reloadCovers, key, coverEntry);
                 g_coverOpen = false;
-                if (g_coverOnEject) REX::INFO("reload: '{}': its cover '{}' opened and shut by the eject button, a round in only while it's open ([Reload] bCoverOnEject)", key, coverEntry.node);
+                if (g_coverOnEject) REX::INFO("reload: '{}': its cover '{}' opened and shut by the eject button, a round in only while it's open, once it's found on the gun ([Reload] bCoverOnEject)", key, coverEntry.node);
             }
             if (g_nearGun) REX::INFO("reload: '{}': its round goes in near anywhere on the gun (sGateNearGun)", key);
             // [Reload] sNoExtraRoundAmmo: no round past the magazine's capacity for the energy weapons (the user's answer, 23 Nov: the
