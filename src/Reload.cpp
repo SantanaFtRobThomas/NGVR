@@ -2087,7 +2087,22 @@ namespace ngvr::reload
         in.atMagazine = heldFree <= s.reloadPullReachCm * kUnitsPerCm;
         in.grip = grip;
         // bTakeWithBoltOpen: a bolt-fed gun's round goes in only through the open bolt, so none is taken while it's shut.
-        in.atShoulder = atShoulder && !(s.reloadTakeWithBoltOpen && g_boltFed && !g_bolt.back);
+        const bool boltShut = s.reloadTakeWithBoltOpen && g_boltFed && !g_bolt.back;
+        in.atShoulder = atShoulder && !boltShut;
+        // [Reload] bBoltShutCue: the grip pressed over the shoulder then, with room in the gun, is answered: a long pulse in that hand and a
+        // line in the log. In the user's weapon test of 27 November (the Pipe Bolt-Action, 23:39:44 to 23:39:54) the bolt was worked, let go
+        // shut, and the grip pressed over the shoulder again and again, each refused with nothing to say so: "Nothing comes from over my
+        // shoulder".
+        {
+            static bool s_cueWas = false;
+            const bool cue = s.reloadBoltShutCue && boltShut && atShoulder && grip && count < g_capacity;
+            if (cue && !s_cueWas) {
+                if (s.reloadHaptics)
+                    if (auto* const headset = GetHeadset()) headset->Haptic(1 - s.gunHand, s.reloadBoltShutCueSeconds, std::clamp(s.reloadHapticStrength, 0.0f, 1.0f));
+                REX::INFO("reload: a round asked for over the shoulder with the bolt shut: none given; the bolt drawn back and let go there opens the way ([Reload] bTakeWithBoltOpen, bBoltShutCue)");
+            }
+            s_cueWas = cue;
+        }
         // bCollide: only up the well, and nearly home. Otherwise near enough is in.
         // sBoltFedWeapons: the way in is open only with the bolt back.
         in.atWell = g_single ? toNear <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back)

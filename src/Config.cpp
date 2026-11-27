@@ -579,6 +579,8 @@ namespace ngvr
             s.reloadBoltTravelCm = std::clamp(r.getFloat("Reload", "fBoltTravelCm", s.reloadBoltTravelCm), 1.0f, 30.0f);
             s.reloadBoltLearnSeconds = std::clamp(r.getFloat("Reload", "fBoltLearnSeconds", s.reloadBoltLearnSeconds), 0.0f, 10.0f);
             s.reloadBoltDropShare = std::clamp(r.getFloat("Reload", "fBoltDropShare", s.reloadBoltDropShare), 0.0f, 1.0f);
+            s.reloadBoltShutCue = r.getBool("Reload", "bBoltShutCue", s.reloadBoltShutCue);
+            s.reloadBoltShutCueSeconds = std::clamp(r.getFloat("Reload", "fBoltShutCueSeconds", s.reloadBoltShutCueSeconds), 0.05f, 2.0f);
             s.reloadBoltHoldsShot = r.getBool("Reload", "bBoltHoldsShot", s.reloadBoltHoldsShot);
             s.reloadBoltHeldSeconds = std::clamp(r.getFloat("Reload", "fBoltHeldSeconds", s.reloadBoltHeldSeconds), 0.5f, 10.0f);
             s.reloadBoltHeldSounds = r.getString("Reload", "sBoltHeldSounds", s.reloadBoltHeldSounds);

@@ -890,6 +890,17 @@ namespace ngvr
             const EyeInfo& Eye(int a_index) const override { return m_eye[a_index & 1]; }
             float RefreshHz() const override { return GetSettings().fakePaceHz > 0.0f ? GetSettings().fakePaceHz : 72.0f; }   // [Debug] fFakePaceHz
             const char* Name() const override { return "fake"; }
+            // No controllers to pulse: each pulse asked for is logged instead, so a harness run can see a haptic cue land. The short ticks
+            // (under 0.1 s) only the first 30 times; the longer ones the first 200.
+            void Haptic(int a_hand, float a_seconds, float a_strength) override
+            {
+                static int s_short = 0, s_long = 0;
+                int& said = a_seconds < 0.1f ? s_short : s_long;
+                const int most = a_seconds < 0.1f ? 30 : 200;
+                if (said >= most) return;
+                ++said;
+                REX::INFO("fake headset: a pulse in the {} hand, {:.2f} s at {:.2f}{}", a_hand == 0 ? "left" : "right", a_seconds, a_strength, said == most ? " (no more of these said)" : "");
+            }
             // [Debug] sFakeKeyboard stands in for SteamVR's keyboard (KeyboardLogic.h ParseFake): no answer set, no keyboard, as with a
             // runtime that has none.
             bool ShowKeyboard(const std::string& a_description, const std::string& a_text, std::uint32_t a_max) override
