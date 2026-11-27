@@ -1652,6 +1652,7 @@ namespace ngvr
             s.sendActions = r.getBool("Input", "bSendActions", s.sendActions);
             s.promptOnPad = r.getBool("Input", "bPromptOnPad", s.promptOnPad);
             s.promptControl = config::lower(config::trim(r.getString("Input", "sPromptControl", s.promptControl.c_str())));
+            s.promptLamp = r.getBool("Input", "bPromptLamp", s.promptLamp);
             s.vatsNearHead = std::clamp(r.getFloat("Input", "fVatsNearHeadMetres", s.vatsNearHead), 0.0f, 2.0f);
             s.powerArmorExitOffHand = r.getBool("Input", "bPowerArmorExitOffHand", s.powerArmorExitOffHand);
             s.powerArmorOnHandTap = std::clamp(r.getFloat("Input", "fPowerArmorOnHandTapSeconds", s.powerArmorOnHandTap), 0.0f, 5.0f);

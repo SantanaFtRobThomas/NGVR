@@ -382,6 +382,39 @@ namespace ngvr::actions
             return *reinterpret_cast<const RE::BSFixedString*>(prompt + 0x10);
         }
 
+        // [Input] bPromptLamp: with sPromptControl taking the game's prompt off its own control (the level-up's "Hold (B) to open Perk
+        // chart" off B), that control's hold still lights the lamp. While the prompt waits for the Pip-Boy button, the game's own hold of
+        // it (fPipboyLightDelay:Controls) turns no light (lvM2; the user's 27 November 11:03 session: B held 1.5, 2.1 and 2.5 s, no
+        // lamp; 0.7 s once the prompt had gone, the lamp), so NGVR turns it once the hold passes that delay, unless the game has since.
+        void PromptLamp(const Settings& a_s, int a_promptSlot, const RE::BSFixedString& a_prompt, double a_now)
+        {
+            static int    s_slot = -1;
+            static double s_at = 0;
+            static bool   s_done = false, s_lightWas = false, s_waitWas = false;
+            static const RE::BSFixedString& kPipboy = Forever<RE::BSFixedString>("Pipboy");
+            const bool waiting = a_s.promptLamp && a_promptSlot >= 0 && a_prompt == kPipboy;
+            const bool waitWas = std::exchange(s_waitWas, waiting);
+            int held = -1;
+            if (waiting)
+                for (int i = 0; i < kSlots; ++i)
+                    if (i != a_promptSlot && g_slots[i].userEvent == kPipboy && g_down[i].load()) { held = i; break; }
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            if (held < 0 || !player) { s_slot = -1; return; }
+            // A hold that began before the prompt came up is the game's own (paB1: it lit the lamp 0.07 s before the prompt, and NGVR's
+            // turn 0.3 s later put it out again): only a press made while the prompt waits is NGVR's.
+            if (held != s_slot) { s_slot = held; s_at = a_now; s_done = !waitWas; s_lightWas = player->IsPipboyLightOn(); return; }
+            if (s_done) return;
+            static RE::Setting* const s_delay = RE::GetINISetting("fPipboyLightDelay:Controls");
+            const double delay = s_delay && s_delay->GetType() == RE::Setting::SETTING_TYPE::kFloat ? s_delay->GetFloat() : 0.5;
+            if (a_now - s_at < delay) return;
+            s_done = true;
+            const bool on = player->IsPipboyLightOn();
+            if (on != s_lightWas) { REX::INFO("actions: the lamp held through the game's prompt: the game turned it {} itself ([Input] bPromptLamp)", on ? "on" : "off"); return; }
+            player->ShowPipboyLight(!on, false);
+            REX::INFO("actions: control {} ('Pipboy') held {:.2f} s while the game's prompt waits for it: the lamp turned {} ([Input] bPromptLamp; the game's delay {:.2f} s); now {}",
+                held, a_now - s_at, on ? "off" : "on", delay, player->IsPipboyLightOn() ? "on" : "off");
+        }
+
         // Once a frame, at whichever receiver comes first: each slot's event for this frame, if it has one.
         void Build()
         {
@@ -408,6 +441,7 @@ namespace ngvr::actions
             if (promptBit == 0) promptSlot = -1;
             static const RE::BSFixedString& kPrimaryAttack = Forever<RE::BSFixedString>("PrimaryAttack");
             const double now = Now();
+            PromptLamp(s, promptSlot, prompt, now);
             // For tests: the player's weapon out or away, which a held ReadyWeapon changes.
             if (s.logInputEvents) {
                 static int s_drawn = -1;
