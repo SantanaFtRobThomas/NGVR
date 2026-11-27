@@ -678,6 +678,7 @@ namespace ngvr
         float       scopeNightVisionLook[7]{ 0.0f, 2.5f, 1.1f, 0.8f, 0.3f, 1.0f, 0.3f };   // [Scope] sNightVisionLook: saturation, brightness, contrast, tint amount, tint red, green, blue
         bool        grabEnabled = true;           // [Grab] grip picks up a loose thing near the hand
         bool        grabHeldHits = false;         // [Grab] bHeldHits: a held thing swung into someone lands a [Melee] blow
+        bool        grabHeldHitsAsPunch = true;   // [Grab] bHeldHitsAsPunch: that blow made as a punch, whatever weapon's equipped
         float       grabReach = 14;               // units from the palm to the thing's surface, as near as a sphere says
         float       grabPalm = 6;                 // units along the hand from the wrist
         float       grabSearchMargin = 150;       // and how much further to look for a thing's reference, since a big thing's origin is far from its surface

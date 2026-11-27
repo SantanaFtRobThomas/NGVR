@@ -71,6 +71,11 @@ namespace ngvr::melee
         float     g_damage = 0;    // the last blow's, as LandBlow made it
         const RE::TESForm* g_blowWeapon = nullptr;   // the weapon the last blow's HitData was made with
         std::uint32_t g_blowsMade = 0;   // the HitData setup's calls: whether LandBlow made a blow at all (the game skips a ghost or a disabled target)
+        bool      g_blowInstanceData = false;   // whether the last blow's weapon came with its own instance data
+        float     g_blowFromGame = 0;   // the last blow's health damage as the game made it, before the swing's scale
+        // [Grab] bHeldHitsAsPunch: during a held thing's LandBlow, the blow made as the attacker's race's unarmed weapon, as the game makes it
+        // with nothing equipped (UnarmedHuman 000C2C27 for the player, hhN1), whatever weapon's equipped or drawn.
+        bool      g_heldPunch = false;
         // [Melee] bStab: who the blade was last stuck in, and until when it's still coming out of them (-1 once it's out). A blade drawn
         // out strikes nothing it's still in: once it's let go, the one it was in can't be struck until the weapon's whole line doesn't
         // end on them, or for a second at most. Damage once (the user's decisions).
@@ -289,7 +294,13 @@ namespace ngvr::melee
         void HookedInitMelee(RE::HitData* a_hit, RE::Actor* a_attacker, RE::Actor* a_target, void* a_weapon, std::uint64_t a_equip, std::uint8_t a_flag)
         {
             ++g_blowsMade;
+            RE::BGSObjectInstance punch{ nullptr, nullptr };
+            if (g_heldPunch && a_attacker && a_attacker->race && a_attacker->race->unarmedWeapon) {
+                punch.object = a_attacker->race->unarmedWeapon;
+                a_weapon = &punch;
+            }
             g_blowWeapon = a_weapon ? static_cast<const RE::BGSObjectInstance*>(a_weapon)->object : nullptr;
+            g_blowInstanceData = a_weapon && static_cast<const RE::BGSObjectInstance*>(a_weapon)->instanceData;
             g_eyeAtContact = g_contact.have && g_contact.first;
             // [Melee] bTriggerPowerAttack: given the power attack's data, the setup makes the blow one itself: it takes the data only if the hit
             // has none (0x140e36cee; else the attacker's current attack's), sets the power attack flag (+C4 bit 17, from the data's flags,
@@ -321,6 +332,7 @@ namespace ngvr::melee
                     powerCost, before, slot ? "" : "; the process had no slot for its attack data, so no stagger from it");
             }
             const float fromGame = a_hit->healthDamage;
+            g_blowFromGame = fromGame;
             if (g_scale != 1) {
                 a_hit->healthDamage *= g_scale;
                 a_hit->totalDamage *= g_scale;
@@ -337,9 +349,15 @@ namespace ngvr::melee
                 const auto* const health = RE::ActorValue::GetSingleton()->health;
                 const auto atD4 = *reinterpret_cast<const std::int32_t*>(reinterpret_cast<const std::byte*>(a_hit) + 0xD4);
                 const auto atAC = *reinterpret_cast<const std::int32_t*>(reinterpret_cast<const std::byte*>(a_hit) + 0xAC);   // with the target blocking, nonzero keeps the hit from being blocked (re/text.asm 0x140e38ea7)
-                REX::INFO("melee: {:X} strikes {:X}: the game makes it {:.2f} of health, {:.2f} of that lands, flags {:X}, limb {} (+D4 holds {}, +AC {}) with {:.2f} of limb damage; it has {:.1f}, facing {:.1f} deg",
+                // The attack data the setup used (+50: its event at +10, the damage it multiplies by at +18, 0x140e3712d) and the ammo it took
+                // from the equip index (+80, 0x140e36d81): what else of the equipped weapon goes into a blow.
+                const auto* const attack = reinterpret_cast<const std::byte*>(a_hit->attackData.get());
+                const auto* const event = attack ? reinterpret_cast<const RE::BSFixedString*>(attack + 0x10) : nullptr;
+                REX::INFO("melee: {:X} strikes {:X}: the game makes it {:.2f} of health, {:.2f} of that lands, flags {:X}, limb {} (+D4 holds {}, +AC {}) with {:.2f} of limb damage; it has {:.1f}, facing {:.1f} deg; "
+                    "equip index {}, flag {}, attack data '{}' times {:.2f}, ammo {:08X}",
                     a_attacker->GetFormID(), a_target->GetFormID(), fromGame, g_scale, a_hit->flags.underlying(), LimbOf(a_hit), atD4, atAC, a_hit->targetedLimbDamage,
-                    health ? a_target->GetActorValue(*health) : 0, a_target->data.angle.z * 57.29578f);
+                    health ? a_target->GetActorValue(*health) : 0, a_target->data.angle.z * 57.29578f, a_equip, a_flag, event ? event->c_str() : "none",
+                    attack ? *reinterpret_cast<const float*>(attack + 0x18) : 0.0f, a_hit->ammo ? a_hit->ammo->GetFormID() : 0);
             }
         }
 
@@ -474,15 +492,19 @@ namespace ngvr::melee
                         a_dt > 1e-5f ? m::Scale(tip, 1.0f / a_dt) : m::Vec3{}, s.meleeLimbAtContact };
                     g_damage = 0;
                     const std::uint32_t made = g_blowsMade;
+                    g_heldPunch = s.grabHeldHitsAsPunch;
                     LandBlow(a_me, target);
+                    g_heldPunch = false;
                     if (g_blowsMade == made)
                         REX::INFO("melee: the game made no blow of it on {:X}: a ghost {}, its flags {:X} ([Grab] bHeldHits)", target->GetFormID(), target->GetGhost(), target->formFlags);
                     softbody::Struck(target, hit.body, hit.point, tipLength > 1e-4f ? m::Scale(tip, 1.0f / tipLength) : m::Vec3{}, g_damage);
                     const RE::TESForm* const with = g_blowsMade != made ? g_blowWeapon : nullptr;
                     const RE::TESForm* const equipped = EquippedWeapon(a_me).object;
-                    REX::INFO("melee: a blow with what hand {} holds ({:X}) on {:X} at {:.1f} m/s, {:.2f} of the damage, the weapon '{}' {:08X} {}, the game's blow made as '{}' {:08X}; it had {:.1f} health, which the game takes off later ([Grab] bHeldHits)",
+                    REX::INFO("melee: a blow with what hand {} holds ({:X}) on {:X} at {:.1f} m/s, {:.2f} of the damage, the weapon '{}' {:08X} {}, the game's blow made as '{}' {:08X} ({}), "
+                        "{:.2f} health from the game before the scale; it had {:.1f} health, which the game takes off later ([Grab] bHeldHits, bHeldHitsAsPunch {})",
                         i, held, target->GetFormID(), speed / 70.0f, g_scale, equipped ? RE::TESFullName::GetFullName(*equipped) : std::string_view{ "none" }, equipped ? equipped->GetFormID() : 0,
-                        a_me->GetWeaponMagicDrawn() ? "out" : "put away", with ? RE::TESFullName::GetFullName(*with) : std::string_view{ "none" }, with ? with->GetFormID() : 0, before);
+                        a_me->GetWeaponMagicDrawn() ? "out" : "put away", with ? RE::TESFullName::GetFullName(*with) : std::string_view{ "none" }, with ? with->GetFormID() : 0,
+                        g_blowInstanceData ? "its instance data" : "no instance data", g_blowFromGame, before, s.grabHeldHitsAsPunch ? 1 : 0);
                     g_scale = 1;
                     g_contact.have = false;
                     g_limbWatch = { target->GetFormID(), a_now + 0.5f };   // its health once the game's blow is in
