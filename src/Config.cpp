@@ -551,6 +551,7 @@ namespace ngvr
             s.reloadCrankSound = r.getString("Reload", "sCrankSound", s.reloadCrankSound);
             s.reloadCrankTellsGraph = r.getBool("Reload", "bCrankTellsGraph", s.reloadCrankTellsGraph);
             s.reloadLearnBreeches = r.getBool("Reload", "bLearnBreeches", s.reloadLearnBreeches);
+            s.reloadWatchGameReload = r.getBool("Reload", "bWatchGameReload", s.reloadWatchGameReload);
             s.reloadLearnSeconds = std::clamp(r.getFloat("Reload", "fLearnSeconds", s.reloadLearnSeconds), 1.0f, 30.0f);
             s.reloadLearnTurnDegrees = std::clamp(r.getFloat("Reload", "fLearnTurnDegrees", s.reloadLearnTurnDegrees), 5.0f, 170.0f);
             s.reloadLearnSlideUnits = std::clamp(r.getFloat("Reload", "fLearnSlideUnits", s.reloadLearnSlideUnits), 0.0f, 20.0f);

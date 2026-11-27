@@ -480,6 +480,7 @@ namespace ngvr
         bool        reloadCrankTellsGraph = true;  // bCrankTellsGraph: the gun's own graph told its charge (iWeaponCharge) and ReloadComplete with each charge
         bool        reloadLearnBreeches = false;  // a gun the game reloads, without a magazine or a breech known, is watched through its reload: what turns, what comes out and goes back, saved as its sBreech in NGVR-Weapons.ini
         float       reloadLearnSeconds = 6;       // how long it's watched from the reload's start
+        bool        reloadWatchGameReload = false;   // dev [Reload] bWatchGameReload: the game's reload watched and its moving nodes logged, nothing learned
         float       reloadLearnTurnDegrees = 20;  // the least an opener turns
         float       reloadLearnSlideUnits = 2;    // the most an opener's origin drifts as it turns
         float       reloadLearnTravelUnits = 5;   // the least the load travels out of the gun and back

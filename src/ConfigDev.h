@@ -219,6 +219,7 @@ namespace ngvr::config
         "Physics.fWeaponLineMoveUnits",
         "Reload.bLog",
         "Reload.bLogTree",
+        "Reload.bWatchGameReload",
         "Reload.sHammerTurn",
         "Reload.fBreechChamberGap",
         "Reload.fBreechEjectorSeconds",

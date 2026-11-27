@@ -1108,8 +1108,8 @@ namespace ngvr::reload
                     w.x, w.y, w.z, b.x, b.y, b.z, d.x, d.y, d.z, WellLength(a_parts.length, a_parts.geometry.get(), a_parts.ownDown));
             }
             // bLearnBreeches: the game's reload of a gun with nothing known about how it loads is watched, to learn its breech.
-            g_learnable = s.reloadEnabled && s.reloadLearnBreeches && !g_manual && !a_parts.complete && !a_parts.single && !a_parts.boltFed && !learned && g_capacity > 0
-                && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form, key);
+            g_learnable = (s.reloadEnabled && s.reloadLearnBreeches && !g_manual && !a_parts.complete && !a_parts.single && !a_parts.boltFed && !learned && g_capacity > 0
+                && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form, key)) || (s.reloadWatchGameReload && s.reloadLog && !g_manual);
             if (g_learnable && s.reloadLog) REX::INFO("reload: '{}' will be watched through the game's reload, to learn how it opens", key);
             if (g_manual) {
                 g_sounds = SoundsFrom(s.reloadSounds, {}, LookupSound);
@@ -2828,6 +2828,12 @@ namespace ngvr::reload
                         key = s_key = KeyOf(form);
                         s_name = std::string(RE::TESFullName::GetFullName(*form));
                     }
+            if (parts.complete && s.reloadWatchGameReload)   // dev: named for the watch of the game's reload alone; key stays empty
+                if (auto* const player = RE::PlayerCharacter::GetSingleton())
+                    if (auto* const form = EquippedGun(player).form) {
+                        s_key = KeyOf(form);
+                        s_name = std::string(RE::TESFullName::GetFullName(*form));
+                    }
             Opening opening;
             BreechRecord record;
             const bool learned = !parts.complete && LearnedBreech(key, record);
@@ -3223,7 +3229,7 @@ namespace ngvr::reload
         // again, as if just drawn, so the breech is used from now on.
         if (const std::uint32_t ask = g_learnAsk; ask != s_learnAsk) {
             s_learnAsk = ask;
-            if (!s_learning && !s_key.empty() && !s_breech && !s_single && !s_magazine) {
+            if (!s_learning && !s_key.empty() && ((!s_breech && !s_single && !s_magazine) || s.reloadWatchGameReload)) {
                 s_watched.clear();
                 s_tracked.clear();
                 const auto walk = [&](auto&& self, RE::NiAVObject* a_node, int a_parent, int a_depth) -> void {
@@ -3274,6 +3280,25 @@ namespace ngvr::reload
                     t.travel = w.travel;
                     t.endOff = m::Length(w.last.t) * w.rest.s;
                     t.endTurn = AxisOfTurn(w.last.r, axis);
+                }
+                if (s.reloadWatchGameReload) {
+                    // Watched only: each node that turned 5 degrees or moved 0.2 units, the axis of its widest turn in its own frame and where
+                    // it went then, on its parent.
+                    int said = 0;
+                    for (std::size_t i = 0; i < s_watched.size() && said < 40; ++i) {
+                        const auto& w = s_watched[i];
+                        const auto& t = s_tracked[i];
+                        if (t.turned < 5 && t.travel < 0.2f) continue;
+                        ++said;
+                        m::Vec3 axis{};
+                        const float widest = AxisOfTurn(w.widest.r, axis);
+                        REX::INFO("reload: watched '{}' under '{}': its widest turn {:.0f} degrees about ({:.2f} {:.2f} {:.2f}) of its own, then moved ({:.2f} {:.2f} {:.2f}); "
+                                  "travelled {:.2f} at most, along ({:.2f} {:.2f} {:.2f}); ended {:.2f} units and {:.0f} degrees from where it began; {} shapes on it ([Reload] bWatchGameReload)",
+                            std::string(w.node->name.c_str()), t.parent >= 0 ? std::string(s_watched[t.parent].node->name.c_str()) : std::string("-"), widest, axis.x, axis.y, axis.z,
+                            w.widest.t.x, w.widest.t.y, w.widest.t.z, t.travel, w.far.x, w.far.y, w.far.z, t.endOff, t.endTurn, t.shapes);
+                    }
+                    REX::INFO("reload: '{}' ({}): the game's reload watched for {:.0f} s, {} of {} nodes moved ([Reload] bWatchGameReload)", s_key, s_name, s.reloadLearnSeconds, said, s_watched.size());
+                    return;
                 }
                 LearnLimits limits;
                 limits.turn = s.reloadLearnTurnDegrees;
