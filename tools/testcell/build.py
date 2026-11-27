@@ -45,7 +45,7 @@ The arena    The yard's east end (x 3200 to 6000, y -1760 to -800) has the cell'
                   two islands, none from x 4880 to 5160, so the grenadier can't back off out of its range.
                   `bat ngvr-raider` (tools/testcell/ngvr-raider.txt) puts the player there with a melee raider that comes at
                   them. For grenades: `bat ngvr-crate` (tools/testcell/ngvr-crate.txt) puts the player on the west one of four shipping
-                  crates east of it, 176 high; from there each `bat ngvr-grenadier` places a raider with frag grenades and no gun ahead of them.
+                  crates east of it, 176 high, in a corner of two more stacked on them; from there each `bat ngvr-grenadier` places a raider with frag grenades and no gun ahead of them.
                   It can't reach the crates, so it stands off and throws. Everywhere else the dummies stand where they are put, and a companion brought here won't walk.
 
 The plugin is light (ESL-flagged), its own form ids 0x800 up. Masters: Fallout4.esm, and DLCRobot.esm for the robot workbench (left out
@@ -653,7 +653,7 @@ def build(m, hostile=False):
     # 20 s (grn45), so three; and the blasts push the player east along them (x 6450 to 6751 in 60 s, 18 grenades: grx20), off the
     # third's end to the floor behind it, where the grenadier can't see them ("can't see", visual -20 from 25) and stops throwing. So a
     # fourth east, to the floor's end, and the bat puts the player on the first: 644 units to be pushed, not 276; grx21, grx22 stayed on
-    # (x 6587, 6476), seen to the end. It still went quiet after 17 and 11 grenades in sight, as grx19 did on the crates. One bat can't do both: its lines run in one frame,
+    # (x 6587, 6476), seen to the end. It still went quiet after 17 and 11 hits in sight, as grx19 did on the crates. One bat can't do both: its lines run in one frame,
     # and its placeatme placed the grenadier where the player stood before the bat (grn39 to grn41). The last form made, so every
     # earlier one keeps its id.
     cx, cy = GRENADIER_CRATE
@@ -662,7 +662,8 @@ def build(m, hostile=False):
     # The grenadier's island: the arena east of ARENA_GAP, its own navmesh with none joining it to the raider's. On one navmesh to
     # x 3200 the grenadier backed off to 1,850 to 2,050 units from the player and stopped throwing there for good (grx24, grx25: one
     # launch every 2.8 s up to ~1,840, none past it even when it came back to 1,700; a move closer and it threw again at once). Its
-    # grenades reach ~1,650 (the hits stop there while it still throws). From here it is at most ~1,450 off. The last form made.
+    # grenades reach ~1,700 to 1,750 (the farthest hits 1,667 to 1,749 in grx24 to grx27; launches past that miss). From here it is
+    # at most ~1,450 off. Made after every other form but the two crates below: a new form goes after those.
     island = b.new()
     b.temporary.append(esp.Rec('NAVM', island, [('NVNM', navmesh(cell, ARENA_GAP[1], ARENA_X1, -1760.0, -800.0, 3, 3)), ('MNAM', b'')]))
     # Throwing on, it pushed the player the length of the row and off the floor's end (grx26, grx27: 37 and 38 hits in 110 s, x 6266
@@ -670,6 +671,8 @@ def build(m, hostile=False):
     # push runs ~20 degrees north of east (y -1280 to -1199 over x 6266 to 6483), so they slid north along it, off the row's north
     # edge (y -1056) to the floor behind (y -1031; out of sight in grx29). A sixth, turned across the row on the first two along
     # that edge: the two walls make a corner, open to the south-west where the grenadier stands; the bat starts the player at y -1380.
+    # The push ran east or north of east in all six runs on the island (grx26 to grx31); the grenadier's y was never read, so one
+    # south of east, along the east wall and off the south edge 127 units from the start, isn't ruled out.
     # grx30, grx31: held at (6517 -1326) and (6517 -1265), 1,357 and 1,426 units off, 47 and 48 launches one every 2.8 s and 45 hits
     # each, to the end: the player's 5,000 extra health ran out at ~148 s.
     b.place('ShippingCrate01Blue', (cx + 184.0, cy, 176.0))
