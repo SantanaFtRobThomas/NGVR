@@ -269,6 +269,7 @@ namespace ngvr
             s.bodyHideHead = r.getBool("Body", "bHideHead", s.bodyHideHead);
             s.bodyHideWeapon = r.getBool("Body", "bHideWeapon", s.bodyHideWeapon);
             s.bodyArms = r.getBool("Body", "bArms", s.bodyArms);
+            s.bodyHideLowPipboy = r.getBool("Body", "bHideLowPipboy", s.bodyHideLowPipboy);
             s.bodyHideHands = r.getBool("Body", "bHideHands", s.bodyHideHands);
             s.bodyFoldFirstPersonArm = r.getBool("Body", "bFoldFirstPersonArm", s.bodyFoldFirstPersonArm);
             s.bodyFirstPersonArmFollows = r.getBool("Body", "bFirstPersonArmFollows", s.bodyFirstPersonArmFollows);

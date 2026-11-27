@@ -257,6 +257,7 @@ namespace ngvr
         bool        bodyHideHead = true;          // not the head, which the camera is inside
         bool        bodyHideWeapon = true;        // not its weapon in the hand, since the first-person one is there
         bool        bodyArms = true;              // its arms on the controllers too
+        bool        bodyHideLowPipboy = true;     // bHideLowPipboy: with bArms, its own low Pip-Boy hidden in first person (the first person's is on that wrist)
         bool        bodyHideHands = true;         // its hands shrunk away, since the first-person ones are there
         bool        bodyFirstPersonArmFollows = true;   // the first-person forearm lies along the body's, from its elbow, so one arm shows
         bool        bodyFirstPersonForearmKeepsLength = true;   // and along a longer one (the power armor body's), its elbow slides towards the hand to keep its own length

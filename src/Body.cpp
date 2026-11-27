@@ -233,7 +233,8 @@ namespace ngvr::body
                 if (a_depth < a_most) FindNamed(child.get(), a_words, a_depth + 1, a_most, a_out);
             }
         }
-        void HideNamed(HiddenByName& a_state, RE::NiAVObject* a_root, const std::vector<std::string>& a_words, int a_most, bool a_hide, std::string_view a_key)
+        void HideNamed(HiddenByName& a_state, RE::NiAVObject* a_root, const std::vector<std::string>& a_words, int a_most, bool a_hide, std::string_view a_key,
+            std::string_view a_hidden = "in power armor, its pieces hidden", std::string_view a_shown = "the armor's pieces shown again")
         {
             if (a_words.empty() || (!a_hide && !a_state.hidden) || !a_root) return;   // nothing of ours to put back
             const auto now = std::chrono::steady_clock::now();
@@ -255,7 +256,7 @@ namespace ngvr::body
             if (!a_hide) a_state.ours.clear();
             named.insert(0, a_hide ? "h" : "s");   // logged again when the list or the way changes (pau21's back-in hid the same five, unlogged)
             if (named != a_state.named)
-                REX::INFO("body: {} ([Body] {}):{}", a_hide ? "in power armor, its pieces hidden" : "the armor's pieces shown again", a_key, named.size() == 1 ? std::string(" none named so") : named.substr(1));
+                REX::INFO("body: {} ([Body] {}):{}", a_hide ? a_hidden : a_shown, a_key, named.size() == 1 ? std::string(" none named so") : named.substr(1));
             a_state.named = named;
         }
 
@@ -267,6 +268,17 @@ namespace ngvr::body
         {
             static HiddenByName s_state;
             HideNamed(s_state, a_third, GetSettings().bodyArmorHideShapes, 64, a_hide, "sPowerArmorHideShapes");   // 64: any depth
+        }
+
+        // [Body] bHideLowPipboy: with bArms the body's own low Pip-Boy ('PipboyBodyLowPlayer', its shapes under the skeleton) is on the
+        // same wrist as the first person's, round it, and the two z-fight: a grain or a fine grid over the first person's, unlike in each
+        // eye (the user's F10s of 2026-11-27 18:49, whose where line had both drawn). Hidden in first person, shown again outside it.
+        void ShowLowPipboy(RE::NiAVObject* a_third, bool a_hide)
+        {
+            static HiddenByName s_state;
+            static const std::vector<std::string> s_words{ "PipboyBodyLowPlayer" };
+            HideNamed(s_state, a_third, s_words, 64, a_hide, "bHideLowPipboy", "the body's low Pip-Boy hidden, the first person's on that wrist",
+                "the body's low Pip-Boy shown again");
         }
     }
 
@@ -325,6 +337,7 @@ namespace ngvr::body
                 if (g_bones.tree == tree) {   // a new skeleton has nothing hidden on it
                     ShowHeadParts(me, third, true);
                     ShowArmorParts(third, false);
+                    ShowLowPipboy(third, false);
                     Show(WeaponOf(g_bones), true);
                 }
                 // The game shows it when the camera goes outside, and hasn't hidden it again for a state that stays inside.
@@ -343,6 +356,7 @@ namespace ngvr::body
         auto& bones = BonesOf(third, tree);
         Show(third, true);
         ShowHeadParts(me, third, !s.bodyHideHead || s.bodySelfieMetres > 0);   // a selfie looks at it from outside
+        ShowLowPipboy(third, s.bodyHideLowPipboy && s.bodyArms && s.bodySelfieMetres <= 0);
         // Once the skeleton isn't the one walked in with, or a second after getting in (a load in the armor): the flag comes before
         // the armor's skeleton (0.1 s in pau20 and pau24), and a look then hid a ScreenGlowEffect01 on the body walked in with (pau19),
         // likely its Pip-Boy's, a body the game brings back on the way out. Back in first person from another camera later, at once
