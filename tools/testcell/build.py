@@ -43,8 +43,8 @@ The cell:
 
 The arena    The yard's east end (x 3200 to 6000, y -1760 to -800) has a navmesh, the only one in the cell, so an actor there
                   walks: `bat ngvr-raider` (tools/testcell/ngvr-raider.txt) puts the player there with a melee raider that comes at
-                  them. For grenades: `bat ngvr-crate` (tools/testcell/ngvr-crate.txt) puts the player on three shipping crates east
-                  of it, 176 high; from there each `bat ngvr-grenadier` places a raider with frag grenades and no gun ahead of them.
+                  them. For grenades: `bat ngvr-crate` (tools/testcell/ngvr-crate.txt) puts the player on the west one of four shipping
+                  crates east of it, 176 high; from there each `bat ngvr-grenadier` places a raider with frag grenades and no gun ahead of them.
                   It can't reach the crates, so it stands off and throws. Everywhere else the dummies stand where they are put, and a companion brought here won't walk.
 
 The plugin is light (ESL-flagged), its own form ids 0x800 up. Masters: Fallout4.esm, and DLCRobot.esm for the robot workbench (left out
@@ -68,7 +68,7 @@ NORTH_FACING_SOUTH = math.pi    # an actor's heading to face south
 TILE = 512
 
 ARENA_X1 = 6000.0   # the arena navmesh's east end: east of it, to the floor's end at 6912, the grenadier's crates stand off it
-GRENADIER_CRATE = (6450.0, -1280.0)   # the middle of the three shipping crates `bat ngvr-crate` puts the player on, 176 high
+GRENADIER_CRATE = (6450.0, -1280.0)   # the second of the four shipping crates, 176 high; `bat ngvr-crate` puts the player on the first
 GRENADIER_ATTACK_RADIUS = 2048   # units: the grenadier attacks a player inside this
 GRENADIER_COUNT = 5   # the grenadier's frag grenades: it throws without using them up, so these are only what its body leaves
 
@@ -635,25 +635,29 @@ def build(m, hostile=False):
             gsubs.append(('FULL', esp.zstr('Test Grenadier')))
     gsubs = [(st, u32(items) if st == 'COCT' else d) for st, d in gsubs]
     next(g for g in groups if g.label == b'NPC_').items.append(esp.Rec('NPC_', grenadier, gsubs))
-    # The yard's dead raider is a dead grenadier: as the game's LvlRaider it started dead with its gun on the floor beside it, and the
-    # grenadier walked from the arena to that spot and came back with a pipe gun and .38 rounds (grx11, the body disabled by the crate
-    # bat; grx4, grx5, grx9 the same walk). The grenadier's record carries none, so nothing lies there. No new form: every id stays.
+    # The yard's dead raider is a dead grenadier: as the game's LvlRaider it started dead with a gun of its own, and the grenadier
+    # walked from the arena to it and came back with a pipe gun and .38 rounds (grx11, grx12, the body disabled by the crate bat; grx4,
+    # grx5 the same walk). No pipe gun lay within 20 m of it (bdy1), so it came off the body. The grenadier's record carries none
+    # (bdy0: none there either, the body still taken by a grip; grx14 to grx16 no walk). No new form: every id stays.
     dead = next(r for r in b.persistent if r.type == 'ACHR' and ('EDID', esp.zstr('NGVRTestDeadRaiderRef')) in r.subs)
     dead.subs = [('NAME', u32(grenadier)) if st == 'NAME' else (st, d) for st, d in dead.subs]
-    # Three shipping crates side by side east of the arena's navmesh, 552 by 451 and 176 high, for the player to stand on while grenadiers throw at them (the play test of
+    # Shipping crates side by side east of the arena's navmesh, each 184 by 451 and 176 high, for the player to stand on while grenadiers throw at them (the play test of
     # 2026-11-27: "The first raider immediately found a gun, the second threw one grenade ... all subsequent ones just go for melee").
     # A navmesh never held the grenadier: it walked off it to a player on the floor and punched (grn30 to grn33). On the crate it can't
     # reach them, so it stands off 1000 to 1200 units and throws (grn44: eight grenades in 20 s, 112.5 each). `bat ngvr-crate` puts the
-    # player there. From the crates too the grenadier walked to the dead raider's spot for its gun and came back shooting (grx4, grx5,
-    # grx9, grx11), till that body was made a grenadier's (above). `bat ngvr-grenadier`, run from there, places one ahead of them. On one crate a blast knocked the player off after
-    # 20 s (grn45), so three. One bat can't do both: its lines run in one frame,
+    # player there. From the crates too the grenadier walked to the dead raider for its gun and came back shooting (grx4, grx5, grx11,
+    # grx12), till that body was made a grenadier's (above). `bat ngvr-grenadier`, run from there, places one ahead of them. On one crate a blast knocked the player off after
+    # 20 s (grn45), so three; and the blasts push the player east along them (x 6450 to 6751 in 60 s, 18 grenades: grx20), off the
+    # third's end to the floor behind it, where the grenadier can't see them ("can't see", visual -20 from 25) and stops throwing. So a
+    # fourth east, to the floor's end, and the bat puts the player on the first: 644 units to be pushed, not 276; grx21, grx22 stayed on
+    # (x 6587, 6476), seen to the end. It still went quiet after 17 and 11 grenades in sight, as grx19 did on the crates. One bat can't do both: its lines run in one frame,
     # and its placeatme placed the grenadier where the player stood before the bat (grn39 to grn41). The last form made, so every
     # earlier one keeps its id.
     cx, cy = GRENADIER_CRATE
-    for dx in (-184.0, 0.0, 184.0):
+    for dx in (-184.0, 0.0, 184.0, 368.0):
         b.place('ShippingCrate01Blue', (cx + dx, cy, 0.0))
     print(f"the grenadier (NGVRTestGrenadier, 'Test Grenadier'): base {grenadier & 0xFFF:03X}, {GRENADIER_COUNT} frag grenades, no gun")
-    print(f"the grenadier's three crates round ({cx:.0f} {cy:.0f}), 176 high; the arena's navmesh x 3200 to {ARENA_X1:.0f}")
+    print(f"the grenadier's four crates from x {cx - 276:.0f} to {cx + 460:.0f} at y {cy:.0f}, 176 high; the arena's navmesh x 3200 to {ARENA_X1:.0f}")
     print(f"the locked row (novice), references for prid: {' '.join(f'{r & 0xFFF:03X}' for r in locked)}; it ends at x {lx:.0f}")
     print(f"{copied} references copied from DebugRange, {len(b.persistent) + len(b.temporary)} in the cell, forms 0x800 to {b.next - 1:#x}")
     print(f"for ngvr.prid, the low 12 bits of the runtime ids (FE, the light slot, then these): talker {talker_base & 0xFFF:03X}, "
