@@ -7258,7 +7258,7 @@ next list is playtest-open-2026-11-27b.md, the old graphics items 11 to 19 under
 - **The user's INI** at 17:55: bTapeDeckOpens=1, bTapeDeckHeldOpen=0, the fPowerArmorForearmScale note corrected (backup
   `shots/work/NGVR.user.before-1114b-175542.ini`).
 
-### The 27b answers (batches 1513 to 1538; 479242d, b061778, 12b174a, 5c15ba1, 8e72007, bb9a42b, 9acd07e, be9503b, 9471cdd, 370e5bb, 817fa70, 7962a1e, 15d94fb)
+### The 27b answers (batches 1513 to 1540; 479242d, b061778, 12b174a, 5c15ba1, 8e72007, bb9a42b, 9acd07e, be9503b, 9471cdd, 370e5bb, 817fa70, 7962a1e, 15d94fb, 15d55d4, 87a49bc)
 
 The user's answers in playtest-open-2026-11-27b.md (inline A: lines and "# New Issues") and the weapon test's NOKs. The next list
 is playtest-open-2026-11-27c.md: what to test for each fix, and the questions below.
@@ -7276,18 +7276,27 @@ is playtest-open-2026-11-27c.md: what to test for each fix, and the questions be
 | Lever Action, the count | 9471cdd, `[Reload] bEmptyTubeCounts` (on) | A round fed into the empty tube waited for the lever to count. Now 000, 001, 002 as they go in; the trigger clicks until the lever is worked (lzt runs) |
 | Minigun, won't take a drum | 370e5bb, and the user INI's well (`useredit minigunway`) | The well's length was the dot of the magazine box's diagonal with the well's way: 4.2 units for the drum, against its true 37.1 along it. `well::ExtentAlong` sums each side's share. mgs5 seated, mgs4 never |
 | Laser Musket, no glow | 817fa70, `[Reload] bCrankTellsGraph` (on) | Its effect graph turns iWeaponCharge into the model's sequences: MusketFXOff with none, LowPower from 1 (lmv3, the game's own reload), then Mid and High; the core light 'object3' dimmer 1, 9 at the shot. The crank now sets it and sends ReloadComplete with each charge; the graph refuses ReloadComplete outside the game's reload state. `[Debug] bLogGraphEvents` (dev) logs the gun's graph vars and the model's sequences. lmc8 on, lmc7 off |
-| New, the thumb working the hammer | 7962a1e, `[Reload] bHammerThumbStroke` (on) | The thumb's three joints bent to the hammer's spur by CCD (hands::ReachTurns): trx7 the thumb up on the hammer 0.1 to 0.3 s after the flick, tip 4.6 units from the spur (7.8 before); trx6 off, round the grip |
-| 7, the Pip-Boy's grid | 15d94fb, `[Body] bHideLowPipboy` (on) | The 18:49 where line: the body's PipboyBodyLowPlayer (seven shapes) drawn round the first person's Pip-Boy; the deck's hide acts only while NGVR has the deck. With DLSS off, lpb4 and lpb6 (on) match over the Pip-Boy (0.016 RMSE, the grass's wind only); lpb5 (off) differs by 0.032 over the whole Pip-Boy and sleeve. Not yet shown to be the user's grain: their next F10 will say |
+| New, the thumb working the hammer | 7962a1e, `[Reload] bHammerThumbStroke` (on) | The thumb's three joints bent to the hammer's spur by CCD (hands::ReachTurns): trx7 the thumb up on the hammer 0.1 to 0.3 s after the flick; trx6 off, round the grip. 87a49bc logs the reach: trx8 the tip 0.9 units from the spur (4.9 before), the thumb's reach 7.7 units and the spur 8.2 from its base, just out of reach |
+| 7, the Pip-Boy's grid | 15d94fb, `[Body] bHideLowPipboy` (on); 15d55d4 | The 18:49 where line: the body's PipboyBodyLowPlayer (seven shapes) drawn round the first person's Pip-Boy; the deck's hide acts only while NGVR has the deck. With DLSS off, lpb4 and lpb6 (on) match over the Pip-Boy (0.016 RMSE, the grass's wind only); lpb5 (off) differs by 0.032 over the whole Pip-Boy and sleeve. But from the F10's own again line (lpb7, lpb8) the mottled patch on its top shows either way: the Pip-Boy's worn texture, so the user's "weird" is still open (27c question 9, with the holster square, iShowSlots=3). 15d55d4: with the body hide the deck's hide found none and walked and logged each frame (tsd1 1135 lines, tsd2 once) |
 | Prototype Railway Rifle | the user INI (`useredit railwayproto`, 22:11) | Not on sAmmoModelWeapons, so its reload was the game's. Added as the Railway Rifle is, :WeaponMagazineChild5: rrs1 against rrs0 |
 
 - **Answered, nothing done.** Old 3 (controls locked as a tape loads) is the game's load. Old 14 was a retest, no change. Salvaged
   Assaultron Head and Syringer have no open state; the Saw Blade's gauge is a fixed part. Pipe Bolt-Action: the shot's graph events
   (gev1) carry no bolt sound or casing, so they come with the shot (question 6).
-- **Not reproduced.** The power armor tutorial's crosshair: pct2, 31 stills 0.5 s apart, the box and no crosshair. Puddles: see the harness lessons (question 8).
+- **Not reproduced.** The power armor tutorial's crosshair: pct2, 31 stills 0.5 s apart, the box and no crosshair. Old 11, AO's
+  lighting loss: aom1/aom0 at the 18:37:57 F10's place, the head swept -60 to 60 degrees over 20 s, the left eye every 0.25 s; AO on
+  tracked AO off's mean brightness within 3% through the sweep, no drop.
+- **Puddles, measured on the user's F10s.** 19:23:47 to 19:23:49: the head within 1 cm, its pitch 4.8 then 9.3 degrees. The left
+  eye's ground detail (high-pass, correlation) moved 84 px down; its broad brightness (band-pass 25 to 120 px) moved -16. Two more
+  pairs: 24 against -8, 24 against 12. The shine stays on the screen: a fault, with SSR off (`camera: screen-space reflections off`
+  in their log). Not reproduced: the harness ground never shines in rain with the same settings (their session's config lines and
+  pud6's differ only in keys added since). Lead (inferred): whatever gives the wet material its reflection direction uses a camera
+  rotation that doesn't follow the eye. pud8: timescale 2000 for 6 game hours cleared the forced weather.
 - **Researched.** Missile Launcher's Targeting Computer: flat FO4 (0x140da2b80) and FO4VR (0x140f7a600) run the same lock function:
   the weapon's targeting flag (form +0xC0 bit 13), and the actor state's gun state (+0x134 bits 14 to 17) 6 or 8, sighted or firing
-  sighted; then it stores the target handle at +0xC68 and plays UIVATSTargetLock. NGVR never sets the sighted state, so no lock
-  (question 7). HIGGS's IsObjectSelectable takes only movable motion types, so a standing NPC (keyframed) is never grabbable; a
+  sighted; then it stores the target handle at +0xC68 and plays UIVATSTargetLock. FO4VR is sighted while the headset looks down the
+  gun (bDoVrIronSightsCheck:VRInput, fHmdToWeaponAngleEnterIronSightsConeDegrees; their code not traced). AimBlock keeps
+  SecondaryAttack from the game while a gun is drawn and nothing sets the gun state, so NGVR never locks (question 7). HIGGS's IsObjectSelectable takes only movable motion types, so a standing NPC (keyframed) is never grabbable; a
   ragdolled one is (question 2).
 - **Harness lessons.** Holding reload (L1 3 s) holsters the gun: tap it (lmv2 against lmv3). A grip with the gun hand in the side
   zone goes to the holsters ("Grip pressed at a slot that acts"): keep the hand ahead of the chest (trx5 against trx7). A thumb
