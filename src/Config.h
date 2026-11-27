@@ -472,8 +472,9 @@ namespace ngvr
         std::string reloadHammerSound;            // played as it's cocked, a sound form; blank = the gun's bolt home sound (sSounds, sGunSounds)
         bool        reloadHammerFlick = false;    // the gun hand's grip held and its stick flicked back thumbs a down hammer back too
         std::string reloadCrankWeapons;           // plugin|id:node[:axis], comma-separated: guns charged by turning a crank, a turn a shot
-        std::string reloadCovers = "fallout4.esm|0ff995:WeaponExtra1:80:-z,dlcnukaworld.esm|01a5be:WeaponExtra1:80:-z";   // sCovers: plugin|id:node:degrees:way, a cover opened while the magazine's out
+        std::string reloadCovers = "fallout4.esm|0ff995:WeaponExtra1:80:-z,dlcnukaworld.esm|01a5be:WeaponExtra1:80:-z,fallout4.esm|0fe268:RailwayRifleLid:0:105:-x,fallout4.esm|221235:RailwayRifleLid:0:105:-x";   // sCovers: plugin|id:node:degrees:way, a cover opened while the magazine's out
         float       reloadCoverSeconds = 0.15f;   // fCoverSeconds: how long the cover takes to open or shut
+        bool        reloadCoverOnEject = true;    // bCoverOnEject: a one-round gun's cover opened and shut by the eject button, its round in only while open
         float       reloadCrankReachCm = 10;      // the left grip this near the crank's pivot takes it
         float       reloadCrankRadiusCm = 1.5f;   // the hand nearer the crank's axis than this doesn't turn it
         std::string reloadCrankSound;             // played for each charge, a sound form; blank = the gun's magazine in sound (sSounds, sGunSounds)

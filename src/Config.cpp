@@ -546,6 +546,7 @@ namespace ngvr
             s.reloadCrankWeapons = r.getString("Reload", "sCrankWeapons", s.reloadCrankWeapons);
             s.reloadCovers = r.getString("Reload", "sCovers", s.reloadCovers);
             s.reloadCoverSeconds = std::clamp(r.getFloat("Reload", "fCoverSeconds", s.reloadCoverSeconds), 0.0f, 5.0f);
+            s.reloadCoverOnEject = r.getBool("Reload", "bCoverOnEject", s.reloadCoverOnEject);
             s.reloadCrankReachCm = std::clamp(r.getFloat("Reload", "fCrankReachCm", s.reloadCrankReachCm), 1.0f, 50.0f);
             s.reloadCrankRadiusCm = std::clamp(r.getFloat("Reload", "fCrankRadiusCm", s.reloadCrankRadiusCm), 0.1f, 20.0f);
             s.reloadCrankSound = r.getString("Reload", "sCrankSound", s.reloadCrankSound);

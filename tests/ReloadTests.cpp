@@ -533,6 +533,9 @@ int main() {
         CHECK(!CoverOf("fallout4.esm|0ff995:WeaponExtra1:80:w", "fallout4.esm|0ff995", cover));
         CHECK(CoverOf("fallout4.esm|0ff995:A:10:x,fallout4.esm|0ff995:B:20:y", "fallout4.esm|0ff995", cover) && cover.node == "B" && cover.degrees == 20.0f);
         CHECK(!CoverOf("fallout4.esm|0ff995:A:10:x,fallout4.esm|0ff995:B:20", "fallout4.esm|0ff995", cover));
+        // A shape's name with its own colon is the node: the degrees and the way are the last two fields (bCoverOnEject's lid).
+        CHECK(CoverOf("fallout4.esm|221235:RailwayRifleLid:0:105:-x", "fallout4.esm|221235", cover) && cover.node == "RailwayRifleLid:0" &&
+              cover.degrees == 105.0f && cover.axis.x == -1);
         // sCapacities: whole numbers of 1 or more, else the game's (0).
         const char* caps = "fallout4.esm|1025ac:1,fallout4.esm|004822:0.5,fallout4.esm|00463f:12";
         CHECK(CapacityOf(caps, "fallout4.esm|1025ac") == 1 && CapacityOf(caps, "fallout4.esm|00463f") == 12);

@@ -708,6 +708,9 @@ namespace ngvr::reload
             // sCrankWeapons: the crank drawn turned crankDegrees about crankAxis of its own from its rest, every frame, over the game's.
             float         crankDegrees = 0;
             m::Vec3       crankAxis{ 1, 0, 0 };
+            // [Reload] bCoverOnEject: the cover drawn open as the eject button has it, not by the magazine.
+            bool          coverOnEject = false;
+            bool          coverOpen = false;
             well::Memory  well;       // bCollide: where the game's thread last had the held magazine against the gun
         };
 
@@ -749,6 +752,9 @@ namespace ngvr::reload
         int           g_capacity = 0;
         bool          g_manual = false;
         bool          g_single = false;    // bSingleRounds: this gun is loaded a round at a time
+        // [Reload] bCoverOnEject: this one-round gun's cover (sCovers) is opened and shut by the eject button, and is open now.
+        bool          g_coverOnEject = false;
+        bool          g_coverOpen = false;
         bool          g_extraRound = true;   // bExtraRoundInChamber, unless the gun's ammo is on sNoExtraRoundAmmo
         bool          g_cell = false;      // sCellWeapons: its magazine is a cell with no chamber
         bool          g_gameCount = false; // sGameCountWeapons: a cell whose seated count is the game's own reload's (a fusion core's charge)
@@ -904,6 +910,8 @@ namespace ngvr::reload
         {
             a_wanted.serial = g_serial;
             a_wanted.inserts = g_ammoInserts;
+            a_wanted.coverOnEject = g_coverOnEject;
+            a_wanted.coverOpen = g_coverOnEject && g_coverOpen;
             std::scoped_lock l(g_mutex);
             g_wanted = a_wanted;
         }
@@ -948,6 +956,7 @@ namespace ngvr::reload
             g_learnable = false;
             g_manual = false;
             g_single = false;
+            g_coverOnEject = g_coverOpen = false;
             g_cell = false;
             g_cellGun = false;
             g_wellMouth = 0;
@@ -1040,6 +1049,14 @@ namespace ngvr::reload
             if (g_ammoModel) REX::INFO("reload: '{}': loaded {} with its ammo's model (sAmmoModelWeapons), ready as it goes in", key,
                 g_ammoWhole ? "all at once, as many as there's room for" : "a round at a time");
             g_nearGun = g_ammoModel && OnKeys(s.reloadGateNearGun, key);
+            // [Reload] bCoverOnEject: the Prototype Railway Rifle's lid, opened by the eject button before a spike goes in (the user's weapon
+            // test of 27 November: "the top doesn't open on A"). Not a bolt-fed gun's: its bolt is the way in.
+            {
+                CoverEntry coverEntry;
+                g_coverOnEject = s.reloadCoverOnEject && g_single && !g_boltFed && CoverOf(s.reloadCovers, key, coverEntry);
+                g_coverOpen = false;
+                if (g_coverOnEject) REX::INFO("reload: '{}': its cover '{}' opened and shut by the eject button, a round in only while it's open ([Reload] bCoverOnEject)", key, coverEntry.node);
+            }
             if (g_nearGun) REX::INFO("reload: '{}': its round goes in near anywhere on the gun (sGateNearGun)", key);
             // [Reload] sNoExtraRoundAmmo: no round past the magazine's capacity for the energy weapons (the user's answer, 23 Nov: the
             // Gauss Rifle held 8 of its 7 after a reload with a round left).
@@ -2074,7 +2091,11 @@ namespace ngvr::reload
         in.cocking = cocking || bolting;
         in.emptyCounts = s.reloadEmptyTubeCounts;
         if (g_single) {
-            // The eject button does nothing on these.
+            // The eject button does nothing on these, but open and shut a cover ([Reload] bCoverOnEject).
+            if (Eject(g_tap, button, target, dt, s.reloadTapSeconds) && g_coverOnEject) {
+                g_coverOpen = !g_coverOpen;
+                REX::INFO("reload: the cover {} by the eject button ([Reload] bCoverOnEject)", g_coverOpen ? "opened" : "shut");
+            }
         } else if (s.reloadPullOut) {
             const HoldStep held = EjectHold(g_hold, button, target);
             in.eject = held.press;
@@ -2105,7 +2126,7 @@ namespace ngvr::reload
         }
         // bCollide: only up the well, and nearly home. Otherwise near enough is in.
         // sBoltFedWeapons: the way in is open only with the bolt back.
-        in.atWell = g_single ? toNear <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back)
+        in.atWell = g_single ? toNear <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back) && (!g_coverOnEject || g_coverOpen)
                   : !g_pulling && !gunHidden && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
         in.count = count;
         in.capacity = g_capacity;
@@ -3422,7 +3443,7 @@ namespace ngvr::reload
         if (s_cover && s_cover->parent) {
             Wanted wanted;
             { std::scoped_lock l(g_mutex); wanted = g_wanted; }
-            const bool open = wanted.serial == s_serial && wanted.magazine != Shown::kInPlace;
+            const bool open = wanted.serial == s_serial && (wanted.coverOnEject ? wanted.coverOpen : wanted.magazine != Shown::kInPlace);
             static auto s_coverLast = std::chrono::steady_clock::now();
             const auto coverNow = std::chrono::steady_clock::now();
             const float coverDt = std::min(std::chrono::duration<float>(coverNow - s_coverLast).count(), 0.1f);

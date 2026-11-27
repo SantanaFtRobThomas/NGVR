@@ -972,8 +972,9 @@ inline float PerGunNumber(std::string_view list, std::string_view key) {
 }
 inline float WellMouthOf(std::string_view list, std::string_view key) { return PerGunNumber(list, key); }
 // [Reload] sCovers: a cover on the gun opened while its magazine's out, "plugin|id:node:degrees:way", comma-separated: the cover's node by
-// name, and how far it turns about an axis of its own (ParseWay's), as the game's reload turns it (CrankTurn's sense). The last entry for
-// a gun counts. False for a gun not listed, or an entry without a node, a number of degrees from -360 to 360, or a way.
+// name, and how far it turns about an axis of its own (ParseWay's), as the game's reload turns it (CrankTurn's sense). The degrees and the
+// way are the last two fields, so a shape's name with its own colon ("RailwayRifleLid:0") is a node. The last entry for a gun counts.
+// False for a gun not listed, or an entry without a node, a number of degrees from -360 to 360, or a way.
 struct CoverEntry {
     std::string node;
     float       degrees = 0;
@@ -995,10 +996,10 @@ inline bool CoverOf(std::string_view list, std::string_view key, CoverEntry& out
         const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
         if (colon == std::string_view::npos || !OnKeys(entry.substr(0, colon), key)) continue;
         std::string_view rest = entry.substr(colon + 1);
-        const auto second = rest.find(':');
-        const auto third = second == std::string_view::npos ? std::string_view::npos : rest.find(':', second + 1);
+        const auto third = rest.rfind(':');
+        const auto second = third == std::string_view::npos || third == 0 ? std::string_view::npos : rest.rfind(':', third - 1);
         found = false;
-        if (third == std::string_view::npos) continue;
+        if (second == std::string_view::npos) continue;
         CoverEntry e;
         e.node = std::string(trim(rest.substr(0, second)));
         const std::string degrees(trim(rest.substr(second + 1, third - second - 1)));
