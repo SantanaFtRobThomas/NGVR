@@ -2719,7 +2719,28 @@ namespace ngvr::hands
             // Two hands on the gun: the other swings to where the game's animation holds it, as the hold swings in. The hold is the left hand's;
             // left-handed it's mirrored onto the right, and the fingers come from the controller.
             const float onGun = !gunHand && haveRightGun && s.twoHandAnimationGrip && s_hold.ok ? s_two.weight : 0.0f;
-            if (onGun > 0) handAt = Blend(handAt, Compose(rightGun, s.leftHanded ? MirrorHandOnGun(s_hold.inWeapon) : s_hold.inWeapon), onGun);
+            if (onGun > 0) {
+                Xform hold = Compose(rightGun, s.leftHanded ? MirrorHandOnGun(s_hold.inWeapon) : s_hold.inWeapon);
+                // [Hands] fTwoHandAnimationTurn: the hand takes this share of the animation's turn on the gun and the rest of its controller's,
+                // its palm kept on the animation's place. With all of it the arm came from the controller and the hand from the animation:
+                // on the Lever Action the wrist bent back with the fingers pointing up (the user's weapon test of 27 November, F10 23:37:33).
+                const float share = std::clamp(s.twoHandAnimationTurn, 0.0f, 1.0f);
+                static bool s_turnSaid = false;
+                if (s.logGrip && !s_turnSaid && onGun >= 1.0f) {
+                    s_turnSaid = true;
+                    const m::Quat rel = m::QuatOf(m::Mul(m::Transpose(handAt.r), hold.r));
+                    REX::INFO("hands: two hands on by the animation's hold: it's turned {:.0f} degrees from the controller's; the hand takes {:.0f}% of that "
+                              "([Hands] fTwoHandAnimationTurn)", m::Deg(2 * std::acos(std::clamp(std::fabs(rel.w), 0.0f, 1.0f))), share * 100);
+                }
+                if (onGun < 1.0f) s_turnSaid = false;
+                if (share < 1.0f) {
+                    const m::Vec3 palmOn{ s.reloadPalm, 0, 0 };
+                    const m::Vec3 holdPalm = Apply(hold, palmOn);
+                    hold.r = m::MatOf(m::Slerp(m::QuatOf(handAt.r), m::QuatOf(hold.r), share));
+                    hold.t = m::Sub(holdPalm, m::Mul(hold.r, palmOn));
+                }
+                handAt = Blend(handAt, hold, onGun);
+            }
             // [Reload] bHandOnBolt: holding the bolt, the hand's carried with it, its palm kept where it was on the bolt as it took it, turned
             // as its controller is (the bolt turning up shouldn't roll the hand); let go, it's back on its controller. The hand that isn't the
             // gun's, or the gun's while the other carries the gun ([Hands] bOffHandCarries).
