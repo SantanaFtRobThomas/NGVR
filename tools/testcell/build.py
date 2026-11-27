@@ -26,7 +26,7 @@ The cell:
                              bobblehead (Repair) and a note long enough for several pages of the book menu. Picking up the comic or
                              the bobblehead gives its bonus in that save, as anywhere.
                     y -1400  a wall with a wall terminal, a desk with a desk terminal, a table of loose things, more loose things on the
-                             floor, the talker, three T-posed dummies at arm's length for melee, and a dead raider.
+                             floor, the talker, three T-posed dummies at arm's length for melee, and a dead raider (a dead grenadier: no gun).
                     y -1650  the traps: a tripwire (x 600) and a pressure plate (x 1100), each setting off a string of can chimes
                              hung behind it, the game's alarm (a noise, no harm). East of them, from x 1500, the locked row: a wall
                              terminal and three desk terminals, then a safe, a footlocker, a locker, an ammo box and a toolbox, all
@@ -44,7 +44,7 @@ The cell:
 The arena    The yard's east end (x 3200 to 6000, y -1760 to -800) has a navmesh, the only one in the cell, so an actor there
                   walks: `bat ngvr-raider` (tools/testcell/ngvr-raider.txt) puts the player there with a melee raider that comes at
                   them. For grenades: `bat ngvr-crate` (tools/testcell/ngvr-crate.txt) puts the player on three shipping crates east
-                  of it, 176 high, and disables the yard's dead raider, whose gun the grenadier goes for; from there each `bat ngvr-grenadier` places a raider with frag grenades and no gun ahead of them.
+                  of it, 176 high; from there each `bat ngvr-grenadier` places a raider with frag grenades and no gun ahead of them.
                   It can't reach the crates, so it stands off and throws. Everywhere else the dummies stand where they are put, and a companion brought here won't walk.
 
 The plugin is light (ESL-flagged), its own form ids 0x800 up. Masters: Fallout4.esm, and DLCRobot.esm for the robot workbench (left out
@@ -635,14 +635,17 @@ def build(m, hostile=False):
             gsubs.append(('FULL', esp.zstr('Test Grenadier')))
     gsubs = [(st, u32(items) if st == 'COCT' else d) for st, d in gsubs]
     next(g for g in groups if g.label == b'NPC_').items.append(esp.Rec('NPC_', grenadier, gsubs))
+    # The yard's dead raider is a dead grenadier: as the game's LvlRaider it started dead with its gun on the floor beside it, and the
+    # grenadier walked from the arena to that spot and came back with a pipe gun and .38 rounds (grx11, the body disabled by the crate
+    # bat; grx4, grx5, grx9 the same walk). The grenadier's record carries none, so nothing lies there. No new form: every id stays.
+    dead = next(r for r in b.persistent if r.type == 'ACHR' and ('EDID', esp.zstr('NGVRTestDeadRaiderRef')) in r.subs)
+    dead.subs = [('NAME', u32(grenadier)) if st == 'NAME' else (st, d) for st, d in dead.subs]
     # Three shipping crates side by side east of the arena's navmesh, 552 by 451 and 176 high, for the player to stand on while grenadiers throw at them (the play test of
     # 2026-11-27: "The first raider immediately found a gun, the second threw one grenade ... all subsequent ones just go for melee").
     # A navmesh never held the grenadier: it walked off it to a player on the floor and punched (grn30 to grn33). On the crate it can't
     # reach them, so it stands off 1000 to 1200 units and throws (grn44: eight grenades in 20 s, 112.5 each). `bat ngvr-crate` puts the
-    # player there and disables the dead raider: from the crates too, after 7 grenades in 16 s, the grenadier walked to it (x 3229 to
-    # 3465) and came back shooting (grx4; grx5 the same with the raider's things removed, 4.22 steps); disabled, grx6 to grx8 and grx10
-    # hit only with grenades (grx10's inventory never held a gun), and grx9's small hits weren't told apart from grenades landing
-    # short. grn47 (it didn't go) was one run. `bat ngvr-grenadier`, run from there, places one ahead of them. On one crate a blast knocked the player off after
+    # player there. From the crates too the grenadier walked to the dead raider's spot for its gun and came back shooting (grx4, grx5,
+    # grx9, grx11), till that body was made a grenadier's (above). `bat ngvr-grenadier`, run from there, places one ahead of them. On one crate a blast knocked the player off after
     # 20 s (grn45), so three. One bat can't do both: its lines run in one frame,
     # and its placeatme placed the grenadier where the player stood before the bat (grn39 to grn41). The last form made, so every
     # earlier one keeps its id.
