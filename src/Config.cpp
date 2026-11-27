@@ -641,6 +641,8 @@ namespace ngvr
             s.scopeScreenDepth = r.getBool("Scope", "bScreenDepth", s.scopeScreenDepth);
             s.scopeScreenDepthMargin = r.getFloat("Scope", "fScreenDepthMargin", s.scopeScreenDepthMargin);
             s.scopeEyepieceDepth = r.getBool("Scope", "bEyepieceDepth", s.scopeEyepieceDepth);
+            s.scopeEyepieceDepthMargin = std::clamp(r.getFloat("Scope", "fEyepieceDepthMargin", s.scopeEyepieceDepthMargin), 0.0f, 10.0f);
+            s.scopeLensRearFace = r.getBool("Scope", "bLensRearFace", s.scopeLensRearFace);
             s.targetingLock = r.getBool("Scope", "bTargetingLock", s.targetingLock);
             s.targetingEnterDegrees = std::clamp(r.getFloat("Scope", "fTargetingEnterDegrees", s.targetingEnterDegrees), 1.0f, 90.0f);
             s.targetingLeaveDegrees = std::clamp(r.getFloat("Scope", "fTargetingLeaveDegrees", s.targetingLeaveDegrees), s.targetingEnterDegrees, 90.0f);

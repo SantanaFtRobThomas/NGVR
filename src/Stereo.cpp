@@ -2868,7 +2868,10 @@ namespace ngvr
                 look.depth = depth.depth;
                 look.p22 = depth.p22; look.p32 = depth.p32; look.firstTop = depth.firstTop; look.firstNear = depth.firstNear;
                 look.drawnX = depth.drawnX; look.drawnY = depth.drawnY;
-                look.depthMargin = s.scopeScreenDepthMargin;
+                // [Scope] fEyepieceDepthMargin: an eyepiece's own, so the scope's glass just behind its picture doesn't hide it: the Harpoon
+                // Gun's Short Scope has its glass tilted 42 degrees, half of it up to 1.0 unit nearer than the picture's middle, and the
+                // user saw the picture "still occluded by the model" (the weapon test of 27 November, F10 23:34:21).
+                look.depthMargin = v.screen ? s.scopeScreenDepthMargin : s.scopeEyepieceDepthMargin;
             }
             blit::DrawScope(g_context, g_scopeTex, a_eye, corners, look);
         }

@@ -567,6 +567,8 @@ namespace ngvr
         bool        scopeScreenDepth = true;        // [Scope] bScreenDepth: the screen hidden where the eye's depth has something nearer
         float       scopeScreenDepthMargin = 0.05f; // [Scope] fScreenDepthMargin: by more than this, in units
         bool        scopeEyepieceDepth = true;      // [Scope] bEyepieceDepth: a round eyepiece's picture hidden as bScreenDepth's screen
+        float       scopeEyepieceDepthMargin = 1.5f;   // [Scope] fEyepieceDepthMargin: by more than this, in units
+        bool        scopeLensRearFace = true;       // [Scope] bLensRearFace: a lens shape's picture on its back, not its middle
         bool        targetingLock = false;          // [Scope] bTargetingLock: a targeting computer locks on while the eye looks down the gun
         float       targetingEnterDegrees = 30;     // fTargetingEnterDegrees: the muzzle this near the view's middle to start
         float       targetingLeaveDegrees = 35;     // fTargetingLeaveDegrees: and past this to stop

@@ -35,6 +35,7 @@ namespace ngvr::scope
         int   ringWays = -1;    // with TubeFit on: how many ways round of 16 RearRing's circle had points
         Vec3  rearRing;         // and with byTube, RearRing's middle and radius it replaced
         float rearRadius = 0;
+        float rearY = 0;        // with byName, the lens shape's back along the barrel (its box's least y), for [Scope] bLensRearFace
     };
 
     // The rearmost lens shape thinner along the barrel than a_thinUnits: See-Through Scopes' HuntingScopeGlass:1, 0.2 units thick at
@@ -52,6 +53,7 @@ namespace ngvr::scope
         out.found = out.byName = true;
         out.middle = math::Scale(math::Add(best->lo, best->hi), 0.5f);
         out.radius = 0.5f * std::fmin(best->hi.x - best->lo.x, best->hi.z - best->lo.z);
+        out.rearY = best->lo.y;
         return out;
     }
 

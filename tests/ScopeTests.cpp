@@ -37,6 +37,7 @@ int main()
         CHECK(l.found && l.byName);
         CHECK(Near(l.middle.x, 0.005f) && Near(l.middle.y, 7.35f) && Near(l.middle.z, 6.50f));
         CHECK(Near(l.radius, 0.91f));
+        CHECK(Near(l.rearY, 7.24f));   // [Scope] bLensRearFace: its back
     }
     {   // [Scope] sScreenShapes: a recon scope's screens, the Long Recon Scope's on the Assault Rifle as rsn1 logged them (MGScopeThermal.nif:
         // Screen023:0, the green, and Screen023:1 round it), and See-Through Scopes' ScreenWarp, ruled out by name (!Warp), so not a screen

@@ -269,6 +269,14 @@ namespace ngvr::scope
             std::vector<m::Vec3> points;
             GatherShapes(scope, a_weaponNode, s.scopeLensShapes, s.scopeScreenShapes, boxes, points);
             g_found.lens = ChooseLens(boxes, points, TubeFit{ .on = s.scopeFitTube });
+            // [Scope] bLensRearFace: a lens shape's picture on its back, not in its middle. With bEyepieceDepth the picture is hidden where
+            // the eye's depth has something nearer than it, and a lens that bulges back toward the eye was nearer at its middle: the Combat
+            // Scope (2.5x)'s showed its own glass as a disc in the middle of the picture (the user's weapon test of 27 November, the Combat
+            // Shotgun and the Deliverer, F10 23:26:33).
+            if (s.scopeLensRearFace && g_found.lens.byName && g_found.lens.rearY < g_found.lens.middle.y) {
+                REX::INFO("scope: the lens shape's picture on its back, {:.2f} behind its middle ([Scope] bLensRearFace)", g_found.lens.middle.y - g_found.lens.rearY);
+                g_found.lens.middle.y = g_found.lens.rearY;
+            }
             // [Scope] sEyepieces: the eyepiece given for one of the gun's mods, over the one found.
             if (!s.scopeEyepieces.empty())
                 for (const std::string& key : EquippedModKeys(player, gun.form)) {
