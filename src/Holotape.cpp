@@ -736,13 +736,16 @@ namespace ngvr::holotape
         // is drawn on the wrist round the first person's, so its shut lid stays over the open one. Hidden while NGVR has the deck,
         // shown again as it was after. Render thread.
         std::vector<RE::NiPointer<RE::NiAVObject>> g_lowHidden;
-        // The body last looked through while the deck's posed, by address only, never read through. With [Body] bHideLowPipboy the
-        // body has hidden its low Pip-Boy already, so the look finds none: looked for once a body, not each frame.
-        const void* g_lowLookedOn = nullptr;
+        // With [Body] bHideLowPipboy the body has hidden its low Pip-Boy already, so the look finds none: while none is found it's looked
+        // for again four times a second, not each frame (tsd1 walked and logged 1135 times), and a look that finds none is logged once
+        // a pose of the deck. A body that gets its low Pip-Boy later (a new model after power armor) is still found.
+        std::chrono::steady_clock::time_point g_lowNextLook{};
+        bool                                  g_lowSaidNone = false;
         void HideLowPipboy(RE::PlayerCharacter* a_player, bool a_hide)
         {
             if (!a_hide) {
-                g_lowLookedOn = nullptr;
+                g_lowNextLook = {};
+                g_lowSaidNone = false;
                 if (g_lowHidden.empty()) return;
                 for (auto& o : g_lowHidden) if (o) o->SetAppCulled(false);
                 REX::INFO("holotape: the body's low Pip-Boy shown again: {} shapes ([Pipboy] bTapeDeckHideLowPipboy)", g_lowHidden.size());
@@ -765,8 +768,9 @@ namespace ngvr::holotape
                     g_lowHidden.clear();
                 }
             }
-            if (g_lowHidden.empty() && g_lowLookedOn != body) {
-                g_lowLookedOn = body;
+            const auto now = std::chrono::steady_clock::now();
+            if (g_lowHidden.empty() && now >= g_lowNextLook) {
+                g_lowNextLook = now + std::chrono::milliseconds(250);
                 std::vector<RE::NiAVObject*> stack{ body };
                 while (!stack.empty()) {
                     auto* o = stack.back();
@@ -775,7 +779,9 @@ namespace ngvr::holotape
                     if (std::strncmp(o->name.c_str(), "PipboyBodyLowPlayer", 19) == 0 && !o->GetAppCulled()) g_lowHidden.emplace_back(o);
                     if (auto* node = o->IsNode()) for (auto& ch : node->children) stack.push_back(ch.get());
                 }
-                REX::INFO("holotape: the body's low Pip-Boy hidden while the deck's NGVR's: {} shapes ([Pipboy] bTapeDeckHideLowPipboy)", g_lowHidden.size());
+                if (!g_lowHidden.empty() || !g_lowSaidNone)
+                    REX::INFO("holotape: the body's low Pip-Boy hidden while the deck's NGVR's: {} shapes ([Pipboy] bTapeDeckHideLowPipboy)", g_lowHidden.size());
+                g_lowSaidNone = g_lowHidden.empty();
             }
             for (auto& o : g_lowHidden) if (o) o->SetAppCulled(true);
         }
