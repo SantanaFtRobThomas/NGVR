@@ -54,6 +54,11 @@ namespace ngvr::melee
         Striker   g_strikers[2];
         Striker   g_heldStrikers[2];   // [Grab] bHeldHits: what each hand holds
         float     g_heldSince[2]{ -1, -1 };   // [Grab] bHeldHits: when each hand's held thing was first seen as held, -1 for none
+        // [Grab] bHeldHits: the held line as the hand carries it, fixed in the hand's frame once the hold settles. A swing is the hand's as
+        // well as the body's: someone walking into what's held pushes it about in the hand, which read as a 2.4 m/s swing (hhN3).
+        Striker   g_heldCarried[2];
+        Segment   g_heldInHand[2];
+        bool      g_heldInHandSet[2]{};
         m::Vec3   g_playerWas{};
         float     g_turnWas = 0;
         Cooldowns g_cooldowns;
@@ -410,7 +415,12 @@ namespace ngvr::melee
                 auto& striker = g_heldStrikers[i];
                 Segment seg;
                 std::uint32_t held = 0;
-                if (!a_on || !grab::HeldLine(i, seg.a, seg.b, held)) { striker.have = false; g_heldSince[i] = -1; continue; }
+                hands::Xform hand;
+                if (!a_on || !grab::HeldLine(i, seg.a, seg.b, held) || !hands::WorldHand(i, hand)) {
+                    striker.have = g_heldCarried[i].have = g_heldInHandSet[i] = false;
+                    g_heldSince[i] = -1;
+                    continue;
+                }
                 const Segment was = striker.was;
                 const bool had = striker.have;
                 striker.was = seg;
@@ -419,11 +429,25 @@ namespace ngvr::melee
                 // Not while it's coming into the hand: a caught thing's last stretch to the palm read as a swing of 27 m/s (hhI1).
                 if (g_heldSince[i] < 0) g_heldSince[i] = a_now;
                 if (a_now - g_heldSince[i] < 0.3f) continue;
+                const m::Mat3 back = m::Transpose(hand.r);
+                if (!g_heldInHandSet[i]) {
+                    g_heldInHand[i] = { m::Mul(back, m::Sub(seg.a, hand.t)), m::Mul(back, m::Sub(seg.b, hand.t)) };
+                    g_heldInHandSet[i] = true;
+                }
+                const Segment inHand{ m::Add(m::Mul(hand.r, g_heldInHand[i].a), hand.t), m::Add(m::Mul(hand.r, g_heldInHand[i].b), hand.t) };
+                auto& byHand = g_heldCarried[i];
+                const Segment handWas = byHand.was;
+                const bool handHad = byHand.have;
+                byHand.was = inHand;
+                byHand.have = true;
+                if (!handHad) continue;
                 const Segment carried = Carried(was, a_moved, a_pivot, a_turned);
-                const float speed = TipSpeed(carried, seg, a_dt);
-                if (s.meleeLog && speed >= a_slowest)
-                    REX::INFO("melee: what hand {} holds ({:X}) swung at {:.1f} m/s, from ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) ([Grab] bHeldHits)", i, held, speed / 70.0f,
-                        seg.a.x, seg.a.y, seg.a.z, seg.b.x, seg.b.y, seg.b.z);
+                const float bodySpeed = TipSpeed(carried, seg, a_dt);
+                const float handSpeed = TipSpeed(Carried(handWas, a_moved, a_pivot, a_turned), inHand, a_dt);
+                const float speed = std::min(bodySpeed, handSpeed);
+                if (s.meleeLog && std::max(bodySpeed, handSpeed) >= a_slowest)
+                    REX::INFO("melee: what hand {} holds ({:X}) swung at {:.1f} m/s, the hand carrying it at {:.1f}, from ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) ([Grab] bHeldHits)", i, held,
+                        bodySpeed / 70.0f, handSpeed / 70.0f, seg.a.x, seg.a.y, seg.a.z, seg.b.x, seg.b.y, seg.b.z);
                 if (speed < a_slowest) continue;
                 const Segment lines[] = { { Along(carried, 1), Along(seg, 1) }, { Along(carried, 0.6f), Along(seg, 0.6f) }, seg };
                 for (const Segment& ray : lines) {
@@ -448,9 +472,10 @@ namespace ngvr::melee
                         REX::INFO("melee: the game made no blow of it on {:X}: a ghost {}, its flags {:X} ([Grab] bHeldHits)", target->GetFormID(), target->GetGhost(), target->formFlags);
                     softbody::Struck(target, hit.body, hit.point, tipLength > 1e-4f ? m::Scale(tip, 1.0f / tipLength) : m::Vec3{}, g_damage);
                     const RE::TESForm* const with = g_blowsMade != made ? g_blowWeapon : nullptr;
-                    REX::INFO("melee: a blow with what hand {} holds ({:X}) on {:X} at {:.1f} m/s, {:.2f} of the damage, the weapon {}, the game's blow made as '{}' {:08X}; it had {:.1f} health, which the game takes off later ([Grab] bHeldHits)",
-                        i, held, target->GetFormID(), speed / 70.0f, g_scale, a_me->GetWeaponMagicDrawn() ? "out" : "put away", with ? RE::TESFullName::GetFullName(*with) : std::string_view{ "none" },
-                        with ? with->GetFormID() : 0, before);
+                    const RE::TESForm* const equipped = EquippedWeapon(a_me).object;
+                    REX::INFO("melee: a blow with what hand {} holds ({:X}) on {:X} at {:.1f} m/s, {:.2f} of the damage, the weapon '{}' {:08X} {}, the game's blow made as '{}' {:08X}; it had {:.1f} health, which the game takes off later ([Grab] bHeldHits)",
+                        i, held, target->GetFormID(), speed / 70.0f, g_scale, equipped ? RE::TESFullName::GetFullName(*equipped) : std::string_view{ "none" }, equipped ? equipped->GetFormID() : 0,
+                        a_me->GetWeaponMagicDrawn() ? "out" : "put away", with ? RE::TESFullName::GetFullName(*with) : std::string_view{ "none" }, with ? with->GetFormID() : 0, before);
                     g_scale = 1;
                     g_contact.have = false;
                     g_limbWatch = { target->GetFormID(), a_now + 0.5f };   // its health once the game's blow is in
@@ -465,7 +490,7 @@ namespace ngvr::melee
     {
         const auto& s = GetSettings();
         auto* const me = RE::PlayerCharacter::GetSingleton();
-        const auto reset = [] { g_strikers[0].have = g_strikers[1].have = g_heldStrikers[0].have = g_heldStrikers[1].have = false; };
+        const auto reset = [] { g_strikers[0].have = g_strikers[1].have = g_heldStrikers[0].have = g_heldStrikers[1].have = g_heldCarried[0].have = g_heldCarried[1].have = g_heldInHandSet[0] = g_heldInHandSet[1] = false; };
         // A throwable in the hand ([Throw]): the swing is a throw, and the gun's out of sight, so neither hand strikes.
         {
             // [Melee] sTriggerWeapons: read here, on the game's thread, for the input's (TriggerWeaponOut).
