@@ -290,6 +290,13 @@ int main()
         const Memory m = Seated({ 1, 2, 3 }, math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }));
         CHECK(m.known && m.inWell && m.top.z == 3);
     }
+    {   // ExtentAlong: the Minigun's drum's box (28.9 by 24.02 by 28.9, measured) along the way its reload takes it out, back and up.
+        const Vec3 lo{ -14.45f, -0.78f, -14.45f }, hi{ 14.45f, 23.24f, 14.45f };
+        const Vec3 way = math::Normalized({ 0.06f, -0.86f, 0.51f });
+        CHECK(std::abs(ExtentAlong(lo, hi, way) - 37.07f) < 0.1f);                     // not the diagonal's dot, 4.2
+        CHECK(std::abs(ExtentAlong(lo, hi, { 0, 0, -1 }) - 28.9f) < 1e-3f);            // straight down, its height, as before
+        CHECK(std::abs(ExtentAlong(lo, hi, math::Normalized({ 0.71f, 0, 0.71f })) - 40.87f) < 0.1f);   // the Baseball Launcher's way, signs alike
+    }
     {   // The way a magazine runs, from its box: down for a box magazine, out to the side for the Pipe's.
         CHECK(Near(FarthestFace({ -0.45f, -2.78f, -14.95f }, { 0.59f, 2.83f, 3.86f }), kOwnDown));     // the Nail Gun's, as the 10mm's
         CHECK(Near(FarthestFace({ -1.15f, -2.55f, -10.98f }, { 1.17f, 7.19f, 2.32f }), kOwnDown));     // the Handmade's, curved forward

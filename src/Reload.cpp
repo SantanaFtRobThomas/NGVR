@@ -505,7 +505,7 @@ namespace ngvr::reload
             const auto& s = GetSettings();
             if (s.reloadMagazineLength > 0) return s.reloadMagazineLength;
             if (a_geometry && s.reloadMeasureShapes && s.reloadCollide)
-                return std::abs(m::Dot(m::Sub(a_geometry->magazine.hi, a_geometry->magazine.lo), a_ownDown));
+                return well::ExtentAlong(a_geometry->magazine.lo, a_geometry->magazine.hi, a_ownDown);
             return a_bound;
         }
 

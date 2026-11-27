@@ -186,6 +186,15 @@ namespace ngvr::reload::well
     // A magazine's length, top to bottom, in its own axes, as most guns' are.
     inline const Vec3 kOwnDown{ 0, 0, -1 };
 
+    // How long a box is along a way (unit length), in its own axes: each side's length times how much of the way runs along it. A way
+    // slanted across two sides with signs that differ, as the Minigun's drum's (0.06 -0.86 0.51: back and up, as the game's reload
+    // takes it out), counts both: the dot of the box's diagonal with it took one from the other, 4.2 units for the drum's 37.1.
+    inline float ExtentAlong(const Vec3& a_lo, const Vec3& a_hi, const Vec3& a_way)
+    {
+        const Vec3 d = math::Sub(a_hi, a_lo);
+        return std::abs(d.x * a_way.x) + std::abs(d.y * a_way.y) + std::abs(d.z * a_way.z);
+    }
+
     // The way a magazine runs from its origin, from its box in its own axes: towards the face farthest from the origin. A box magazine
     // runs down from its top (-z: the 10mm's reaches 14.95 down against 3.86 up); the Pipe's, on its side, runs out along -x (3.78 against
     // 2.74, magpose's pmag-facts.txt and run pp2). Ties go to -z, then the order below.
