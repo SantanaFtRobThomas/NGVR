@@ -1263,6 +1263,35 @@ namespace ngvr::handhud
         }
     }
 
+    // [UI] sHideHudElements: elements of the HUD movie faded out, on the UI thread each time the crosshair's picture is (each frame with
+    // the hand HUD's Rest piece). FallUI's HUD shows a torch while the Pip-Boy light's on, RightMeters_mc.FlashLightWidget_mc (in its
+    // HUDMenu.swf), which no piece takes, so it was on the body's HUD with the rest: "remove the torch icon from the body HUD, it's
+    // obvious when it's on" (the user's play test of 27 November). One the movie doesn't have, as with the game's own HUD, is passed over.
+    void HideListedElements()
+    {
+        const auto& s = GetSettings();
+        if (s.hideHudElements.empty()) return;
+        Movies movies;
+        auto* hud = movies.Of("HUDMenu").movie;
+        if (!hud) return;
+        static std::vector<std::string> s_said;
+        for (const auto& path : s.hideHudElements) {
+            GV element, alpha;
+            if (!hud->GetVariable(&element, ("root." + path).c_str()) || !element.IsObject() || !element.GetMember("alpha", &alpha) || Num(alpha) <= 0) continue;
+            element.SetMember("alpha", GV(0.0));
+            if (s_said.size() < 20 && std::ranges::find(s_said, path) == s_said.end()) {
+                s_said.push_back(path);
+                REX::INFO("hud: '{}' faded out, its alpha was {:.2f} ([UI] sHideHudElements)", path, Num(alpha));
+            }
+        }
+    }
+
+    void HideElements()
+    {
+        HideCrosshairElement();
+        HideListedElements();
+    }
+
     bool ElementShowing(const std::string& a_menu, const std::string& a_element)
     {
         Movies movies;
@@ -1352,11 +1381,11 @@ namespace ngvr::handhud
     {
         const auto& s = GetSettings();
         if (!s.handHudEnabled || s.hudPieces.empty()) {
-            // [UI] bHideCrosshairElement with no hand HUD: its own task.
+            // [UI] bHideCrosshairElement and sHideHudElements with no hand HUD: their own task.
             static std::atomic<bool> s_crossAsked{ false };
-            if ((s.hideCrosshair && s.hideCrosshairElement) && !s_crossAsked.exchange(true)) {
+            if (((s.hideCrosshair && s.hideCrosshairElement) || !s.hideHudElements.empty()) && !s_crossAsked.exchange(true)) {
                 auto* task = F4SE::GetTaskInterface();
-                if (task) task->AddUITask([] { HideCrosshairElement(); s_crossAsked = false; });
+                if (task) task->AddUITask([] { HideElements(); s_crossAsked = false; });
                 else s_crossAsked = false;
             }
             return;
@@ -1370,19 +1399,19 @@ namespace ngvr::handhud
         const bool everyFrame = s.vatsFloatChance && vats::MenuUp();
         if (now >= g_nextAsk || everyFrame) {
             g_nextAsk = now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(std::max(s.handHudRefresh, 0.02f)));
-            task->AddUITask([] { HideCrosshairElement(); ReadBounds(); g_asked = false; });
+            task->AddUITask([] { HideElements(); ReadBounds(); g_asked = false; });
             return;
         }
         // Between readings, only what can start or stop a piece cutting is looked at: sShownBy, a piece's menus, a covering menu.
         const bool anyChange = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.shownBy.empty() || !a_piece.withMenu.empty() || !IsHud(a_piece.menu) || a_piece.rest; });
         const bool anyHideWith = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.hideWith.empty(); });
         if (!anyChange && !anyHideWith && s.handHudCovering.empty() && s.handHudHideWithMenus.empty() && !s.bookNoteOnUi) {
-            if (s.hideCrosshair && s.hideCrosshairElement) task->AddUITask([] { HideCrosshairElement(); g_asked = false; });
+            if ((s.hideCrosshair && s.hideCrosshairElement) || !s.hideHudElements.empty()) task->AddUITask([] { HideElements(); g_asked = false; });
             else g_asked = false;
             return;
         }
         task->AddUITask([] {
-            HideCrosshairElement();
+            HideElements();
             if (ShownByChanged()) {
                 static int s_said = 0;
                 if (s_said++ < 10) REX::INFO("hand HUD: a piece's sShownBy or menus, or a covering menu, changed; reading now");

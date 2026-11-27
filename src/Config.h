@@ -975,6 +975,7 @@ namespace ngvr
         bool        noTestCard = true;     // [UI] bNoTestCard: no loading screen's grid over the world while the Pause menu is open (Panel.cpp)
         bool        hideCrosshair = true;  // the game's crosshair off (its own bCrosshairEnabled): the gun and the laser are the aim
         bool        hideCrosshairElement = true;   // bHideCrosshairElement: with bHideCrosshair, the crosshair's picture (CrosshairBase_mc) faded out too
+        std::vector<std::string> hideHudElements{ "RightMeters_mc.FlashLightWidget_mc" };   // sHideHudElements: the HUD movie's elements faded out
         std::string weaponKeywords = "fallout4.esm|05a665+fallout4.esm|0b2bee,dlcnukaworld.esm|01a5be-dlcnukaworld.esm|042c62,dlcnukaworld.esm|01a5be+fallout4.esm|10a2be";   // [Game] sWeaponKeywords: weapon+keyword (given) or weapon-keyword (taken), plugin|id, as the data loads
         bool        skipFeaturedItems = false;  // [UI] bSkipFeaturedItems: no paused inspect screen when a legendary item is first picked up
         std::string featuredKeep = "BOOK,MISC";   // [UI] sFeaturedKeep: with the skip, base forms of these types that carry the keyword keep their screen
