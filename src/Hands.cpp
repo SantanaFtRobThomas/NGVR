@@ -2708,7 +2708,10 @@ namespace ngvr::hands
                     }
                     if (thumbStroke >= 0.999f && s_strokeMost < 0.999f && s.reloadLog)
                         REX::INFO("hands: the thumb on the hammer's spur: its joints bent {:.0f}, {:.0f} and {:.0f} degrees, its tip {:.1f} units from the spur, "
-                                  "{:.1f} before ([Reload] bHammerThumbStroke)", thDegrees[0], thDegrees[1], thDegrees[2], m::Length(m::Sub(thTip, thSpur)), m::Length(m::Sub(thTipBefore, thSpur)));
+                                  "{:.1f} before; its reach {:.1f} units from its base, the spur {:.1f} ([Reload] bHammerThumbStroke)", thDegrees[0], thDegrees[1], thDegrees[2],
+                            m::Length(m::Sub(thTip, thSpur)), m::Length(m::Sub(thTipBefore, thSpur)),
+                            m::Length(m::Sub(thWorld[1].t, thWorld[0].t)) + m::Length(m::Sub(thWorld[2].t, thWorld[1].t)) + m::Length(m::Sub(thTipBefore, thWorld[2].t)),
+                            m::Length(m::Sub(thSpur, thWorld[0].t)));
                     s_strokeMost = std::max(s_strokeMost, thumbStroke);
                 } else s_strokeMost = 0;
             }
