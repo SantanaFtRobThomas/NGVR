@@ -82,8 +82,9 @@ At y -1400, the wall and desk terminals, loose things, the talker, three melee d
 - The talker's lines are unvoiced, so they flash by. A silent voice file per line would hold them up; not done. A scene started
   again from the replies left the dialogue menu stuck and hidden (tc16), so picking a line ends the talk.
 - No navmesh, so nothing walks here on its own, but a fight moves an actor without one: the old talker went 380 units in 21 s (tkb0).
-  The exception is the arena, the yard's east end (x 3200 to 6900, y -1760 to -800), with the cell's only navmesh, for the bats:
-  `bat ngvr-raider` (a melee raider) and `bat ngvr-grenadier` (a raider that throws frag grenades; see the 26 November section on it).
+  The exception is the arena, the yard's east end (x 3200 to 6000, y -1760 to -800), with the cell's only navmesh, for the bats:
+  `bat ngvr-raider` (a melee raider), and `bat ngvr-crate` then `bat ngvr-grenadier` (the player on three crates east of the arena,
+  a raider that throws frag grenades at them; see the 26 and 27 November sections). The arena's navmesh ends at x 6000 since 611ea7f.
   The yard has four leveled raiders of its own near the arena (FE00996E, FE0099E8, FE0099EA, FE0099EC), so `ngvr.prid actor` often
   finds one of them, not the actor a test placed: `ngvr.prid BASE` matches a placed leveled actor by the base it was placed from
   (2334933), and both the bats hard-code the plugin's light slot FE009.
@@ -7214,6 +7215,42 @@ carried with their old numbers. Item 1 (the Diamond City shake) is settled by `[
 - **The user's INI** at 12:35: bTapeDeckHeldOpen=1, fPowerArmorForearmScale=0.3, the two sun settings added to sGameSettings, each
   with its note; backup `shots/work/NGVR.user.before-1114b-123511.ini`. At 13:17 bHeldHits=1 (backup `-131730.ini`), its note
   corrected at 13:34 (`-133435.ini`).
+
+### The 27 November answers (batches 1487 to 1511; caaa0cc, c522a5e, 687a60a, 0c6f16f, 576d918, 49928f5, 1d8049c, 611ea7f)
+
+The user's answers in playtest-open-2026-11-27.md: "ran into some graphical issues so won't proceed with the graphical ones yet". The
+next list is playtest-open-2026-11-27b.md, the old graphics items 11 to 19 under "after item 10 is fixed" as the user asked.
+
+| Item | Fix | What it was (measured unless marked) |
+|---|---|---|
+| 10, chunks of the night sky smear as the head turns | caaa0cc, `[DLSS] bSkyCameraMotion` (on) | Parts of the sky's meshes write motion vectors twice the camera's move, nearly three times near the horizon; the rest of the sky and every world surface match the camera to 0.01 px (`shots/work/s1112/tools/mvmap.py` against the camera-only prediction). The game's own: the same with `[Stereo] bSkyOnEye=0` (ngK0); `bPerEyeTemporal=0` breaks the vectors altogether (ngK1, 100% of the sky off). A full-screen pass gives every far-plane pixel the camera's move from the same clipToPrevClip Streamline gets, before DLSS. Sky error 0.23 px mean, 9.4% over 1 px without; 0.001 px with (ngD4 to ngD6); sideways star streaks 4.6% of sky tiles without, 0.3% with, 0.6% DLSS off (starsmear.py; ngS1, ngS5, ngS7, ngS8) |
+| 10, the Pip-Boy's stereo ghost at night | not fixed; 49928f5 `[Pipboy] bTapeDeckLowPipboyEachBody` (dev, on) and 1d8049c `[Debug] bWherePipboyModels` (dev, on) | The user's log: the deck opened as they left power armor (15:03:07) with no "low Pip-Boy hidden" line; the hide's shapes were the old body's. paH2/paH4 the same, paH3/paH5 with the fix "looked for again" and "hidden ... 7 shapes". Not shown to be the ghost: ngG9 draws the low Pip-Boy at the F10's state and the picture barely changes (ngGa, diff). The F10's Pip-Boy has a fine screen-door grid with the road through it, more in the right eye: a stippled fade the temporal pass blends (inferred). bWherePipboyModels logs each Pip-Boy mesh's drawn flag, fade, alpha and fade node at F10 (wpm0: all 1.00) for the next one |
+| 2, the forearms scaled every way | c522a5e, `[Hands] fPowerArmorForearmScale` now thins | r·diag(1,k,k) on the forearm bones (x runs elbow to wrist), the children placed through the true inverse (ThinInverse). paG1 against paG0 and b972bbe's paF3 |
+| 3, the camera moves as a tape goes in | 0c6f16f, `[Camera] fHeadingFromPlayerMaxDegrees` 3 to 10 (dev) | The game's load of a holotape turns the first-person camera root up to 6.2 degrees and back over 2.5 s; past the cap of 3 it turned the view. shift.py on 0.1 s stills: 12 px and back at 3 (dkW1; 20 px on b383, dkV0), none at 10 (dkW0). The root also moves 2.5 units forward, which never reaches the view (the root's x and y are the player's in first person) |
+| 3, "continue with this" | the user's INI: `[Pipboy] bTapeDeckOpens=1`, `bTapeDeckHeldOpen=0` | 7906ce1's open, slide and shut ran in dkW2 and dkW3: opening at 20.9 cm, open in 0.12 s, shut 4.31 s after the tape went in |
+| 5, "have it hit like a punch" | 687a60a, `[Grab] bHeldHitsAsPunch` (on, under bHeldHits) | The race's unarmed weapon given to the HitData setup during a held thing's LandBlow. The game's damage is 17.42 or 11.74 from run to run with the same setup, punch or not (hhP0 and hhP5 11.74; hhP2 and hhP3 17.42); made as the 10mm, 15.32 (hhP4). The cause of the two values isn't known |
+| 4, the shadows still don't move smoothly | not fixed | The user's 14:59 session applied both sun settings (`game setting fSunShadowUpdateTime:Display = 0`). snW0/snW1 at Sanctuary 10:00, timescale 600, stills every 0.05 s: the ground's change between stills is flat (0.2 to 0.3) in both, no steps a second apart either way, so the stills can't tell them apart at 600. The list asks what the user sees. `[Debug] bLogSunShadow` (never committed) dropped: the light's direction changes every frame whatever the settings, so it isn't what they throttle |
+| 6, the grenadier finds a gun or punches | 611ea7f: `bat ngvr-crate`, then `bat ngvr-grenadier` | Three causes. A navmesh never held it (walked off to the player, grn30 to grn33). It fetched the yard's dead raider's gun (grn37: 4.22-multiple health steps and stills of it at the body; grn39 to grn41). A bat's `placeatme` places where the player stood before the bat, whatever `setpos` came first or a selected marker (grn39 to grn41). Now ngvr-crate empties the dead raider (FE0099ED) and stands the player on three ShippingCrate01Blue at 6450 (176 high, off the navmesh, which ends at 6000); ngvr-grenadier, run from there, places one 660 ahead. It backs off to 1000 to 1400 and throws: 112.5 steps only (grn44, grn45); one crate, knocked off after 20 s (grn45); three, on for the minute with two grenadiers (grn46) |
+| 12, "DLSS maxes out at 0.67?" | answered in the list | With `fRenderFraction=0` Quality's 0.67 is the top; `[DLSS] bDynamic` with `fRenderFraction=1` runs from the whole size, DLAA's, down to fDynamicMin (NGVR.ini's own advice) |
+
+- **The Pip-Boy ghost hunt.** The F10 15:10:53: the right eye's Pip-Boy shows a road crack and grass through it and a fine grid; the
+  left's is nearly solid. Not seen held still (ngG0), swept at 0.5 m/s (ngG3 to ngG5), or with jittering hands and head (ngG6 the
+  user's DLSS, ngG7 off; `shots/work/s1112/jit.py`). Both eyes' first-person vectors alike in ngG4 (5.35 and 4.79 px mean). NGVR writes
+  no fadeAmount anywhere. testrun.sh now keeps every `eye*.bmp` of a dump (DLSS's input too, ngG8; 576d918). The user turned the
+  Pip-Boy light on at 15:10:37; their 15:10:53 F10 has no light, so on and off again: the light on (ngGb, ngGc with bLightFollowsHead=0)
+  and on then off (ngGd, ngGe DLSS off; the right B held 1.6 s, `3:R2 4.6:R0 6:R2 7.6:R0`) all solid. Between the exit and the F10 the
+  user also loaded a tape (15:03:22) and travelled to Sanctuary (LoadingMenu 15:07:08); the day F10s (15:13, hour 10) came after a
+  console command, the same place. Not tried: a load or coc after the way out, the tape playing.
+- **Harness lessons.** Power armor's way out: the fake X is `L1` (`L4` reaches nothing). With pam2.sh's `tai` the armor took the
+  player back 0.45 s after the way out began, held 0.8 s or 2 s (paH2 to paH5); pam3.sh is pam2.sh without it, and with it the way
+  in never finished (paH6, paH7, two tries each). No harness way out of the armor yet. QUIT counts
+  from startup, dumps from the load: QUIT 40 with dumps at 32 s left two stills. Run names: dkV1 and dkV2 were taken (25 Nov), so
+  batch-1496 skipped them; check `ls -d` first.
+- **Grenadier lessons.** Health alone doesn't prove throws: a fetched gun gives 4.22-multiple steps, grenades 112.5. An enabled
+  disabled-at-start reference never moved or fought (grn42; grn43 with `startcombat 14`); SetRestrained stood still and threw
+  nothing (grn35, grn38 at 1000 units). Steps at their own times in sTimedCommands are not a bat: they placed it right (grn44).
+- **The user's INI** at 17:55: bTapeDeckOpens=1, bTapeDeckHeldOpen=0, the fPowerArmorForearmScale note corrected (backup
+  `shots/work/NGVR.user.before-1114b-175542.ini`).
 
 ### The 26 November answers, evening (batches 1413 to 1434; 82ad55d, c0a09a4, c1b8658, 23ac923, 30d9298, f66e4d6, f4ac6e1, 397a98a)
 
