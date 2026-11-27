@@ -898,6 +898,7 @@ namespace ngvr
         std::vector<std::string> handHudCovering{ "WorkshopMenu" };   // [HandHud] menus drawn over the HUD's places: while one's open, the HUD's pieces cut nothing
         float       handHudTargetNearest = 0.5f; // [HandHud] metres from the eyes a target piece comes no nearer than
         float       handHudTargetMinDegrees = 16.0f;   // [HandHud] fTargetMinDegrees: a target piece far off grows to this many degrees across; 0 off
+        bool        handHudOneBodyYaw = true; // [HandHud] bOneBodyYaw: sOn=body pieces share one body heading, kept whether or not one shows
         float       handHudTargetSettle = 0.2f;   // [HandHud] fTargetSettleSeconds: a target piece moves once the pick has stayed by its new point this long
         bool        handHudTargetMovesWithRef = true;   // [HandHud] bTargetMovesWithRef: a target piece leaves at once when the game's pick is on another reference
         float       handHudTargetNewList = 0.25f;       // [HandHud] fTargetNewListSeconds: then the longest wait for the game's list to close

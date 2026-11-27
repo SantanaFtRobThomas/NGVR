@@ -1366,6 +1366,21 @@ namespace ngvr::handhud
         const auto now = std::chrono::steady_clock::now();
         const float dt = a_eyeIndex == 0 && g_lastDraw.time_since_epoch().count() ? std::chrono::duration<float>(now - g_lastDraw).count() : 0.0f;
         if (a_eyeIndex == 0) g_lastDraw = now;
+        // [HandHud] bOneBodyYaw: the body's heading for sOn=body pieces, one for them all, stepped each frame the pieces are drawn, whether a
+        // body piece shows or not.
+        // Each piece's own, stepped only while it showed, set the level-up's prompt ahead of the head as it came up and the notices where
+        // the body had been when they last showed, so the two crossed till the head's turn passed the deadzone (the user's play test of
+        // 27 November, F10 11:01:43).
+        static float s_bodyYaw = 0;
+        static bool  s_bodyYawSet = false;
+        if (s.handHudOneBodyYaw && a_eyeIndex == 0) {
+            const auto f = math::Mul(headRot, math::Vec3{ 0, 0, -1 });
+            if (std::abs(f.x) + std::abs(f.z) > 1e-4f) {
+                const float headYaw = std::atan2(f.x, -f.z);
+                s_bodyYaw = s_bodyYawSet ? body::StepHeading(s_bodyYaw, headYaw, math::Rad(s.bodyYawDeadzoneDegrees), math::Rad(s.bodyYawDegreesPerSecond), dt) : headYaw;
+                s_bodyYawSet = true;
+            }
+        }
         const bool cardUp = offprompt::Up(offprompt::Which::Game);
         std::scoped_lock l(g_mutex);
         for (std::size_t i = 0; i < g_pieces.size() && i < s.hudPieces.size(); ++i) {
@@ -1520,7 +1535,10 @@ namespace ngvr::handhud
                 // [Body] fYawDeadzoneDegrees, no faster than fYawDegreesPerSecond. So a look to it doesn't carry it off, as on the panel
                 // (the user's play test: FallUI's feed and the tutorial line were locked to the headset, and couldn't be read).
                 const auto f = math::Mul(headRot, math::Vec3{ 0, 0, -1 });
-                if (std::abs(f.x) + std::abs(f.z) > 1e-4f) {
+                if (s.handHudOneBodyYaw && s_bodyYawSet) {
+                    state.bodyYaw = s_bodyYaw;
+                    state.bodyYawSet = true;
+                } else if (std::abs(f.x) + std::abs(f.z) > 1e-4f) {
                     const float headYaw = std::atan2(f.x, -f.z);   // forward is (sin a, 0, -cos a)
                     if (a_eyeIndex == 0 || !state.bodyYawSet) {
                         state.bodyYaw = state.bodyYawSet ? body::StepHeading(state.bodyYaw, headYaw, math::Rad(s.bodyYawDeadzoneDegrees), math::Rad(s.bodyYawDegreesPerSecond), dt) : headYaw;
