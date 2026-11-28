@@ -44,6 +44,18 @@ namespace
             auto& into = lists[{ e.section, e.key }];
             into += (into.empty() ? "" : ",") + std::string(e.entry);
         }
+        // The ones that follow the player's choice for a gun of the game's (Guns.h kFollowing), asked of NGVR one gun at a time.
+        const bool canAsk = NGVR_API_HAS(ngvr, PlayerListHas);
+        if (!canAsk) REX::INFO("this NGVR can't say what the player's lists hold (no PlayerListHas): the {} that follow them left out", ngvr_weaponmods::kFollowing.size());
+        for (const auto& f : ngvr_weaponmods::kFollowing) {
+            if (!canAsk) break;
+            const int has = ngvr->PlayerListHas(f.likeSection, f.likeKey, f.like);
+            REX::INFO("{}: the player's [{}] {} {} {} ({}): {}", f.entry.name, f.likeSection, f.likeKey, has == 1 ? "has" : has == 0 ? "hasn't" : "can't say whether it has",
+                f.likeName, f.like, has == 1 ? std::string("given to [") + f.entry.section + "] " + f.entry.key : std::string("left out"));
+            if (has != 1) continue;
+            auto& into = lists[{ f.entry.section, f.entry.key }];
+            into += (into.empty() ? "" : ",") + std::string(f.entry.entry);
+        }
         int taken = 0;
         for (const auto& [where, entries] : lists) {
             const int n = ngvr->AddToList(kPatch, where.first.c_str(), where.second.c_str(), entries.c_str());
