@@ -1969,7 +1969,8 @@ namespace ngvr::grab
                 // Either way it's set: what it's been told last may be the top speed, pressing it into the floor, and that would go with it.
                 m::Vec3 spin{};
                 if (a_throw && !held.pulling) {
-                    v = ThrowOf(held.recent.Velocity(s.grabThrowSeconds), s.grabThrowScale, s.grabThrowMost * kHavokPerUnit);
+                    // [Grab] bThrowLikeGrenades: [Throw] fStrength, the grenades' multiplier, in place of fThrowScale.
+                    v = ThrowOf(held.recent.Velocity(s.grabThrowSeconds), s.grabThrowLikeGrenades ? s.throwStrength : s.grabThrowScale, s.grabThrowMost * kHavokPerUnit);
                     // HIGGS's spin (row 13): a share of it, cut so the centre of mass goes round the palm no faster than fThrowSpinMost.
                     const float turn = m::Length(held.spin);
                     float across = 0;
