@@ -3176,6 +3176,30 @@ then in the file, though no section was unfolded: Debug, aimed at, is the last h
 players' keys in both. batch-437 after all six: dvr2 (the trimmed repo INI) against cfgr1 and dvu1 (the user's INI) against cfgu1 differ only by that new line, no warnings. The user's installed INI wasn't touched: it still has every key, which works as
 before.
 
+**The second fix-switch pass, 28 November (8b94da0, bad0db0, ff8017e).** The user: "do another pass to remove configurable settings
+that no user would ever set to anything else (i.e. bug fix settings)". 55 more went to NGVR-dev.ini (350 to 405), the list in
+bad0db0's message and `shots/work/s1112/fixkeys-2026-11-28.txt`: 52 switches whose 0 brings back a crash, a hang, something drawn
+twice or in the wrong place, or a press read wrong, and three numbers only two of them use. How they were picked: all 220 switches
+NGVR.ini ships on were read for what 0 does; kept were those whose other value is the flat game's own way, a look, a comfort or speed
+trade (bDisableTAA, bPhysicsStepPerFrame, bBenchQuickExit, bFastOccluderFill and the like), in doubt, or named by the menu
+(Hands.bArmSmoothBlends, in MenuLogic.h's kRelations: MenuTests failed on the first try), by an open play-test question
+(Grab.bThrowFromPlayer) or by kept settings' comments as their own explanation (Grab fLandPartingSeconds, bSeatByMesh). The user's INI
+sets none of the 55 to anything else. Hands.bUntrackedAtSide stays with its five tunings.
+
+Moving them showed an older fault: a comment applies to every setting after it until a blank line, so a key inserted with its
+comment into a group took the group's later settings, and the menu showed the newcomer's help for them. 8b94da0 put 27 back first:
+the 12 sMenu* buttons under bMenuLayout (they showed bSplashAnyButton's), Reload fTapSeconds under sEject (bEjectKeepsPress's), Grab's
+eight fPullArcShare/fPullCatch*/fPullAim* under iPullMode (bFlickUndamped's) and the six fYank* under bYank (bYankUndamped's). Others
+like it may remain where no move has split a group: inisplit.py's split-group check finds them only for the keys it moves.
+
+Proof. NGVR-dev.ini isn't read in play, so a moved key takes its code default: batch-1682's fxb0 ran the repo INI without the 55
+(NGVR-dev.ini not yet holding them), each logged "(default)", and every config line matched fxa0 (the repo INI as it was).
+Pipboy fTapeShowCm, added after that run, is 3.0f in Config.h and 3 in the file. Batch-1683 after the move: fxc0 (the trimmed repo
+INI) and fxv0 (the user's) logged the same 1889 and 2044 config lines as fxa0 and fxu0, with the same warnings; the menu on the
+user's INI listed 1635 settings with "408 developers' setting(s) left off" (fxm0) and 2043 with bShowDevSettings (fxm1), 408 apart
+(the build had three uncommitted trace keys too). The user's installed INI wasn't changed by the pass: its copies of the 55 still
+work, off the menu.
+
 ### MCM tab in NGVR's settings menu (`Mcm.cpp`, `McmLogic.h`, `Menu.cpp`, `[Menu] bMcm`)
 
 The user, 2026-11-13: "Add an mcm-compatible reader to the config menu (hold both sticks menu) which reads mcm config and allows the user to config from that same menu in a new tab".
