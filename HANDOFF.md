@@ -3395,8 +3395,10 @@ the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsm
   the Ranger Sequoia draws nothing (0 shapes: its receiver's mesh isn't found). It took one gun per name, so the second sweep
   (batch-1742, wsy0-1, `sweep2.py`, sweep2.json) built the 46 gun records it skipped: Combined Arms' leveled-list and cheat-chest
   copies of its guns (each a record of its own: the AUG an NPC drops isn't the AUG the cheat chest holds), the LAER's Institute,
-  Railroad and worn copies, the SA58s, WE2's legendary Grenade Launcher. Nine are copies of guns the patch takes by hand; the rest
-  were by hand already or are tube-fed. The leveled-list M82A1 wasn't measured in its 5 s.
+  Railroad and worn copies, the SA58s, WE2's legendary Grenade Launcher. Eight are copies of guns the patch takes by hand (four
+  magazine guns, three LAERs, the Grenade Launcher); the rest were by hand already or are tube-fed. The leveled-list M82A1 wasn't
+  measured in its 5 s. A LeveledList_ row is one roll of its parts: built four times the leveled-list AUG rolled 30, 25, 60 and 60
+  rounds, the 25 with no P-Mag, on sMagazineWithoutPlug, a magazine taken (wll0).
 - **Sample of the 92 by hand** (wpk1-6): WE2's AK-47 and H&K USP, Combined Arms' G36 and the MK18 each ejected, seated from below,
   racked by the off trigger and fired, with no patch entry. The AK's first seat line (wpk2) was logged before tc2.sh pitched the head
   (it sets PITCH at STILL): its place was 18 cm off, the magazine stopped at the mouth; the line after the pitch seated it (wpk6).
@@ -3430,12 +3432,15 @@ the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsm
   Kids Rocket Launcher, Red Rocket Launcher and Bean Baller on the Missile Launcher's, the Meloncider on the Broadsider's, the
   L.A.E.P. on the Laser Gun's. Each follows its twin's sAmmoModelWeapons, sGateShifts or sCellWeapons entry. The Bean Baller's
   four-tube MissileMag holds 9 baseballs; it's given one a load, as the Missile Launcher and the Broadsider are (wbb4; with :all one
-  load filled it to 9, wbb5). Its gate line placed the palm 12 units low for the ball (wbb0, wbb2): the hand went between them.
+  load filled it to 9, wbb5). wbb0 and wbb2 missed: their gate line was logged before tc2.sh pitched the head; the line after it
+  (13.5 right, 23.4 up, 75.5 forward) is where the ball went in.
 - **Break actions** (f395844, 38c7a3e). WE2's Grenade Launcher, its legendary copy and WE2's Pipe learned a break action from the
   game's reload (wlb0): WeaponMagazine turning 55 degrees about x, as the Double-Barrel Shotgun's x:55, the shell ShotgunShellL:1.
   The patch gives that sBreech.
 - **Hammers** (1f45ecd). The six revolvers use the .44's animations (Anims44) and each has the .44's hammer, WeaponExtra1 with a
-  hammer shape under it (whm0). They follow the .44 on sHammerWeapons.
+  hammer shape under it (whm0). They follow the .44 on sHammerWeapons. The whole cycle is measured on the Colt Python only (whm2,
+  whm3); for the other five the hammer is found, the cycle inferred. On the repo's NGVR.ini (bHammers 0, the .44 on the list, so
+  the six given) the Colt Python fires as the game has it, the same with the patch off (wnh1, wnh2).
 - **WE2's Gatling** keeps the game's reload: its WeaponMagazine holds a LaserRifleMicrofusionCell shape only, and the drum drawn on its
   side isn't under it (wmn0: that cell taken, the drum stayed on the gun).
 - **The API** (299c020, f91bad8, `docs/API.md`, `api/NGVR_API.h`, `src/Api.cpp`, `src/ApiLogic.h`): `NGVRAPI_GetApi` gives
@@ -3486,8 +3491,10 @@ the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsm
 | wbr1 | Grenade Launcher and Pipe as installed: open, a shell in, shut, fire | in 5.4 and 5.3 cm off, 1 to 0 | measured |
 | whm0 | the six revolvers on the run's sHammerWeapons | each "its hammer falls with each shot and is cocked by hand" | measured |
 | whm2, whm3 | the Colt Python's hammer: the run's list, then as installed | a shot leaves it down, the trigger clicks, the left grip cocks it 1.2 cm off, 6 to 5 | measured |
-| wsy0-1 | the second sweep, 46 records | 9 copies of patched guns on the game's reload | measured |
-| wcp0 | the nine copies as installed | each by hand: AUGs and Desert Eagles took a magazine, LAERs a cell, the Grenade Launcher opened | measured |
+| wsy0-1 | the second sweep, 46 records | 8 copies of patched guns on the game's reload | measured |
+| wll0 | the leveled-list AUG built four times | 30, 25, 60, 60; the 25 roll no P-Mag, on sMagazineWithoutPlug, a magazine taken | measured |
+| wcp0 | the eight copies as installed | each by hand: AUGs and Desert Eagles took a magazine, LAERs a cell, the Grenade Launcher opened | measured |
+| wnh1, wnh2 | the Colt Python on the repo's NGVR.ini, four pulls: the patch on, off | 005/093 on the HUD both; no hammer line | measured |
 | wbb4-6 | the Bean Baller: the run's list, :all, as installed | a ball in 8.4 cm off, count 1, fired; :all 9; as installed twice 1 to 0 | measured |
 | wpk2-6 | four of the 92 with a P-Mag, no patch entry: whole reload | USP 15 to 13, G36 30 to 28, MK18 30 to 28, AK-47 29 to 27 (wpk6) | measured |
 | | the other 88 of the 92 reloaded by hand | parts found only | not proven |
