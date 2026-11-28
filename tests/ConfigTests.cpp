@@ -114,6 +114,16 @@ int main()
         }
         CHECK(dev.entries.size() == std::size(kDevKeys));
     }
+    {   // UnreadKeys: a key under the wrong section names where it is; one nowhere, nothing; a read one isn't listed
+        Values uv;
+        uv.parse("[Melee]\nbLog=1\nbTargetingLock=1\nbNoSuch=0\n[Scope]\nbEnabled=1\n");
+        std::vector<Record> urecs{ { "Melee", "bLog" }, { "Scope", "bTargetingLock" }, { "Grab", "bEnabled" }, { "Throw", "bEnabled" } };
+        const auto u = UnreadKeys(uv, urecs);
+        CHECK(u.size() == 3);
+        CHECK(u[0].name == "melee.bnosuch" && u[0].elsewhere.empty());
+        CHECK(u[1].name == "melee.btargetinglock" && u[1].elsewhere == "[Scope] bTargetingLock");
+        CHECK(u[2].name == "scope.benabled" && u[2].elsewhere.empty());   // two sections have it: neither named
+    }
     std::puts("ConfigTests: ok");
     return 0;
 }

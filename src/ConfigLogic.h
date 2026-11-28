@@ -282,4 +282,30 @@ namespace ngvr::config
         const Values&       m_values;
         std::vector<Record> m_records;
     };
+
+    // A line in the file that no setting read: "section.key" as the file has it (lower case), and where a setting of that name is, as
+    // "[Section] key", when only one section has it; empty when none does or several do (bLog, bEnabled). The 28 November play: bTargetingLock=1 put under [Melee] did nothing, said nowhere.
+    struct Unread
+    {
+        std::string name, elsewhere;
+    };
+
+    inline std::vector<Unread> UnreadKeys(const Values& a_values, const std::vector<Record>& a_records)
+    {
+        std::vector<Unread> out;
+        for (const auto& [name, value] : a_values.entries) {
+            const auto dot = name.rfind('.');   // a section may hold dots (HandHud.Health), a key never does
+            const std::string_view section = std::string_view(name).substr(0, dot == std::string::npos ? 0 : dot);
+            const std::string_view key = dot == std::string::npos ? std::string_view(name) : std::string_view(name).substr(dot + 1);
+            const auto same = [&](const Record& r) { return lower(r.section) == section && lower(r.key) == key; };
+            if (std::any_of(a_records.begin(), a_records.end(), same)) continue;
+            Unread u{ name, {} };
+            int found = 0;
+            for (const auto& r : a_records)
+                if (lower(r.key) == key && (found == 0 || u.elsewhere != "[" + r.section + "] " + r.key)) { ++found; u.elsewhere = "[" + r.section + "] " + r.key; }
+            if (found != 1) u.elsewhere.clear();
+            out.push_back(std::move(u));
+        }
+        return out;
+    }
 }

@@ -2053,6 +2053,12 @@ namespace ngvr
             if (std::none_of(records.begin(), records.end(), [&](const config::Record& r) { return Named(r, name.substr(0, dot), name.substr(dot + 1)); }))
                 REX::WARN("config: {} is listed as read at load, but there's no such setting", name);
         }
+        // A key under the wrong section, or misspelt, is read by nothing: said, with where it belongs if it's anywhere.
+        for (const auto& u : config::UnreadKeys(values, records)) {
+            const auto dot = u.name.rfind('.');
+            if (u.elsewhere.empty()) REX::WARN("config: [{}] {} in the file isn't a setting: nothing reads it", u.name.substr(0, dot), u.name.substr(dot + 1));
+            else REX::WARN("config: [{}] {} in the file isn't a setting there, so nothing reads it; {} is the one", u.name.substr(0, dot), u.name.substr(dot + 1), u.elsewhere);
+        }
         for (const auto name : config::kDevKeys) {
             const auto dot = name.rfind('.');   // a section may hold dots (HandHud.Health), a key never does
             if (std::none_of(records.begin(), records.end(), [&](const config::Record& r) { return Named(r, name.substr(0, dot), name.substr(dot + 1)); }))
