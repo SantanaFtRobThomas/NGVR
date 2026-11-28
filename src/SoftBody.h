@@ -7,8 +7,9 @@ namespace ngvr::softbody
 {
     // After a blow of NGVR's, on the game thread: the Havok body the weapon touched (0x7FFFFFFF: not known) and where, in game units, the
     // swing's direction, and the blow's damage. The reaction starts on the next Update. With [Melee] bLog, the body is logged for two
-    // seconds whether bSoftBody is on or not, so the two can be compared.
-    void Struck(RE::Actor* a_actor, std::uint32_t a_body, const math::Vec3& a_point, const math::Vec3& a_along, float a_damage);
+    // seconds whether bSoftBody is on or not, so the two can be compared. a_scale, 0 or more: the push's scale given, not the damage's
+    // ([Grab] bThrownPushes, by a thrown thing's momentum).
+    void Struck(RE::Actor* a_actor, std::uint32_t a_body, const math::Vec3& a_point, const math::Vec3& a_along, float a_damage, float a_scale = -1);
 
     // Each frame, on the game thread.
     void Update();

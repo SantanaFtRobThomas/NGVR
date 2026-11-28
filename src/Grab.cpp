@@ -480,6 +480,7 @@ namespace ngvr::grab
             m::Vec3              v, at;
             float                from = 0, until = 0, quietUntil = 0;   // from: the let-go
             bool                 hurt = false;   // [Grab] bThrownHurts: it's hit someone, by this or by the game's own
+            bool                 pushed = false; // [Grab] bThrownPushes: it's pushed someone's body part
         };
         std::vector<Landing>   g_landing;
 
@@ -1587,7 +1588,7 @@ namespace ngvr::grab
         };
         HurtLog g_hurtLog;
 
-        // [Grab] bThrownHurts: whom a landing the ray didn't name struck. The ray goes from the thing's centre, and a typewriter strikes a
+        // [Grab] bThrownHurts and bThrownPushes: whom a landing the ray didn't name struck. The ray goes from the thing's centre, and a typewriter strikes a
         // capsule with a corner its centre passes by (trs2: the raider pushed 57 units back, no landing on him), or meets the head
         // (lpt5: at z 122, its way changed 0.93 across and 0.92 up). Someone living whose upright body the thing's centre is within its
         // size of, and whom its change of way across the ground points away from. Low by their feet, at least as much across as up: the
@@ -1729,13 +1730,14 @@ namespace ngvr::grab
         void WatchLandings(RE::hknpBSWorld* a_world, RE::PlayerCharacter* a_me, float a_now, float a_dt)
         {
             const auto& s = GetSettings();
+            constexpr float kLeastPush = 0.05f;   // bThrownPushes: a blow's push times this, or nothing
             for (auto it = g_landing.begin(); it != g_landing.end();) {
                 auto& l = *it;
                 // Still its reference's own body. A freed slot can keep its id and shape: a lunch box's destruction swapped its body out
                 // and the watcher read a freed motion (brk1, a crash 1.5 s after the damage).
                 const auto self = l.ref.get();
                 const bool held = g_held[0].body == l.body || g_held[1].body == l.body;
-                if (!(s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts) || a_now > l.until || held || !self || self->IsDeleted() || BodyIdOf(a_world, self.get()) != l.body) {
+                if (!(s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts || s.grabThrownPushes) || a_now > l.until || held || !self || self->IsDeleted() || BodyIdOf(a_world, self.get()) != l.body) {
                     if (s.grabLog && a_now <= l.until)
                         REX::INFO("grab: body {} no longer watched for landings: {}", l.body, held ? "held again" : !self || self->IsDeleted() ? "its reference gone" : "its reference's body changed");
                     it = g_landing.erase(it);
@@ -1749,10 +1751,11 @@ namespace ngvr::grab
                 }
                 const auto* const motion = MotionOf(a_world, *body);
                 const m::Vec3 v = VelocityOf(motion);
-                // bThrownHurts looks at every landing till the throw's hurt someone: let go, the palm kicks a thing as it parts, a landing
-                // that would keep the one on someone 0.05 to 0.19 s later quiet (trl3, trf1).
+                // bThrownHurts and bThrownPushes look at every landing till the throw's met someone: let go, the palm kicks a thing as it
+                // parts, a landing that would keep the one on someone 0.05 to 0.19 s later quiet (trl3, trf1).
                 const bool quiet = a_now < l.quietUntil;
-                const bool changed = (!quiet || (s.grabThrownHurts && !l.hurt)) && Landed(l.v, v, s.grabLandChange);
+                const bool forSomeone = (s.grabThrownHurts && !l.hurt) || (s.grabThrownPushes && !l.pushed);
+                const bool changed = (!quiet || forSomeone) && Landed(l.v, v, s.grabLandChange);
                 const auto hit = changed ? LandedOn(l, a_dt) : rays::Hit{};
                 // [Grab] fLandPartingSeconds: the palm kicks a thing as it parts, 3 to 28 ms after the let-go in mid-air with nothing under
                 // the ray. Taken as a landing, bThrownBreaks damaged the thing as it left the hand and ended the watch, so its real landing
@@ -1771,7 +1774,7 @@ namespace ngvr::grab
                     const float speed = m::Length(m::Sub(l.v, other));
                     const m::Vec3 at = m::Scale(CentreOf(motion), 1.0f / kHavokPerUnit);
                     // bThrownHurts: whom the ray missed but the thing struck, as someone for the noise and the breaking too (lpt3 made both).
-                    const auto struck = s.grabThrownHurts && !l.hurt && !onHand && !onSomeone ? Struck(a_me, l, v, at) : RE::NiPointer<RE::Actor>{};
+                    const auto struck = forSomeone && !onHand && !onSomeone ? Struck(a_me, l, v, at) : RE::NiPointer<RE::Actor>{};
                     const bool bySomeone = onSomeone || struck;
                     const int level = higgs::SoundLevelByMass(l.kg, s.grabNoiseSilentKg, s.grabNoiseNormalKg, s.grabNoiseLoudKg);
                     const bool noise = !quiet && s.grabThrownNoise && !bySomeone && !onHand && speed >= s.grabNoiseLeastSpeed && a_me->currentProcess;
@@ -1780,7 +1783,7 @@ namespace ngvr::grab
                             l.body, l.kg, speed, l.v.x, l.v.y, l.v.z, v.x, v.y, v.z, at.x, at.y, at.z,
                             hit.hit ? std::format("layer {} body {}", hit.layer, hit.body) : std::string{ "nothing the ray found" },
                             onRef ? std::format(", {:08X}", onRef->GetFormID()) : std::string{}, onSomeone ? ", someone: no noise" : onHand ? ", a hand: no noise" : "",
-                            quiet ? " (inside the quiet time: for bThrownHurts only)" : "");
+                            quiet ? " (inside the quiet time: for bThrownHurts and bThrownPushes only)" : "");
                     }
                     if (noise) {
                         const auto ref = l.ref.get();
@@ -1799,6 +1802,20 @@ namespace ngvr::grab
                                 l.body, struck->GetFormID(), v.x - l.v.x, v.y - l.v.y, v.z - l.v.z);
                             l.hurt = Hurt(a_me, struck.get(), self.get(), l, {}, m::Length(l.v), at);
                         }
+                    }
+                    // [Grab] bThrownPushes: the body part it met is pushed along its way, as a blow's is with [Melee] bSoftBody, by its momentum:
+                    // fPushMomentum kilograms metres a second pushes as a blow of fSoftBodyDamageRef. Once a throw.
+                    if (s.grabThrownPushes && !l.pushed && !onHand && (onSomeone || struck)) {
+                        auto* const them = onSomeone ? onRef->As<RE::Actor>() : struck.get();
+                        const float way = m::Length(l.v);
+                        const float momentum = l.kg * way;
+                        const float scale = s.grabPushMomentum > 0 ? std::min(momentum / s.grabPushMomentum, s.softBodyMostScale) : 0.0f;
+                        l.pushed = true;
+                        if (s.grabLog)
+                            REX::INFO("grab: body {} ({:.2f} kg at {:.2f} m/s) pushes {:08X}{}: x{:.2f} of a blow's push ([Grab] bThrownPushes){}", l.body, l.kg, way, them->GetFormID(),
+                                onSomeone ? "" : ", struck", scale, !s.softBody ? ", but [Melee] bSoftBody is off" : scale < kLeastPush ? ", too little to give" : "");
+                        if (scale >= kLeastPush && way > 1e-4f)
+                            softbody::Struck(them, onSomeone ? hit.body : kNoBody, at, m::Scale(l.v, 1.0f / way), 0, scale);
                     }
                     // bThrownBreaks: HIGGS's rule. What it lands on is damaged if this is at least as heavy (a static reads as too heavy to
                     // lift), and this always is. What it lands on isn't this: the ray started past it.
@@ -1976,7 +1993,7 @@ namespace ngvr::grab
                 g_letAt[a_side] = a_now;
                 g_leaving.push_back({ held.body, held.shape, held.filter, held.ourFilter, a_now + s.grabLeaveSeconds, true });
                 REX::INFO("grab: hand {} let go of body {}{}, at {:.0f} units a second", a_side, held.body, a_throw ? "" : ", no throw", m::Length(v) / kHavokPerUnit);
-                if (s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts) WatchLanding(a_world, held, v, a_now);
+                if (s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts || s.grabThrownPushes) WatchLanding(a_world, held, v, a_now);
             }
             held = {};
         }

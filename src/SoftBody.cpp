@@ -253,6 +253,7 @@ namespace ngvr::softbody
             std::uint32_t form = 0, body = kNoBody;
             m::Vec3       point{}, along{};
             float         damage = 0;
+            float         scale = -1;   // the push's, given; below 0 from the damage
             int           tries = 0;
         };
         std::vector<Pending> g_pending;   // the game thread's
@@ -867,7 +868,7 @@ namespace ngvr::softbody
                 if (p.id == a_blow.body) { struck = p.id; break; }
                 if (const float d = m::Length(m::Sub(p.at, point)); d < nearest) { nearest = d; struck = p.id; }
             }
-            const float scale = drs::PushScale(a_blow.damage, s.softBodyDamageRef, s.softBodyLeastScale, s.softBodyMostScale);
+            const float scale = a_blow.scale >= 0 ? a_blow.scale : drs::PushScale(a_blow.damage, s.softBodyDamageRef, s.softBodyLeastScale, s.softBodyMostScale);
             int pushed = 0;
             for (const auto& p : parts) {
                 const float speed = drs::PushSpeed(drs::JointsBetween(tree, struck, p.id), s.softBodyHitPush, s.softBodyNearPush) * scale;
@@ -1116,7 +1117,7 @@ namespace ngvr::softbody
         }
     }
 
-    void Struck(RE::Actor* a_actor, std::uint32_t a_body, const math::Vec3& a_point, const math::Vec3& a_along, float a_damage)
+    void Struck(RE::Actor* a_actor, std::uint32_t a_body, const math::Vec3& a_point, const math::Vec3& a_along, float a_damage, float a_scale)
     {
         if (!a_actor) return;
         const auto& s = GetSettings();
@@ -1143,7 +1144,7 @@ namespace ngvr::softbody
             if (std::none_of(g_after.begin(), g_after.end(), [&](const After& a_a) { return a_a.form == a_actor->GetFormID(); })) g_after.push_back({ a_actor->GetFormID(), Now(), 15 });
         }
         if (!s.softBody || !g_installed || m::Length(a_along) < 0.5f) return;
-        g_pending.push_back({ a_actor->GetFormID(), a_body, a_point, a_along, a_damage, 0 });
+        g_pending.push_back({ a_actor->GetFormID(), a_body, a_point, a_along, a_damage, a_scale, 0 });
     }
 
     namespace
