@@ -331,7 +331,10 @@ namespace ngvr::reload
         bool LearnedBreech(const std::string& a_key, BreechRecord& a_out)
         {
             std::string text;
-            if (a_key.empty() || !hands::SavedBreech(a_key, text)) return false;
+            bool fromPatch = false;
+            if (a_key.empty() || !hands::SavedBreech(a_key, text, &fromPatch)) return false;
+            // A compatibility patch's sBreech gives way to the gun's sBreechWeapons entry, as the player's files win over a patch (Api.cpp).
+            if (Opening listed; fromPatch && OpeningOf(GetSettings().reloadBreechWeapons, a_key, listed)) return false;
             if (ParseBreech(text, a_out)) return true;
             REX::WARN("reload: '{}': its sBreech in NGVR-Weapons.ini doesn't read: {}", a_key, text);
             return false;

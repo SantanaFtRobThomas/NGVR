@@ -17,7 +17,7 @@ call works too: NGVR reads its settings again at once, from memory, keeping any 
 | Call | What it does | The player's files |
 |---|---|---|
 | `AddToList(patch, section, key, entries)` | Adds comma-separated entries to one of NGVR.ini's lists of guns. | Where NGVR.ini (or the default) has an entry for the same gun, the patch's is left out. Most list readers take a gun's first entry, `sCovers` and the per-gun numbers its last; leaving it out makes the player's win under both. |
-| `SetWeaponValue(patch, weapon, key, value)` | A weapon's value in NGVR-Weapons.ini's form. | Used only where that file has no such key for the weapon. Never written into it; the player's adjust mode saves over it. |
+| `SetWeaponValue(patch, weapon, key, value)` | A weapon's value in NGVR-Weapons.ini's form. | Used only where that file has no such key for the weapon. Never written into it; the player's adjust mode saves over it. A patch's sBreech gives way to the gun's [Reload] sBreechWeapons entry. |
 
 The lists a patch may add to (`src/ApiLogic.h` kListKeys):
 
@@ -28,7 +28,7 @@ The lists a patch may add to (`src/ApiLogic.h` kListKeys):
 - [Hands] sTwoHandGrips
 - [Melee] sStabWeapons
 - [Game] sWeaponKeywords: an entry is per gun and keyword, so a patch's `gun+keyword` is left out only where the player has an
-  entry for that gun and that keyword.
+  entry for that gun and that keyword. NGVR applies this list once, as the game's data is ready: give it at kPostLoad, not later.
 
 [Reload] sGunSounds isn't one: its entries are split by `|`, which `plugin|id` holds too.
 

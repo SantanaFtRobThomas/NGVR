@@ -3511,8 +3511,9 @@ namespace ngvr::hands
         return true;
     }
 
-    bool SavedBreech(const std::string& a_key, std::string& a_text)
+    bool SavedBreech(const std::string& a_key, std::string& a_text, bool* a_fromPatch)
     {
+        if (a_fromPatch) *a_fromPatch = false;
         {
             std::scoped_lock l(g_breechMutex);
             if (const auto it = g_savedBreeches.find(a_key); it != g_savedBreeches.end()) { a_text = it->second; return true; }
@@ -3521,6 +3522,7 @@ namespace ngvr::hands
         auto patched = api::WeaponValue(a_key, "sBreech");
         if (patched.empty()) return false;
         a_text = std::move(patched);
+        if (a_fromPatch) *a_fromPatch = true;
         return true;
     }
 

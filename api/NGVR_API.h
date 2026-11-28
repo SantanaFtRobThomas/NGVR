@@ -37,15 +37,18 @@ extern "C" {
         // sBreechWeapons, sHammerWeapons, sSingleWeapons, sBoltFedWeapons, sCellWeapons, sCovers, sWellMouths, sCapacities,
         // sMagazineWays, sMagazineWithoutPlug, sGateNearGun, sGateShifts, sNearEnoughWeapons, sCrankWeapons, sAmmoModelWeapons,
         // sGameCountWeapons, sGraphEvents, sNoExtraRoundAmmo; [Scope] sEyepieces; [Hands] sTwoHandGrips; [Melee] sStabWeapons;
-        // [Game] sWeaponKeywords. They go before the INI's own entries, so the player's entry for the same gun counts. Returns how many
-        // entries it took (one not starting with plugin|id is left out and logged), or -1 for a setting that isn't one of these lists
-        // or a patch the player turned off.
+        // [Game] sWeaponKeywords. Where NGVR.ini (or NGVR's default) has an entry for the same gun, the patch's is left out, so the
+        // player's counts; in sWeaponKeywords, for the same gun and keyword. sWeaponKeywords is applied once, as the game's data is
+        // ready, so give it at kPostLoad. Returns how many entries it took (one not starting with plugin|id is left out and logged), or
+        // -1 for a setting that isn't one of these lists or a patch the player turned off.
         int (*AddToList)(const char* a_patch, const char* a_section, const char* a_key, const char* a_entries);
 
-        // A weapon's setting in NGVR-Weapons.ini's form (sGrip, sMagazine, sRound, sBreech, sMagazineRight, sMagazineFingers,
-        // sMagazineFingersRight, sSwungHold, sThrowHold), used where the player's file has none for that weapon and key, and never
-        // written into it: the player's adjust mode saves over it. A later call from the same patch replaces its value. Returns false
-        // for a key that isn't one of these, a weapon that isn't plugin|id, or a patch the player turned off.
+        // A weapon's setting in NGVR-Weapons.ini's form: sGrip, sBreech, sSwungHold, sThrowHold, sThrowFingers, sThrowThumb, and
+        // sMagazine and sRound with magpose's others of theirs (sMagazineRight, sMagazineFingers, sRoundFingersRight..., each with a
+        // ".plugin|id" magazine mod after it or not). Used where the player's file has none for that weapon and key, and never written
+        // into it: the player's adjust mode saves over it. An sBreech gives way to the gun's [Reload] sBreechWeapons entry. A later call
+        // from the same patch replaces its value. Returns false for a key that isn't one of these, a weapon that isn't plugin|id, or a
+        // patch the player turned off.
         bool (*SetWeaponValue)(const char* a_patch, const char* a_weapon, const char* a_key, const char* a_value);
     };
 
