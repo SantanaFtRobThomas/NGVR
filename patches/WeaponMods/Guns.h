@@ -62,6 +62,10 @@ namespace ngvr_weaponmods
     // gate or the well and fired: Atomic Annie empty to 80 (:all) and 79 after the shot, the three launchers 1 then 0, the L.A.E.P.
     // seated 2.0 cm off with 30 (wtl0). Not the Bean Baller: the Missile Launcher's nodes, but a four-tube MissileMag where the
     // Missile Launcher's rocket is, 9 rounds, not tried.
+    // The six revolvers kWeaponValues opens use the .44's animations (Anims44), which thumb the hammer back after each shot as the .44's
+    // do, and each has the .44's hammer node, WeaponExtra1 with a hammer under it (whm0): so they follow the .44 on sHammerWeapons. The
+    // Colt Python on it: loaded by hand, a shot left the hammer down, the trigger then only clicked, the left grip took the hammer 1.2 cm
+    // from it and cocked it, and it fired again, 6 to 5 (whm2).
     struct Following
     {
         ListEntry   entry;
@@ -70,7 +74,7 @@ namespace ngvr_weaponmods
         const char* like;       // the game's gun, plugin|id
         const char* likeName;
     };
-    inline constexpr std::array<Following, 15> kFollowing{ {
+    inline constexpr std::array<Following, 21> kFollowing{ {
         { { "Reload", "sCellWeapons", "laer.esp|000f99:FusionCell", "LAER" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|00cf52:FusionCell", "LAERiachi" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|0082e4:FusionCell", "29F2 Tempest" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
@@ -86,6 +90,12 @@ namespace ngvr_weaponmods
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08a53f:WeaponMagazineChild1", "Meloncider" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|0fd11b", "the Broadsider" },
         { { "Reload", "sGateShifts", "weaponsmith extended 2.esp|08a53f:0/-12/9", "Meloncider" }, "Reload", "sGateShifts", "fallout4.esm|0fd11b", "the Broadsider" },
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|08abe9:LaserRifleMicrofusionCell:x", "L.A.E.P." }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
+        { { "Reload", "sHammerWeapons", "weaponsmith extended 2.esp|087ffd", "Mysterious Magnum" }, "Reload", "sHammerWeapons", "fallout4.esm|0ce97d", "the .44" },
+        { { "Reload", "sHammerWeapons", "weaponsmith extended 2.esp|088059", "Rhino M1" }, "Reload", "sHammerWeapons", "fallout4.esm|0ce97d", "the .44" },
+        { { "Reload", "sHammerWeapons", "weaponsmith extended 2.esp|088116", "That Gun" }, "Reload", "sHammerWeapons", "fallout4.esm|0ce97d", "the .44" },
+        { { "Reload", "sHammerWeapons", "weaponsmith extended 2.esp|088454", "M2019 PKD Detective Special" }, "Reload", "sHammerWeapons", "fallout4.esm|0ce97d", "the .44" },
+        { { "Reload", "sHammerWeapons", "weaponsmith extended 2.esp|089d70", "Colt Python" }, "Reload", "sHammerWeapons", "fallout4.esm|0ce97d", "the .44" },
+        { { "Reload", "sHammerWeapons", "weaponsmith extended 2.esp|08ac53", "Remington 1858" }, "Reload", "sHammerWeapons", "fallout4.esm|0ce97d", "the .44" },
     } };
 
     // NGVR-Weapons.ini's sBreech: how each revolver opens, as [Reload] bLearnBreeches learned it from the game's own reload (batch-1700,
