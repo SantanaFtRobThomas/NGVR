@@ -1328,6 +1328,7 @@ namespace ngvr
             s.workshopEnterHoldSeconds = std::clamp(r.getFloat("Workshop", "fEnterHoldSeconds", s.workshopEnterHoldSeconds), 0.1f, 5.0f);
             s.workshopTwoModes = r.getBool("Workshop", "bTwoModes", s.workshopTwoModes);
             s.workshopPlaceOnPointing = r.getBool("Workshop", "bPlaceOnPointingTrigger", s.workshopPlaceOnPointing);
+            s.workshopOffTriggerWires = r.getBool("Workshop", "bOffTriggerWires", s.workshopOffTriggerWires);
             for (auto [key, out, fallback] : { std::tuple{ "sGeneralTapA", &s.workshopGeneralTapA, "scrap" }, std::tuple{ "sGeneralHoldA", &s.workshopGeneralHoldA, "store" } }) {
                 const auto name = r.getString("Workshop", key, fallback);
                 const auto action = workshop::PointedActionOf(name);

@@ -34,6 +34,8 @@ namespace ngvr::workshop
     bool GripMoveStick();
     // Workshop mode is on and something's held to place (a new piece or one taken to move), as of the last Update; any thread.
     bool Holding();
+    bool HoldingWire();   // what's held to place is a wire the game's Attach Wire began ([Workshop] bOffTriggerWires)
+    bool PointedTakesWire();   // in General, what's pointed at takes a wire's end, by the game's own test
     // Something's really held to place, not only pointed at: the game's placement item is also set while a placed thing is pointed at
     // (status NoEditItem, run wtr2), which Holding counts. As bNudge tells it (UpdateNudge), as of the last Update; any thread.
     bool Taken();

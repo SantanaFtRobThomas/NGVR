@@ -193,6 +193,19 @@ namespace ngvr
             n.onActivateIdle = n.offPicks;
             // On the panel, or on a terminal's monitor ([Terminal] bLaserOnMonitor), the laser's trigger is a click, not the pad's.
             n.laserHand = n.mouse ? s.laserHandAt : panel::ClickHand() >= 0 ? panel::ClickHand() : terminal::ClickHand();
+            // [Workshop] bOffTriggerWires: in bTwoModes' General the off hand's trigger is nothing's, and the off hand's upper button, the
+            // one play gives the pad's Y, is the modes' tap: the trigger is the pad's Y, the game's Attach Wire (ATTACH WIRE on its bar),
+            // pointed at something a wire goes to (the game's own test, Workshop.cpp). Elsewhere the workshop gives the pad's Y to the
+            // player's Jump: 83 units with nothing pointed at (wir1), 79 at a wooden floor (wir6). With a wire held, Carry, the game's
+            // Attach Wire again ends it on what's pointed at; the game's A does nothing to a wire (wir2), so the wire's trigger is the
+            // pad's Y even where bPlaceOnPointingTrigger=0 has the off trigger place.
+            if (s.workshopOffTriggerWires && two && !n.mouse) {
+                const int h = 1 - n.pointing;
+                const auto mode = workshop::CurrentTwoMode();
+                const bool wire = mode == workshop::TwoMode::Carry && workshop::HoldingWire();
+                const bool general = mode == workshop::TwoMode::General && workshop::PointedTakesWire();
+                if ((wire || (general && h != n.twoTrigger)) && h != n.laserHand && h != n.acceptHand) n.wireHand = h;
+            }
             // [Input] bMenuLayout: each control's own button in a menu, by its place, where a menu's context on the stack has it.
             if (s.menuLayout) {
                 for (int p = 0; p < 12; ++p) n.layout[p] = input::PadBitOf(s.menuMap[p]);
@@ -812,9 +825,10 @@ namespace ngvr
                 for (int h = 0; h < 2; ++h) {
                     const bool pulled = two && (a_f.hand[h].buttons & kTrigger) != 0;
                     if (pulled && !s_pulled[h]) {
-                        if (h == want) s_aUntil = now + std::chrono::milliseconds(120);
+                        if (h == want && h != routeNow.wireHand) s_aUntil = now + std::chrono::milliseconds(120);
                         REX::INFO("input: workshop {}: the {} trigger {}", workshop::TwoModeName(twoMode), h == pointing ? "pointing hand's" : "off hand's",
-                            h == want ? "taps A" : twoMode == workshop::TwoMode::General && h == pointing ? "does nothing, nothing pointed at" : "does nothing in this mode");
+                            h == routeNow.wireHand ? "presses the pad's Y, the game's Attach Wire ([Workshop] bOffTriggerWires)" : h == want ? "taps A"
+                            : twoMode == workshop::TwoMode::General && h == pointing ? "does nothing, nothing pointed at" : "does nothing in this mode");
                     }
                     s_pulled[h] = pulled;
                 }
@@ -833,6 +847,8 @@ namespace ngvr
                 }
                 if (!blocked && now < s_aUntil) press(kBtnA);
                 if (!blocked && now < s_bitUntil) press(s_bit);
+                // [Workshop] bOffTriggerWires: the pad's Y held while that trigger is (RouteLogic.h).
+                if (!blocked && routeNow.wireHand >= 0 && (a_f.hand[routeNow.wireHand].buttons & kTrigger) != 0) press(kBtnY);
             }
             // [Workshop] bOffHandBack: a tap of the off hand's upper button, let go before fLeaveHoldSeconds, is a tap of the pad's B while
             // something's held to place, the game's own way to put it back; nothing with nothing held. Held that long, it leaves workshop

@@ -103,10 +103,11 @@ namespace ngvr::route
         LooksNext,        // [Looks] bNextOnLeftGrip: in the looks menu the left grip is the pad's RT, the next preset
         GripTriggers,     // [Input] sGripTriggerMenus: in those menus the grips are the pad's LT and RT, the triggers off the pad
         TriggerPad,       // [Input] sTriggerPadMenus: in those menus (a video, the credits) both triggers press the menu's one button
+        WorkshopWire,     // [Workshop] bOffTriggerWires: with bTwoModes the off hand's trigger is the pad's Y, the game's Attach Wire
     };
     inline constexpr std::string_view kWhyNames[]{ "its setting", "bTriggerAccepts", "bPipboyYIsPadY", "the quick menu", "bTwoModes", "bOffHandBack",
         "bPowerArmorExitOffHand", "the laser's click", "the mouse mode", "bMenuLayout", "bNudgeBLeaves", "bFireCrit", "bEitherHand", "the lock (bVR)",
-        "bDoneOnRightGrip", "bNoFaceScreen", "bNextOnLeftGrip", "sGripTriggerMenus", "sTriggerPadMenus" };
+        "bDoneOnRightGrip", "bNoFaceScreen", "bNextOnLeftGrip", "sGripTriggerMenus", "sTriggerPadMenus", "bOffTriggerWires" };
 
     // What a press does. pad: the pad button a press sets (Input.cpp's bit): for an action, the pad button the game shows for it; for
     // the laser's click, the trigger whose byte Input.cpp then clears. nominal: the one its setting names. nearHead: [Input] fVatsNearHeadMetres, only for a press begun
@@ -155,6 +156,7 @@ namespace ngvr::route
         int  activateSlot = -1;    // the control set to Activate (-1: the pad's A)
         int  laserHand = -1;       // the laser's trigger is a click (panel::ClickHand, else terminal::ClickHand)
         int  nudgeLeaveHand = -1;  // [Workshop] bNudgeBLeaves: in workshop mode with nudge mode on, this hand's B switches it off
+        int  wireHand = -1;        // [Workshop] bOffTriggerWires: this hand's trigger is the pad's Y (the game's Attach Wire), -1 none
         bool vatsCrit = false;     // [VATS] bFireCrit: a lower button's press now arms a critical (vats::CritTakes)
         int  vatsCritHands = 2;    // [VATS] sCritHand: whose lower button that is, 1 the on hand's, 2 the off hand's, 3 both
         int  lockTurnHand = -1;    // [Lockpick] bVR with the lockpicking menu up: this hand's trigger turns the lock, -1 none
@@ -221,6 +223,9 @@ namespace ngvr::route
             if (a_n.twoModes && k == Kind::A && h == a_n.pointing) { x.pad = a_n.twoA; x.via = a_n.twoA ? Via::Pad : Via::None; x.why = Why::TwoModes; }
             if (a_n.offBack && k == Kind::B && h == off) { x.pad = a_n.offBackPutsBack ? kB : 0; x.via = a_n.offBackPutsBack ? Via::Pad : Via::Ngvr; x.why = Why::WorkshopBack; }
             if (k == Kind::B && h == a_n.nudgeLeaveHand) { x.pad = 0; x.via = Via::Ngvr; x.why = Why::NudgeLeave; }
+            // [Workshop] bOffTriggerWires: the pad's Y, which the game's workshop bar shows as ATTACH WIRE, where bTwoModes leaves that
+            // trigger nothing and has the button play gives Y. Not the VATS gate's: workshop mode has no VATS.
+            if (k == Kind::Trigger && h == a_n.wireHand) { x.pad = kY; x.via = Via::Pad; x.why = Why::WorkshopWire; x.nearHead = false; }
             // [VATS] bFireCrit: the lower button of the hand sCritHand names (the off hand's, X for the right-handed) arms the critical
             // (Input.cpp, vats::CritPress); the other's press is its own, as with the meter not full.
             if (crit) { x.pad = 0; x.via = Via::Ngvr; x.why = Why::VatsCrit; }

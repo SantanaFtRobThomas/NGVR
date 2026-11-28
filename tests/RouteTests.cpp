@@ -117,6 +117,24 @@ int main()
         u = RouteOf(n);
         CHECK(u[LT].pad == kA && u[RT].via == Via::None && u[RA].via == Via::None);
     }
+    // [Workshop] bOffTriggerWires: in General the off hand's trigger is the pad's Y, the game's Attach Wire, not the VATS gate's.
+    {
+        Now n = User();
+        n.twoModes = true;
+        n.pointing = 1;
+        n.twoTrigger = 1;
+        n.twoA = kX;
+        n.offBack = true;
+        n.wireHand = 0;
+        auto u = RouteOf(n);
+        CHECK(u[LT].via == Via::Pad && u[LT].pad == kY && u[LT].why == Why::WorkshopWire && !u[LT].nearHead);
+        CHECK(u[RT].via == Via::Pad && u[RT].pad == kA && u[RT].why == Why::TwoModes);   // the pointing hand's take-up stays
+        CHECK(SlotOfPad(u, kY) == LT);   // the hint's ATTACH WIRE finds the trigger
+        CHECK(std::string_view(kWhyNames[static_cast<int>(Why::WorkshopWire)]) == "bOffTriggerWires");
+        n.wireHand = -1;   // the setting off: nothing
+        u = RouteOf(n);
+        CHECK(u[LT].via == Via::None && SlotOfPad(u, kY) < 0);
+    }
     // Power armor, in play: the off hand's lower button is Activate's, as an action.
     {
         Now n = InPlay();

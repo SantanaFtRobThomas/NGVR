@@ -93,6 +93,8 @@ namespace ngvr::workshop
 
         std::atomic<bool> g_inMode{ false };
         std::atomic<bool> g_holding{ false };   // something's held to place, as of the last Update
+        std::atomic<bool> g_holdingWire{ false };   // and it's a wire (a bendable spline), one end on what the game's Attach Wire took
+        std::atomic<bool> g_takesWire{ false };     // or it's a thing a wire goes to (the game's PowerConnection keyword or actor value)
         std::atomic<bool> g_taken{ false };     // really held, not only pointed at, as of the last Update (UpdateNudge)
         std::mutex        g_heldNameMutex;
         std::string       g_heldName;           // what's held to place, by name, as of the last Update ([Workshop] bNudgeBox)
@@ -985,6 +987,8 @@ namespace ngvr::workshop
     bool StickRotates() { return g_inMode && g_holding && GetSettings().workshopStickRotates && !GetSettings().workshopTwoModes && (!GetSettings().workshopStickBrowses || g_browseGrip); }
     bool GripMoveStick() { return g_inMode && g_holding && GetSettings().workshopGripMoveStick && !GetSettings().workshopTwoModes && !g_nudging && !Adjusting(); }
     bool Holding() { return g_inMode && g_holding; }
+    bool HoldingWire() { return g_inMode && g_holding && g_holdingWire; }
+    bool PointedTakesWire() { return g_inMode && g_holding && g_takesWire; }
     bool Taken() { return g_inMode && g_taken; }
     std::string HeldName()
     {
@@ -1131,6 +1135,17 @@ namespace ngvr::workshop
             const auto* handle = RE::Workshop::GetPlacementItem();
             const auto held = handle ? handle->get() : RE::NiPointer<RE::TESObjectREFR>{};
             g_holding = g_inMode && held;
+            const auto* base = g_holding ? held->GetObjectReference() : nullptr;
+            g_holdingWire = base && base->GetFormType() == RE::ENUM_FORM_ID::kBNDS;
+            // [Workshop] bOffTriggerWires: in General the game's placement item is what's pointed at. Its own test for a wire's end
+            // (PowerUtils::ItemIsPowerConnection, 0x14038e380: the PowerConnection keyword, "a wire from the workshop can be connect to
+            // the item", or its actor value) says whether its Y attaches one there: pointed at a wooden floor its Y was the player's
+            // Jump (wir6, 79 units), at a generator a wire (wir2).
+            g_takesWire = g_holding && !g_holdingWire && RE::PowerUtils::ItemIsPowerConnection(held.get());
+            if (static bool s_said = false; GetSettings().workshopLog && g_takesWire.load() != s_said) {
+                s_said = g_takesWire;
+                REX::INFO("workshop: {} {} a wire ([Workshop] bOffTriggerWires)", NameOf(held.get()), s_said ? "takes" : "doesn't take");
+            }
             {
                 std::scoped_lock l(g_heldNameMutex);
                 g_heldName = g_holding ? NameOf(held.get()) : "";
