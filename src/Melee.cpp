@@ -4,6 +4,7 @@
 // now. A ray that ends on a living actor lands a blow through the game's own function, the one its hit frame calls for each target it finds, so damage, perks, sneak attacks,
 // crimes, hit reactions and sound all stay the game's.
 #include "Melee.h"
+#include "Aggression.h"
 #include "Block.h"
 
 #include "Camera.h"
@@ -107,6 +108,7 @@ namespace ngvr::melee
             auto* const bump = RE::TESForm::GetFormByEditorID<RE::BGSAction>(RE::BSFixedString("ActionBumpedInto"));
             const bool staggered = stagger && a_target->PerformAction(stagger, nullptr);
             const bool bumped = !staggered && bump && a_target->PerformAction(bump, RE::PlayerCharacter::GetSingleton());
+            if (staggered || bumped) aggression::Shoved(a_target);
             REX::INFO("melee: a shove on {:X} at {:.1f} m/s from heading {:.0f} deg, {:.2f} of a turn from its facing: {} ([Melee] bShove)", a_target->GetFormID(), a_speed / 70.0f,
                 heading * 180.0f / std::numbers::pi_v<float>, direction, staggered ? "staggered" : bumped ? "bumped, the stagger refused" : !stagger ? "no ActionStaggerStart" : "refused");
         }

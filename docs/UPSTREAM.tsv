@@ -71,3 +71,6 @@ src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	UpdateSpeedReductionAndStaminaDrai
 src/Melee.cpp	planck	src/main.cpp	e5f62cc	idea	UpdateActorShove, StaggerActor and ShouldShoveActor: a fast bare hand staggers someone, the stagger's direction and magnitude, the stamina cost, [Melee] bShove
 src/PlanckLogic.h	planck	src/main.cpp	e5f62cc	code	GetPhysicsDamage below the game's floors (ThrownDamage)
 src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	doClutterVsBipedCollisionDamage and ApplyPhysicsDamage: a thing the player threw hurts someone past lower floors (collisionDamageMinSpeedPlayerInflicted, collisionDamageMinMassPlayerInflicted in include/config.h), the player its aggressor, [Grab] bThrownHurts
+src/PlanckLogic.h	planck	src/main.cpp	e5f62cc	code	NPCData::StateUpdate's aggression: the moods, the counter's rise, decay and limit, the bump times (StepAggression)
+src/PlanckLogic.h	planck	include/config.h	e5f62cc	code	aggressionRequiredGrabTimeLow, aggressionRequiredGrabTimeHigh, aggressionRequiredGrabTimeAssault, aggressionMaxAccumulatedGrabTime, aggressionStopDelay, shoveAggressionImpact, ragdollAggressionImpact, aggressionBumpCooldownTime, aggressionStopCombatAlarmDistance
+src/Aggression.cpp	planck	src/main.cpp	e5f62cc	idea	NPCData::StateUpdate's actions: the bump (ActionBumpedInto), the assault alarm, StopCombatAlarm at a distance, [Grab] bAggression

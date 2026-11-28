@@ -15,6 +15,7 @@
 // At the end: keyframed, layer 8 (Biped), and the remove visitor (2230587). Without that the NPC never moves again.
 // bSoftBodyFitJoints: once enrolled, a skeleton sized away from 1 has its ragdoll's joints sized to it (SizeJoints below).
 #include "SoftBody.h"
+#include "Aggression.h"
 
 #include "CallSite.h"
 #include "HavokUtil.h"
@@ -1267,6 +1268,7 @@ namespace ngvr::softbody
             a_roomSpeed, s.grabYankMetresPerSecond);
         // PLANCK's RagdollActor: PushActorAway from the player with no force, the push being the yank's. Fallout 4's is the process's KnockExplosion.
         a_actor->currentProcess->KnockExplosion(a_actor, player->data.location, s.grabYankKnock);
+        aggression::KnockedDown(a_actor);
         std::erase_if(g_yanks, [&](const YankLeft& a_y) { return a_y.form == a_actor->GetFormID(); });
         g_yanks.push_back({ a_actor->GetFormID(), a_held, hand, Now() + 0.3f });
     }

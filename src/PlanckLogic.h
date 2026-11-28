@@ -16,6 +16,8 @@
 //   does fPhysicsDamage1Damage by its share of that mass, and one slower than fPhysicsDamageSpeedMin gets fPhysicsDamageSpeedBase by
 //   its share of that speed. PLANCK uses them for what the player threw (collisionDamageMinMassPlayerInflicted and
 //   collisionDamageMinSpeedPlayerInflicted in include/config.h, ApplyPhysicsDamage's floors).
+//   StepAggression, AfterAssault: src/main.cpp NPCData::StateUpdate's accumulatedGrabbedTime and moods, without its lines, and the
+//   aggression* settings with shoveAggressionImpact and ragdollAggressionImpact in include/config.h.
 
 #include <cmath>
 
@@ -44,5 +46,104 @@ namespace ngvr::planck
         const float byMass = a_kg < a_mass1 ? a_damage1 * a_kg / a_mass1 : a_heavy;
         const float bySpeed = a_speedBase * std::fmin(1.0f, a_speed / a_speedLeast) + a_speedMult * a_speed;
         return byMass * bySpeed;
+    }
+
+    // PLANCK's NPCData::StateUpdate without its lines: how put out someone is at being held, shoved or knocked down by the player.
+    // Normal, then somewhat miffed past a_low seconds (a bump now and then, not in furniture), very miffed past a_high (bumps in
+    // furniture too), and past a_assault the assault alarm; already hostile, nothing. Seconds held add up, a shove adds a_shove and a
+    // knock-down a_ragdoll; a_stopDelay seconds after the last, it goes back down a second a second, to a_most at most.
+    enum class Mood { kNormal, kSomewhatMiffed, kVeryMiffed, kAssaulted, kHostile };
+
+    struct AggressionSettings
+    {
+        float low = 0.5f, high = 4.5f, assault = 9, most = 20;   // aggressionRequiredGrabTimeLow, High, Assault, aggressionMaxAccumulatedGrabTime
+        float stopDelay = 10;                                    // aggressionStopDelay
+        float shove = 2.5f, ragdoll = 10;                        // shoveAggressionImpact, ragdollAggressionImpact
+        float bumpCooldown = 2;                                  // aggressionBumpCooldownTime
+        float forgiveDistance = 1600;                            // aggressionStopCombatAlarmDistance, game units; 0 never
+    };
+
+    struct Aggression
+    {
+        Mood  mood = Mood::kNormal;
+        float accumulated = 0;          // seconds
+        float lastInteraction = 0;      // a_now of the last
+        float bumpTime = -1e9f;
+    };
+
+    struct AggressionInput
+    {
+        float now = 0, dt = 0;          // seconds
+        bool  interacted = false;       // held, where the player can aggress (no menu, not knocked down)
+        bool  shoved = false, ragdolled = false;
+        bool  exempt = false;           // PLANCK's isSpecial and isCalmed: nothing adds up
+        bool  hostile = false;          // to the player
+        bool  canBump = false;          // ShouldBumpActor: not in combat, a ghost or a ragdoll
+        bool  inFurniture = false;
+        float distance = 0;             // from the player, game units
+    };
+
+    struct AggressionOutput
+    {
+        bool bump = false, bumpLeavesFurniture = false;
+        bool assault = false;           // send the assault alarm, then AfterAssault
+        bool forgive = false;           // stop the player's combat alarm: assaulted, and far enough away now
+    };
+
+    inline AggressionOutput StepAggression(Aggression& a_a, const AggressionSettings& a_s, const AggressionInput& a_in)
+    {
+        AggressionOutput out;
+        const bool accumulate = (a_in.interacted || a_in.shoved || a_in.ragdolled) && !a_in.exempt;
+        if (accumulate) {
+            a_a.accumulated += a_in.ragdolled ? a_s.ragdoll : a_in.shoved ? a_s.shove : a_in.dt;
+            a_a.lastInteraction = a_in.now;
+        } else if (a_in.now - a_a.lastInteraction >= a_s.stopDelay) {
+            a_a.accumulated -= a_in.dt;
+        }
+        a_a.accumulated = std::fmin(std::fmax(a_a.accumulated, 0.0f), a_s.most);
+        const auto tryBump = [&](bool a_leave) {
+            if (!a_in.canBump || a_in.now - a_a.bumpTime <= a_s.bumpCooldown) return;
+            out.bump = true;
+            out.bumpLeavesFurniture = a_leave;
+            a_a.bumpTime = a_in.now;
+        };
+        if (a_a.mood == Mood::kNormal) {
+            if (a_in.hostile) a_a.mood = Mood::kHostile;
+            else if (a_a.accumulated > a_s.low) a_a.mood = Mood::kSomewhatMiffed;
+        }
+        if (a_a.mood == Mood::kSomewhatMiffed) {
+            if (a_in.hostile) a_a.mood = Mood::kHostile;
+            else if (a_a.accumulated <= a_s.low) a_a.mood = Mood::kNormal;
+            else if (a_a.accumulated > a_s.high) a_a.mood = Mood::kVeryMiffed;
+            else if (accumulate && !a_in.inFurniture) tryBump(false);
+        }
+        if (a_a.mood == Mood::kVeryMiffed) {
+            if (a_in.hostile) a_a.mood = Mood::kHostile;
+            else if (a_a.accumulated <= a_s.high) a_a.mood = Mood::kSomewhatMiffed;
+            else if (a_a.accumulated > a_s.assault) out.assault = true;
+            else if (accumulate) tryBump(true);
+        }
+        if (a_a.mood == Mood::kHostile && !a_in.hostile) {
+            a_a.accumulated = 0;
+            a_a.mood = Mood::kNormal;
+        }
+        if (a_a.mood == Mood::kAssaulted) {
+            if (!a_in.hostile) {
+                a_a.accumulated = 0;
+                a_a.mood = Mood::kNormal;
+            } else if (a_s.forgiveDistance > 0 && a_in.distance >= a_s.forgiveDistance) {
+                out.forgive = true;
+                a_a.accumulated = 0;
+                a_a.mood = Mood::kNormal;
+            }
+        }
+        return out;
+    }
+
+    // After the assault alarm StepAggression asked for: hostile to the player now, they've been assaulted. Not, and the next step asks
+    // again.
+    inline void AfterAssault(Aggression& a_a, bool a_hostileNow)
+    {
+        if (a_hostileNow) a_a.mood = Mood::kAssaulted;
     }
 }

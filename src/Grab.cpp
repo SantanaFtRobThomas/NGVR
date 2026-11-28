@@ -5,6 +5,7 @@
 // proxy body; nothing of that is used here. The offsets into hknpMotion are as ROCK reads them from the FO4VR binary's reflection table; this
 // game's own code gives the stride of 0x80 (0x141872c40), and each is checked in a running game by what it reads.
 #include "Grab.h"
+#include "Aggression.h"
 #include "Forever.h"
 #include "MenuRef.h"
 
@@ -920,6 +921,8 @@ namespace ngvr::grab
                 LetLimb(a_world, a_side, std::format("it's getting up, knock state {} ([Grab] bKnockedDown)", static_cast<std::uint32_t>(static_cast<RE::Actor*>(ref.get())->knockState)));
                 return;
             }
+            // [Grab] bAggression: a living one held, this frame.
+            if (ref->IsActor() && !ref->IsDead(false)) aggression::Held(static_cast<RE::Actor*>(ref.get()));
             // [Grab] fLivingActionPoints: PLANCK's grabbedActorStaminaCost. Holding a living one costs action points a second (a hostile one
             // fLivingHostileActionPoints), 0.2 of it whatever its health and 0.8 by its share of its health (PLANCK's health influence);
             // with none left it's let go. Counted once for a body both hands hold.

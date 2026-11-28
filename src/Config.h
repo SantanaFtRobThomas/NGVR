@@ -768,6 +768,19 @@ namespace ngvr
         float       grabYankKnock = 0;            // KnockExplosion's own push, from the player
         float       grabLivingActionPoints = 0;        // [Grab] fLivingActionPoints: a second, holding a living one (PLANCK's stamina 3); 0 none
         float       grabLivingHostileActionPoints = 0; // [Grab] fLivingHostileActionPoints: a hostile one (PLANCK's 10)
+        // [Grab] bAggression: PLANCK's aggression without lines. Seconds held add up (a shove fAggressionShoveSeconds, a knock-down
+        // fAggressionKnockSeconds); past Low a bump now and then, past High bumps in furniture too, past Assault the game's assault alarm.
+        bool        grabAggression = false;
+        float       grabAggressionLowSeconds = 0.5f;          // PLANCK's aggressionRequiredGrabTimeLow
+        float       grabAggressionHighSeconds = 4.5f;         // aggressionRequiredGrabTimeHigh
+        float       grabAggressionAssaultSeconds = 9;         // aggressionRequiredGrabTimeAssault
+        float       grabAggressionMostSeconds = 20;           // aggressionMaxAccumulatedGrabTime
+        float       grabAggressionForgetAfterSeconds = 10;    // aggressionStopDelay: then down a second a second
+        float       grabAggressionShoveSeconds = 2.5f;        // shoveAggressionImpact
+        float       grabAggressionKnockSeconds = 10;          // ragdollAggressionImpact
+        bool        grabAggressionBump = true;                // PLANCK's enableBump: the game's ActionBumpedInto
+        float       grabAggressionBumpEverySeconds = 2;       // aggressionBumpCooldownTime
+        float       grabAggressionForgiveUnits = 1600;        // aggressionStopCombatAlarmDistance; 0 never
         float       grabBodyBreak = 40;           // and let go once the held point's further than this from the palm, for grabBreakSeconds
         float       grabBreakSeconds = 0.4f;      // for this long, and it's dropped
         float       grabLeaveSeconds = 0.3f;      // a thing let go passes through you for this long

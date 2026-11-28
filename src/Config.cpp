@@ -776,6 +776,17 @@ namespace ngvr
             s.grabYankKnock = std::clamp(r.getFloat("Grab", "fYankKnock", s.grabYankKnock), 0.0f, 100.0f);
             s.grabLivingActionPoints = std::clamp(r.getFloat("Grab", "fLivingActionPoints", s.grabLivingActionPoints), 0.0f, 100.0f);
             s.grabLivingHostileActionPoints = std::clamp(r.getFloat("Grab", "fLivingHostileActionPoints", s.grabLivingHostileActionPoints), 0.0f, 100.0f);
+            s.grabAggression = r.getBool("Grab", "bAggression", s.grabAggression);
+            s.grabAggressionLowSeconds = std::clamp(r.getFloat("Grab", "fAggressionLowSeconds", s.grabAggressionLowSeconds), 0.0f, 1000.0f);
+            s.grabAggressionHighSeconds = std::clamp(r.getFloat("Grab", "fAggressionHighSeconds", s.grabAggressionHighSeconds), 0.0f, 1000.0f);
+            s.grabAggressionAssaultSeconds = std::clamp(r.getFloat("Grab", "fAggressionAssaultSeconds", s.grabAggressionAssaultSeconds), 0.0f, 1000.0f);
+            s.grabAggressionMostSeconds = std::clamp(r.getFloat("Grab", "fAggressionMostSeconds", s.grabAggressionMostSeconds), 0.0f, 1000.0f);
+            s.grabAggressionForgetAfterSeconds = std::clamp(r.getFloat("Grab", "fAggressionForgetAfterSeconds", s.grabAggressionForgetAfterSeconds), 0.0f, 1000.0f);
+            s.grabAggressionShoveSeconds = std::clamp(r.getFloat("Grab", "fAggressionShoveSeconds", s.grabAggressionShoveSeconds), 0.0f, 1000.0f);
+            s.grabAggressionKnockSeconds = std::clamp(r.getFloat("Grab", "fAggressionKnockSeconds", s.grabAggressionKnockSeconds), 0.0f, 1000.0f);
+            s.grabAggressionBump = r.getBool("Grab", "bAggressionBump", s.grabAggressionBump);
+            s.grabAggressionBumpEverySeconds = std::clamp(r.getFloat("Grab", "fAggressionBumpEverySeconds", s.grabAggressionBumpEverySeconds), 0.0f, 1000.0f);
+            s.grabAggressionForgiveUnits = std::clamp(r.getFloat("Grab", "fAggressionForgiveUnits", s.grabAggressionForgiveUnits), 0.0f, 100000.0f);
             s.grabKnockedPullUnitsPerSecond = std::clamp(r.getFloat("Grab", "fKnockedPullUnitsPerSecond", s.grabKnockedPullUnitsPerSecond), 0.0f, 5000.0f);
             s.grabBodyBreak = std::max(r.getFloat("Grab", "fBodyBreakUnits", s.grabBodyBreak), 1.0f);
             s.grabBreakSeconds = r.getFloat("Grab", "fBreakSeconds", s.grabBreakSeconds);

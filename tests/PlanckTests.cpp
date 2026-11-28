@@ -40,6 +40,113 @@ int main()
         CHECK(ThrownDamage(5, 0, 20, 1, 0, 1, 0.0001f, 500) == 0);
         CHECK(ThrownDamage(5, 650, 0, 1, 0, 1, 0.0001f, 500) == 0);
     }
+    {   // Aggression at PLANCK's settings, stepped at 0.1 s.
+        const AggressionSettings set;
+        const auto held = [](float a_now) { AggressionInput in; in.now = a_now; in.dt = 0.1f; in.interacted = true; in.canBump = true; return in; };
+        {   // Held: somewhat miffed past 0.5 s with a bump at once, the next 2 s later; very miffed past 4.5; the alarm past 9.
+            Aggression a;
+            float t = 0;
+            int bumps = 0, firstBump = -1, steps = 0;
+            bool assault = false;
+            while (!assault && steps < 200) {
+                t += 0.1f;
+                ++steps;
+                const auto out = StepAggression(a, set, held(t));
+                if (out.bump && firstBump < 0) firstBump = steps;
+                bumps += out.bump;
+                assault = out.assault;
+            }
+            CHECK(firstBump == 6);                       // 0.6 s
+            CHECK(assault && steps == 91);               // 9.1 s
+            CHECK(a.mood == Mood::kVeryMiffed);
+            CHECK(bumps == 5);                           // 0.6, 2.7, 4.8 (very miffed now), 6.9, 9.0
+            AfterAssault(a, false);
+            CHECK(a.mood == Mood::kVeryMiffed);          // the alarm didn't take: asked again
+            CHECK(StepAggression(a, set, held(t + 0.1f)).assault);
+            AfterAssault(a, true);
+            CHECK(a.mood == Mood::kAssaulted);
+        }
+        {   // Not while in furniture when somewhat miffed; very miffed, it bumps them out of it.
+            Aggression a;
+            auto in = held(0.6f);
+            in.inFurniture = true;
+            a.accumulated = 0.5f;
+            CHECK(!StepAggression(a, set, in).bump && a.mood == Mood::kSomewhatMiffed);
+            a.accumulated = 4.5f;
+            in.now = 0.7f;
+            const auto out = StepAggression(a, set, in);
+            CHECK(a.mood == Mood::kVeryMiffed && out.bump && out.bumpLeavesFurniture);
+        }
+        {   // A knock-down from normal: 10 at once, past all three, so the alarm in the same step.
+            Aggression a;
+            AggressionInput in;
+            in.now = 1;
+            in.ragdolled = true;
+            CHECK(StepAggression(a, set, in).assault && a.mood == Mood::kVeryMiffed && Near(a.accumulated, 10));
+        }
+        {   // Shoves: 2.5 each, three very miffed, the fourth the alarm.
+            Aggression a;
+            AggressionInput in;
+            in.shoved = true;
+            for (int i = 1; i <= 3; ++i) {
+                in.now = static_cast<float>(i);
+                CHECK(!StepAggression(a, set, in).assault);
+            }
+            CHECK(a.mood == Mood::kVeryMiffed && Near(a.accumulated, 7.5f));
+            in.now = 4;
+            CHECK(StepAggression(a, set, in).assault);
+        }
+        {   // It goes back down only 10 s after the last, a second a second; 20 at most; nothing adds up when exempt.
+            Aggression a;
+            AggressionInput in;
+            for (int i = 0; i < 10; ++i) { in.now = static_cast<float>(i); in.shoved = true; StepAggression(a, set, in); }
+            CHECK(Near(a.accumulated, 20));
+            in.shoved = false;
+            in.dt = 1;
+            in.now = 18.9f;
+            StepAggression(a, set, in);
+            CHECK(Near(a.accumulated, 20));
+            in.now = 19;
+            StepAggression(a, set, in);
+            CHECK(Near(a.accumulated, 19));
+            Aggression b;
+            in.exempt = true;
+            in.shoved = true;
+            StepAggression(b, set, in);
+            CHECK(b.accumulated == 0 && b.mood == Mood::kNormal);
+        }
+        {   // Hostile already: nothing; once it isn't, back to normal from nothing.
+            Aggression a;
+            AggressionInput in;
+            in.now = 1;
+            in.hostile = true;
+            in.ragdolled = true;
+            const auto out = StepAggression(a, set, in);
+            CHECK(!out.assault && !out.bump && a.mood == Mood::kHostile);
+            in.hostile = false;
+            in.ragdolled = false;
+            in.now = 2;
+            StepAggression(a, set, in);
+            CHECK(a.mood == Mood::kNormal && a.accumulated == 0);
+        }
+        {   // Assaulted: forgiven 1600 units away, never at 0.
+            Aggression a;
+            a.mood = Mood::kAssaulted;
+            a.accumulated = 12;
+            AggressionInput in;
+            in.now = 1;
+            in.hostile = true;
+            in.distance = 1599;
+            CHECK(!StepAggression(a, set, in).forgive && a.mood == Mood::kAssaulted);
+            in.distance = 1600;
+            CHECK(StepAggression(a, set, in).forgive && a.mood == Mood::kNormal && a.accumulated == 0);
+            AggressionSettings never = set;
+            never.forgiveDistance = 0;
+            a.mood = Mood::kAssaulted;
+            in.distance = 100000;
+            CHECK(!StepAggression(a, never, in).forgive && a.mood == Mood::kAssaulted);
+        }
+    }
     std::printf("PlanckTests: all passed\n");
     return 0;
 }
