@@ -3180,8 +3180,12 @@ before.
 that no user would ever set to anything else (i.e. bug fix settings)". 55 more went to NGVR-dev.ini (350 to 405), the list in
 bad0db0's message and `shots/work/s1112/fixkeys-2026-11-28.txt`: 52 switches whose 0 brings back a crash, a hang, something drawn
 twice or in the wrong place, or a press read wrong, and three numbers only two of them use. How they were picked: all 220 switches
-NGVR.ini ships on were read for what 0 does; kept were those whose other value is the flat game's own way, a look, a comfort or speed
-trade (bDisableTAA, bPhysicsStepPerFrame, bBenchQuickExit, bFastOccluderFill and the like), in doubt, or named by the menu
+NGVR.ini ships on were read for what 0 does, by the user's test (would anyone set it otherwise?). Moved too where 0 is the flat
+game's own way but that way is simply broken in a headset: bNoTestCard (a grid locked to the head), bNoScreenBlood (blood in the
+sky), bDialogueChoicesStay, bTutorialText (pad text), bMarkersOnOverlay, bHideFlyingTape, bAimFlames. Kept were those whose other
+value is a real choice there: the flat game's pacing, a look, a comfort or speed trade (bDisableTAA, bPhysicsStepPerFrame,
+bBenchQuickExit, bFastOccluderFill and the like), Workshop bNudgeOffPlaces (its 0 keeps the thing held, a way to work), names a UI
+mod may need (HandHud.WorkshopHints.sShownBy), those in doubt, and those named by the menu
 (Hands.bArmSmoothBlends, in MenuLogic.h's kRelations: MenuTests failed on the first try), by an open play-test question
 (Grab.bThrowFromPlayer) or by kept settings' comments as their own explanation (Grab fLandPartingSeconds, bSeatByMesh). The user's INI
 sets none of the 55 to anything else. Hands.bUntrackedAtSide stays with its five tunings.
@@ -3198,7 +3202,9 @@ Pipboy fTapeShowCm, added after that run, is 3.0f in Config.h and 3 in the file.
 INI) and fxv0 (the user's) logged the same 1889 and 2044 config lines as fxa0 and fxu0, with the same warnings; the menu on the
 user's INI listed 1635 settings with "408 developers' setting(s) left off" (fxm0) and 2043 with bShowDevSettings (fxm1), 408 apart
 (the build had three uncommitted trace keys too). The user's installed INI wasn't changed by the pass: its copies of the 55 still
-work, off the menu.
+work, off the menu. Only switches were read: the numbers, lists and names NGVR.ini ships weren't judged in this pass.
+Borderline, for the user's call: Grab.bPullCatchLetDrops (0 keeps the catch's speed, as the kept bPullLetKeepsSpeed has it),
+Terminal.fWalkMostSeconds (1 and 3 both proven), UI.bUiMips (a small cost) and Stereo.bBorrowWaterTarget (0.07 ms GPU).
 
 ### MCM tab in NGVR's settings menu (`Mcm.cpp`, `McmLogic.h`, `Menu.cpp`, `[Menu] bMcm`)
 

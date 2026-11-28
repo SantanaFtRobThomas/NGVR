@@ -342,7 +342,7 @@ their ends can come later.
 
 All in `[Workshop]`, each documented:
 - **The palette:** `bPalette`, `sPaletteButtons`, `sPalettePress`, its mount and width.
-- **Nudging:** `sNudgeSteps`, `sNudgeFrame` (World by default), `bNudgeStopsSnaps` (on), `fNudgeAxisMetres`.
+- **Nudging:** `sNudgeSteps`, `sNudgeFrame` (World by default), `bNudgeStopsSnaps` (on, in NGVR-dev.ini since 28 November), `fNudgeAxisMetres`.
 - **The wheel's Nudge section:** goes in `sWorkshopSections`.
 
 ### Runs to prove it (fake headset, with the slot)
