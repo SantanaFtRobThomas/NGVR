@@ -3384,46 +3384,91 @@ the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsm
 
 - **Installed into the flat game** from the FO4VR Vortex staging (the enabled set, from vortex.deployment.json): AWKCR, Loads, New
   Calibers, WE2, Combined Arms NV and its EX pack, MA37, China Lake and Holorifle, LAER, MK18, Wana SA58 and Loads of Ammo's lists.
-  9910 files, 22 GB, nothing overwritten. Left out: See Through Scopes (the flat game keeps its 2.7.0), RU556 Armoury, the FX and
-  sound overhauls. `shots/work/wmods/wmods.sh off|on|uninstall` moves them aside and back by the manifest. With them on, 3dscopes.esp
-  is 0D, not 0A: old batches that name 0A00085A break.
+  9910 files, 22 GB, nothing overwritten. Left out: See Through Scopes (the flat game keeps its 2.7.0), RU556 Armoury (its master is a
+  stub from the VRCP collection), the VR patches, the FX and sound overhauls. `shots/work/wmods/wmods.sh off|on|uninstall` moves them
+  aside and back by the manifest. With them on, 3dscopes.esp is 0D, not 0A: old batches that name 0A00085A break. WE2 and AWKCR
+  override vanilla guns' records (105 and 129 WEAPs): their names, ammo and keywords change (the 10mm is WE2's "Colt N99"; inferred
+  from the records, not played through).
 - **The sweep** (batch-1699, wsw0-5): each of the 140 modded guns built in hand by the weapon test, the reload's parts read from the
-  log (`shots/work/wmods/sweep.py`, sweep.json): 92 have WeaponMagazine, P-Mag and WeaponBolt and are taken by hand (each magazine's
-  box 4 units or more along its longest side); 41 have no P-Mag; 4 have WeaponMagazine only (the LAERs, the Crossbow); 2 no bolt (the
-  Institute Phase Pistol, the Assault Phaser); the Ranger Sequoia draws nothing (0 shapes: its receiver's mesh isn't found).
-- **No P-Mag.** In the game P-Mag marks a box magazine; its guns without one load otherwise. `[Reload] sMagazineWithoutPlug` (7aeb631)
-  lets a listed gun's WeaponMagazine be its magazine. Of the 41, 21 have a bolt and animations that swap a magazine; 14 of those took
-  a real magazine. The other 7 (Glock 20, FN Five-seveN, WWII Colt 1911, Nambu Type 14, M1014, Mauser 98, Necromonger) have an empty
-  WeaponMagazine or a round in it, 0 to 2.3 units across: the hand took a round (wnt0's stills). The Glock's magazine is part of
-  CovertSidearmReceiver's mesh (wnt0's tree), so there's nothing to take out. Seven of the 41 are revolvers (Anims44); the rest are
-  launchers, miniguns, the SPAS-12, the WE2 Pipe and the L.A.E.P.
-- **Revolvers.** With the user's `bLearnBreeches=1` 7 of the 8 learned an sBreech from the game's first reload (wrv0; the Ranger
-  Sequoia draws nothing). The patch gives those sBreech lines, so they open by hand without that reload.
-- **The API** (299c020, `docs/API.md`, `api/NGVR_API.h`, `src/Api.cpp`, `src/ApiLogic.h`): `NGVRAPI_GetApi` gives `AddToList` (the
-  22 lists of guns) and `SetWeaponValue` (NGVR-Weapons.ini's keys). The player's files win: a patch's list entry is left out where
-  NGVR.ini or the default has one for the same gun, because most list readers take a gun's first entry and sCovers and the numbers its
-  last; a weapon value is read only where the player's file has none (Hands.cpp's read sites, `SavedBreech`, so bLearnBreeches doesn't
-  learn over one) and never reaches SaveGrips' maps. The reader's records keep the file's text, so the menu shows and saves only the
-  player's. Read again at kPostPostLoad, and at once for a later call, from memory (`RereadSettings`, unsaved menu changes kept).
-  `[Patches] bEnabled`, `sIgnore`.
-- **NGVR-WeaponMods.dll** (0c97d78, `patches/WeaponMods`): its own CMake target, built by `build.sh` but not installed by `--install`;
-  copy `build/Release/NGVR-WeaponMods.dll` to Data/F4SE/Plugins. Guns.h holds the 14 list entries and the 7 sBreech values. It logs
-  to NGVR-WeaponMods.log.
+  log (`shots/work/wmods/sweep.py`, sweep.json): 92 have WeaponMagazine, P-Mag and WeaponBolt and are taken by hand; 41 have no P-Mag;
+  4 have WeaponMagazine only (the LAER, the LAERiachi, the 29F2 Tempest, the Crossbow); 2 no bolt (the Institute Phase Pistol, the Assault Phaser);
+  the Ranger Sequoia draws nothing (0 shapes: its receiver's mesh isn't found).
+- **No P-Mag.** In the game P-Mag marks a box magazine. `[Reload] sMagazineWithoutPlug` (7aeb631) lets a listed gun's
+  WeaponMagazine be its magazine. Of the 41, 21 have a bolt and animations that swap a magazine; 14 of those hold a real one, each
+  seen in the hand (wnt0, wnt1, waug1). The other 7 (Glock 20, FN Five-seveN, WWII Colt 1911, Nambu Type 14, M1014, Mauser 98,
+  Necromonger) have an empty WeaponMagazine or a round in it, 0 to 2.3 units across; the Glock's magazine is part of
+  CovertSidearmReceiver's mesh (wnt0's tree). They stay with the game's reload.
+- **Off-origin magazines** (680781c, c0ff3bb, `[Reload] fHeldAtMiddleUnits` 5, NGVR-dev.ini). The AUG's WeaponMagazine has its origin
+  15.6 units in front of its magazine; the hand held the origin, so the magazine was drawn that far off and the hand looked empty
+  (wnt1, waug0). Over the sweep the AUG A1 and A1 HBAR (14.2), BR55 (25.6), MA37 (22.2) and WE2's Shrike, Avenger and Personal (6.4
+  to 10.6) are the same, some of them among the 92. Where the origin is more than 5 units outside the measured box, the box's middle
+  stands in for it throughout the reload (the hold, the turn to the well, the run up it, the fall, the seat, learn-by-hand's grab),
+  and the node is put back where it's drawn. The game's guns: 0.49 units out at most over 56 measured, and none of the 52 in the
+  user's play logs is over 0.49.
+- **Revolvers.** With the user's `bLearnBreeches=1` 7 of the 8 learned an sBreech from the game's first reload (wrv0). The patch
+  gives 6 of them; the Colt 6520 learned the flare gun's parts as its load and showed nothing open (wrv1's still), so it's left out
+  (98a7d1b). A patch's sBreech gives way to the gun's own sBreechWeapons entry (584c414, wyb0).
+- **Energy guns.** The LAERs' cell (FusionCell under WeaponMagazine) and the Phase Pistol's and Assault Phaser's power pack (their
+  P-Mag under WeaponMagazine; "Magazine" alone matched a flat quad) take NGVR's cell path, `[Reload] sCellWeapons`, as the game's
+  energy guns do. That list is empty in NGVR's defaults, so the patch gives them only where the player's own list has the Laser Gun
+  (f2a8466, through PlayerListHas). laer.esp's 29F2 Tempest is the same (02d09b2).
+- **Game models.** Of the mods' new weapons only four name a game weapon's model in their record (most name a dummy receiver and get
+  their model from a receiver mod): WE2's Rockwell CZ53-V (the Minigun's; its 20 nodes where the Minigun's are), its Super Mutant
+  Shishkebab (the Shishkebab's, two-handed animations) and two dud grenades. The CZ53-V follows the Minigun in sCellWeapons (with
+  NGVR.ini's way for the drum), sNearEnoughWeapons and sTwoHandGrips; the Shishkebab variant follows the Shishkebab in sStabWeapons
+  (7f4fd99). sTwoHandGrips is given at NGVR's numbers for the Minigun, not the player's if they changed theirs: PlayerListHas says
+  only whether the player has an entry.
+- **WE2's Gatling** keeps the game's reload: its WeaponMagazine holds a LaserRifleMicrofusionCell shape only, and the drum drawn on its
+  side isn't under it (wmn0: that cell taken, the drum stayed on the gun).
+- **The API** (299c020, f91bad8, `docs/API.md`, `api/NGVR_API.h`, `src/Api.cpp`, `src/ApiLogic.h`): `NGVRAPI_GetApi` gives
+  `AddToList` (the 22 lists of guns), `SetWeaponValue` (NGVR-Weapons.ini's keys) and `PlayerListHas` (whether the player's own list has
+  a gun). The player's files win: a patch's list entry is left out where NGVR.ini or the default has one for the same gun (most list
+  readers take a gun's first entry, sCovers and the numbers its last); a weapon value is read only where the player's file has none
+  (Hands.cpp's read sites, `SavedBreech`) and never reaches SaveGrips' maps; a patch's sBreech gives way to sBreechWeapons. The
+  reader's records keep the file's text, so the menu shows and saves only the player's. Read again at kPostPostLoad, and at once for
+  a later call, from memory (`RereadSettings`, unsaved menu changes kept). `[Game] sWeaponKeywords` is applied once, at the game's data
+  ready: give it at kPostLoad. `[Patches] bEnabled`, `sIgnore`.
+- **NGVR-WeaponMods.dll** (0c97d78, 98a7d1b, f2a8466, `patches/WeaponMods`): its own CMake target, built by `build.sh` but not
+  installed by `--install`; copy `build/Release/NGVR-WeaponMods.dll` to Data/F4SE/Plugins. Guns.h: 14 sMagazineWithoutPlug entries,
+  9 entries that follow a game gun on the player's list (kFollowing: 5 cells after the Laser Gun, 3 after the Minigun, 1 after the
+  Shishkebab), 6 sBreech values. It logs to NGVR-WeaponMods.log beside NGVR.log.
+- **The weapon test's files** in the user's Plugins/NGVR-WeaponTest: parts.json was made again with the mods (242 guns, 185 new) and
+  queue.json has 21 configs for the patched guns (1129wm-01 to 21) after the user's own; parts.json.before-wmods and
+  queue.json.before-wmods are the old ones.
 
 | Run | What | Result | Measured or inferred |
 |---|---|---|---|
-| wnp0-2 | the 21 candidates listed by the patch; eject, then a magazine from the shoulder | 21 "has its parts"; 20 ejected and took one (the Necromonger was put away) | measured |
-| wnq0 | three of them with `[Patches] bEnabled=0` | "lacks some of its parts", the game's reload | measured |
-| wnt0 | the hand brought forward with what it took | Desert Eagle and M2216 a magazine; Five-seveN a round; Glock, M1014, Mauser nothing seen | measured |
-| wrv1 | the patch's sBreech, `bLearnBreeches=0` | Colt Python, Rhino M1, Colt 6520 open on the eject | measured |
-| wrv2 | the same with `[Patches] bEnabled=0` | the game's reload, 3 of 3 | measured |
-| wnv0 | the pruned list | 14 entries; Desert Eagle by hand, Glock 20 the game's reload | measured |
-| | a modded magazine seated and the slide racked | not run | not proven |
+| wnp0-2 | the 21 first listed by the patch; eject, then a magazine from the shoulder | 21 "has its parts"; 20 ejected and took one (the Necromonger was put away) | measured |
+| wnq0 | three of them with `[Patches] bEnabled=0` | the game's reload | measured |
+| wnt0, wnt1 | the hand brought forward with what it took | 13 of the 14 kept show a magazine; the AUGs' hands empty; the 7 left out a round or nothing | measured |
+| waug0 | the AUG's tree | its magazine 17.6 units behind WeaponMagazine's origin, under P-Mag2 | measured |
+| waug1, wvo0 | the off-origin guns with fHeldAtMiddleUnits | AUG, AUG A3, AUG A1, BR55: the magazine in the hand; the M2216 and the 10mm as before | measured |
+| wseat0-1, wvs0 | seated from below the well, the wrist at 0 and 20 degrees | AUG (both), AUG A3, AUG A1, BR55, 10mm: seated | measured |
+| wrv1, wrv3 | the patch's sBreech, `bLearnBreeches=0` | 6 revolvers open on the eject; the Colt 6520 didn't, taken out | measured |
+| wrv2 | `[Patches] bEnabled=0` | the game's reload | measured |
+| wyb0 | sBreechWeapons names the Colt Python at 60 | 60 "from sBreechWeapons"; the Rhino 100 from the patch | measured |
+| wnr0 | the repo's NGVR.ini | Desert Eagle by hand; Colt Python the game's reload (bBreeches 0); Glock the game's | measured |
+| wcell2-3 | the energy guns' cells from the shoulder, seated | LAER, LAERiachi, Phase Pistol, Assault Phaser: seated | measured |
+| wpq0-2 | PlayerListHas: the user's INI, the repo's, the repo's with the Laser Gun | given and by hand; none given, the game's; given and by hand | measured |
+| wtmp1, wtq0 | the 29F2 Tempest's cell; then given by the patch | seated, count 12; 5 cells given, by hand | measured |
+| wcz0 | the CZ53-V's and the Minigun's drum from behind, the run's lists | seated 19.8 and 20.0 cm off, near enough | measured |
+| wcy0, wcy1 | the CZ53-V as installed: the user's INI, the repo's | all 3 given, seated; the cell left out, the game's reload, near enough and grip given | measured |
+| wcy4, wcy5 | the Super Mutant Shishkebab's thrust: the patch on, off | "a stab"; "a blow" | measured |
+| wkb0, wcy2-3 | the game's Shishkebab; two runs with no raider in front | no blow: the game's blade starts 44 units further out and was already in it; the raider wandered | measured |
+| | a modded magazine seated and the slide racked, or fired after | not run | not proven |
 | | the 92 guns with P-Mag reloaded by hand | parts found only | not proven |
 
-Open: seating on any modded gun; the pistols whose magazine is in the receiver mesh (a magazine model from elsewhere would be
-needed); the launchers, miniguns, energy guns and the SPAS-12, whose game counterparts' entries name shapes these meshes may not have;
-hammers for the revolvers (`sHammerWeapons`); the Ranger Sequoia's missing mesh.
+Not patched, and why:
+
+1. The pistols whose magazine is part of the receiver's mesh (Glock 20, Five-seveN, Colt 1911, Nambu) and the M1014, Mauser 98 and
+   Necromonger: nothing separate to take out; a magazine model from elsewhere would be needed.
+2. Launchers (Kids Rocket, Bean Baller, Red Rocket, Grenade Launcher, China Lake, Holorifle, Meloncider, Atomic Annie): each needs its
+   own round or shell shape found and tested against the game's launcher entries in sAmmoModelWeapons and sSingleWeapons. Not run.
+3. WE2's Gatling: its drum isn't under WeaponMagazine (wmn0).
+4. The SPAS-12 and the WE2 Pipe: a tube or a single round with no game gun loaded that way. The L.A.E.P.: not looked at.
+5. The Crossbow: its WeaponMagazine holds the crank handle only (wcell0).
+6. The Ranger Sequoia: draws nothing in the flat game (0 shapes), so nothing to measure.
+7. Hammers for the revolvers (`sHammerWeapons`): not looked at.
 
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
