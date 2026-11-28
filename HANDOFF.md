@@ -3352,6 +3352,25 @@ a wire goes to, and in Carry with a wire held; the route says so (`Why::Workshop
 | | a light or other receiver as the far end | not run | not proven |
 | | bPlaceOnPointingTrigger=0, a left-handed layout | not run | inferred from the route |
 
+#### The flick's jump and the pad's RB (`bOffTriggerWires`, `sSupplyLineControl`; 33aae8a, af502d7, 2026-11-29)
+
+The user's answers to two questions: "pick an unbound button" for Supply Line and Tag for Search, and for the flick "keep the jump and
+only Offhand trigger starts a wire".
+
+- **The flick.** A flick up set to Jump pressed the pad's Y, the workshop's Attach Wire too. With bOffTriggerWires and bTwoModes it
+  presses no pad Y: `actions::JumpToPlayer` gives PlayerControls alone a Jump of NGVR's own (Actions.cpp `WithPlayerJump`, beside the
+  VATS walk's stick event). wfj0: pointed at a generator, z 7784.30 to 7869.78 and no wire; at the road a jump too. The event logs show
+  PlayerControls before MenuControls in a frame (wss3), yet the pad's Y at a generator never jumped (wir2, wir3): what keeps it from
+  jumping isn't known; the own event isn't stopped by it.
+- **No control was unbound.** The workshop's context lacks Move, Sprint and the rest, and the game answers them from play's map under
+  it: the off hand's stick click is Sprint there (wss3: 1385 units in 3 s against 1070 walking; wss0 had the first message box up, so
+  nothing moved). The off hand's lower button gave the pad's X, the game's SCRAP, which the pointing hand's A already is. So RB went
+  there by default (`sSupplyLineControl=lower`; `click` gives up Sprint instead; `none`).
+- **Tag for Search proven in the build menu only.** FallUI's requirement rows draw `TaggedIcon_mc` from the game's `taggedForSearch`
+  (strings of Data/Interface/Workshop.swf). wtg0: on Generator - Small three rows' icons showed after a tap and hid after the next.
+  In General pointed at a placed generator (wfj0) the same RShoulder reached the game and no row changed. Supply Line (a settler of
+  the settlement and Local Leader) isn't run. The icon card beside it (`IconCardBase_mc`) changes every second by itself: no measure.
+
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
 The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance, `fPullTimeA + fPullTimeB * e^(-fPullTimeC * metres)` (Hand::SetPulledDuration, constants 0.715619, -0.415619, 0.656256), instead of flying at `fPullMostUnitsPerSecond`: the top speed is the distance over that time, and an arc (`iPullMode=2`) is flown in it. Havok's metres are the distance, and the formula is in `src/HiggsLogic.h` (GPL-3.0-only, tested). With `bLog`, "grab: hand N pulls body B from D units, to take T s at up to S a second".
