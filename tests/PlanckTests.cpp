@@ -31,6 +31,15 @@ int main()
         CHECK(!IsYank(4, 4));
         CHECK(!IsYank(0, 4));
     }
+    {   // Fallout 4's settings: 1Mass 20 (Fallout4.esm), damage 1, speed base 1, mult 0.0001, least 500.
+        CHECK(Near(ThrownDamage(0.2f, 650, 20, 1, 0, 1, 0.0001f, 500), 0.01f * 1.065f));      // a bowling ball, fast
+        CHECK(Near(ThrownDamage(10, 250, 20, 1, 0, 1, 0.0001f, 500), 0.5f * 0.525f));         // light and slow
+        CHECK(Near(ThrownDamage(70, 249, 20, 1, 5, 1, 0.0001f, 500), 5 * (0.498f + 0.0249f))); // a typewriter, slow
+        CHECK(Near(ThrownDamage(70, 854, 20, 1, 5, 1, 0.0001f, 500), 5 * 1.0854f));            // fast: the game's own
+        CHECK(ThrownDamage(0, 650, 20, 1, 0, 1, 0.0001f, 500) == 0);
+        CHECK(ThrownDamage(5, 0, 20, 1, 0, 1, 0.0001f, 500) == 0);
+        CHECK(ThrownDamage(5, 650, 0, 1, 0, 1, 0.0001f, 500) == 0);
+    }
     std::printf("PlanckTests: all passed\n");
     return 0;
 }

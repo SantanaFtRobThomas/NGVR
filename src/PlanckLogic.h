@@ -12,6 +12,10 @@
 //   yankImpulseDownwardsMultiplier in include/config.h. PLANCK's impulse is the hand's velocity times the body's mass, so the change of
 //   velocity it makes is the hand's velocity, scaled; that's what's returned.
 //   IsYank: src/main.cpp GetDesiredGrabbedActorAction, the let-go case: the hand let go faster than yankRequiredHandSpeedRoomspace.
+//   ThrownDamage: src/main.cpp GetPhysicsDamage, the parts the game's own leaves at nothing: a thing lighter than fPhysicsDamage1Mass
+//   does fPhysicsDamage1Damage by its share of that mass, and one slower than fPhysicsDamageSpeedMin gets fPhysicsDamageSpeedBase by
+//   its share of that speed. PLANCK uses them for what the player threw (collisionDamageMinMassPlayerInflicted and
+//   collisionDamageMinSpeedPlayerInflicted in include/config.h, ApplyPhysicsDamage's floors).
 
 #include <cmath>
 
@@ -30,4 +34,15 @@ namespace ngvr::planck
 
     // A let-go is a yank when the hand was going faster than a_least (PLANCK's 4 metres a second, in the room).
     inline bool IsYank(float a_handSpeed, float a_least) { return a_handSpeed > a_least; }
+
+    // The physics damage of a thing of a_kg at a_speed (game units a second). By mass: a_damage1 by its share of a_mass1 under a_mass1,
+    // a_heavy from there (the game's own by mass, given). By speed: a_speedBase by its share of a_speedLeast, up to all of it, and
+    // a_speedMult a unit a second. At a_mass1 or more and a_speedLeast or faster it's the game's own.
+    inline float ThrownDamage(float a_kg, float a_speed, float a_mass1, float a_damage1, float a_heavy, float a_speedBase, float a_speedMult, float a_speedLeast)
+    {
+        if (!(a_kg > 0) || !(a_speed > 0) || !(a_mass1 > 0) || !(a_speedLeast > 0)) return 0;
+        const float byMass = a_kg < a_mass1 ? a_damage1 * a_kg / a_mass1 : a_heavy;
+        const float bySpeed = a_speedBase * std::fmin(1.0f, a_speed / a_speedLeast) + a_speedMult * a_speed;
+        return byMass * bySpeed;
+    }
 }

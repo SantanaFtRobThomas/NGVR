@@ -69,3 +69,5 @@ src/PlanckLogic.h	planck	include/config.h	e5f62cc	code	yankImpulseHorizontalMult
 src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	the let-go hand's speed in the room and the knock-down before the yank, [Grab] bYank
 src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	UpdateSpeedReductionAndStaminaDrain and GetGrabbedStaminaCost: a held living one costs action points by its health, let go with none, [Grab] fLivingActionPoints
 src/Melee.cpp	planck	src/main.cpp	e5f62cc	idea	UpdateActorShove, StaggerActor and ShouldShoveActor: a fast bare hand staggers someone, the stagger's direction and magnitude, the stamina cost, [Melee] bShove
+src/PlanckLogic.h	planck	src/main.cpp	e5f62cc	code	GetPhysicsDamage below the game's floors (ThrownDamage)
+src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	doClutterVsBipedCollisionDamage and ApplyPhysicsDamage: a thing the player threw hurts someone past lower floors (collisionDamageMinSpeedPlayerInflicted, collisionDamageMinMassPlayerInflicted in include/config.h), the player its aggressor, [Grab] bThrownHurts

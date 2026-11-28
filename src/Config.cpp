@@ -865,6 +865,9 @@ namespace ngvr
             s.grabBreakLeastSpeed = std::clamp(r.getFloat("Grab", "fBreakLeastSpeed", s.grabBreakLeastSpeed), 0.0f, 100.0f);
             s.grabBreakDamage = std::clamp(r.getFloat("Grab", "fBreakDamage", s.grabBreakDamage), 0.0f, 10000.0f);
             s.grabBreakSelfDamage = std::clamp(r.getFloat("Grab", "fBreakSelfDamage", s.grabBreakSelfDamage), 0.0f, 10000.0f);
+            s.grabThrownHurts = r.getBool("Grab", "bThrownHurts", s.grabThrownHurts);
+            s.grabHurtLeastSpeed = std::clamp(r.getFloat("Grab", "fHurtLeastSpeed", s.grabHurtLeastSpeed), 0.0f, 100.0f);
+            s.grabHurtLeastKg = std::clamp(r.getFloat("Grab", "fHurtLeastKg", s.grabHurtLeastKg), 0.0f, 10000.0f);
             s.grabTwoHands = r.getBool("Grab", "bTwoHands", s.grabTwoHands);
             s.grabTwoHandsBreak = std::clamp(r.getFloat("Grab", "fTwoHandsBreakUnits", s.grabTwoHandsBreak), 1.0f, 200.0f);
             s.grabScanFrames = std::max(r.getInt("Grab", "iScanFrames", s.grabScanFrames), 1);

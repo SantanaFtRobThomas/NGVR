@@ -478,6 +478,7 @@ namespace ngvr::grab
             float                size = 0;       // units, half its model's bounds across
             m::Vec3              v, at;
             float                until = 0, quietUntil = 0;
+            bool                 hurt = false;   // [Grab] bThrownHurts: it's hit someone, by this or by the game's own
         };
         std::vector<Landing>   g_landing;
 
@@ -1562,6 +1563,113 @@ namespace ngvr::grab
             }
         }
 
+        // [Grab] bThrownHurts: whom a landing the ray didn't name struck. The ray goes from the thing's centre, and a typewriter strikes a
+        // capsule with a corner its centre passes by (trs2: the raider pushed 57 units back, no landing on him). Someone living whose
+        // upright body the thing's centre is within its size of, and whom its change of way across the ground points away from, at least
+        // as much across as up: the floor by someone's feet turns a thing more up than across (trf2: 1.33 across, 1.10 up, the thing
+        // against the raider's legs).
+        RE::NiPointer<RE::Actor> Struck(RE::PlayerCharacter* a_me, const Landing& a_l, const m::Vec3& a_v, const m::Vec3& a_at)
+        {
+            constexpr float kRadius = 35, kHeight = 180;   // units: a capsule a little wider than a person's, a super mutant's height
+            auto* const lists = RE::ProcessLists::GetSingleton();
+            const m::Vec3 change = m::Sub(a_v, a_l.v);
+            const float across = std::hypot(change.x, change.y);
+            if (!lists || across < GetSettings().grabLandChange || across < change.z) return {};
+            RE::NiPointer<RE::Actor> best;
+            float nearest = 1e9f;
+            for (const auto& h : lists->highActorHandles) {
+                auto a = h.get();
+                if (!a || a.get() == a_me || a->IsDead(false)) continue;
+                const auto& p = a->data.location;
+                const float dx = a_at.x - p.x, dy = a_at.y - p.y, flat = std::hypot(dx, dy);
+                if (flat > a_l.size + kRadius || a_at.z < p.z - 10 || a_at.z > p.z + kHeight) continue;
+                if (flat > 1 && (change.x * dx + change.y * dy) < 0.3f * across * flat) continue;
+                if (flat < nearest) { nearest = flat; best = a; }
+            }
+            return best;
+        }
+
+        // [Grab] bThrownHurts: PLANCK's ApplyPhysicsDamage in the game's own steps, as the character controller's collision handler (2230727)
+        // takes them for a thing that hits someone: HitData's constructor (2236839), its fill from a physical hit (2236850: the hit's place,
+        // the thing's normal and velocity in units, its collision object, as DamageImpactData lays them out), the target's hit (2231111,
+        // when there's health damage) and the destructor (2236841). The handler's damage (2208698) is a step by mass, 0 under
+        // fPhysicsDamage1Mass (20 in Fallout4.esm), times 1 + fPhysicsDamageSpeedMult a unit a second past fPhysicsDamageSpeedMin (500), else
+        // 0. It leaves the aggressor unset (bar Skyrim's telekinesis property, 0xcb2f): PLANCK makes it the player, so does this. Where the
+        // handler hits on its own this adds nothing: whether it's this or the game's, the throw's hurt someone. True once it's done.
+        bool Hurt(RE::PlayerCharacter* a_me, RE::Actor* a_target, RE::TESObjectREFR* a_thing, const Landing& a_l, const rays::Hit& a_hit, float a_speed, const m::Vec3& a_at)
+        {
+            const auto& s = GetSettings();
+            if (!a_target || !a_thing) return false;
+            if (a_target->IsDead(false)) {
+                if (s.grabLog) REX::INFO("grab: body {} on {:08X}: dead already, no hurt", a_l.body, a_target->GetFormID());
+                return false;
+            }
+            if (a_l.kg < s.grabHurtLeastKg || a_speed < s.grabHurtLeastSpeed) {
+                if (s.grabLog) REX::INFO("grab: body {} on {:08X} at {:.2f} m/s, {:.2f} kg: under [Grab] fHurtLeastSpeed {:.2f} or fHurtLeastKg {:.2f}, no hurt", a_l.body,
+                    a_target->GetFormID(), a_speed, a_l.kg, s.grabHurtLeastSpeed, s.grabHurtLeastKg);
+                return false;
+            }
+            auto* const gmst = RE::GameSettingCollection::GetSingleton();
+            const auto setting = [&](const char* a_name, float a_or) {
+                auto* const found = gmst ? gmst->GetSetting(a_name) : nullptr;
+                return found && found->GetType() == RE::Setting::SETTING_TYPE::kFloat ? found->GetFloat() : a_or;
+            };
+            const float mass1 = setting("fPhysicsDamage1Mass", 20), mass2 = setting("fPhysicsDamage2Mass", 50), mass3 = setting("fPhysicsDamage3Mass", 100);
+            const float damage1 = setting("fPhysicsDamage1Damage", 1), damage2 = setting("fPhysicsDamage2Damage", 5), damage3 = setting("fPhysicsDamage3Damage", 100);
+            const float least = setting("fPhysicsDamageSpeedMin", 500);
+            const float units = a_speed / kHavokPerUnit;
+            // The game's own goes by its own reading of the hit: its speed against them or its own, whichever is more, so as never to
+            // hurt twice (trf1: 448 against the falling raider, 585 its own, and the game's own had hit).
+            const float ownUnits = std::max(units, m::Length(a_l.v) / kHavokPerUnit);
+            if (a_l.kg >= mass1 && ownUnits > least) {
+                if (s.grabLog) REX::INFO("grab: body {} on {:08X} at {:.0f} units a second, {:.1f} kg: the game's own hurts with it ([Grab] bThrownHurts adds nothing)", a_l.body, a_target->GetFormID(), ownUnits, a_l.kg);
+                return true;
+            }
+            const float heavy = a_l.kg >= mass3 ? damage3 : a_l.kg >= mass2 ? damage2 : damage1;
+            const float damage = planck::ThrownDamage(a_l.kg, units, mass1, damage1, heavy, setting("fPhysicsDamageSpeedBase", 1), setting("fPhysicsDamageSpeedMult", 0.0001f), least);
+            auto* const collision = CollisionOf(a_thing->Get3D(), 4);
+            if (!collision || !(damage > 0)) return false;
+
+            struct alignas(16) Impact
+            {
+                RE::NiPoint3A location, normal, velocity;
+                RE::bhkNPCollisionObject* collision;
+            };
+            const float v = m::Length(a_l.v);
+            const m::Vec3 back = v > 1e-3f ? m::Scale(a_l.v, -1.0f / v) : m::Vec3{ 0, 0, 1 };   // the ray's normal on a body isn't to be had (Rays.h)
+            const m::Vec3 where = a_hit.hit ? a_hit.point : a_at;
+            const m::Vec3 velocity = m::Scale(a_l.v, 1.0f / kHavokPerUnit);
+            Impact impact{};
+            impact.location = RE::NiPoint3A{ where.x, where.y, where.z };
+            impact.normal = RE::NiPoint3A{ back.x, back.y, back.z };
+            impact.velocity = RE::NiPoint3A{ velocity.x, velocity.y, velocity.z };
+            impact.collision = collision;
+
+            using Make_t = void (*)(RE::HitData*);
+            using Fill_t = void (*)(RE::HitData*, RE::TESObjectREFR*, RE::Actor*, float, const Impact*);
+            using Take_t = void (*)(RE::Actor*, RE::HitData*);
+            static REL::Relocation<Make_t> make{ REL::ID{ 2236839 } };
+            static REL::Relocation<Fill_t> fill{ REL::ID{ 2236850 } };
+            static REL::Relocation<Take_t> take{ REL::ID{ 2231111 } };
+            static REL::Relocation<Make_t> unmake{ REL::ID{ 2236841 } };
+            alignas(16) std::byte storage[sizeof(RE::HitData)];   // the game's constructor and destructor, not the library's members'
+            auto* const hit = reinterpret_cast<RE::HitData*>(storage);
+            make(hit);
+            fill(hit, a_thing, a_target, damage, &impact);
+            // The aggressor's handle is the player's reference handle: one handle space, and the library's ActorHandle from a pointer
+            // doesn't build. HitData's +40 is the handle's 32 bits alone.
+            const std::uint32_t mine = a_me->GetHandle().get_handle();
+            std::memcpy(reinterpret_cast<std::byte*>(hit) + 0x40, &mine, sizeof(mine));
+            const float health = hit->healthDamage;
+            const auto* const healthInfo = RE::ActorValue::GetSingleton()->health;
+            const float before = healthInfo ? a_target->GetActorValue(*healthInfo) : 0;
+            if (health > 0) take(a_target, hit);
+            unmake(hit);
+            if (s.grabLog) REX::INFO("grab: body {} ({:.2f} kg) hurts {:08X} at {:.0f} units a second: {:.3f} of the game's physics damage, {:.3f} of health in the hit; it had {:.2f} ([Grab] bThrownHurts)",
+                a_l.body, a_l.kg, a_target->GetFormID(), units, damage, health, before);
+            return true;
+        }
+
         // Each frame: a frame's change in velocity of fLandChange or more is a landing. The speed it's taken at is last frame's against
         // what the ray finds it landed on (nothing found is the ground, still). On someone, nothing: HIGGS leaves actors out too.
         // SetActorsDetectionEvent (2231738) is what Papyrus's CreateDetectionEvent calls, from a VM thread; this is the game's main thread.
@@ -1574,19 +1682,25 @@ namespace ngvr::grab
                 // and the watcher read a freed motion (brk1, a crash 1.5 s after the damage).
                 const auto self = l.ref.get();
                 const bool held = g_held[0].body == l.body || g_held[1].body == l.body;
-                if (!(s.grabThrownNoise || s.grabThrownBreaks) || a_now > l.until || held || !self || self->IsDeleted() || BodyIdOf(a_world, self.get()) != l.body) {
+                if (!(s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts) || a_now > l.until || held || !self || self->IsDeleted() || BodyIdOf(a_world, self.get()) != l.body) {
+                    if (s.grabLog && a_now <= l.until)
+                        REX::INFO("grab: body {} no longer watched for landings: {}", l.body, held ? "held again" : !self || self->IsDeleted() ? "its reference gone" : "its reference's body changed");
                     it = g_landing.erase(it);
                     continue;
                 }
                 const auto* const body = BodyOf(a_world, l.body);
                 if (body->m_shape != l.shape) {
+                    if (s.grabLog) REX::INFO("grab: body {} no longer watched for landings: its shape changed", l.body);
                     it = g_landing.erase(it);
                     continue;
                 }
                 const auto* const motion = MotionOf(a_world, *body);
                 const m::Vec3 v = VelocityOf(motion);
-                if (a_now >= l.quietUntil && Landed(l.v, v, s.grabLandChange)) {
-                    l.quietUntil = a_now + s.grabLandEverySeconds;
+                // bThrownHurts looks at every landing till the throw's hurt someone: let go, the palm kicks a thing as it parts, a landing
+                // that would keep the one on someone 0.16 s later quiet (trs0, trf0).
+                const bool quiet = a_now < l.quietUntil;
+                if ((!quiet || (s.grabThrownHurts && !l.hurt)) && Landed(l.v, v, s.grabLandChange)) {
+                    if (!quiet) l.quietUntil = a_now + s.grabLandEverySeconds;
                     const auto hit = LandedOn(l, a_dt);
                     auto* const onRef = hit.hit && hit.object ? RE::TESObjectREFR::FindReferenceFor3D(hit.object) : nullptr;
                     const bool onSomeone = onRef && onRef->As<RE::Actor>();
@@ -1595,13 +1709,14 @@ namespace ngvr::grab
                     if (hit.hit && hit.body != kNoBody) other = VelocityOf(MotionOf(a_world, *BodyOf(a_world, hit.body)));
                     const float speed = m::Length(m::Sub(l.v, other));
                     const int level = higgs::SoundLevelByMass(l.kg, s.grabNoiseSilentKg, s.grabNoiseNormalKg, s.grabNoiseLoudKg);
-                    const bool noise = s.grabThrownNoise && !onSomeone && !onHand && speed >= s.grabNoiseLeastSpeed && a_me->currentProcess;
+                    const bool noise = !quiet && s.grabThrownNoise && !onSomeone && !onHand && speed >= s.grabNoiseLeastSpeed && a_me->currentProcess;
                     const m::Vec3 at = m::Scale(CentreOf(motion), 1.0f / kHavokPerUnit);
                     if (s.grabLog) {
-                        REX::INFO("grab: body {} ({:.1f} kg) landed at {:.2f} m/s, from ({:.2f} {:.2f} {:.2f}) to ({:.2f} {:.2f} {:.2f}) m/s, at ({:.0f} {:.0f} {:.0f}); on {}{}{}",
+                        REX::INFO("grab: body {} ({:.1f} kg) landed at {:.2f} m/s, from ({:.2f} {:.2f} {:.2f}) to ({:.2f} {:.2f} {:.2f}) m/s, at ({:.0f} {:.0f} {:.0f}); on {}{}{}{}",
                             l.body, l.kg, speed, l.v.x, l.v.y, l.v.z, v.x, v.y, v.z, at.x, at.y, at.z,
                             hit.hit ? std::format("layer {} body {}", hit.layer, hit.body) : std::string{ "nothing the ray found" },
-                            onRef ? std::format(", {:08X}", onRef->GetFormID()) : std::string{}, onSomeone ? ", someone: no noise" : onHand ? ", a hand: no noise" : "");
+                            onRef ? std::format(", {:08X}", onRef->GetFormID()) : std::string{}, onSomeone ? ", someone: no noise" : onHand ? ", a hand: no noise" : "",
+                            quiet ? " (inside the quiet time: for bThrownHurts only)" : "");
                     }
                     if (noise) {
                         const auto ref = l.ref.get();
@@ -1613,9 +1728,17 @@ namespace ngvr::grab
                                 e ? std::format("level {} at ({:.0f} {:.0f} {:.0f})", e->actionValue, e->location.x, e->location.y, e->location.z) : std::string{ "none" });
                         }
                     }
+                    if (s.grabThrownHurts && !l.hurt && !onHand) {
+                        if (onSomeone) l.hurt = Hurt(a_me, onRef->As<RE::Actor>(), self.get(), l, hit, speed, at);
+                        else if (const auto struck = Struck(a_me, l, v, at)) {
+                            if (s.grabLog) REX::INFO("grab: body {} struck {:08X}, whom the ray from its centre missed: its way changed by ({:.2f} {:.2f} {:.2f}) m/s",
+                                l.body, struck->GetFormID(), v.x - l.v.x, v.y - l.v.y, v.z - l.v.z);
+                            l.hurt = Hurt(a_me, struck.get(), self.get(), l, {}, m::Length(l.v), at);
+                        }
+                    }
                     // bThrownBreaks: HIGGS's rule. What it lands on is damaged if this is at least as heavy (a static reads as too heavy to
                     // lift), and this always is. What it lands on isn't this: the ray started past it.
-                    if (s.grabThrownBreaks && !onSomeone && !onHand && speed >= s.grabBreakLeastSpeed) {
+                    if (!quiet && s.grabThrownBreaks && !onSomeone && !onHand && speed >= s.grabBreakLeastSpeed) {
                         const float hitKg = hit.hit && hit.body != kNoBody ? MassOf(MotionOf(a_world, *BodyOf(a_world, hit.body))) : 1e9f;
                         if (onRef && onRef != self.get() && s.grabBreakDamage > 0 && higgs::DamagesWhatItHits(l.kg, hitKg)) Damage(onRef, s.grabBreakDamage, a_now);
                         if (s.grabBreakSelfDamage > 0) {
@@ -1789,7 +1912,7 @@ namespace ngvr::grab
                 g_letAt[a_side] = a_now;
                 g_leaving.push_back({ held.body, held.shape, held.filter, held.ourFilter, a_now + s.grabLeaveSeconds, true });
                 REX::INFO("grab: hand {} let go of body {}{}, at {:.0f} units a second", a_side, held.body, a_throw ? "" : ", no throw", m::Length(v) / kHavokPerUnit);
-                if (s.grabThrownNoise || s.grabThrownBreaks) WatchLanding(a_world, held, v, a_now);
+                if (s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts) WatchLanding(a_world, held, v, a_now);
             }
             held = {};
         }
