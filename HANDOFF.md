@@ -3327,11 +3327,18 @@ a wire goes to, and in Carry with a wire held; the route says so (`Why::Workshop
   true, so two modes are in Carry. The game's A does nothing to it (wir2: the pointing trigger's tap at the second generator); its
   Attach Wire again ends it there (wir3: "placed (no name) (FF001059, base 0001D971)" at the second's connection point, back to
   General; the still shows the wire). A pull with the wire held and nothing to end it on: no jump, the wire still held (wir7).
+- **The game acts as Y is let go.** With 1 s pulls (wir9) the wire came 10 ms after the first let go and was placed 4 ms after the
+  second, once; nothing new was held after it, though the trigger was still held through General to Carry and back. The harness's
+  0.3 s pulls had looked like a 0.26 to 0.31 s delay. The off hand's upper button tapped with a wire held drops it (the game's B) and
+  goes to General (wir9).
+- **Not covered:** without bTwoModes the off trigger stays [Input]'s; with bOffHandBack=1 there the off hand's upper button is the
+  workshop's too, so nothing sends the game's Y in single mode then (74b5ec2's message says play's Y reaches the game: only with
+  bOffHandBack=0).
 - **Building in the harness.** `wsq.sh` in Sanctuary with `tgm` builds anything. Spawn's top row is the categories (STRUCTURES
   first); POWER is three steps right, then up twice holds Generator - Small. Stick steps must be short (0.12 s): a 0.3 s hold
   repeated and went two steps (wir1 reached RESOURCES' water pump). STRUCTURES > WOOD has a row more before its pieces (wir4).
   `Debug.sDumpMenus=WorkshopMenu` logs the breadcrumb ("STRUCTURES > WOOD") and FallUI's bar each dump; ATTACH WIRE sits at y 660
-  on the bar when the game offers it and is parked at y 802 when not. Recipes: batch-1687 (wire), batch-1691 (wire, road, floor).
+  on the bar when the game offers it and is parked at y 802 when not. Recipes: batch-1687 (wire), batch-1691 (wire, road, floor), batch-1692 (1 s pulls, the drop).
 
 | Run | What | Result | Measured or inferred |
 |---|---|---|---|
@@ -3341,6 +3348,7 @@ a wire goes to, and in Carry with a wire held; the route says so (`Why::Workshop
 | wir6 | pointed at a wooden floor, no gate | z 7784.30 to 7863.08 | measured |
 | wir7 | the gate; wire held, pulled at the road; then at the second | no jump, still held; then placed | measured |
 | wir8 | the gate, pointed at the floor | nothing, z unchanged | measured |
+| wir9 | 1 s pulls at both ends; a second wire, then the upper button | one wire, placed as each pull is let go; the second dropped | measured |
 | | a light or other receiver as the far end | not run | not proven |
 | | bPlaceOnPointingTrigger=0, a left-handed layout | not run | inferred from the route |
 

@@ -1144,7 +1144,7 @@ namespace ngvr::workshop
             g_takesWire = g_holding && !g_holdingWire && RE::PowerUtils::ItemIsPowerConnection(held.get());
             if (static bool s_said = false; GetSettings().workshopLog && g_takesWire.load() != s_said) {
                 s_said = g_takesWire;
-                REX::INFO("workshop: {} {} a wire ([Workshop] bOffTriggerWires)", NameOf(held.get()), s_said ? "takes" : "doesn't take");
+                REX::INFO("workshop: {} {} a wire ([Workshop] bOffTriggerWires)", g_holding ? NameOf(held.get()) : "(nothing)", s_said ? "takes" : "doesn't take");
             }
             {
                 std::scoped_lock l(g_heldNameMutex);
