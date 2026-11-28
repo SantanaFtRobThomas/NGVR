@@ -3312,6 +3312,38 @@ workshop mode then opened and closed the pause menu until let go.
 
 Not run: a pull on the question's Cancel itself, which needs the laser on the button.
 
+#### Wires: the off hand's trigger (`[Workshop] bOffTriggerWires`, on; 74b5ec2, 2026-11-29)
+
+The user asked whether wires had a button ("Don't make it a stick flick. What about offhand trigger?"). The game's ATTACH WIRE is
+the pad's Y, the workshop context's Jump (0x8000; FallUI's key letter D). With bTwoModes nothing sent it: the off hand's upper
+button is the modes' tap and the triggers are the modes'. Now the off hand's trigger holds the pad's Y in General pointed at a thing
+a wire goes to, and in Carry with a wire held; the route says so (`Why::WorkshopWire`), so the hint draws the left trigger's mark.
+
+- **The game's Y is a jump elsewhere.** With nothing pointed at the player rose 83 units (wir1), at a wooden floor 79 (wir6). The gate
+  is the game's own test, `PowerUtils::ItemIsPowerConnection` (ID 2195078, 0x14038e380 in 1.11.240): the `PowerConnection` keyword
+  ("a wire from the workshop can be connect to the item") or its actor value. In General the game's placement item
+  (`Workshop::GetPlacementItem`) is what's pointed at, so `Workshop.cpp` asks it there, each update ("X takes a wire" in the log).
+- **The far end.** After the Y the game holds a new reference with no name (base 0001D971, a bendable spline) and `Taken()` is
+  true, so two modes are in Carry. The game's A does nothing to it (wir2: the pointing trigger's tap at the second generator); its
+  Attach Wire again ends it there (wir3: "placed (no name) (FF001059, base 0001D971)" at the second's connection point, back to
+  General; the still shows the wire). A pull with the wire held and nothing to end it on: no jump, the wire still held (wir7).
+- **Building in the harness.** `wsq.sh` in Sanctuary with `tgm` builds anything. Spawn's top row is the categories (STRUCTURES
+  first); POWER is three steps right, then up twice holds Generator - Small. Stick steps must be short (0.12 s): a 0.3 s hold
+  repeated and went two steps (wir1 reached RESOURCES' water pump). STRUCTURES > WOOD has a row more before its pieces (wir4).
+  `Debug.sDumpMenus=WorkshopMenu` logs the breadcrumb ("STRUCTURES > WOOD") and FallUI's bar each dump; ATTACH WIRE sits at y 660
+  on the bar when the game offers it and is parked at y 802 when not. Recipes: batch-1687 (wire), batch-1691 (wire, road, floor).
+
+| Run | What | Result | Measured or inferred |
+|---|---|---|---|
+| wir1 | the off trigger, nothing pointed at, no gate | z 7784.30 to 7867.31 | measured |
+| wir2 | the off trigger at a generator | a new reference held, Carry; A at the second does nothing | measured |
+| wir3 | then the off trigger at the second | the wire placed, General; the hint's D drawn as LT | measured |
+| wir6 | pointed at a wooden floor, no gate | z 7784.30 to 7863.08 | measured |
+| wir7 | the gate; wire held, pulled at the road; then at the second | no jump, still held; then placed | measured |
+| wir8 | the gate, pointed at the floor | nothing, z unchanged | measured |
+| | a light or other receiver as the far end | not run | not proven |
+| | bPlaceOnPointingTrigger=0, a left-handed layout | not run | inferred from the route |
+
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
 The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance, `fPullTimeA + fPullTimeB * e^(-fPullTimeC * metres)` (Hand::SetPulledDuration, constants 0.715619, -0.415619, 0.656256), instead of flying at `fPullMostUnitsPerSecond`: the top speed is the distance over that time, and an arc (`iPullMode=2`) is flown in it. Havok's metres are the distance, and the formula is in `src/HiggsLogic.h` (GPL-3.0-only, tested). With `bLog`, "grab: hand N pulls body B from D units, to take T s at up to S a second".

@@ -352,7 +352,8 @@ All in `[Workshop]`, each documented:
 3. +X by 10 in each frame: the measured move against the predicted.
 4. Drop to floor from 100 units up.
 5. Place: the placed event and the new position. Cancel: the old one.
-6. The wire test, under (A), and under (B) if it's built.
+6. The wire test, under (A), and under (B) if it's built. Wiring itself works with bTwoModes from 74b5ec2 (`[Workshop] bOffTriggerWires`:
+   the off hand's trigger is the game's Attach Wire; HANDOFF has the runs). A wired thing nudged is still to run.
 7. A 0.4 s trigger on a held thing: does it fall into the move mode?
 8. The palette: a poke on each button flips its setting (the log) and doesn't move what's held.
 
