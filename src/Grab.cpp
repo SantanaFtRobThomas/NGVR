@@ -8,6 +8,7 @@
 #include "Forever.h"
 #include "MenuRef.h"
 
+#include "CallSite.h"
 #include "Camera.h"
 #include "HavokUtil.h"
 #include "Config.h"
@@ -707,9 +708,48 @@ namespace ngvr::grab
         }
 
         // The constraint goes before its data or the anchor does. a_world is the one they're in, which g_world keeps alive.
+        // [Grab] bKnockedStaysDown: a knocked-down NPC a hand holds doesn't get up. PLANCK's preventGetUpWhenRagdollIsGrabbed,
+        // resetKnockedDownTimerWhenRagdollIsGrabbed and resetFallStateWhenRagdollIsGrabbed (docs/PLANCK.md row 6), their design; the
+        // places are this game's. The knock-state update (2232385) gets an NPC lying in knock state 1 or 3 up when 2230116 says its
+        // torso is slow enough (squared speed under 0.025 Havok units), or when its down timer runs out: the middle-high process's float
+        // at +0x430 (CommonLib's bleedoutTimer), set from fExplosionKnockStateExplodeDownTime (15 s) as it goes down and counted down
+        // each update. Its call at +0x295 answers "not slow enough" for an NPC a hand holds, the timer starts again, and so does its
+        // fall, as the update does going down (the controller's fall start, from 2226260, and its fall time): carried down a slope
+        // and let go, it isn't hurt as if it had fallen.
+        std::atomic<std::uint32_t> g_heldDown[2]{};   // the live form each hand holds a part of; 0 none. The hook runs on AI threads
+        using SlowEnough_t = bool(RE::Actor*);
+        REL::THook<SlowEnough_t>* g_slowHook = nullptr;
+        std::atomic<std::uint32_t> g_keptDownSaid{ 0 };
+
+        bool HookedSlowEnough(RE::Actor* a_actor)
+        {
+            const std::uint32_t id = a_actor ? a_actor->GetFormID() : 0;
+            if (id && (g_heldDown[0].load() == id || g_heldDown[1].load() == id) && GetSettings().grabKnockedStaysDown) {
+                auto* const process = a_actor->currentProcess;
+                auto* const high = process ? process->middleHigh : nullptr;
+                if (high) {
+                    static REL::Relocation<const float*> downTime{ REL::ID{ 620845 }, 0x8 };   // fExplosionKnockStateExplodeDownTime's value
+                    *reinterpret_cast<float*>(reinterpret_cast<std::byte*>(high) + 0x430) = *downTime.get();
+                    if (auto* const controller = high->charController.get()) {
+                        alignas(16) float at[4]{};
+                        static REL::Relocation<void (*)(RE::bhkCharacterController*, float*)> position{ REL::ID{ 2226260 } };   // in game units
+                        position(controller, at);
+                        controller->fallStartHeight = at[2];
+                        controller->fallTime = 0;
+                    }
+                }
+                if (g_keptDownSaid.exchange(id) != id)
+                    REX::INFO("grab: {:08X} is held, so it stays down: its down timer {}, its fall forgotten ([Grab] bKnockedStaysDown)", id,
+                        high ? "started again" : "not found");
+                return false;
+            }
+            return (*g_slowHook)(a_actor);
+        }
+
         void LetLimb(RE::hknpWorld* a_world, int a_side, const std::string& a_why)
         {
             auto& drag = g_drag[a_side];
+            g_heldDown[a_side] = 0;
             if (!drag.Any()) return;
             if (a_world) {
                 physics::Unjoin(a_world, drag.constraint, drag.data, drag.anchor.id, drag.body);
@@ -832,6 +872,10 @@ namespace ngvr::grab
                 if (mass < 1e8f) drag.kg += mass;
             });
             a_world->ActivateBody(IdOf(a_what.body));
+            if (a_what.ref->IsActor() && !a_what.ref->IsDead(false)) {
+                g_heldDown[a_side] = a_what.ref->GetFormID();
+                g_keptDownSaid = 0;
+            }
             REX::INFO("grab: hand {} holds body {} ({}) of the dead {:08X} by constraint {} from anchor {}: {:.1f} kg of {:.1f}, held {:.1f} units from its centre, {:.1f} from the palm", a_side, a_what.body,
                 a_what.part, a_what.ref->GetFormID(), drag.constraint, drag.anchor.id, MassOf(MotionOf(a_world, body)), drag.kg, m::Length(m::Sub(point, centre)) / kHavokPerUnit, m::Length(m::Sub(point, palm)) / kHavokPerUnit);
             const float pulse = PickUpStrength(MassOf(MotionOf(a_world, body)));
@@ -2085,6 +2129,23 @@ namespace ngvr::grab
     }
 
     bool OwnsGrip(int a_side) { return g_owns[a_side]; }
+
+    void InstallHooks()
+    {
+        const auto& s = GetSettings();
+        if (!s.grabKnockedDown || !s.grabKnockedStaysDown) return;
+        // bKnockedStaysDown: the knock-state update's call to its "slow enough to get up?", and the down time's setting, by its name.
+        static REL::Relocation<const char* const*> downTimeName{ REL::ID{ 620845 }, 0x10 };
+        if (!callsite::CallsTo(2232385, 0x295, 2230116) || std::strcmp(*downTimeName.get(), "fExplosionKnockStateExplodeDownTime") != 0) {
+            REX::WARN("grab: the knock-state update isn't as expected, so bKnockedStaysDown does nothing");
+            return;
+        }
+        static REL::THook<SlowEnough_t> hook{ "the knock state's get-up check, for bKnockedStaysDown", REL::ID{ 2232385 }, 0x295, &HookedSlowEnough };
+        g_slowHook = &hook;
+        hook.Init();
+        hook.Enable();
+        REX::INFO("grab: a knocked-down NPC held stays down ([Grab] bKnockedStaysDown)");
+    }
 
     bool OwnsTrigger(int a_side) { return a_side >= 0 && a_side < 2 && g_ownsTrigger[a_side]; }
 

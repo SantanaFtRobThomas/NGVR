@@ -1,4 +1,4 @@
-# What NGVR took from FRIK, ROCK, PAPER, CF, HIGGS, DRS and VirtualHolsters (MIT, CylonSurfer), and from which commit. tools/upstream.sh reads this: it fetches each project into refs/NAME
+# What NGVR took from FRIK, ROCK, PAPER, CF, HIGGS, DRS, PLANCK and VirtualHolsters (MIT, CylonSurfer), and from which commit. tools/upstream.sh reads this: it fetches each project into refs/NAME
 # and shows what changed upstream in these paths since the commit recorded here. After taking an upstream change, update the commit.
 # kind: code (ported, the file carries the upstream notice), data (copied), idea (written fresh from the design, no code).
 # Columns, tab separated: NGVR file	upstream	upstream path	commit	kind	what
@@ -57,3 +57,5 @@ tools/dxvk/ngvr-vrs.patch	dxvk	src	a78a467c	code	[Stereo] bFoveatedShading: the 
 src/HolstersLogic.h	virtualholsters	InvSorting.cpp	ff9d233	idea	slots as spheres on body bones, a press inside holsters the drawn weapon into an empty slot or draws a full one (WeapSort), the pulse coming in
 src/Holsters.cpp	virtualholsters	Holsters.cpp	ff9d233	idea	the gun hand against the slots each frame, the press begun inside, the equip manager's unequip and equip of the stack and its instance
 src/Sight.cpp	virtualholsters	Holsters.cpp	ff9d233	idea	[Holsters] iShowSlots: the slots shown (its DisplaySpheres, a sphere while the hand is in one; here a ring drawn by NGVR, not its mesh), and every slot or the near ones too
+src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	GetDesiredGrabbedActorAction and the grab of a ragdolled actor: a knocked-down NPC's part held as a dead one's, [Grab] bKnockedDown
+src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	Actor_IsRagdollMovingSlowEnoughToGetUp_Hook (preventGetUpWhenRagdollIsGrabbed, resetKnockedDownTimerWhenRagdollIsGrabbed, resetFallStateWhenRagdollIsGrabbed): one held doesn't get up, [Grab] bKnockedStaysDown

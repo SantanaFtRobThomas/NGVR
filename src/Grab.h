@@ -55,6 +55,9 @@ namespace ngvr::grab
     void CancelAdjust();                         // back as it was, and the adjusting ends
 
     // A load empties the worlds behind our back, so nothing is held across one.
+    // At GameDataReady: [Grab] bKnockedStaysDown's hook on the knock-state update, with bKnockedDown on.
+    void InstallHooks();
+
     void OnLoadStarting();
     void OnLoadDone();
 

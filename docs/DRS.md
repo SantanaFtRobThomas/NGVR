@@ -11,7 +11,7 @@ Source: 80x08/DynamicRagdollSystem-F4 at 820f5ce (2026-11-09), an F4SE plugin bu
 | Locational damage mods for FO4 | Better Locational Damage (Nexus 101805 and 74413), Locational Damage Overhaul, DirectHit, Locational Damage Improvements (62687), Live Dismemberment (40095), ParrySystem (104757) | No source found: Nexus pages refuse a fetch, and a GitHub search for "locational damage fallout" finds nothing | None |
 | Dismemberment on GitHub | LZB7/Fallout-4-High-Poly-Dismemberment-Fix | MIT | A shader fix for dismembered high-poly heads, not a mechanic. Not needed |
 | Physical hits on FO4 ragdolls | **80x08/DynamicRagdollSystem-F4** | GPL-3.0 | The base for the "softbody" part, below |
-| VR melee in Skyrim | PLANCK (physical hits, active ragdoll) | adamhynek/activeragdoll, GPL-3.0 (the user's link of 27 November; this line said none was found) | `[Grab] bKnockedDown` (off): its idea of taking a knocked-down NPC's ragdoll as a dead one's, none of its code |
+| VR melee in Skyrim | PLANCK (physical hits, active ragdoll) | adamhynek/activeragdoll, GPL-3.0 (the user's link of 27 November; this line said none was found) | `docs/PLANCK.md`: what's taken from it, row by row |
 | VR melee in Skyrim | SamuelJohnBrown/Biting-Axes (weapons bite into a body on a hard swing and stick until pulled free) | MIT | An idea for later, with HIGGS-style grabbing |
 | FO4 melee on GitHub | ReidenXerx/fo4-finishers (more kill moves) | MIT | Not physics |
 

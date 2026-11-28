@@ -441,6 +441,7 @@ namespace
             ngvr::melee::InstallHooks();
             ngvr::softbody::InstallHooks();
             ngvr::physics::InstallHooks();
+            ngvr::grab::InstallHooks();
             ngvr::workshop::OnGameData();
             ngvr::aimlog::OnGameData();
             if (ngvr::GetHeadset()) {
