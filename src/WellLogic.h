@@ -208,9 +208,10 @@ namespace ngvr::reload::well
         return faces[best].axis;
     }
 
-    // [Reload] fHeldAtMiddleUnits: the point of a magazine the hand holds, in its own axes, from its box: its origin, 0, which on the
-    // game's guns is in it or at its top (0.49 units out at most, the Chinese Grenade Launcher's), or the box's middle where the origin
-    // is more than a_units outside it (Combined Arms' Steyr AUG's, 15.6 in front of it). a_units 0: always the origin.
+    // [Reload] fHeldAtMiddleUnits: the point of a magazine the reload holds it by, turns it about and runs up the well, in its own axes,
+    // from its box: its origin, 0, which on the game's guns is in it or at its top (0.49 units out at most, the Chinese Grenade
+    // Launcher's), or the box's middle where the origin is more than a_units outside it (Combined Arms' Steyr AUG's, 15.6 in front of
+    // it). a_units 0: always the origin.
     inline Vec3 HeldPoint(float a_units, const Vec3& a_lo, const Vec3& a_hi)
     {
         if (a_units <= 0) return {};
