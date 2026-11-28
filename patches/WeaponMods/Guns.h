@@ -44,14 +44,15 @@ namespace ngvr_weaponmods
     };
 
     // NGVR-Weapons.ini's sBreech: how each revolver opens, as [Reload] bLearnBreeches learned it from the game's own reload (batch-1700,
-    // wrv0), so it opens by hand ([Reload] bBreeches) without that first reload. The player's own sBreech for the gun wins.
-    inline constexpr std::array<WeaponValue, 7> kWeaponValues{ {
+    // wrv0), so it opens by hand ([Reload] bBreeches) without that first reload. The player's own sBreech for the gun wins, and its
+    // sBreechWeapons entry. Not the Colt 6520's: it learned the flare gun's parts as its load, and opened on the eject showed nothing
+    // open (wrv1).
+    inline constexpr std::array<WeaponValue, 6> kWeaponValues{ {
         { "weaponsmith extended 2.esp|087ffd", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumBulletCase:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.41 -0.00", "Mysterious Magnum" },
         { "weaponsmith extended 2.esp|088059", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumBulletCase:0", "Rhino M1" },
         { "weaponsmith extended 2.esp|088116", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBulletCase:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.40 -0.00", "That Gun" },
         { "weaponsmith extended 2.esp|088454", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.40 -0.00", "M2019 PKD Detective Special" },
         { "weaponsmith extended 2.esp|089d70", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load proyectiles,casings,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.41 -0.00", "Colt Python" },
-        { "weaponsmith extended 2.esp|089dcd", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load FlaregunReceiver:0,FlaregunShell:0|ejector WeaponMagazineChild2|push -0.00 -1.40 -0.00", "Colt 6520" },
         { "weaponsmith extended 2.esp|08ac53", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load bullets,casing,44MagnumMoonClip:0", "Remington 1858" },
     } };
 }
