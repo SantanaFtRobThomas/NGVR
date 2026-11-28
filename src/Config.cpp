@@ -1240,6 +1240,7 @@ namespace ngvr
             s.holstersShowNearCm = std::clamp(r.getFloat("Holsters", "fShowNearCm", s.holstersShowNearCm), 0.0f, 200.0f);
             s.holstersShowDepthTest = r.getBool("Holsters", "bShowDepthTest", s.holstersShowDepthTest);
             s.holstersCopyWithoutControllers = r.getBool("Holsters", "bCopyWithoutControllers", s.holstersCopyWithoutControllers);
+            s.holstersCopyMostScale = std::clamp(r.getFloat("Holsters", "fCopyMostScale", s.holstersCopyMostScale), 0.0f, 100.0f);
             s.holstersSideShowWhenAway = r.getBool("Holsters", "bSideShowWhenAway", s.holstersSideShowWhenAway);
             s.holstersSideHideAtPress = r.getBool("Holsters", "bSideHideAtPress", s.holstersSideHideAtPress);
             {

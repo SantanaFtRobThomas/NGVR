@@ -243,6 +243,16 @@ namespace ngvr::holsters
             walk(walk, copy);
             copy->SetAppCulled(false);
             a_scale = source->world.scale > 0 ? source->world.scale : 1.0f;
+            // [Holsters] fCopyMostScale: just after a load the body's world transforms aren't worked out yet (the user's 28 Nov 17:51 load
+            // copied the side's 10mm at 97.62, a giant pistol round the view till it was drawn). Then the size is the nodes' own, up the tree.
+            std::string sized;
+            if (const float most = GetSettings().holstersCopyMostScale; most > 0 && (a_scale > most || a_scale < 1.0f / most)) {
+                float own = 1;
+                for (const RE::NiAVObject* n = source; n; n = n->parent) own *= n->local.scale;
+                sized = std::format(" (the body's {:.2f} isn't worked out yet: its nodes' own {:.2f}{}, [Holsters] fCopyMostScale)", a_scale, own,
+                    own > most || own < 1.0f / most ? ", past it too: 1" : "");
+                a_scale = own > most || own < 1.0f / most ? 1.0f : own;
+            }
             // Each shape's place from the copy's root as the copy's transforms put it, what's shown in the slot: the user's F10 of
             // 2026-11-22c, 20:56:39, had the side's 10mm in pieces (its magazine upright beside the receiver), which no run has made.
             std::string parts;
@@ -255,8 +265,8 @@ namespace ngvr::holsters
             };
             if (auto* const n = copy->IsNode())
                 for (auto& child : n->children) place(place, child.get(), hands::Xform{});
-            REX::INFO("holsters: for the {}, the weapon's model copied from {} Weapon node's{} ({} under it): {} shapes, {} skinned and hidden, size {:.2f}; "
-                      "the shapes from its root:{}", SlotName(a_slot), from, names, count, shapes, skinned, a_scale, parts);
+            REX::INFO("holsters: for the {}, the weapon's model copied from {} Weapon node's{} ({} under it): {} shapes, {} skinned and hidden, size {:.2f}{}; "
+                      "the shapes from its root:{}", SlotName(a_slot), from, names, count, shapes, skinned, a_scale, sized, parts);
             return held;
         }
 

@@ -704,6 +704,7 @@ namespace ngvr
         float       holstersShowColor[4]{ 1.0f, 1.0f, 1.0f, 0.5f };      // [Holsters] fShowRed ... fShowAlpha: a slot's ring; its inside a quarter as strong
         float       holstersShowActColor[4]{ 0.3f, 1.0f, 0.4f, 0.9f };   // [Holsters] fShowActRed ...: the slot a press would act on
         bool        holstersShowDepthTest = true;  // [Holsters] bShowDepthTest: the hand, the gun, the body or the world in front of a slot hides it
+        float       holstersCopyMostScale = 4;   // [Holsters] fCopyMostScale: a copy's size past this (or under its inverse) from its nodes' own
         bool        holstersCopyWithoutControllers = true;  // [Holsters] bCopyWithoutControllers: the shown copy made without the model's controllers (the Tesla Cannon crash)
         bool        holstersSideShowWhenAway = true;        // [Holsters] bSideShowWhenAway (dev): the side's copy shown once the game has the weapon away
         bool        holstersSideHideAtPress = true;         // [Holsters] bSideHideAtPress: the gun out of the hand, and at the side, at the press
