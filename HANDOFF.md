@@ -7316,7 +7316,7 @@ alternate isn't known, nor what else reads that handle. fTargetingSwitchSeconds 
   user's 16 sCellWeapons guns as the default (the latch needs a gun on it), and whether drawing should reach further than the square.
   The grenadier is a test (27d item 24).
 
-### PLANCK, the rest (2026-11-28; batches 1582 to 1606; 441cf41, f3beb18, 6048836, b42fc28, 56e7c43, 9d64f16, a2ef554, 52f06b8, 00f7396)
+### PLANCK, the rest (2026-11-28; batches 1582 to 1623; 441cf41, f3beb18, 6048836, b42fc28, 56e7c43, 9d64f16, a2ef554, 52f06b8, 00f7396, adcc782, fbcef4a, 63b72c6)
 
 The user: "Bring the rest across from PLANCK". docs/PLANCK.md is the inventory, row by row, with what's built and why the rest isn't.
 Everything new is off by default. The runs: the test cell's raider FE00996E on the arena's navmesh (4000 -1255, facing the player),
@@ -7331,7 +7331,7 @@ the player at (4000 -1300) facing north, `tai`.
 | 7, a standing NPC held | 6048836 `[Grab] bStanding` | sta0, sta1 (repo INI): Head and SPINE2 held, layer 32 while held and 33 0.11 and 0.17 s after; std2 (off): nothing taken | measured |
 | 8, the yank | b42fc28 `[Grab] bYank`, src/PlanckLogic.h | "yanked: 18 of 18 bodies given the hand's" speed in yk3 and yk4 (repo INI), both knocked down; yk5 slow, stands; yk1 off, stands. Landed 116 units along the pull (yk3), 106 and 113 (ysh0, ysh1, with bShove), 77 with no speed change (yk6) | the yank measured; how far, one run a setting |
 | 10, the shove | a2ef554 `[Melee] bShove`, fShoveActionPoints | shv0, shv2 (repo INI): staggered 11 and 10 units back; shv1 off: still. apc0 (200 of 70): no shove. apc2 (30): 70 to 40. apc3 (0): 70 throughout. 52f06b8: only on a standing human, ghoul or super mutant (NGVR's set; PLANCK's goes by race size), none after a let-go, the speed over a sliding 1/30 s: apc8 (user INI) and swn8 (repo INI) shoved at the sweep (6.7 and 11.7 m/s) and nowhere else; swn7 the same with the camera root's height jumping; ysh0 refused the yanked raider ("it's knocked down"). Room speed: wsv0, wsv1 ran the player into the raider with the hand out, no shove; tsq0's 45 degree snap turn swung the hand into the raider's hip, no shove, and tsq1 swept it there in the room, a shove at 5.2 m/s. 00f7396: the stagger's way from the window too | measured; the other refusals (power armor, furniture, a child, not a human, ghoul or super mutant) from the code |
-| 5, thrown things hurt | not built: the game's own does it for a heavy, fast throw; NGVR's default weights keep a throw under its 500 | drp1, drp3: a typewriter the console put into the raider's feet came out through it, health 30 to 19 to -3 (it went down) and 30 to 1.9, no NGVR key. drp0, drp2: a bowling ball bounced away, nothing. tyw3 (fMostKg 100): NGVR's hand threw the 70 kg typewriter at 249 units a second and it fell short, the raider at 30. tyw4 (fLightKg 0): thrown at 854, it hit the raider's chest, health -2.23, ragdolled 84 units back | measured |
+| 5, thrown things hurt | adcc782 `[Grab] bThrownHurts`, fHurtLeastSpeed, fHurtLeastKg: the game's own does it only for 20 kg or more past 500 units a second, and NGVR's default weights keep a throw under that | Without the key: drp1, drp3, a typewriter the console put into the raider's feet, health 30 to 19 to -3 and 30 to 1.9; tyw3 (fMostKg 100), the 70 kg typewriter at 249 fell short; tyw4 (fLightKg 0), at 854, health -2.23. With it (batches 1609 to 1616): the 0.2 kg ball at 986, 0.011, 30 to 29.99 (trl3, trl5 repo INI; trl9 user INI); fHurtLeastKg 1000 refused it (trl6, trl8); off, 30 (trl7). The typewriter at 724 with `setgs fPhysicsDamageSpeedMin 2000`: 2.17, 30 to 27.83 (trs4; trs6 user INI); off 30 (trs5). The raider at 200 and the game's floor: the game's own alone, 200 to 157.36 and 173.05 (trf2, trf4), off 119.95 (trf3). User INI: its hold throws the typewriter at 377 to 397 units a second (twice 598, 599); it met the raider at 3.6 to 4.5 m/s, under the 5.7 floor, no hurt (trs8, lpt0, lpt1, sth0 to sth2). fbcef4a `[Grab] fLandPartingSeconds` (on, a fix): the palm's kick 3 to 28 ms after the let-go was a landing, so bThrownBreaks (on in the user's INI) broke a hard throw at the hand and ended the watch (trs9; lpt4 the ball, health 30); set aside, the ball hurt the raider (lpt2) | measured; the game's damage step from text.asm |
 | 13, action points | 9d64f16 `[Grab] fLivingActionPoints`, fLivingHostileActionPoints | apg0 (20): 70 gone in 3.5 s, let go; apg1 (0): held 9 s to the let-go; apg2 (repo INI, 20): let go 3.5 s on, as apg0 | measured |
 
 - **The stagger's direction.** The unarmed raider steps straight back whatever staggerDirection says: a push across it (sdx0,
@@ -7346,7 +7346,7 @@ the player at (4000 -1300) facing north, `tai`.
   ones (47899, 711BD) have no responses in Fallout4.esm or any DLC; its Hit topics are pain sounds. Read by DIAL SNAM with
   tools/magpose/esm.py, asking for QUST too: FO4 keeps DIAL inside the quest groups, so asking for DIAL alone finds none.
 - **Not built:** row 9 (FO4's movement controller: not searched), rows 11 and 12 (GetBumpedEx's ten engine calls: not searched; no
-  lines), row 5 (the game's own does it for a heavy, fast throw; the default weights keep a throw under its 500), row 14, the foot
+  lines), row 14, the foot
   yank and row 7's small or weak knock-down. Reasons in docs/PLANCK.md.
 - **Harness lessons.** A fake hand put somewhere at once moves at 12 to 16 m/s for a frame and shoves whatever it passes (shv0 at 5
   s, sdx0 and sdx1 at 11 s): bring the hand up slowly (batch-1591's FAKE). A sweep starting at the raider's side misses half the
@@ -7360,7 +7360,14 @@ the player at (4000 -1300) facing north, `tai`.
   not only one that holds. The console's setpos on a placed thing moves its body along the floor first: a typewriter went into the
   raider's feet whichever axis came first (drp1, drp3), so it can't drop things from a height. A typewriter is 70 kg: over `[Grab]
   fMostKg` 40, and at fLightKg 10 it follows at a quarter of 1000 (tyw2, tyw3). A leading "|" in sTimedCommands makes one console
-  command of the lot and the world never draws (tyw1).
+  command of the lot and the world never draws (tyw1). sTimedCommands run in the list's order, not their times': sort them
+  (batch-1607's `sorted`). The palm kicks a thing as it's let go, a landing 4 ms after the release, so the landing watch's quiet time
+  (fLandEverySeconds 0.25) hid a hit on the raider 0.05 to 0.19 s later (trl3 and trf1 found it there once it was looked at);
+  bThrownHurts looks inside it. bThrownBreaks ends the watch at the first landing on no one at 5 m/s or more (its self-damage may
+  swap the body), so with it on a throw that hits the floor and then someone doesn't hurt them. A thrown typewriter's centre ray
+  missed the raider it pushed 57 units back (trs2): Struck. On the user INI a throw at 599 met the raider's head unnamed (lpt5: z
+  122, 7.06 m/s, its way 0.93 m/s across, under the 1 Struck wanted); 63b72c6: Struck wants 0.3 across, and the floor rule only by the feet (sth0, sth1 named him; sth4, sth5 with fHurtLeastSpeed 3 hurt 0.93 and 0.81). With the
+  raider at (4030 -1300) batch-1611's ball hit it in trl3, trl5, trl6 and trl8; at 4020 it passed (trl4).
 
 ### The 27b answers (batches 1513 to 1541; 479242d, b061778, 12b174a, 5c15ba1, 8e72007, bb9a42b, 9acd07e, be9503b, 9471cdd, 370e5bb, 817fa70, 7962a1e, 15d94fb, 15d55d4, 87a49bc, 9bb4bcc)
 
