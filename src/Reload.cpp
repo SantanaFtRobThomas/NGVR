@@ -1103,7 +1103,8 @@ namespace ngvr::reload
                     : !s.reloadBreechChambers ? ", and bBreechChambers is off: all out and in at once" : std::format(", but it holds {}: all out and in at once", g_capacity));
             // [Reload] sNearEnoughWeapons: its magazine or cell seats near its place from any side, as with bCollide off, though it's on.
             g_nearEnough = OnKeys(s.reloadNearEnoughWeapons, key);
-            if (g_nearEnough) REX::INFO("reload: '{}': its magazine seats within fInsertCm of its place, from any side (sNearEnoughWeapons)", key);
+            if (g_nearEnough) REX::INFO("reload: '{}': its magazine seats within {:.0f} cm of its place, from any side (sNearEnoughWeapons, fNearEnoughCm)", key,
+                std::max(s.reloadInsertCm, s.reloadNearEnoughCm));
             // bHammers: a single-action revolver on sHammerWeapons, its hammer found: it falls with each shot and is cocked by hand.
             const bool hammerListed = s.reloadHammers && OnKeys(s.reloadHammerWeapons, key);
             g_hammerGun = g_breech && hammerListed && a_parts.hammer;
@@ -1602,7 +1603,10 @@ namespace ngvr::reload
         s_well = collide && g_gun.phase == Phase::Held ? well::Remember(placed)
                : collide && g_gun.phase == Phase::Loose ? well::Seated(parts.magazine.t, parts.magazine.r) : well::Memory{};
         if (g_gun.phase != Phase::Held || (collide && !placed.inWell)) g_pullOffset = 0;   // out of the mouth: the hand has it now
-        if (g_gun.phase != Phase::Held || (collide ? !placed.inWell : m::Length(m::Sub(heldPoint, wellWorld.t)) > s.reloadInsertCm * kUnitsPerCm)) g_pulling = false;
+        // [Reload] fNearEnoughCm: a gun on sNearEnoughWeapons seats a magazine this near, fInsertCm if that's further. The 28 Nov weapon test
+        // let the Minigun's 32 cm drum go at 13.1, 13.8 and 26.5 cm, seated at 10.8 under fInsertCm 11: "it needs to be FAR more forgiving".
+        const float insertUnits = (g_nearEnough ? std::max(s.reloadInsertCm, s.reloadNearEnoughCm) : s.reloadInsertCm) * kUnitsPerCm;
+        if (g_gun.phase != Phase::Held || (collide ? !placed.inWell : m::Length(m::Sub(heldPoint, wellWorld.t)) > insertUnits)) g_pulling = false;
         const Xform boltWorld = hands::Compose(gunFrame, parts.bolt);
         // bSingleRounds: the gate stands for the well, and the lever for the slide: taken at its middle, swung down by the hand going down.
         const m::Vec3 gateWorld = hands::Apply(gunFrame, parts.gate);
@@ -2238,12 +2242,12 @@ namespace ngvr::reload
         // bCollide: only up the well, and nearly home. Otherwise near enough is in.
         // sBoltFedWeapons: the way in is open only with the bolt back.
         in.atWell = g_single ? toNear <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back) && (!g_coverOnEject || !g_coverSeen || g_coverOpen)
-                  : !g_pulling && !gunHidden && !latchShut && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
+                  : !g_pulling && !gunHidden && !latchShut && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= insertUnits);
         // sLatches: a magazine that would have gone in but for the shut latch is answered, once a time it's there.
         {
             static bool s_latchRefusedWas = false;
             const bool refused = latchShut && g_gun.phase == Phase::Held && !g_pulling && !gunHidden &&
-                                 (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
+                                 (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= insertUnits);
             if (refused && !s_latchRefusedWas) {
                 Pulse(0, 0.3f);
                 REX::INFO("reload: the magazine at the well with the latch shut ({:.0f} of {:.0f} degrees): it doesn't go in ([Reload] sLatches)", g_latch.angle, parts.latchDegrees);

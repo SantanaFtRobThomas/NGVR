@@ -550,6 +550,7 @@ namespace ngvr
             s.reloadHammers = r.getBool("Reload", "bHammers", s.reloadHammers);
             s.reloadHammerWeapons = r.getString("Reload", "sHammerWeapons", s.reloadHammerWeapons);
             s.reloadNearEnoughWeapons = r.getString("Reload", "sNearEnoughWeapons", s.reloadNearEnoughWeapons);
+            s.reloadNearEnoughCm = std::clamp(r.getFloat("Reload", "fNearEnoughCm", s.reloadNearEnoughCm), 0.0f, 100.0f);
             s.reloadHammerNode = r.getString("Reload", "sHammerNode", s.reloadHammerNode);
             s.reloadHammerTurn = r.getString("Reload", "sHammerTurn", s.reloadHammerTurn);
             s.reloadHammerReachCm = std::clamp(r.getFloat("Reload", "fHammerReachCm", s.reloadHammerReachCm), 1.0f, 50.0f);
