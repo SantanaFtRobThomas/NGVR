@@ -43,6 +43,11 @@ namespace ngvr::softbody
         constexpr float         kHavokPerUnit = havok::kPerUnit;
         constexpr std::uint32_t kBiped = 8;
         constexpr std::uint32_t kBipedNoCC = 33;
+        // [Grab] bStanding: a held one's ragdoll goes on the dead's layer, which the game's table has no character controller meet: on 33 a
+        // part held at the palm pushed the player's own controller, and the player slid back from it at 75 units a second, the palm
+        // following (std0, 2026-11-28). PLANCK has the player's capsule ignore the held actor's group. The hands don't meet 32 either.
+        constexpr std::uint32_t kDeadBip = 32;
+        constexpr float kHeldLetSeconds = 0.2f;   // and for this long after the hand lets go (PLANCK's droppedActorIgnoreCollisionTime)
         constexpr int           kMaxBones = 128;
 
         float Now()
@@ -253,6 +258,8 @@ namespace ngvr::softbody
             std::bitset<kMaxBones> feet;
             bool                   pushed = false, refused = false;
             bool                   touch = false;   // [Melee] bTouch's: held solid while a hand is near, at fTouchStiffness, no push
+            float                  heldUntil = -1;  // [Grab] bStanding: a hand holds a part of it till then
+            bool                   heldLayer = false;   // its bodies are on kDeadBip
             Pending                blow;
             std::uint32_t          calls = 0, injected = 0, answered = 0;
             struct Span { std::uint32_t first, second; float bodies, bones; };
@@ -1045,7 +1052,7 @@ namespace ngvr::softbody
     {
         // PLANCK's Actor_SetPosition_Hook (docs/PLANCK.md row 15): an actor the game moves through Actor's slot 0xCA (CommonLib) while its
         // ragdoll is in the world has the reaction ended first, so its bodies don't stay behind, and is left alone for kAsideSeconds
-        // (PLANCK's disableActorOnSetPositionTime). Seen: the game's own move of an NPC with no navmesh
+        // (PLANCK's disableActorOnSetPositionTime); a hand holding it lets go (Solid). Seen: the game's own move of an NPC with no navmesh
         // under it onto the nearest navmesh, a queued move (2229712 called from 2230320), which in the test cell's yard put a raider at the
         // arena's corner (3291 -948) about 12 s after the load whether touched or not (tou3, touch off); held then, its head was dragged
         // 2,800 units before this (std0). The console's setpos doesn't come this way (arn2). Slot 0xCA on Actor's own table: NPCs are Actors.
@@ -1152,6 +1159,20 @@ namespace ngvr::softbody
                 g_count = static_cast<int>(g_reactions.size());
                 continue;
             }
+            if (const bool held = now < r.heldUntil; held != r.heldLayer) {
+                auto* const root = actor->Get3D();
+                auto* const world = WorldOf(actor);
+                if (root && world && !EnginesRagdoll(actor)) {
+                    WriteLock lock(world);
+                    if (lock.held) {
+                        SetLayer(root, held ? kDeadBip : kBipedNoCC);
+                        std::scoped_lock l(g_mutex);
+                        for (auto& live : g_reactions)
+                            if (live.form == r.form) live.heldLayer = held;
+                        if (GetSettings().meleeLog) REX::INFO("soft body: {:X} {} ([Grab] bStanding)", r.form, held ? "is held: its ragdoll on layer 32, which no controller meets" : "isn't held: its ragdoll back on layer 33");
+                    }
+                }
+            }
             if (!r.pushed && now > r.start && Push(actor, r.blow)) {   // a frame after the bodies were made dynamic
                 std::scoped_lock lock(g_mutex);
                 for (auto& live : g_reactions)
@@ -1163,6 +1184,27 @@ namespace ngvr::softbody
                     if (live.form == r.form) live.spansLogged = true;
             }
         }
+    }
+
+    bool Solid(RE::Actor* a_actor)
+    {
+        if (!a_actor || !g_installed) return false;
+        const auto form = a_actor->GetFormID();
+        if (SetAside(form, Now())) return false;
+        std::scoped_lock lock(g_mutex);
+        return std::any_of(g_reactions.begin(), g_reactions.end(), [&](const Reaction& a_r) { return a_r.form == form && !a_r.refused; });
+    }
+
+    void Hold(RE::Actor* a_actor)
+    {
+        if (!a_actor || !g_installed || g_gameLoading) return;
+        const float now = Now();
+        Pending hold;
+        hold.form = a_actor->GetFormID();
+        if (SetAside(hold.form, now) || !Start(hold, now, true)) return;
+        std::scoped_lock lock(g_mutex);
+        for (auto& r : g_reactions)
+            if (r.form == hold.form) r.heldUntil = now + kHeldLetSeconds;
     }
 
     void InstallHooks()

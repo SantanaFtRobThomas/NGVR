@@ -24,6 +24,7 @@
 #include "Physics.h"
 #include "Headset.h"
 #include "Rays.h"
+#include "SoftBody.h"
 #include "Reload.h"
 #include "ReloadLogic.h"
 #include "ShapeLogic.h"
@@ -612,6 +613,7 @@ namespace ngvr::grab
             // [Grab] fKnockedPullUnitsPerSecond: a live ragdoll's anchor starts at the part and goes to the palm at that speed.
             bool                 easing = false;
             m::Vec3              easeAt;             // the anchor's place while it eases, game units
+            bool                 standing = false;   // [Grab] bStanding: a live one on its feet, its body held solid by SoftBody
             bool Any() const { return constraint != 0x7FFFFFFF || anchor.Valid(); }
         };
         Drag g_drag[2];
@@ -804,16 +806,22 @@ namespace ngvr::grab
             Candidate best;
             auto* const tes = RE::TES::GetSingleton();
             if (!tes) return best;
-            std::vector<RE::NiPointer<RE::TESObjectREFR>> dead;
+            std::vector<RE::NiPointer<RE::TESObjectREFR>> dead, standing;
             int knocked = 0;
             std::uint32_t knockState = 0;
             tes->ForEachReferenceInRange(RE::NiPoint3{ a_palm.x, a_palm.y, a_palm.z }, s.grabReach + s.grabSearchMargin, [&](RE::TESObjectREFR* a_ref) {
                 if (a_ref && a_ref->IsActor() && !a_ref->IsDeleted() && !a_ref->IsDisabled()) {
                     if (a_ref->IsDead(false)) dead.emplace_back(a_ref);
                     else if (s.grabKnockedDown && KnockedDown(static_cast<RE::Actor*>(a_ref))) { dead.emplace_back(a_ref); ++knocked; knockState = static_cast<RE::Actor*>(a_ref)->knockState; }
+                    else if (s.grabStanding && static_cast<RE::Actor*>(a_ref)->knockState == 0) { standing.emplace_back(a_ref); }
                 }
                 return RE::BSContainer::ForEachResult::kContinue;
             });
+            // [Grab] bStanding: a living one on its feet counts once its body's solid ([Melee] bTouch makes it so with a hand near). Read
+            // out of the cell's lock, as the rest are.
+            int solid = 0;
+            for (auto& ref : standing)
+                if (softbody::Solid(static_cast<RE::Actor*>(ref.get()))) { dead.emplace_back(ref); ++solid; }
             const m::Vec3 palm = m::Scale(a_palm, kHavokPerUnit);
             int parts = 0, still = 0;
             constexpr float kLimbUnits = 3;   // about a limb's half thickness
@@ -831,8 +839,9 @@ namespace ngvr::grab
                     if (gap <= s.grabReach && gap < best.gap) best = { ref.get(), a_id, gap, false, point, a_bone->name.c_str() };
                 });
             }
-            if (a_say && s.grabLog) REX::INFO("grab: {} dead about{}, {} parts, {} of them with no mass to move; nearest in reach {}", dead.size() - knocked,
-                knocked ? std::format(" and {} alive and knocked down (knock state {}; [Grab] bKnockedDown)", knocked, knockState) : std::string(), parts, still,
+            if (a_say && s.grabLog) REX::INFO("grab: {} dead about{}{}, {} parts, {} of them with no mass to move; nearest in reach {}", dead.size() - knocked - solid,
+                knocked ? std::format(" and {} alive and knocked down (knock state {}; [Grab] bKnockedDown)", knocked, knockState) : std::string(),
+                s.grabStanding ? std::format(" and {} standing, {} of them solid ([Grab] bStanding)", standing.size(), solid) : std::string(), parts, still,
                 best.ref ? std::format("body {} ({}) of {:08X}, {:.1f} units off", best.body, best.part, best.ref->GetFormID(), best.gap) : std::string("none"));
             return best;
         }
@@ -875,9 +884,10 @@ namespace ngvr::grab
             if (a_what.ref->IsActor() && !a_what.ref->IsDead(false)) {
                 g_heldDown[a_side] = a_what.ref->GetFormID();
                 g_keptDownSaid = 0;
+                drag.standing = static_cast<RE::Actor*>(a_what.ref.get())->knockState == 0;
             }
-            REX::INFO("grab: hand {} holds body {} ({}) of the dead {:08X} by constraint {} from anchor {}: {:.1f} kg of {:.1f}, held {:.1f} units from its centre, {:.1f} from the palm", a_side, a_what.body,
-                a_what.part, a_what.ref->GetFormID(), drag.constraint, drag.anchor.id, MassOf(MotionOf(a_world, body)), drag.kg, m::Length(m::Sub(point, centre)) / kHavokPerUnit, m::Length(m::Sub(point, palm)) / kHavokPerUnit);
+            REX::INFO("grab: hand {} holds body {} ({}) of the {} {:08X} by constraint {} from anchor {}: {:.1f} kg of {:.1f}, held {:.1f} units from its centre, {:.1f} from the palm", a_side, a_what.body,
+                a_what.part, !a_what.ref->IsActor() || a_what.ref->IsDead(false) ? "dead" : drag.standing ? "standing" : "knocked-down", a_what.ref->GetFormID(), drag.constraint, drag.anchor.id, MassOf(MotionOf(a_world, body)), drag.kg, m::Length(m::Sub(point, centre)) / kHavokPerUnit, m::Length(m::Sub(point, palm)) / kHavokPerUnit);
             const float pulse = PickUpStrength(MassOf(MotionOf(a_world, body)));
             if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, pulse);
             if (s.grabLog) REX::INFO("grab: hand {} pulse {:.2f} for {:.2f} s", a_side, pulse, s.grabHapticSeconds);
@@ -894,8 +904,14 @@ namespace ngvr::grab
             if (!ref || ref->IsDeleted() || ref->IsDisabled() || !ref->Get3D() || body->m_id.m_value != drag.body || body->m_shape != drag.shape) { LetLimb(a_world, a_side, "it's gone"); return; }
             if (!physics::AnchorStillOurs(a_world, drag.anchor)) { LetLimb(a_world, a_side, "the anchor's gone"); return; }
             if (!physics::StillJoined(a_world, drag.constraint, drag.data, drag.anchor.id, drag.body)) { LetLimb(a_world, a_side, "the constraint's gone"); return; }
+            // bStanding: a live one on its feet stays solid while it's held; let go if it can't be (it went into furniture, a paired
+            // animation, ...). Knocked down, it's the engine's ragdoll now, held as bKnockedDown holds one.
+            if (drag.standing && ref->IsActor() && !ref->IsDead(false) && static_cast<RE::Actor*>(ref.get())->knockState == 0) {
+                softbody::Hold(static_cast<RE::Actor*>(ref.get()));
+                if (!softbody::Solid(static_cast<RE::Actor*>(ref.get()))) { LetLimb(a_world, a_side, "its body isn't solid any more ([Grab] bStanding)"); return; }
+            }
             // bKnockedDown: a live one getting up is the animation's again, its bodies keyframed: let go before the engine takes them back.
-            if (ref->IsActor() && !ref->IsDead(false) && !KnockedDown(static_cast<RE::Actor*>(ref.get()))) {
+            else if (ref->IsActor() && !ref->IsDead(false) && !KnockedDown(static_cast<RE::Actor*>(ref.get()))) {
                 LetLimb(a_world, a_side, std::format("it's getting up, knock state {} ([Grab] bKnockedDown)", static_cast<std::uint32_t>(static_cast<RE::Actor*>(ref.get())->knockState)));
                 return;
             }

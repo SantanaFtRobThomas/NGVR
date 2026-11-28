@@ -751,6 +751,7 @@ namespace ngvr
         float       grabKnockedPullUnitsPerSecond = 120;   // [Grab] fKnockedPullUnitsPerSecond: a live ragdoll's part brought to the palm this fast; 0 = at once
         bool        grabKnockedDown = false;      // [Grab] bKnockedDown: with bBodies, a live one's too while it's knocked down
         bool        grabKnockedStaysDown = true;  // [Grab] bKnockedStaysDown: with bKnockedDown, one held doesn't get up (PLANCK)
+        bool        grabStanding = false;         // [Grab] bStanding: with bBodies, a part of a living one on its feet whose body is solid ([Melee] bTouch)
         float       grabBodyBreak = 40;           // and let go once the held point's further than this from the palm, for grabBreakSeconds
         float       grabBreakSeconds = 0.4f;      // for this long, and it's dropped
         float       grabLeaveSeconds = 0.3f;      // a thing let go passes through you for this long

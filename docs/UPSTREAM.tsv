@@ -62,3 +62,5 @@ src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	Actor_IsRagdollMovingSlowEnoughToG
 src/SoftBody.cpp	planck	src/main.cpp	e5f62cc	idea	ProcessHavokHitJobsHook's active ragdoll and PreDriveToPoseHook: a living body near a hand or the weapon enrolled and driven to its animation, [Melee] bTouch
 src/Physics.cpp	planck	src/main.cpp	e5f62cc	idea	CollisionFilterComparisonCallback: the hands and the weapon meet the living's biped layer, [Melee] bTouch
 src/SoftBody.cpp	planck	src/main.cpp	e5f62cc	idea	Actor_SetPosition_Hook and disableActorOnSetPositionTime: a moved actor's ragdoll let go and left alone 2.5 s
+src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	GetDesiredGrabbedActorAction, a standing actor's part held, [Grab] bStanding
+src/SoftBody.cpp	planck	src/main.cpp	e5f62cc	idea	droppedActorIgnoreCollisionTime and the player's capsule ignoring the held: a held one's ragdoll on layer 32 till 0.2 s after, [Grab] bStanding

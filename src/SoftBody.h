@@ -13,6 +13,14 @@ namespace ngvr::softbody
     // Each frame, on the game thread.
     void Update();
 
+    // [Grab] bStanding: a living actor's ragdoll is in the world now, its bodies moved by physics, by [Melee] bTouch or a blow, so a hand
+    // can hold a part of it.
+    bool Solid(RE::Actor* a_actor);
+
+    // [Grab] bStanding: a hand holds a part of it: it stays in the world, at fTouchStiffness, for fTouchSeconds more. Each frame it's held,
+    // on the game thread.
+    void Hold(RE::Actor* a_actor);
+
     // At GameDataReady, with bSoftBody on. Nothing when DynamicRagdollSystem.dll is loaded: DRS reacts to NGVR's blows as to any hit.
     void InstallHooks();
 
