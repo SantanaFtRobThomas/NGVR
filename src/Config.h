@@ -761,6 +761,8 @@ namespace ngvr
         float       grabYankJointFade = 0.9f;     // times this for each joint from the part held
         int         grabYankJoints = 8;           // bodies further than this many joints take none
         float       grabYankKnock = 0;            // KnockExplosion's own push, from the player
+        float       grabLivingActionPoints = 0;        // [Grab] fLivingActionPoints: a second, holding a living one (PLANCK's stamina 3); 0 none
+        float       grabLivingHostileActionPoints = 0; // [Grab] fLivingHostileActionPoints: a hostile one (PLANCK's 10)
         float       grabBodyBreak = 40;           // and let go once the held point's further than this from the palm, for grabBreakSeconds
         float       grabBreakSeconds = 0.4f;      // for this long, and it's dropped
         float       grabLeaveSeconds = 0.3f;      // a thing let go passes through you for this long

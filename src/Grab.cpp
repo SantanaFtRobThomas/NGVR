@@ -917,6 +917,25 @@ namespace ngvr::grab
                 LetLimb(a_world, a_side, std::format("it's getting up, knock state {} ([Grab] bKnockedDown)", static_cast<std::uint32_t>(static_cast<RE::Actor*>(ref.get())->knockState)));
                 return;
             }
+            // [Grab] fLivingActionPoints: PLANCK's grabbedActorStaminaCost. Holding a living one costs action points a second (a hostile one
+            // fLivingHostileActionPoints), 0.2 of it whatever its health and 0.8 by its share of its health (PLANCK's health influence);
+            // with none left it's let go. Counted once for a body both hands hold.
+            if (ref->IsActor() && !ref->IsDead(false) && !(a_side == 1 && g_drag[0].Any() && g_drag[0].ref.get() == ref)) {
+                auto* const actor = static_cast<RE::Actor*>(ref.get());
+                auto* const me = RE::PlayerCharacter::GetSingleton();
+                auto* const avs = RE::ActorValue::GetSingleton();
+                const float rate = me && actor->GetHostileToActor(me) ? s.grabLivingHostileActionPoints : s.grabLivingActionPoints;
+                if (rate > 0 && me && avs && avs->actionPoints && avs->health) {
+                    const float most = actor->GetPermanentActorValue(*avs->health);
+                    const float share = most > 0 ? std::clamp(actor->GetActorValue(*avs->health) / most, 0.0f, 1.0f) : 1.0f;
+                    me->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *avs->actionPoints, -rate * (0.2f + 0.8f * share) * a_dt);
+                    if (const float left = me->GetActorValue(*avs->actionPoints); left <= 0) {
+                        LetLimb(a_world, a_side, std::format("no action points left ([Grab] fLivingActionPoints {:.1f} a second)", rate));
+                        if (g_drag[1 - a_side].Any() && g_drag[1 - a_side].ref.get() == ref) LetLimb(a_world, 1 - a_side, "no action points left");
+                        return;
+                    }
+                }
+            }
             Xform at = a_hand;
             at.t = hands::Apply(a_hand, { s.grabPalm, 0, 0 });
             const m::Vec3 palmAt = at.t;

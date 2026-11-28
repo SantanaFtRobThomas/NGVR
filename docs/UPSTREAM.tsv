@@ -67,3 +67,4 @@ src/SoftBody.cpp	planck	src/main.cpp	e5f62cc	idea	droppedActorIgnoreCollisionTim
 src/PlanckLogic.h	planck	src/main.cpp	e5f62cc	code	CalculateYankImpulse, ApplyYankImpulse (YankSpeedChange) and GetDesiredGrabbedActorAction's let-go (IsYank)
 src/PlanckLogic.h	planck	include/config.h	e5f62cc	code	yankImpulseHorizontalMultiplier, yankImpulseUpwardsMultiplier, yankImpulseDownwardsMultiplier, yankImpulseDecayExponent, yankImpulseBoneRadius, yankRequiredHandSpeedRoomspace
 src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	the let-go hand's speed in the room and the knock-down before the yank, [Grab] bYank
+src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	UpdateSpeedReductionAndStaminaDrain and GetGrabbedStaminaCost: a held living one costs action points by its health, let go with none, [Grab] fLivingActionPoints

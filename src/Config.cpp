@@ -769,6 +769,8 @@ namespace ngvr
             s.grabYankJointFade = std::clamp(r.getFloat("Grab", "fYankJointFade", s.grabYankJointFade), 0.0f, 1.0f);
             s.grabYankJoints = std::clamp(r.getInt("Grab", "iYankJoints", s.grabYankJoints), 0, 32);
             s.grabYankKnock = std::clamp(r.getFloat("Grab", "fYankKnock", s.grabYankKnock), 0.0f, 100.0f);
+            s.grabLivingActionPoints = std::clamp(r.getFloat("Grab", "fLivingActionPoints", s.grabLivingActionPoints), 0.0f, 100.0f);
+            s.grabLivingHostileActionPoints = std::clamp(r.getFloat("Grab", "fLivingHostileActionPoints", s.grabLivingHostileActionPoints), 0.0f, 100.0f);
             s.grabKnockedPullUnitsPerSecond = std::clamp(r.getFloat("Grab", "fKnockedPullUnitsPerSecond", s.grabKnockedPullUnitsPerSecond), 0.0f, 5000.0f);
             s.grabBodyBreak = std::max(r.getFloat("Grab", "fBodyBreakUnits", s.grabBodyBreak), 1.0f);
             s.grabBreakSeconds = r.getFloat("Grab", "fBreakSeconds", s.grabBreakSeconds);
