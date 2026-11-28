@@ -730,21 +730,23 @@ namespace ngvr::actions
 
         // [Workshop] bOffTriggerWires: Jump to PlayerControls alone (JumpToPlayer), an event of NGVR's own each frame it's held and one as
         // it's let go, as the pad's would be. The pad's Y, pointed at a thing that takes a wire, is the workshop's Attach Wire and no jump
-        // (wir2, wir3); this one, never given to MenuControls, jumped there (wfj0: 85 units) and began no wire.
+        // (wir2, wir3); this one, never given to MenuControls, jumped there (wfj0: 85 units) and began no wire. The power armor's jetpack
+        // hears Jump through a receiver of its own (HookedJet), which the pad's Y reached: it gets its own copies (a_jet), each receiver
+        // with its own track, as it may run on another thread.
         std::atomic<bool>  g_playerJump{ false };
-        Track              g_playerJumpTrack;
-        RE::ButtonEvent*   g_playerJumpEvent = nullptr;
-        alignas(RE::ButtonEvent) std::byte g_rawPlayerJump[sizeof(RE::ButtonEvent)];
+        Track              g_playerJumpTrack[2];
+        RE::ButtonEvent*   g_playerJumpEvent[2]{};
+        alignas(RE::ButtonEvent) std::byte g_rawPlayerJump[2][sizeof(RE::ButtonEvent)];
 
-        const RE::InputEvent* WithPlayerJump(RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
+        const RE::InputEvent* WithPlayerJump(RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head, int a_jet = 0)
         {
-            const Step step = StepTrack(g_playerJumpTrack, g_playerJump.load(), Now());
+            const Step step = StepTrack(g_playerJumpTrack[a_jet], g_playerJump.load(), Now());
             if (!step.emit) return a_head;
-            if (!g_playerJumpEvent) {
-                g_playerJumpEvent = new (g_rawPlayerJump) RE::ButtonEvent();
-                g_playerJumpEvent->strUserEvent = RE::BSFixedString{ "Jump" };
+            if (!g_playerJumpEvent[a_jet]) {
+                g_playerJumpEvent[a_jet] = new (g_rawPlayerJump[a_jet]) RE::ButtonEvent();
+                g_playerJumpEvent[a_jet]->strUserEvent = RE::BSFixedString{ "Jump" };
             }
-            auto* const e = g_playerJumpEvent;
+            auto* const e = g_playerJumpEvent[a_jet];
             *reinterpret_cast<std::uintptr_t*>(e) = RE::VTABLE::ButtonEvent[0].address();
             e->device = RE::INPUT_DEVICE::kGamepad;
             e->deviceID = 0;
@@ -757,7 +759,8 @@ namespace ngvr::actions
             e->heldDownSecs = step.held;
             e->next = const_cast<RE::InputEvent*>(a_head);
             if ((step.value == 0.0f || step.held == 0.0f) && GetSettings().workshopLog)
-                REX::INFO("actions: 'Jump' {} to PlayerControls alone ([Workshop] bOffTriggerWires)", step.value != 0.0f ? "pressed" : "let go");
+                REX::INFO("actions: 'Jump' {} to {} ([Workshop] bOffTriggerWires)", step.value != 0.0f ? "pressed" : "let go",
+                    a_jet ? "the jetpack's receiver" : "PlayerControls alone");
             return e;
         }
 
@@ -807,6 +810,7 @@ namespace ngvr::actions
                 Build();
                 if (GetSettings().sendActions) head = WithOurs(2, a_this, a_head);
             }
+            head = WithPlayerJump(a_this, head, 1);   // [Workshop] bOffTriggerWires: the flick's Jump, as the pad's Y reached it
             (*g_jet)(a_this, head);
         }
     }
