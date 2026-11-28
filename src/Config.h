@@ -358,6 +358,7 @@ namespace ngvr
         bool        meleeGunBash = true;          // and a gun, swung
         int         meleeRayLayer = 6;            // what the rays go as: projectiles hit bodies
         float       meleeSlowestMetres = 1.5f;    // metres a second at the far end, to count as a swing
+        float       meleeGunBashSlowestMetres = 3;   // fGunBashSlowestMetresPerSecond: a gun's, at its muzzle
         float       meleeFastestMetres = 6;       // and for the most damage
         float       meleeDamageAtSlowest = 0.5f;  // of the game's damage
         float       meleeDamageAtFastest = 1.25f;

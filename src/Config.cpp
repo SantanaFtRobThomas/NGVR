@@ -413,6 +413,7 @@ namespace ngvr
             s.meleeGunBash = r.getBool("Melee", "bGunBash", s.meleeGunBash);
             s.meleeRayLayer = std::clamp(r.getInt("Melee", "iRayLayer", s.meleeRayLayer), 0, 63);
             s.meleeSlowestMetres = r.getFloat("Melee", "fSlowestMetresPerSecond", s.meleeSlowestMetres);
+            s.meleeGunBashSlowestMetres = std::max(r.getFloat("Melee", "fGunBashSlowestMetresPerSecond", s.meleeGunBashSlowestMetres), 0.0f);
             s.meleeFastestMetres = r.getFloat("Melee", "fFastestMetresPerSecond", s.meleeFastestMetres);
             s.meleeDamageAtSlowest = r.getFloat("Melee", "fDamageAtSlowest", s.meleeDamageAtSlowest);
             s.meleeDamageAtFastest = r.getFloat("Melee", "fDamageAtFastest", s.meleeDamageAtFastest);

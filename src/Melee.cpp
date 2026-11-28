@@ -740,7 +740,10 @@ namespace ngvr::melee
             if (!had) continue;
             const Segment carried = Carried(was, moved, pivot, turned);
             const float speed = shoving ? shoveSpeed : TipSpeed(carried, now_[i], dt);
-            if (speed < (shoving ? s.meleeShoveMetresPerSecond * 70.0f : slowest)) continue;
+            // [Melee] fGunBashSlowestMetresPerSecond: a gun's muzzle is far from the wrist, so a flick of it is past fSlowestMetresPerSecond
+            // (the play test of 28 Nov: blows at 1.6 to 1.8 m/s as the barrel was moved slowly into someone).
+            const bool gun = !fists && i == 1 && hands::GunOut();
+            if (speed < (shoving ? s.meleeShoveMetresPerSecond * 70.0f : gun ? std::max(slowest, s.meleeGunBashSlowestMetres * 70.0f) : slowest)) continue;
 
             const Segment lines[] = { { Along(carried, 1), Along(now_[i], 1) }, { Along(carried, 0.6f), Along(now_[i], 0.6f) }, now_[i] };
             for (const Segment& ray : lines) {
