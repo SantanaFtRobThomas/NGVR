@@ -1424,6 +1424,7 @@ namespace ngvr
             s.powerArmorFadeHold = std::clamp(r.getFloat("Camera", "fPowerArmorFadeHoldSeconds", s.powerArmorFadeHold), 0.0f, 2.0f);
             s.powerArmorTransitionSpeed = std::clamp(r.getFloat("Camera", "fPowerArmorTransitionSpeed", s.powerArmorTransitionSpeed), 1.0f, 20.0f);
             s.recentreOnLoad = r.getBool("Camera", "bRecentreOnLoad", s.recentreOnLoad);
+            s.recentreWhenWorn = r.getBool("Camera", "bRecentreWhenWorn", s.recentreWhenWorn);
             s.noCameraShake = r.getBool("Camera", "bNoCameraShake", s.noCameraShake);
             s.logCameraShake = r.getBool("Camera", "bLogShake", s.logCameraShake);
             s.blockAim = r.getBool("Input", "bBlockAim", s.blockAim);

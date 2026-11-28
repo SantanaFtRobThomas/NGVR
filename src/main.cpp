@@ -484,7 +484,7 @@ namespace
             ngvr::grab::OnLoadDone();
             ngvr::reload::OnLoadDone();
             ngvr::DebugGameLoaded();
-            if (ngvr::GetSettings().recentreOnLoad) ngvr::RequestRecentre();
+            if (ngvr::GetSettings().recentreOnLoad) ngvr::RequestRecentre(true);
             break;
         case F4SE::MessagingInterface::kNewGame:
             REX::INFO("message: NewGame");
@@ -494,7 +494,7 @@ namespace
             ngvr::grab::OnLoadDone();
             ngvr::reload::OnLoadDone();
             ngvr::DebugGameLoaded();
-            if (ngvr::GetSettings().recentreOnLoad) ngvr::RequestRecentre();
+            if (ngvr::GetSettings().recentreOnLoad) ngvr::RequestRecentre(true);
             break;
         default:
             break;

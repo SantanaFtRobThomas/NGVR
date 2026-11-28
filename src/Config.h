@@ -1213,6 +1213,7 @@ namespace ngvr
         float       powerArmorFadeHold = 0.15f;   // [Camera] fPowerArmorFadeHoldSeconds: the way out's fade starts this far into Activate's hold; 0 = at its camera
         float       powerArmorTransitionSpeed = 1;   // [Camera] fPowerArmorTransitionSpeed: the way into and out of power armor this many times as fast
         bool        recentreOnLoad = true;       // a game load recentres
+        bool        recentreWhenWorn = true;     // bRecentreWhenWorn: a recentre asked for with the headset off waits until it's worn
         bool        noCameraShake = false;       // [Camera] bNoCameraShake: the game's camera shakes taken out of the view (Shake.cpp)
         bool        logCameraShake = false;      // [Camera] bLogShake (dev): each shake the game starts, logged
         float       recentreHoldSeconds = 0.6f;  // both stick clicks held this long recentres. 0 = never.

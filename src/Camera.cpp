@@ -177,6 +177,7 @@ namespace ngvr
         math::PlayAnchor  g_anchor;
         bool              g_anchorSet = false;
         std::atomic<bool> g_recentre{ false };
+        std::atomic<bool> g_recentreWhenWorn{ false };   // the one asked for may wait for the headset to be worn: a load's, not yours
         std::atomic<int>   g_recentres{ 0 };
         std::atomic<float> g_playYaw{ 0 };
         std::atomic<float> g_playHeading{ 0 };
@@ -191,7 +192,7 @@ namespace ngvr
             if (s.recentreHoldSeconds <= 0 || !both) { s_down = false; s_fired = false; return; }
             const auto now = std::chrono::steady_clock::now();
             if (!s_down) { s_down = true; s_since = now; }
-            if (!s_fired && std::chrono::duration<float>(now - s_since).count() >= s.recentreHoldSeconds) { s_fired = true; g_recentre = true; }
+            if (!s_fired && std::chrono::duration<float>(now - s_since).count() >= s.recentreHoldSeconds) { s_fired = true; g_recentreWhenWorn = false; g_recentre = true; }
         }
 
         std::atomic<std::uint64_t> g_cameraSerial{ 0 };   // the frame the camera was last placed from
@@ -621,11 +622,26 @@ namespace ngvr
 
             math::Mat3 hmd;
             std::memcpy(hmd.m, pose.rot, sizeof hmd.m);
-            if (!g_anchorSet || g_recentre.exchange(false)) {
+            // [Camera] bRecentreWhenWorn: a recentre asked for while the runtime says the headset isn't worn waits until it is. The 28 Nov
+            // play: a load recentred on the headset in standby, 0.9 m from where it was then worn and turned 34 degrees, and a held turn
+            // swung the view round a point "0.5m off my right".
+            static bool s_recentreWaitSaid = false;
+            const bool waitForWorn = s.recentreWhenWorn && frame.headsetOff && g_anchorSet && g_recentre.load() && g_recentreWhenWorn.load();
+            if (waitForWorn && !s_recentreWaitSaid) {
+                s_recentreWaitSaid = true;
+                REX::INFO("camera: a recentre waits until the headset is worn ([Camera] bRecentreWhenWorn)");
+            }
+            if (!g_anchorSet || (!waitForWorn && g_recentre.exchange(false))) {
+                // The first anchor can't wait: there's none to draw by. Taken with the headset off, it's taken again once it's worn.
+                // The user's 17:37 load set its first anchor during the load with the headset in standby (no earlier one).
+                const bool provisional = !g_anchorSet && s.recentreWhenWorn && frame.headsetOff;
                 g_anchor = math::AnchorAt(pose.pos[0], pose.pos[2], hmd);
                 g_anchorSet = true;
                 ++g_recentres;
-                REX::INFO("camera: recentred at ({:.2f} {:.2f}) in the room, facing {:.0f} degrees", g_anchor.x, g_anchor.z, math::Deg(g_anchor.yaw));
+                REX::INFO("camera: recentred at ({:.2f} {:.2f}) in the room, facing {:.0f} degrees{}", g_anchor.x, g_anchor.z, math::Deg(g_anchor.yaw),
+                    provisional ? ", the headset off: again when it's worn ([Camera] bRecentreWhenWorn)" : s_recentreWaitSaid ? ", the headset worn now" : "");
+                s_recentreWaitSaid = provisional;
+                if (provisional) { g_recentreWhenWorn = true; g_recentre = true; }
             }
 
             const math::CameraAxes axes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis };
@@ -1100,7 +1116,7 @@ namespace ngvr
             g_stepUpdateCalls.load(), g_skippedSteps.load(), g_frames);
     }
 
-    void RequestRecentre() { g_recentre = true; }
+    void RequestRecentre(bool a_whenWorn) { g_recentreWhenWorn = a_whenWorn; g_recentre = true; }
     int Recentres() { return g_recentres; }
     float PlayYaw() { return g_playYaw; }
     float PlayHeading() { return g_playHeading; }

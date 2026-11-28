@@ -25,7 +25,8 @@ namespace ngvr
     // VATS), and the updates that ran, logged with where from: [VATS] bLog, while VATS is up.
     void LogSteps(const char* a_where);
 
-    void RequestRecentre();
+    // a_whenWorn: with [Camera] bRecentreWhenWorn it waits while the headset isn't worn (a load's); a chord's or the menu's is at once.
+    void RequestRecentre(bool a_whenWorn = false);
     // The way the player faces in tracking space (clockwise from -z, radians), for turning the stick.
     // How many times the view has been recentred: a load, the chord. You're standing as you mean to play, for anything measured from that.
     int Recentres();
