@@ -3361,15 +3361,20 @@ only Offhand trigger starts a wire".
   presses no pad Y: `actions::JumpToPlayer` gives PlayerControls alone a Jump of NGVR's own (Actions.cpp `WithPlayerJump`, beside the
   VATS walk's stick event). wfj0: pointed at a generator, z 7784.30 to 7869.78 and no wire; at the road a jump too. The event logs show
   PlayerControls before MenuControls in a frame (wss3), yet the pad's Y at a generator never jumped (wir2, wir3): what keeps it from
-  jumping isn't known; the own event isn't stopped by it.
+  jumping isn't known; the own event isn't stopped by it. The jetpack's receiver (HookedJet) gets copies of its own too (066b0d5), as
+  the pad's Y reached it; not run (no jetpack armor in the harness's workshop).
 - **No control was unbound.** The workshop's context lacks Move, Sprint and the rest, and the game answers them from play's map under
   it: the off hand's stick click is Sprint there (wss3: 1385 units in 3 s against 1070 walking; wss0 had the first message box up, so
   nothing moved). The off hand's lower button gave the pad's X, the game's SCRAP, which the pointing hand's A already is. So RB went
-  there by default (`sSupplyLineControl=lower`; `click` gives up Sprint instead; `none`).
+  there by default (`sSupplyLineControl=lower`; `click` gives up Sprint instead; `none`). Not in Carry (5878ccb): the bar offers SCRAP
+  for what's taken up and the pointing A is General's only, so there it stays the pad's X (wtg2: the scrap question opened). The
+  hint draws TAG FOR SEARCH's key as the image X (wtg1, `Prompts.bLog`).
 - **Tag for Search proven in the build menu only.** FallUI's requirement rows draw `TaggedIcon_mc` from the game's `taggedForSearch`
   (strings of Data/Interface/Workshop.swf). wtg0: on Generator - Small three rows' icons showed after a tap and hid after the next.
-  In General pointed at a placed generator (wfj0) the same RShoulder reached the game and no row changed. Supply Line (a settler of
-  the settlement and Local Leader) isn't run. The icon card beside it (`IconCardBase_mc`) changes every second by itself: no measure.
+  In General pointed at a placed generator (wfj0, wtg1) the same RShoulder reached the game and no row changed, though General's rows
+  show the tags set in Spawn: Spawn's B steps the menu back a row, so no piece is picked for RB to tag. Two modes only hides the hand
+  pieces (`HidesSpawnPieces`); the game's menu is as the flat game has it. Supply Line (a settler of the settlement and Local Leader)
+  isn't run. The icon card beside it (`IconCardBase_mc`) changes every second by itself: no measure.
 
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
