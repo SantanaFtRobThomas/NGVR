@@ -157,8 +157,9 @@ namespace ngvr::melee
         // [Melee] bPainGrunts: one a target each fPainGruntCooldownSeconds, from any thread that calls PainGrunt.
         std::mutex g_gruntMutex;
         Cooldowns  g_grunts;
-        struct Said { std::uint32_t id = 0; float at = 0; };
-        std::vector<Said> g_saidLog;   // with bLog: each grunt's speaker is looked at again 0.5 s later, while its line plays
+        struct Said { std::uint32_t id = 0; float at = 0; bool grunt = true; };
+        std::vector<Said> g_saidLog;   // with bLog: each grunt's speaker is looked at again 0.5 s later, while its line plays; with
+                                       // bPainGrunts off, the one handled, so a stagger's own voice shows
 
         float     g_scale = 1;     // during LandBlow
         bool      g_power = false; // during LandBlow: [Melee] bTriggerPowerAttack, the striking hand's trigger held
@@ -624,7 +625,8 @@ namespace ngvr::melee
             for (auto it = g_saidLog.begin(); it != g_saidLog.end();) {
                 if (Now() - it->at < 0.5f) { ++it; continue; }
                 auto* const who = RE::TESForm::GetFormByID<RE::Actor>(it->id);
-                REX::INFO("melee: {:08X} 0.5 s after its grunt: {} ([Melee] bPainGrunts)", it->id, !who ? "gone" : who->IsTalking() ? "talking" : "not talking");
+                REX::INFO("melee: {:08X} 0.5 s after {}: {} ([Melee] bPainGrunts)", it->id, it->grunt ? "its grunt" : "it was handled, with no grunt",
+                    !who ? "gone" : who->IsTalking() ? "talking" : "not talking");
                 it = g_saidLog.erase(it);
             }
         }
@@ -989,7 +991,15 @@ namespace ngvr::melee
     void PainGrunt(RE::Actor* a_actor, const char* a_why)
     {
         const auto& s = GetSettings();
-        if (!s.meleePainGrunts || !a_actor || a_actor->IsDead(false) || a_actor->IsPlayerRef()) return;
+        if (!a_actor || a_actor->IsDead(false) || a_actor->IsPlayerRef()) return;
+        if (!s.meleePainGrunts) {
+            if (s.meleeLog) {
+                REX::INFO("melee: {:08X} {}, talking {}; no grunt ([Melee] bPainGrunts off)", a_actor->GetFormID(), a_why, a_actor->IsTalking());
+                std::scoped_lock lock(g_gruntMutex);
+                g_saidLog.push_back({ a_actor->GetFormID(), Now(), false });
+            }
+            return;
+        }
         static const bool there = callsite::CallsTo(2253528, 0x2c, 2254291, 0xE9);
         if (static bool said = false; !there && !said) { said = true; REX::WARN("melee: the game's Say isn't where expected; no pain grunts ([Melee] bPainGrunts)"); }
         if (!there) return;
