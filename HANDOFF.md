@@ -83,8 +83,10 @@ At y -1400, the wall and desk terminals, loose things, the talker, three melee d
   again from the replies left the dialogue menu stuck and hidden (tc16), so picking a line ends the talk.
 - No navmesh, so nothing walks here on its own, but a fight moves an actor without one: the old talker went 380 units in 21 s (tkb0).
   The exception is the arena, the yard's east end (x 3200 to 6000, y -1760 to -800), with the cell's only navmesh, for the bats:
-  `bat ngvr-raider` (a melee raider), and `bat ngvr-crate` then `bat ngvr-grenadier` (the player on three crates east of the arena,
-  a raider that throws frag grenades at them; see the 26 and 27 November sections). The arena's navmesh ends at x 6000 since 611ea7f.
+  `bat ngvr-raider` (a melee raider), `bat ngvr-settler` (a ghoul settler, 237B66, standing free for the PLANCK keys: every
+  living NPC elsewhere in the cell stands in a T-pose furniture, which they leave alone; placed where the player stood before the
+  bat, the game moves it onto the arena's navmesh, at (3404 -1020) in sbs0), and `bat ngvr-crate` then `bat ngvr-grenadier` (the
+  player on three crates east of the arena, a raider that throws frag grenades at them; see the 26 and 27 November sections). The arena's navmesh ends at x 6000 since 611ea7f.
   The yard has four leveled raiders of its own near the arena (FE00996E, FE0099E8, FE0099EA, FE0099EC), so `ngvr.prid actor` often
   finds one of them, not the actor a test placed: `ngvr.prid BASE` matches a placed leveled actor by the base it was placed from
   (2334933), and both the bats hard-code the plugin's light slot FE009.

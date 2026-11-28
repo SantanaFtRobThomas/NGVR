@@ -31,6 +31,7 @@
 #include "Melee.h"
 #include "SoftBody.h"
 #include "Aggression.h"
+#include "HeldWalk.h"
 #include "Grab.h"
 #include "Reload.h"
 #include "QuickLogic.h"
@@ -474,6 +475,7 @@ namespace
             ngvr::throwing::OnLoadStarting();
             ngvr::softbody::OnLoadStarting();
             ngvr::aggression::OnLoadStarting();
+            ngvr::heldwalk::OnLoadStarting();
             break;
         case F4SE::MessagingInterface::kPostLoadGame:
             REX::INFO("message: PostLoadGame");

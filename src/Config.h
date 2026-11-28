@@ -781,6 +781,17 @@ namespace ngvr
         bool        grabAggressionBump = true;                // PLANCK's enableBump: the game's ActionBumpedInto
         float       grabAggressionBumpEverySeconds = 2;       // aggressionBumpCooldownTime
         float       grabAggressionForgiveUnits = 1600;        // aggressionStopCombatAlarmDistance; 0 never
+        // [Grab] bHeldWalks: PLANCK's grabbed-actor movement, by the game's movement planner. Its units and numbers are PLANCK's.
+        bool        grabHeldWalks = false;
+        float       grabHeldWalkStartUnits = 3;               // grabbedActorMovementStartThreshold
+        float       grabHeldWalkStopUnits = 2;                // grabbedActorMovementStopThreshold
+        float       grabHeldWalkStartUnitsTwoHanded = 6.5f;   // ...TwoHanded
+        float       grabHeldWalkStopUnitsTwoHanded = 3.5f;
+        float       grabHeldWalkInfluence = 8;                // grabbedActorMovementRagdollOffsetInfluence: a second
+        float       grabHeldWalkLeastUnitsPerSecond = 45;     // grabbedActorMovementZeroSpeedThreshold
+        float       grabHeldWalkMostUnitsPerSecond = 300;     // NGVR's
+        bool        grabHeldWalkMotionDriven = true;   // bHeldWalkMotionDriven: switched to motion-driven, as PLANCK does
+        float       grabHeldWalkSpeedScale = 1;               // what the planner's given for a unit a second
         float       grabBodyBreak = 40;           // and let go once the held point's further than this from the palm, for grabBreakSeconds
         float       grabBreakSeconds = 0.4f;      // for this long, and it's dropped
         float       grabLeaveSeconds = 0.3f;      // a thing let go passes through you for this long

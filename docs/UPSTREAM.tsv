@@ -74,4 +74,5 @@ src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	doClutterVsBipedCollisionDamage an
 src/PlanckLogic.h	planck	src/main.cpp	e5f62cc	code	NPCData::StateUpdate's aggression: the moods, the counter's rise, decay and limit, the bump times (StepAggression)
 src/PlanckLogic.h	planck	include/config.h	e5f62cc	code	aggressionRequiredGrabTimeLow, aggressionRequiredGrabTimeHigh, aggressionRequiredGrabTimeAssault, aggressionMaxAccumulatedGrabTime, aggressionStopDelay, shoveAggressionImpact, ragdollAggressionImpact, aggressionBumpCooldownTime, aggressionStopCombatAlarmDistance
 src/Aggression.cpp	planck	src/main.cpp	e5f62cc	idea	NPCData::StateUpdate's actions: the bump (ActionBumpedInto), the assault alarm, StopCombatAlarm at a distance, [Grab] bAggression
+src/HeldWalk.cpp	planck	src/main.cpp	e5f62cc	idea	UpdateGrabbedActorMovementState and Actor_CheckAndHandleMotionOrAnimationDrivenChange: a held standing actor walked by the planner's direct control, [Grab] bHeldWalks
 src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	doClutterVsBipedCollisionDamage's push on the struck ragdoll: a thrown thing pushes the part it meets, [Grab] bThrownPushes

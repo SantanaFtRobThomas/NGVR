@@ -787,6 +787,16 @@ namespace ngvr
             s.grabAggressionBump = r.getBool("Grab", "bAggressionBump", s.grabAggressionBump);
             s.grabAggressionBumpEverySeconds = std::clamp(r.getFloat("Grab", "fAggressionBumpEverySeconds", s.grabAggressionBumpEverySeconds), 0.0f, 1000.0f);
             s.grabAggressionForgiveUnits = std::clamp(r.getFloat("Grab", "fAggressionForgiveUnits", s.grabAggressionForgiveUnits), 0.0f, 100000.0f);
+            s.grabHeldWalks = r.getBool("Grab", "bHeldWalks", s.grabHeldWalks);
+            s.grabHeldWalkStartUnits = std::clamp(r.getFloat("Grab", "fHeldWalkStartUnits", s.grabHeldWalkStartUnits), 0.0f, 1000.0f);
+            s.grabHeldWalkStopUnits = std::clamp(r.getFloat("Grab", "fHeldWalkStopUnits", s.grabHeldWalkStopUnits), 0.0f, 1000.0f);
+            s.grabHeldWalkStartUnitsTwoHanded = std::clamp(r.getFloat("Grab", "fHeldWalkStartUnitsTwoHanded", s.grabHeldWalkStartUnitsTwoHanded), 0.0f, 1000.0f);
+            s.grabHeldWalkStopUnitsTwoHanded = std::clamp(r.getFloat("Grab", "fHeldWalkStopUnitsTwoHanded", s.grabHeldWalkStopUnitsTwoHanded), 0.0f, 1000.0f);
+            s.grabHeldWalkInfluence = std::clamp(r.getFloat("Grab", "fHeldWalkInfluence", s.grabHeldWalkInfluence), 0.0f, 1000.0f);
+            s.grabHeldWalkLeastUnitsPerSecond = std::clamp(r.getFloat("Grab", "fHeldWalkLeastUnitsPerSecond", s.grabHeldWalkLeastUnitsPerSecond), 0.0f, 10000.0f);
+            s.grabHeldWalkMostUnitsPerSecond = std::clamp(r.getFloat("Grab", "fHeldWalkMostUnitsPerSecond", s.grabHeldWalkMostUnitsPerSecond), 0.0f, 10000.0f);
+            s.grabHeldWalkSpeedScale = std::clamp(r.getFloat("Grab", "fHeldWalkSpeedScale", s.grabHeldWalkSpeedScale), 0.0f, 100.0f);
+            s.grabHeldWalkMotionDriven = r.getBool("Grab", "bHeldWalkMotionDriven", s.grabHeldWalkMotionDriven);
             s.grabKnockedPullUnitsPerSecond = std::clamp(r.getFloat("Grab", "fKnockedPullUnitsPerSecond", s.grabKnockedPullUnitsPerSecond), 0.0f, 5000.0f);
             s.grabBodyBreak = std::max(r.getFloat("Grab", "fBodyBreakUnits", s.grabBodyBreak), 1.0f);
             s.grabBreakSeconds = r.getFloat("Grab", "fBreakSeconds", s.grabBreakSeconds);

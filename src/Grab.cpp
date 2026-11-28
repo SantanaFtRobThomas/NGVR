@@ -6,6 +6,7 @@
 // game's own code gives the stride of 0x80 (0x141872c40), and each is checked in a running game by what it reads.
 #include "Grab.h"
 #include "Aggression.h"
+#include "HeldWalk.h"
 #include "Forever.h"
 #include "MenuRef.h"
 
@@ -765,6 +766,7 @@ namespace ngvr::grab
             }
             REX::INFO("grab: hand {} let go of body {}: {}", a_side, drag.body, a_why);
             if (const auto ref = drag.ref.get(); ref && ref->IsActor() && !ref->IsDead(false)) melee::LetGoOf(static_cast<RE::Actor*>(ref.get()));
+            if (const auto ref = drag.ref.get(); ref && ref->IsActor()) heldwalk::LetGo(static_cast<RE::Actor*>(ref.get()), a_side);
             drag = {};
         }
 
@@ -946,6 +948,8 @@ namespace ngvr::grab
             Xform at = a_hand;
             at.t = hands::Apply(a_hand, { s.grabPalm, 0, 0 });
             const m::Vec3 palmAt = at.t;
+            // [Grab] bHeldWalks: a standing one walks to where the hand pulls it.
+            if (drag.standing && ref->IsActor() && !ref->IsDead(false) && static_cast<RE::Actor*>(ref.get())->knockState == 0) heldwalk::Held(static_cast<RE::Actor*>(ref.get()), a_side, palmAt);
             if (drag.easing) {
                 const m::Vec3 to = m::Sub(at.t, drag.easeAt);
                 const float left = m::Length(to), step = s.grabKnockedPullUnitsPerSecond * a_dt;
