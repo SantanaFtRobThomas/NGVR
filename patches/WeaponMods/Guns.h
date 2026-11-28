@@ -46,8 +46,9 @@ namespace ngvr_weaponmods
     // Entries given only where the player's own list has the game's gun these are like (NGVRApi::PlayerListHas), so the patch follows
     // the player's choice: NGVR's sCellWeapons is empty by default, the game's energy guns left to the game's reload, and these with
     // them. Each, with the player's sCellWeapons (the Laser Gun's in it), took its cell from the shoulder and seated it: the LAER (wcell2),
-    // the LAERiachi, the Phase Pistol and the Assault Phaser (wcell3). The LAERs' cell is the shape FusionCell under WeaponMagazine; the
-    // two pistols' power pack the whole P-Mag under it (its Magazine:1 alone is a flat quad, 0 units thick: wcell1).
+    // the LAERiachi, the Phase Pistol and the Assault Phaser (wcell3), the 29F2 Tempest (wtmp1). The three laer.esp guns' cell is the
+    // shape FusionCell under WeaponMagazine; the two pistols' power pack the whole P-Mag under it (its Magazine:1 alone is a flat quad,
+    // 0 units thick: wcell1).
     struct Following
     {
         ListEntry   entry;
@@ -56,9 +57,10 @@ namespace ngvr_weaponmods
         const char* like;       // the game's gun, plugin|id
         const char* likeName;
     };
-    inline constexpr std::array<Following, 4> kFollowing{ {
+    inline constexpr std::array<Following, 5> kFollowing{ {
         { { "Reload", "sCellWeapons", "laer.esp|000f99:FusionCell", "LAER" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|00cf52:FusionCell", "LAERiachi" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
+        { { "Reload", "sCellWeapons", "laer.esp|0082e4:FusionCell", "29F2 Tempest" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|090ce8:P-Mag", "Institute Phase Pistol" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|08acb3:P-Mag", "Assault Phaser" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
     } };
