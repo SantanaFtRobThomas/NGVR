@@ -24,6 +24,7 @@
 #include "GrabLogic.h"
 #include "Hands.h"
 #include "MeleeLogic.h"
+#include "PlanckLogic.h"
 
 #include <bitset>
 #include <chrono>
@@ -269,6 +270,12 @@ namespace ngvr::softbody
         std::mutex            g_mutex;   // g_reactions: driveToPose and slot 19 are called on the animation's threads
         std::vector<Reaction> g_reactions;
         std::atomic<int>      g_count{ 0 };
+
+        // [Grab] bYank: a yanked one's speed change, given once, on the first frame the engine's own ragdoll has it: given at the let-go
+        // too, the knock-down that followed took the held part from 360 units a second to 184 within 4 ms, and the second gave it 272 (yk0).
+        // At `until` it's given to whatever has the bodies. Game thread only.
+        struct YankLeft { std::uint32_t form, held; m::Vec3 hand; float until; };
+        std::vector<YankLeft> g_yanks;
 
         // [Melee] bTouch: actors the game has just moved elsewhere (SetPosition) aren't touched again until then. Under g_mutex.
         struct Aside { std::uint32_t form; float until; };
@@ -1131,6 +1138,11 @@ namespace ngvr::softbody
         g_pending.push_back({ a_actor->GetFormID(), a_body, a_point, a_along, a_damage, 0 });
     }
 
+    namespace
+    {
+        int GiveYank(RE::Actor* a_actor, std::uint32_t a_held, const m::Vec3& a_hand, bool a_log);
+    }
+
     void Update()
     {
         const float now = Now();
@@ -1138,6 +1150,18 @@ namespace ngvr::softbody
         Watching(now);
         if (GetSettings().touch || GetSettings().meleeLog) Touching(now);
         if (!g_installed) return;
+
+        for (auto& y : g_yanks) {
+            auto* const actor = RE::TESForm::GetFormByID<RE::Actor>(y.form);
+            if (!actor) { y.until = 0; continue; }
+            const bool engine = EnginesRagdoll(actor);
+            if (!engine && now < y.until) continue;
+            if (GetSettings().grabLog || GetSettings().meleeLog)
+                REX::INFO("soft body: {:X}'s yank given {}, knock state {} ([Grab] bYank)", y.form, engine ? "as the engine's ragdoll took it" : "with the engine's ragdoll not taken it in 0.3 s",
+                    static_cast<std::uint32_t>(actor->knockState));
+            if (GiveYank(actor, y.held, y.hand, GetSettings().meleeLog || GetSettings().grabLog) >= 0 || now >= y.until + 0.5f) y.until = 0;
+        }
+        std::erase_if(g_yanks, [](const YankLeft& a_y) { return a_y.until == 0; });
 
         auto pending = std::move(g_pending);
         g_pending.clear();
@@ -1184,6 +1208,60 @@ namespace ngvr::softbody
                     if (live.form == r.form) live.spansLogged = true;
             }
         }
+    }
+
+    namespace
+    {
+        // [Grab] bYank: each moving body of a_actor's ragdoll given PLANCK's speed change for its joints from the part held (PlanckLogic.h
+        // YankSpeedChange), a_hand the hand's velocity at the let-go in Havok's metres a second. The count of bodies changed, or -1 with
+        // the world's lock busy.
+        int GiveYank(RE::Actor* a_actor, std::uint32_t a_held, const m::Vec3& a_hand, bool a_log)
+        {
+            const auto& s = GetSettings();
+            auto* const world = WorldOf(a_actor);
+            const auto driver = DriverOf(a_actor);
+            Ragdoll ragdoll;
+            if (!world || !driver || !RagdollOf(driver, ragdoll)) return 0;
+            WriteLock lock(world);
+            if (!lock.held) return -1;
+            std::vector<std::pair<std::uint32_t, std::uint32_t>> tree;
+            for (std::size_t bone = 0; bone < ragdoll.body.size(); ++bone)
+                if (ragdoll.body[bone] != kNoBody) tree.emplace_back(ragdoll.body[bone], ragdoll.up[bone] >= 0 ? ragdoll.body[static_cast<std::size_t>(ragdoll.up[bone])] : kNoBody);
+            int given = 0;
+            float heldWas = 0, heldNow = 0;
+            for (const auto& [id, parent] : tree) {
+                const auto* const body = BodyOf(world, id);
+                if (!body || !Moving(world, *body)) continue;
+                const int joints = drs::JointsBetween(tree, a_held, id, s.grabYankJoints);
+                const auto dv = planck::YankSpeedChange({ a_hand.x, a_hand.y, a_hand.z }, joints, s.grabYankAcross, s.grabYankUp, s.grabYankDown, s.grabYankJointFade, s.grabYankJoints);
+                if (dv.x == 0 && dv.y == 0 && dv.z == 0) continue;
+                const auto* const motion = reinterpret_cast<const float*>(world->AccessMotion(body->m_motionId));
+                if (!motion) continue;
+                if (id == a_held) heldWas = m::Length(m::Vec3{ motion[16], motion[17], motion[18] }) / kHavokPerUnit;
+                RE::hknpBodyId bodyId;
+                bodyId.m_value = id;
+                world->SetBodyVelocity(bodyId, RE::hkVector4f{ motion[16] + dv.x, motion[17] + dv.y, motion[18] + dv.z, 0 }, RE::hkVector4f{ motion[20], motion[21], motion[22], 0 });
+                if (id == a_held) heldNow = m::Length(m::Vec3{ motion[16], motion[17], motion[18] }) / kHavokPerUnit;
+                ++given;
+            }
+            if (a_log) REX::INFO("soft body: {:X} yanked: {} of {} bodies given the hand's ({:.0f} {:.0f} {:.0f}) units a second, scaled by joints from body {}; it went {:.0f}, now {:.0f} units a second ([Grab] bYank)",
+                a_actor->GetFormID(), given, tree.size(), a_hand.x / kHavokPerUnit, a_hand.y / kHavokPerUnit, a_hand.z / kHavokPerUnit, a_held, heldWas, heldNow);
+            return given;
+        }
+    }
+
+    void Yank(RE::Actor* a_actor, std::uint32_t a_held, const m::Vec3& a_handUnits, float a_roomSpeed)
+    {
+        const auto& s = GetSettings();
+        auto* const player = RE::PlayerCharacter::GetSingleton();
+        if (!a_actor || !player || !a_actor->currentProcess || g_gameLoading) return;
+        const m::Vec3 hand = m::Scale(a_handUnits, kHavokPerUnit);
+        REX::INFO("soft body: {:X} let go with the hand at {:.1f} m/s in the room, past fYankMetresPerSecond {:.1f}: knocked down along the pull ([Grab] bYank)", a_actor->GetFormID(),
+            a_roomSpeed, s.grabYankMetresPerSecond);
+        // PLANCK's RagdollActor: PushActorAway from the player with no force, the push being the yank's. Fallout 4's is the process's KnockExplosion.
+        a_actor->currentProcess->KnockExplosion(a_actor, player->data.location, s.grabYankKnock);
+        std::erase_if(g_yanks, [&](const YankLeft& a_y) { return a_y.form == a_actor->GetFormID(); });
+        g_yanks.push_back({ a_actor->GetFormID(), a_held, hand, Now() + 0.3f });
     }
 
     bool Solid(RE::Actor* a_actor)

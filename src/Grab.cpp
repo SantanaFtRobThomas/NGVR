@@ -24,6 +24,7 @@
 #include "Physics.h"
 #include "Headset.h"
 #include "Rays.h"
+#include "PlanckLogic.h"
 #include "SoftBody.h"
 #include "Reload.h"
 #include "ReloadLogic.h"
@@ -614,6 +615,7 @@ namespace ngvr::grab
             bool                 easing = false;
             m::Vec3              easeAt;             // the anchor's place while it eases, game units
             bool                 standing = false;   // [Grab] bStanding: a live one on its feet, its body held solid by SoftBody
+            Recent               palm;               // [Grab] bYank: the palm's places while it holds, game units
             bool Any() const { return constraint != 0x7FFFFFFF || anchor.Valid(); }
         };
         Drag g_drag[2];
@@ -2370,8 +2372,29 @@ namespace ngvr::grab
             }
 
             if (g_drag[side].Any()) {
+                if (tracked) {   // [Grab] bYank: the hand's speed in the room, and the palm's velocity in the world for the pull's way
+                    const auto& pose = frame.hand[side].pose.pos;
+                    g_handTrack[side].Push(now, m::Vec3{ pose[0], pose[1], pose[2] });
+                    g_drag[side].palm.Push(now, hands::Apply(hand, { s.grabPalm, 0, 0 }));
+                }
                 if (down && tracked && !busy) { KeepLimb(world, side, hand, dt); g_owns[side] = g_drag[side].Any(); Unmark(side); continue; }
-                LetLimb(world, side, !down ? "the grip's let go" : "the hand's lost or busy");
+                // PLANCK's GetDesiredGrabbedActorAction, the let-go case: a standing one let go by a hand moving faster than
+                // fYankMetresPerSecond in the room is yanked, after the grip's constraint is gone.
+                RE::NiPointer<RE::TESObjectREFR> yanked;
+                std::uint32_t yankedBody = kNoBody;
+                m::Vec3 pull{};
+                float roomSpeed = 0;
+                if (s.grabYank && !down && tracked && !busy && g_drag[side].standing) {
+                    roomSpeed = m::Length(g_handTrack[side].Velocity(s.grabYankSpeedSeconds));
+                    if (planck::IsYank(roomSpeed, s.grabYankMetresPerSecond)) {
+                        yanked = g_drag[side].ref.get();
+                        yankedBody = g_drag[side].body;
+                        pull = g_drag[side].palm.Velocity(s.grabYankSpeedSeconds);
+                    }
+                    else if (s.grabLog) REX::INFO("grab: hand {} let go at {:.1f} m/s in the room, not past fYankMetresPerSecond {:.1f}: no yank", side, roomSpeed, s.grabYankMetresPerSecond);
+                }
+                LetLimb(world, side, !down ? (yanked ? "a yank" : "the grip's let go") : "the hand's lost or busy");
+                if (yanked && yanked->IsActor() && !yanked->IsDead(false)) softbody::Yank(static_cast<RE::Actor*>(yanked.get()), yankedBody, pull, roomSpeed);
                 g_owns[side] = false;
             }
             if (held.Any() && (!down || !tracked || busy)) {

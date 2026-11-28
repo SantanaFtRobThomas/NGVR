@@ -21,6 +21,11 @@ namespace ngvr::softbody
     // on the game thread.
     void Hold(RE::Actor* a_actor);
 
+    // [Grab] bYank: a hand let go of a part of it moving faster than fYankMetresPerSecond in the room: its ragdoll's bodies are given the
+    // hand's velocity (a_handUnits, game units a second), scaled for their joints from body a_held, and it's knocked down. Game thread,
+    // after the grip's let go.
+    void Yank(RE::Actor* a_actor, std::uint32_t a_held, const math::Vec3& a_handUnits, float a_roomSpeed);
+
     // At GameDataReady, with bSoftBody on. Nothing when DynamicRagdollSystem.dll is loaded: DRS reacts to NGVR's blows as to any hit.
     void InstallHooks();
 

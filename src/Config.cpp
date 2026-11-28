@@ -760,6 +760,15 @@ namespace ngvr
             s.grabKnockedDown = r.getBool("Grab", "bKnockedDown", s.grabKnockedDown);
             s.grabKnockedStaysDown = r.getBool("Grab", "bKnockedStaysDown", s.grabKnockedStaysDown);
             s.grabStanding = r.getBool("Grab", "bStanding", s.grabStanding);
+            s.grabYank = r.getBool("Grab", "bYank", s.grabYank);
+            s.grabYankMetresPerSecond = std::clamp(r.getFloat("Grab", "fYankMetresPerSecond", s.grabYankMetresPerSecond), 0.5f, 50.0f);
+            s.grabYankSpeedSeconds = std::clamp(r.getFloat("Grab", "fYankSpeedSeconds", s.grabYankSpeedSeconds), 0.01f, 0.5f);
+            s.grabYankAcross = std::clamp(r.getFloat("Grab", "fYankAcross", s.grabYankAcross), 0.0f, 5.0f);
+            s.grabYankUp = std::clamp(r.getFloat("Grab", "fYankUp", s.grabYankUp), 0.0f, 5.0f);
+            s.grabYankDown = std::clamp(r.getFloat("Grab", "fYankDown", s.grabYankDown), 0.0f, 5.0f);
+            s.grabYankJointFade = std::clamp(r.getFloat("Grab", "fYankJointFade", s.grabYankJointFade), 0.0f, 1.0f);
+            s.grabYankJoints = std::clamp(r.getInt("Grab", "iYankJoints", s.grabYankJoints), 0, 32);
+            s.grabYankKnock = std::clamp(r.getFloat("Grab", "fYankKnock", s.grabYankKnock), 0.0f, 100.0f);
             s.grabKnockedPullUnitsPerSecond = std::clamp(r.getFloat("Grab", "fKnockedPullUnitsPerSecond", s.grabKnockedPullUnitsPerSecond), 0.0f, 5000.0f);
             s.grabBodyBreak = std::max(r.getFloat("Grab", "fBodyBreakUnits", s.grabBodyBreak), 1.0f);
             s.grabBreakSeconds = r.getFloat("Grab", "fBreakSeconds", s.grabBreakSeconds);

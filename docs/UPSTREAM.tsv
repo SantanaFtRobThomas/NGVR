@@ -64,3 +64,6 @@ src/Physics.cpp	planck	src/main.cpp	e5f62cc	idea	CollisionFilterComparisonCallba
 src/SoftBody.cpp	planck	src/main.cpp	e5f62cc	idea	Actor_SetPosition_Hook and disableActorOnSetPositionTime: a moved actor's ragdoll let go and left alone 2.5 s
 src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	GetDesiredGrabbedActorAction, a standing actor's part held, [Grab] bStanding
 src/SoftBody.cpp	planck	src/main.cpp	e5f62cc	idea	droppedActorIgnoreCollisionTime and the player's capsule ignoring the held: a held one's ragdoll on layer 32 till 0.2 s after, [Grab] bStanding
+src/PlanckLogic.h	planck	src/main.cpp	e5f62cc	code	CalculateYankImpulse, ApplyYankImpulse (YankSpeedChange) and GetDesiredGrabbedActorAction's let-go (IsYank)
+src/PlanckLogic.h	planck	include/config.h	e5f62cc	code	yankImpulseHorizontalMultiplier, yankImpulseUpwardsMultiplier, yankImpulseDownwardsMultiplier, yankImpulseDecayExponent, yankImpulseBoneRadius, yankRequiredHandSpeedRoomspace
+src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	the let-go hand's speed in the room and the knock-down before the yank, [Grab] bYank

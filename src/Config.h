@@ -752,6 +752,15 @@ namespace ngvr
         bool        grabKnockedDown = false;      // [Grab] bKnockedDown: with bBodies, a live one's too while it's knocked down
         bool        grabKnockedStaysDown = true;  // [Grab] bKnockedStaysDown: with bKnockedDown, one held doesn't get up (PLANCK)
         bool        grabStanding = false;         // [Grab] bStanding: with bBodies, a part of a living one on its feet whose body is solid ([Melee] bTouch)
+        bool        grabYank = false;             // [Grab] bYank: a standing one let go by a fast hand is knocked down along the pull (PLANCK)
+        float       grabYankMetresPerSecond = 4;  // the hand's speed in the room past which a let-go is a yank
+        float       grabYankSpeedSeconds = 0.06f; // the hand's speed is its movement over this long
+        float       grabYankAcross = 0.45f;       // the share of the hand's velocity a body takes across, up and down
+        float       grabYankUp = 0.35f;
+        float       grabYankDown = 0.35f;
+        float       grabYankJointFade = 0.9f;     // times this for each joint from the part held
+        int         grabYankJoints = 8;           // bodies further than this many joints take none
+        float       grabYankKnock = 0;            // KnockExplosion's own push, from the player
         float       grabBodyBreak = 40;           // and let go once the held point's further than this from the palm, for grabBreakSeconds
         float       grabBreakSeconds = 0.4f;      // for this long, and it's dropped
         float       grabLeaveSeconds = 0.3f;      // a thing let go passes through you for this long
