@@ -3392,7 +3392,14 @@ the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsm
 - **The sweep** (batch-1699, wsw0-5): each of the 140 modded guns built in hand by the weapon test, the reload's parts read from the
   log (`shots/work/wmods/sweep.py`, sweep.json): 92 have WeaponMagazine, P-Mag and WeaponBolt and are taken by hand; 41 have no P-Mag;
   4 have WeaponMagazine only (the LAER, the LAERiachi, the 29F2 Tempest, the Crossbow); 2 no bolt (the Institute Phase Pistol, the Assault Phaser);
-  the Ranger Sequoia draws nothing (0 shapes: its receiver's mesh isn't found).
+  the Ranger Sequoia draws nothing (0 shapes: its receiver's mesh isn't found). It took one gun per name, so the second sweep
+  (batch-1742, wsy0-1, `sweep2.py`, sweep2.json) built the 46 gun records it skipped: Combined Arms' leveled-list and cheat-chest
+  copies of its guns (each a record of its own: the AUG an NPC drops isn't the AUG the cheat chest holds), the LAER's Institute,
+  Railroad and worn copies, the SA58s, WE2's legendary Grenade Launcher. Nine are copies of guns the patch takes by hand; the rest
+  were by hand already or are tube-fed. The leveled-list M82A1 wasn't measured in its 5 s.
+- **Sample of the 92 by hand** (wpk1-6): WE2's AK-47 and H&K USP, Combined Arms' G36 and the MK18 each ejected, seated from below,
+  racked by the off trigger and fired, with no patch entry. The AK's first seat line (wpk2) was logged before tc2.sh pitched the head
+  (it sets PITCH at STILL): its place was 18 cm off, the magazine stopped at the mouth; the line after the pitch seated it (wpk6).
 - **No P-Mag.** In the game P-Mag marks a box magazine. `[Reload] sMagazineWithoutPlug` (7aeb631) lets a listed gun's
   WeaponMagazine be its magazine. Of the 41, 21 have a bolt and animations that swap a magazine; 14 of those hold a real one, each
   seen in the hand (wnt0, wnt1, waug1). The other 7 (Glock 20, FN Five-seveN, WWII Colt 1911, Nambu Type 14, M1014, Mauser 98,
@@ -3411,13 +3418,24 @@ the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsm
 - **Energy guns.** The LAERs' cell (FusionCell under WeaponMagazine) and the Phase Pistol's and Assault Phaser's power pack (their
   P-Mag under WeaponMagazine; "Magazine" alone matched a flat quad) take NGVR's cell path, `[Reload] sCellWeapons`, as the game's
   energy guns do. That list is empty in NGVR's defaults, so the patch gives them only where the player's own list has the Laser Gun
-  (f2a8466, through PlayerListHas). laer.esp's 29F2 Tempest is the same (02d09b2).
+  (f2a8466, through PlayerListHas). laer.esp's 29F2 Tempest is the same (02d09b2), and the LAER's three copies (38c7a3e).
 - **Game models.** Of the mods' new weapons only four name a game weapon's model in their record (most name a dummy receiver and get
   their model from a receiver mod): WE2's Rockwell CZ53-V (the Minigun's; its 20 nodes where the Minigun's are), its Super Mutant
   Shishkebab (the Shishkebab's, two-handed animations) and two dud grenades. The CZ53-V follows the Minigun in sCellWeapons (with
   NGVR.ini's way for the drum), sNearEnoughWeapons and sTwoHandGrips; the Shishkebab variant follows the Shishkebab in sStabWeapons
   (7f4fd99). sTwoHandGrips is given at NGVR's numbers for the Minigun, not the player's if they changed theirs: PlayerListHas says
   only whether the player has an entry.
+- **Twins** (b834947, 7f0a4c8). Some new guns are built on a game gun's nodes by their receiver, found by comparing WeaponMagazine
+  subtrees with `[Reload] bLogTree` (wlt0 against wlg0): Atomic Annie on the Gamma Gun's (66 nodes where the Gamma Gun's are), the
+  Kids Rocket Launcher, Red Rocket Launcher and Bean Baller on the Missile Launcher's, the Meloncider on the Broadsider's, the
+  L.A.E.P. on the Laser Gun's. Each follows its twin's sAmmoModelWeapons, sGateShifts or sCellWeapons entry. The Bean Baller's
+  four-tube MissileMag holds 9 baseballs; it's given one a load, as the Missile Launcher and the Broadsider are (wbb4; with :all one
+  load filled it to 9, wbb5). Its gate line placed the palm 12 units low for the ball (wbb0, wbb2): the hand went between them.
+- **Break actions** (f395844, 38c7a3e). WE2's Grenade Launcher, its legendary copy and WE2's Pipe learned a break action from the
+  game's reload (wlb0): WeaponMagazine turning 55 degrees about x, as the Double-Barrel Shotgun's x:55, the shell ShotgunShellL:1.
+  The patch gives that sBreech.
+- **Hammers** (1f45ecd). The six revolvers use the .44's animations (Anims44) and each has the .44's hammer, WeaponExtra1 with a
+  hammer shape under it (whm0). They follow the .44 on sHammerWeapons.
 - **WE2's Gatling** keeps the game's reload: its WeaponMagazine holds a LaserRifleMicrofusionCell shape only, and the drum drawn on its
   side isn't under it (wmn0: that cell taken, the drum stayed on the gun).
 - **The API** (299c020, f91bad8, `docs/API.md`, `api/NGVR_API.h`, `src/Api.cpp`, `src/ApiLogic.h`): `NGVRAPI_GetApi` gives
@@ -3429,12 +3447,15 @@ the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsm
   a later call, from memory (`RereadSettings`, unsaved menu changes kept). `[Game] sWeaponKeywords` is applied once, at the game's data
   ready: give it at kPostLoad. `[Patches] bEnabled`, `sIgnore`.
 - **NGVR-WeaponMods.dll** (0c97d78, 98a7d1b, f2a8466, `patches/WeaponMods`): its own CMake target, built by `build.sh` but not
-  installed by `--install`; copy `build/Release/NGVR-WeaponMods.dll` to Data/F4SE/Plugins. Guns.h: 14 sMagazineWithoutPlug entries,
-  9 entries that follow a game gun on the player's list (kFollowing: 5 cells after the Laser Gun, 3 after the Minigun, 1 after the
-  Shishkebab), 6 sBreech values. It logs to NGVR-WeaponMods.log beside NGVR.log.
+  installed by `--install`; copy `build/Release/NGVR-WeaponMods.dll` to Data/F4SE/Plugins. Guns.h: 18 sMagazineWithoutPlug entries,
+  25 entries that follow a game gun on the player's list (kFollowing: 9 cells after the Laser Gun, 3 after the Minigun, 1 after the
+  Shishkebab, 1 after the Gamma Gun, 3 after the Missile Launcher, 2 after the Broadsider, 6 hammers after the .44), 9 sBreech values
+  (6 revolvers, 2 Grenade Launchers, the Pipe). As installed on the user's INI it gives 43 list entries and 9 values (wbb6). On the
+  repo's NGVR.ini, whose sCellWeapons and sAmmoModelWeapons are empty, the cells and loads that follow them are left out (wpq1,
+  wtl2). It logs to NGVR-WeaponMods.log beside NGVR.log.
 - **The weapon test's files** in the user's Plugins/NGVR-WeaponTest: parts.json was made again with the mods (242 guns, 185 new) and
-  queue.json has 21 configs for the patched guns (1129wm-01 to 21) after the user's own; parts.json.before-wmods and
-  queue.json.before-wmods are the old ones.
+  queue.json has 34 configs for the patched guns (1129wm-01 to 34; 21 is the Glock, left to the game) after the user's own;
+  parts.json.before-wmods and queue.json.before-wmods are the old ones.
 
 | Run | What | Result | Measured or inferred |
 |---|---|---|---|
@@ -3454,21 +3475,34 @@ the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsm
 | wcz0 | the CZ53-V's and the Minigun's drum from behind, the run's lists | seated 19.8 and 20.0 cm off, near enough | measured |
 | wcy0, wcy1 | the CZ53-V as installed: the user's INI, the repo's | all 3 given, seated; the cell left out, the game's reload, near enough and grip given | measured |
 | wcy4, wcy5 | the Super Mutant Shishkebab's thrust: the patch on, off | "a stab"; "a blow" | measured |
-| wkb0, wcy2-3 | the game's Shishkebab; two runs with no raider in front | no blow: the game's blade starts 44 units further out and was already in it; the raider wandered | measured |
-| | a modded magazine seated and the slide racked, or fired after | not run | not proven |
-| | the 92 guns with P-Mag reloaded by hand | parts found only | not proven |
+| wkb2, wkb3 | the game's Shishkebab (WE2 overrides its record), the user's INI | "a stab" both | measured |
+| wkb0, wcy2-3 | no raider in front of the player (0 touch scans of it, the stills) | no blow; proves nothing | measured |
+| wfc3 | the AUG's whole reload as installed: eject, seat, rack by the off trigger, fire | seated 1.8 cm off, slide taken 15.9 cm, racked 32, 32 to 30 | measured |
+| wfc1, wfc2 | the LAER's and the CZ53-V's whole reload as installed | LAER seated 1.3, 20 to 19; CZ53-V seated 19.8, 100 to 97 and on | measured |
+| wrvc0 | the Colt Python's: open, a load to its place, shut by the eject, fire | in 5.6 cm off, count 7, 7 to 5 | measured |
+| wtl0, wtl3 | the five twins loaded and fired: the run's lists, then as installed | Annie 80 to 79, the rocket launchers and the Meloncider 1 to 0, L.A.E.P. 30 to 29 | measured |
+| wtl2 | the five twins, the repo's NGVR.ini | none given, the game's reload | measured |
+| wlb0 | the game's reload watched (bLearnBreeches) | Grenade Launcher and Pipe: x 55; China Lake, Holorifle, SPAS-12: nothing learned | measured |
+| wbr1 | Grenade Launcher and Pipe as installed: open, a shell in, shut, fire | in 5.4 and 5.3 cm off, 1 to 0 | measured |
+| whm0 | the six revolvers on the run's sHammerWeapons | each "its hammer falls with each shot and is cocked by hand" | measured |
+| whm2, whm3 | the Colt Python's hammer: the run's list, then as installed | a shot leaves it down, the trigger clicks, the left grip cocks it 1.2 cm off, 6 to 5 | measured |
+| wsy0-1 | the second sweep, 46 records | 9 copies of patched guns on the game's reload | measured |
+| wcp0 | the nine copies as installed | each by hand: AUGs and Desert Eagles took a magazine, LAERs a cell, the Grenade Launcher opened | measured |
+| wbb4-6 | the Bean Baller: the run's list, :all, as installed | a ball in 8.4 cm off, count 1, fired; :all 9; as installed twice 1 to 0 | measured |
+| wpk2-6 | four of the 92 with a P-Mag, no patch entry: whole reload | USP 15 to 13, G36 30 to 28, MK18 30 to 28, AK-47 29 to 27 (wpk6) | measured |
+| | the other 88 of the 92 reloaded by hand | parts found only | not proven |
 
 Not patched, and why:
 
 1. The pistols whose magazine is part of the receiver's mesh (Glock 20, Five-seveN, Colt 1911, Nambu) and the M1014, Mauser 98 and
    Necromonger: nothing separate to take out; a magazine model from elsewhere would be needed.
-2. Launchers (Kids Rocket, Bean Baller, Red Rocket, Grenade Launcher, China Lake, Holorifle, Meloncider, Atomic Annie): each needs its
-   own round or shell shape found and tested against the game's launcher entries in sAmmoModelWeapons and sSingleWeapons. Not run.
+2. The tube-fed China Lake, Holorifle and SPAS-12 (and the SPAS-12's copies): 4 to 8 rounds in a tube, worked by a pump. The game has
+   no pump gun, so NGVR has no pump stroke; its one tube loader is sSingleWeapons' lever (the Lever-Action's WeaponExtra2 gate),
+   which none of them has (the sweep's gate false), and their reload opens nothing (wlb0). They'd need a pump in NGVR, not a patch.
 3. WE2's Gatling: its drum isn't under WeaponMagazine (wmn0).
-4. The SPAS-12 and the WE2 Pipe: a tube or a single round with no game gun loaded that way. The L.A.E.P.: not looked at.
+4. The Colt 6520: it learned the flare gun's parts as its load and showed nothing open (wrv1).
 5. The Crossbow: its WeaponMagazine holds the crank handle only (wcell0).
 6. The Ranger Sequoia: draws nothing in the flat game (0 shapes), so nothing to measure.
-7. Hammers for the revolvers (`sHammerWeapons`): not looked at.
 
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
