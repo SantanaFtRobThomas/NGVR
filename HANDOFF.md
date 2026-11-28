@@ -7408,6 +7408,56 @@ NGVR-20261128-175107.log) and the 17:52 F10. The next list is playtest-open-2026
   the Minigun drum's way `0.06 -0.86 0.51` and the Prototype Railway Rifle (221235) on sAmmoModelWeapons put back (both set 26 Nov
   22:11, gone from their INI since). fNearEnoughCm has no harness proof.
 
+### PLANCK, the 28 November evening: checks after the answers, row 14 and the foot yank (batches 1646 to 1677; 1508364, ac31d4f, f57ab77, 35bda44, b2683c6)
+
+What the review of "PLANCK, the 28 November play test answers" asked to be checked, row 14 (the player against NPCs) and row 8's foot
+yank, the reverse engineering the user asked for.
+
+| Item | Fix | What it was (measured unless marked) |
+|---|---|---|
+| A gentle let-go thrown at three times the hand's speed | 1508364 `[Grab] bThrowEased` | bd3c8b5 put [Throw] fStrength (the user's 3) on every let-go; a grenade's throw eases it in below fFullSpeed (3 m/s), a tenth at rest. gte0 (on, the ball let go from a hand at 1 m/s): "1.04 m/s, times 1.05", 77 units a second; gte1 (off): times 3, 206; gte2 (on, the hard throw): times 3, 1400 (the cap) |
+| Grunts without a control | ac31d4f: with bPainGrunts off, [Melee] bLog checks the one handled for talking too | shc0 (the raider, off): not talking 0.5 s after the shove, where shg0 (on) was; the settler, off: not talking (sst1 to sst4, gru0), where grh0 (on) was. That the line is heard, and in the speaker's voice, is not proven: the harness has no sound |
+| The shove on a settler | none needed | The user's complaint was a settler. sst2 (the user's INI, its AI on, the side sweep): 78 units east, away from the hand; sst3 (the front push): 76 back; sst4 (the repo INI): 73 east. sst0/sst1 selected the settler before `tai`, which froze it: staggered, not a unit moved. shm0's super mutant walked 43 units and turned before the shove, so says nothing of the way. The user's answer after that (the 17:37 play): "didn't move, squished like rubber". That log has three shoves on FF00100D, each "staggered" (17:44:35, 17:44:38, 17:48:40); the settler was walking, 45 to 58 units every 2 s before the first, so what the stagger moved it can't be told from its walk (inferred). The squish is bTouch's give: with the ragdoll solid the bones follow the bodies (fpr4: a held head's node went 31 units with its body), so a hand pushing a part bends the mesh. Asked in the list |
+| bGroupWholeModel on a plain take | none needed | The repo INI, the pipe pistol taken from the floor: pwm0 (on) held 0.00 units off the palm; pwm1 (off) 3.6 to 3.9 off |
+| The two lines gone from the user's INI | the list says to put them back | The 16:54 play had the Minigun drum's `:0.06 -0.86 0.51` and `221235:WeaponMagazineChild5`; the 17:37 play had neither. Nothing else changed between the two but the PLANCK keys the user added. wr.sh refuses to run unless the installed INI is the reference, so no run put an older one back |
+| A thing let go while running thrown at three times the run | f57ab77 `[Grab] bThrowFromPlayer` | bThrowLikeGrenades multiplied the hand's speed over the ground, the player's run in it. gts2 (off): a ball held still, let go 2.6 s into a run at 5.4 m/s, left at 1132 units a second; gts3 (on): 0.14 m/s of the hand beside the run, 376, the run. 1.1 s in (gts0, gts1) the run was 2.4 m/s and both left at about it. Grenades do the same (ThrowLogic's Velocity scales the hand's world speed): asked in the list, not changed |
+| Row 14, the controller shrink | 35bda44 `[Physics] fPlayerRadiusUnits`, fPlayerRadiusUnitsPowerArmor (0, off) | The game's SetRadius (the console's CSize) only arms a resize: psz3 left destRadius 0.143 and the sizing state 2 and the radius at 0.257, and hardware watches on those fields (psw0 standing, psw1 walking into the wall) found nothing in the game reading them afterwards. Its 3.5 units nearer (psz1, psz3) were the switch from the pencil (0.307 m) to the capsule (0.255). So each of the controller's two compounds has its body (instance 0) pointed at a narrower copy built by the game's own builders. Into the wall: psz4 (0) stopped at y -1425, psz5 (10) at -1413.5, the 11.5 units from 21.5 to 10. Up an 11-unit step (SancStairs01 placed in the test cell): sun0 (0), sun1 (10) and sun2 (14) all climbed it and walked its landing; 10 was 7 units behind at the step. In power armor the controller is made anew, the same size: pcz1 (0 out, 20 in) rebuilt both "in power armor" and got in. pac0 (10 out) never got in on two tries with pam2.sh, which places the frame on the player: the control (pcz0) was pushed out of it at 31 to 64 units a second before the press, the narrow body only 14. With the frame placed and the player put 100 units behind it, facing it (batch-1674), pfa0 (10 out, 20 in) got in and rebuilt both bodies at 20. Into a raider frozen with `tai`: prr0 (0) stopped 44.75 units short of it, prr1 (10) 33.25, the same 11.5 |
+| Row 14, the bump | none | PLANCK's player listener zeroes the push on a biped body and calls the game's HandleCharacterCollision. FO4's object callback already does both (slot 8, 0x1418b53a0, then 0x140dc4ff0 when the handler's +0xA is set, which it is from its construction; a game event clears and sets it, 0x140c2f480). What it sends is a MovementMessageActorCollision (vtable 0x142570848) to the bumped one's movement controller. pbt0/pbt1 (bTouch 0/1, the settler with its AI): the player went 45 units round it, the settler never moved, the same both ways. Nothing to port |
+| gru0's take | none | gru0 never took hold ("2 standing, 0 of them solid" at the press); grh1 failed the same way and gru1 took hold: the settler, its AI on, stands somewhere else each run. gru1 is the off control for the take and bump grunts: "taken hold of ... no grunt", not talking 0.5 s after; "bumped ... no grunt", not talking |
+| The foot yank | b2683c6 `[Grab] bFootTrip`, fFootTripUnits 22, fFootTripCooldownSeconds 2, fFootTripActionPoints 30, sFootTripBones (off) | PLANCK trips a standing NPC when the foot a hand holds is pulled more than 22 units from where its animation has it. A bone's node can't say where that is: with the ragdoll solid the bones follow its bodies (fpr4: a held head's node went 31 units with its body). So SoftBody's drive hook reads it from the pose handed to driveToPose (see the RE note below), only while a hand holds the actor. Batch-1676, the AI on, the hand at the left foot, drawn back 0.4 m over 2 s: at the take the foot's body was 2.0 units and 4 deg from the animated bone, so the body's frame is the bone's. ftr6 (fFootTripUnits 500) read 1.9 at the take, 7.7 once the anchor brought the foot to the palm, 26 to 28 drawn back; ftr7 (22) tripped at 22.0: let go, knock state 2, falling in the 14 s still, bAggression's assault after it; ftr8 (off) held the foot and stood. At 180 deg a turn and its transpose agree, so batch-1677 turned the settler to 135 (ftr9) and 225 (ftr10): the calf's body 2.8 and 2.3 units and 1 deg from the animated bone at the take. In both the settler then walked off, 74 units in ftr9, its calf held at the palm: the leg stretched to 100 units from its animated place, which bFootTrip at 22 would have tripped. A hold of any other part has nothing that stops that stretch (the hold lets go only when the part is kept off the palm); asked in the list |
+
+- **Row 14, RE.** The player's controller is 0.257 m (18 units) across its radius, 1.829 m high (psz0).
+  bhkCharacterController::SetRadius (ID 2278196, 0x1418957a0) hands a radius to the orientation controller's second slot
+  (bhkBipedOrientationController, 0x1418c2d00), which keeps it to half the height, sets destRadius +0x378 and size +0x380 = 2
+  (sizing); the console's CSize/SetSize ("Shrink/Grow an actor", 0x1405bf100) calls it. bhkCharProxyController puts its
+  hknpCharacterProxyListener first (vtable 0x1426b2e28; slots 4 to 11 are its callbacks, 4 to 8 and 11 overridden) and the
+  controller at +0x10. The object callback (slot 8, 0x1418b53a0) does the game's char-against-char push (0x141898ae0) and then
+  CharacterCollisionHandler's slot 1, HandleCharacterCollision (ID 2234336, 0x140dc4ff0; its singleton at ID 2699081,
+  0x14330bb70): B's movement controller gets a request with A's handle, and B steps aside. PLANCK's
+  playerVsBipedInteractionImpulseMultiplier is 0.
+- **Row 14, the shapes.** The controller keeps two hknpDynamicCompoundShapes at +0x360 (vtable 0x14262f660), +0x354 picking
+  the one in use (1, the pencil, the usual; 0 the capsule). A compound's instances are at +0x60 (count +0x68, 0x80 bytes each,
+  the shape at +0x50). Instance 0 is the body: the pencil an hknpConvexPolytopeShape of 20 vertices (a point at each end, two
+  rings of 8 at 0.257 m, z -0.371 and 0.786) with a 0.05 convex radius; the capsule an hknpCapsuleShape, r 0.255, from the
+  game's shape cache (0x14189ee10) and shared by every controller of that size, so it's never changed in place. Instance 1 is a
+  capsule 0.36 m ahead, r 0.187, in both. PlayerSize.cpp points instance 0 at a copy from the game's own builders
+  (hknpConvexShape::CreateFromVertices with shrinkByRadius off, hknpCapsuleShape::CreateCapsuleShape), puts the original back
+  at 0, and builds again when the game makes the controller anew (a load, the armor).
+- **The foot yank, RE.** driveToPose's (ID 2258034) context's first word is the hkbCharacter (also at the driver's +0x68); its
+  setup at +0x78 (hkbCharacterSetup), whose +0x20 is the animation skeleton (hkaSkeleton, 95 bones on a human, LLeg_Foot 5) and
+  +0x28/+0x30 the two skeleton mappers. An hkaSkeleton has its parents (16-bit) at +0x18 and its bones at +0x28, a name pointer
+  first, 16 bytes each (bit 0 of the pointer a flag). The generator output's track 2 is the pose, a 0x30-byte hkQsTransform a
+  bone from its parent, in game units without the skeleton's size; track 0, the world from the model, is the identity, so the
+  model's frame is the actor's 3D (fpr6: the left foot at (-8.7 -0.5 6.3), its node turned by the 180 deg heading).
+- **Harness lessons, the standing ragdoll.** With `tai` the graph isn't updated, so a solid ragdoll is never driven: fpr5's
+  bodies went 138 units up within 0.5 s of the touch and flailed, and fpr0 to fpr3 "held a foot" at head height. Keep the AI on
+  for anything that holds a standing NPC. With `Hp0,-1.3` the view stood at about 0.9 m (ftr0's palm at z 55 with the hand 0.1 m
+  under the head; inferred), and the head's pitch tilts "up":
+  batch-1676's hand at `RA0,0,.11,-.8,-.9,90` under `Hy0,-10` reached the settler's ankles 50 units ahead.
+- **Harness lessons.** `tai` toggles the selected ref's AI only (the raider recipes select the disabled talker, so the raider
+  kept its AI). `ObjectReference.MoveTo` doesn't move a placed static: place it at the player and move the player away
+  (SancStairs01 07882C). The forbidden-string check's "TEST" matches RE::TESTopic.
+
 ### The 27b answers (batches 1513 to 1541; 479242d, b061778, 12b174a, 5c15ba1, 8e72007, bb9a42b, 9acd07e, be9503b, 9471cdd, 370e5bb, 817fa70, 7962a1e, 15d94fb, 15d55d4, 87a49bc, 9bb4bcc)
 
 The user's answers in playtest-open-2026-11-27b.md (inline A: lines and "# New Issues") and the weapon test's NOKs. The next list
