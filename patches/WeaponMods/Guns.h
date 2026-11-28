@@ -41,6 +41,12 @@ namespace ngvr_weaponmods
         { "Reload", "sMagazineWithoutPlug", "combinedarmsnv.esp|000fbf", "Steyr AUG" },   // AnimsAUGForegrip
         { "Reload", "sMagazineWithoutPlug", "combinedarmsnv.esp|00185c", "Steyr AUG - A3 Para Preset" },   // AnimsAUGForegrip
         { "Reload", "sMagazineWithoutPlug", "combinedarmsnv.esp|000f9c", "Desert Eagle" },   // AnimsDeagle
+        // Combined Arms' own copies of those, each a record of its own: the one its leveled lists give NPCs, and the one its cheat chest
+        // holds (batch-1742's second sweep, wsy0-1: the guns batch-1699 skipped by taking one per name).
+        { "Reload", "sMagazineWithoutPlug", "combinedarmsnv.esp|01c619", "Steyr AUG (leveled list)" },
+        { "Reload", "sMagazineWithoutPlug", "combinedarmsnv.esp|01c5ea", "Steyr AUG (cheat chest)" },
+        { "Reload", "sMagazineWithoutPlug", "combinedarmsnv.esp|01c614", "Desert Eagle (leveled list)" },
+        { "Reload", "sMagazineWithoutPlug", "combinedarmsnv.esp|01c5e5", "Desert Eagle (cheat chest)" },
     };
 
     // Entries given only where the player's own list has the game's gun these are like (NGVRApi::PlayerListHas), so the patch follows
@@ -74,9 +80,12 @@ namespace ngvr_weaponmods
         const char* like;       // the game's gun, plugin|id
         const char* likeName;
     };
-    inline constexpr std::array<Following, 21> kFollowing{ {
+    inline constexpr std::array<Following, 24> kFollowing{ {
         { { "Reload", "sCellWeapons", "laer.esp|000f99:FusionCell", "LAER" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|00cf52:FusionCell", "LAERiachi" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
+        { { "Reload", "sCellWeapons", "laer.esp|001f00:FusionCell", "LAER (Institute unique)" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
+        { { "Reload", "sCellWeapons", "laer.esp|001f01:FusionCell", "LAER (Railroad unique)" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
+        { { "Reload", "sCellWeapons", "laer.esp|001f02:FusionCell", "LAER (worn)" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|0082e4:FusionCell", "29F2 Tempest" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|090ce8:P-Mag", "Institute Phase Pistol" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|08acb3:P-Mag", "Assault Phaser" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
@@ -103,7 +112,7 @@ namespace ngvr_weaponmods
     // sBreechWeapons entry. Not the Colt 6520's: it learned the flare gun's parts as its load, and opened on the eject showed nothing
     // open (wrv1). WE2's Grenade Launcher and Pipe, single shots, learned a break action the same way (wlb0): WeaponMagazine turning
     // 55 degrees about its x, as the game's Double-Barrel Shotgun is on NGVR.ini's sBreechWeapons (x:55), the shell ShotgunShellL:1.
-    inline constexpr std::array<WeaponValue, 8> kWeaponValues{ {
+    inline constexpr std::array<WeaponValue, 9> kWeaponValues{ {
         { "weaponsmith extended 2.esp|087ffd", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumBulletCase:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.41 -0.00", "Mysterious Magnum" },
         { "weaponsmith extended 2.esp|088059", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumBulletCase:0", "Rhino M1" },
         { "weaponsmith extended 2.esp|088116", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBulletCase:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.40 -0.00", "That Gun" },
@@ -112,5 +121,6 @@ namespace ngvr_weaponmods
         { "weaponsmith extended 2.esp|08ac53", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load bullets,casing,44MagnumMoonClip:0", "Remington 1858" },
         { "weaponsmith extended 2.esp|08b334", "sBreech", "opener WeaponMagazine|turn 1.000 -0.000 -0.000 55.0|shift 0.00 0.00 -0.00|load ShotgunShellL:1", "Grenade Launcher" },
         { "weaponsmith extended 2.esp|088024", "sBreech", "opener WeaponMagazine|turn 1.000 -0.000 -0.000 55.0|shift 0.00 0.00 -0.00|load ShotgunShellL:1", "Pipe" },
+        { "weaponsmith extended 2.esp|08b344", "sBreech", "opener WeaponMagazine|turn 1.000 -0.000 -0.000 55.0|shift 0.00 0.00 -0.00|load ShotgunShellL:1", "Grenade Launcher (legendary)" },
     } };
 }
