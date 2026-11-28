@@ -3376,6 +3376,55 @@ only Offhand trigger starts a wire".
   pieces (`HidesSpawnPieces`); the game's menu is as the flat game has it. Supply Line (a settler of the settlement and Local Leader)
   isn't run. The icon card beside it (`IconCardBase_mc`) changes every second by itself: no measure.
 
+### The FO4VR weapon mods, NGVR's API and NGVR-WeaponMods.dll (2026-11-29)
+
+The user's request: "look at the armorsmith and other weapon mods I have installed on F4VR. Bring them across as long as they are
+base-game mods and see how they work. If a compatibility patch is needed (I expect it will), design and implement an API for NGVR that
+the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsmith Extended; it was read as Weaponsmith Extended 2.
+
+- **Installed into the flat game** from the FO4VR Vortex staging (the enabled set, from vortex.deployment.json): AWKCR, Loads, New
+  Calibers, WE2, Combined Arms NV and its EX pack, MA37, China Lake and Holorifle, LAER, MK18, Wana SA58 and Loads of Ammo's lists.
+  9910 files, 22 GB, nothing overwritten. Left out: See Through Scopes (the flat game keeps its 2.7.0), RU556 Armoury, the FX and
+  sound overhauls. `shots/work/wmods/wmods.sh off|on|uninstall` moves them aside and back by the manifest. With them on, 3dscopes.esp
+  is 0D, not 0A: old batches that name 0A00085A break.
+- **The sweep** (batch-1699, wsw0-5): each of the 140 modded guns built in hand by the weapon test, the reload's parts read from the
+  log (`shots/work/wmods/sweep.py`, sweep.json): 92 have WeaponMagazine, P-Mag and WeaponBolt and are taken by hand (each magazine's
+  box 4 units or more along its longest side); 41 have no P-Mag; 4 have WeaponMagazine only (the LAERs, the Crossbow); 2 no bolt (the
+  Institute Phase Pistol, the Assault Phaser); the Ranger Sequoia draws nothing (0 shapes: its receiver's mesh isn't found).
+- **No P-Mag.** In the game P-Mag marks a box magazine; its guns without one load otherwise. `[Reload] sMagazineWithoutPlug` (7aeb631)
+  lets a listed gun's WeaponMagazine be its magazine. Of the 41, 21 have a bolt and animations that swap a magazine; 14 of those took
+  a real magazine. The other 7 (Glock 20, FN Five-seveN, WWII Colt 1911, Nambu Type 14, M1014, Mauser 98, Necromonger) have an empty
+  WeaponMagazine or a round in it, 0 to 2.3 units across: the hand took a round (wnt0's stills). The Glock's magazine is part of
+  CovertSidearmReceiver's mesh (wnt0's tree), so there's nothing to take out. Seven of the 41 are revolvers (Anims44); the rest are
+  launchers, miniguns, the SPAS-12, the WE2 Pipe and the L.A.E.P.
+- **Revolvers.** With the user's `bLearnBreeches=1` 7 of the 8 learned an sBreech from the game's first reload (wrv0; the Ranger
+  Sequoia draws nothing). The patch gives those sBreech lines, so they open by hand without that reload.
+- **The API** (299c020, `docs/API.md`, `api/NGVR_API.h`, `src/Api.cpp`, `src/ApiLogic.h`): `NGVRAPI_GetApi` gives `AddToList` (the
+  22 lists of guns) and `SetWeaponValue` (NGVR-Weapons.ini's keys). The player's files win: a patch's list entry is left out where
+  NGVR.ini or the default has one for the same gun, because most list readers take a gun's first entry and sCovers and the numbers its
+  last; a weapon value is read only where the player's file has none (Hands.cpp's read sites, `SavedBreech`, so bLearnBreeches doesn't
+  learn over one) and never reaches SaveGrips' maps. The reader's records keep the file's text, so the menu shows and saves only the
+  player's. Read again at kPostPostLoad, and at once for a later call, from memory (`RereadSettings`, unsaved menu changes kept).
+  `[Patches] bEnabled`, `sIgnore`.
+- **NGVR-WeaponMods.dll** (0c97d78, `patches/WeaponMods`): its own CMake target, built by `build.sh` but not installed by `--install`;
+  copy `build/Release/NGVR-WeaponMods.dll` to Data/F4SE/Plugins. Guns.h holds the 14 list entries and the 7 sBreech values. It logs
+  to NGVR-WeaponMods.log.
+
+| Run | What | Result | Measured or inferred |
+|---|---|---|---|
+| wnp0-2 | the 21 candidates listed by the patch; eject, then a magazine from the shoulder | 21 "has its parts"; 20 ejected and took one (the Necromonger was put away) | measured |
+| wnq0 | three of them with `[Patches] bEnabled=0` | "lacks some of its parts", the game's reload | measured |
+| wnt0 | the hand brought forward with what it took | Desert Eagle and M2216 a magazine; Five-seveN a round; Glock, M1014, Mauser nothing seen | measured |
+| wrv1 | the patch's sBreech, `bLearnBreeches=0` | Colt Python, Rhino M1, Colt 6520 open on the eject | measured |
+| wrv2 | the same with `[Patches] bEnabled=0` | the game's reload, 3 of 3 | measured |
+| wnv0 | the pruned list | 14 entries; Desert Eagle by hand, Glock 20 the game's reload | measured |
+| | a modded magazine seated and the slide racked | not run | not proven |
+| | the 92 guns with P-Mag reloaded by hand | parts found only | not proven |
+
+Open: seating on any modded gun; the pistols whose magazine is in the receiver mesh (a magazine model from elsewhere would be
+needed); the launchers, miniguns, energy guns and the SPAS-12, whose game counterparts' entries name shapes these meshes may not have;
+hammers for the revolvers (`sHammerWeapons`); the Ranger Sequoia's missing mesh.
+
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
 The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance, `fPullTimeA + fPullTimeB * e^(-fPullTimeC * metres)` (Hand::SetPulledDuration, constants 0.715619, -0.415619, 0.656256), instead of flying at `fPullMostUnitsPerSecond`: the top speed is the distance over that time, and an arc (`iPullMode=2`) is flown in it. Havok's metres are the distance, and the formula is in `src/HiggsLogic.h` (GPL-3.0-only, tested). With `bLog`, "grab: hand N pulls body B from D units, to take T s at up to S a second".
