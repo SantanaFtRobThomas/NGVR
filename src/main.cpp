@@ -21,6 +21,7 @@
 #include "Headset.h"
 #include "Input.h"
 #include "Actions.h"
+#include "Api.h"
 #include "AimBlock.h"
 #include "TargetLock.h"
 #include "Panel.h"
@@ -420,6 +421,9 @@ namespace
         switch (a_msg->type) {
         case F4SE::MessagingInterface::kPostLoad:
             REX::INFO("message: PostLoad (all plugins loaded)");
+            break;
+        case F4SE::MessagingInterface::kPostPostLoad:
+            ngvr::api::OnPostPostLoad();   // what compatibility patches gave at their PostLoad, into the settings (Api.cpp)
             break;
         case F4SE::MessagingInterface::kGameDataReady: {
             // First use of Address Library IDs: proves the database loaded and the singletons resolve.

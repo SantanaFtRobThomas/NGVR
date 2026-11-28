@@ -1117,6 +1117,8 @@ namespace ngvr
         bool        workshopPlaceOnPointing = false;   // [Workshop] bPlaceOnPointingTrigger: with bTwoModes, Spawn and Carry place on the pointing hand's trigger
         bool        workshopOffTriggerWires = true;   // [Workshop] bOffTriggerWires: with bTwoModes the off hand's trigger is the pad's Y, Attach Wire
         int         workshopSupplyLineControl = 1;   // [Workshop] sSupplyLineControl: with bTwoModes the control that's the pad's RB, a SupplyControl
+        bool        patchesEnabled = true;          // [Patches] bEnabled: what other plugins' compatibility patches give (api/NGVR_API.h) is used
+        std::string patchesIgnore;                  // [Patches] sIgnore: patches by name, comma-separated, whose entries and values aren't used
         bool        workshopTwoModes = false;   // [Workshop] bTwoModes: General and Spawn, the off hand's upper button between them (WorkshopLogic.h)
         int         workshopGeneralTapA = 1;    // [Workshop] sGeneralTapA: a tap of the pointing hand's A in General, a PointedAction (1 scrap)
         int         workshopGeneralHoldA = 2;   // [Workshop] sGeneralHoldA: the same held fGeneralHoldSeconds (2 store)
@@ -1606,6 +1608,8 @@ namespace ngvr
     // Loads Data/F4SE/Plugins/NGVR.ini (next to the DLL). Missing file or keys keep the defaults.
     // Logs every value, where it came from, and any line it couldn't read.
     Settings LoadSettings();
+    // The settings read again from what's in memory, changes not yet saved kept: for what compatibility patches gave the lists (Api.cpp).
+    void RereadSettings();
     // [Debug] iLogHistory, read straight from NGVR.ini before the log is open (main.cpp), 0 to 20. Logs nothing.
     int PeekLogHistory();
     // The settings now. A change makes a new set and the old one stays, so a reference is good for as long as it's held, but holding one

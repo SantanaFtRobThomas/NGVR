@@ -1,0 +1,65 @@
+#pragma once
+// NGVR_API.h - NGVR's interface for other F4SE plugins: a weapon mod's compatibility patch tells NGVR how its guns work in VR (how a
+// revolver opens, where a scope's eyepiece is, that a magazine with no P-Mag node is still a magazine), with the same words NGVR.ini
+// and NGVR-Weapons.ini use, and the player's own files always win over it. Copy this file into your plugin as it is; it needs only
+// Windows.h. patches/WeaponMods in NGVR's repository is a whole patch that uses it.
+//
+//     // in your F4SE listener, on kPostLoad (NGVR.dll is loaded by then) or later:
+//     if (const NGVRApi* ngvr = NGVR_GetApi()) {
+//         ngvr->AddToList("MyPatch", "Reload", "sBreechWeapons", "mymod.esp|000f99:y:100,mymod.esp|000fa0:x:55");
+//         ngvr->SetWeaponValue("MyPatch", "mymod.esp|000f99", "sBreech", "opener WeaponMagazine|turn 0 1 0 100|shift 0 0 0|load Round:0");
+//     }
+//
+// Every entry names a form as plugin|id: the plugin's file name and the form's id within it in hex, without the load order's index
+// (an ESL's id is its own three digits): "weaponsmith extended 2.esp|09109a". Case doesn't matter. A plugin that isn't loaded just
+// never matches, so a patch can give everything it knows without checking what's installed.
+//
+// What a patch gives is used from then on; NGVR reads its settings again after every plugin's kPostLoad, and at once for a call after
+// that. The player can turn patches off in NGVR.ini: [Patches] bEnabled=0 for all, sIgnore=MyPatch for one; the calls then answer -1
+// and false. NGVR.log says what each patch gave.
+//
+// This is version 1. A later NGVR only adds members at the end of NGVRApi, so a patch built against this header keeps working; check
+// a member is there with NGVR_API_HAS(api, member) before calling one this header doesn't have.
+#include <Windows.h>
+#include <cstddef>
+#include <cstdint>
+
+#define NGVR_API_VERSION 1u
+
+extern "C" {
+    struct NGVRApi
+    {
+        std::uint32_t version;       // the API version of the NGVR that made it, NGVR_API_VERSION or later
+        std::uint32_t size;          // sizeof(NGVRApi) as that NGVR has it
+        const char*   ngvrVersion;   // NGVR's own version, "0.1.0"
+
+        // Adds entries to one of NGVR.ini's lists of guns, as that setting's comment describes them, comma-separated: [Reload]
+        // sBreechWeapons, sHammerWeapons, sSingleWeapons, sBoltFedWeapons, sCellWeapons, sCovers, sWellMouths, sCapacities,
+        // sMagazineWays, sMagazineWithoutPlug, sGateNearGun, sGateShifts, sNearEnoughWeapons, sCrankWeapons, sAmmoModelWeapons,
+        // sGameCountWeapons, sGraphEvents, sNoExtraRoundAmmo; [Scope] sEyepieces; [Hands] sTwoHandGrips; [Melee] sStabWeapons;
+        // [Game] sWeaponKeywords. They go before the INI's own entries, so the player's entry for the same gun counts. Returns how many
+        // entries it took (one not starting with plugin|id is left out and logged), or -1 for a setting that isn't one of these lists
+        // or a patch the player turned off.
+        int (*AddToList)(const char* a_patch, const char* a_section, const char* a_key, const char* a_entries);
+
+        // A weapon's setting in NGVR-Weapons.ini's form (sGrip, sMagazine, sRound, sBreech, sMagazineRight, sMagazineFingers,
+        // sMagazineFingersRight, sSwungHold, sThrowHold), used where the player's file has none for that weapon and key, and never
+        // written into it: the player's adjust mode saves over it. A later call from the same patch replaces its value. Returns false
+        // for a key that isn't one of these, a weapon that isn't plugin|id, or a patch the player turned off.
+        bool (*SetWeaponValue)(const char* a_patch, const char* a_weapon, const char* a_key, const char* a_value);
+    };
+
+    // NGVR.dll's one export. Returns null when a_version is newer than this NGVR's.
+    typedef const NGVRApi* (*NGVRAPI_GetApi_t)(std::uint32_t a_version);
+}
+
+#define NGVR_API_HAS(api, member) ((api)->size >= offsetof(NGVRApi, member) + sizeof(((NGVRApi*)nullptr)->member))
+
+// NGVR's interface, or null without NGVR (not installed, or not loaded yet: call it at kPostLoad or later).
+inline const NGVRApi* NGVR_GetApi()
+{
+    const HMODULE ngvr = GetModuleHandleW(L"NGVR.dll");
+    if (!ngvr) return nullptr;
+    const auto get = reinterpret_cast<NGVRAPI_GetApi_t>(reinterpret_cast<void*>(GetProcAddress(ngvr, "NGVRAPI_GetApi")));
+    return get ? get(NGVR_API_VERSION) : nullptr;
+}

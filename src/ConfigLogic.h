@@ -9,6 +9,7 @@
 #include <charconv>
 #include <map>
 #include <optional>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -261,8 +262,13 @@ namespace ngvr::config
         {
             std::string out(def);
             note(section, key, "string", std::string(def), [&](std::string_view t) { out = std::string(t); return true; });
+            if (listWith) out = listWith(section, key, out);
             return out;
         }
+
+        // A string setting's value as it's used, from the file's (or the default): what compatibility patches gave a list of guns
+        // joined before it (Api.cpp). The record keeps the file's own text, so the menu shows and saves only the player's. Or none.
+        std::function<std::string(std::string_view a_section, std::string_view a_key, std::string_view a_value)> listWith;
 
         const std::vector<Record>& records() const { return m_records; }
 

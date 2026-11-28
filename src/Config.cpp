@@ -1,4 +1,6 @@
 #include "Config.h"
+#include "Api.h"
+#include "ApiLogic.h"
 #include "ConfigDev.h"
 #include "InputLogic.h"
 #include "SideLogic.h"
@@ -99,6 +101,14 @@ namespace ngvr
         Settings Read(config::Reader& r)
         {
             Settings s;
+            // [Patches] first: the lists of guns read below take what compatibility patches gave them (Api.cpp), before the INI's own.
+            s.patchesEnabled = r.getBool("Patches", "bEnabled", s.patchesEnabled);
+            s.patchesIgnore = r.getString("Patches", "sIgnore", s.patchesIgnore);
+            r.listWith = [enabled = s.patchesEnabled, ignored = api::IgnoredOf(s.patchesIgnore)](std::string_view a_section, std::string_view a_key, std::string_view a_value) {
+                if (!api::FindListKey(a_section, a_key)) return std::string(a_value);
+                const auto added = api::ListAdditions(a_section, a_key, enabled, ignored);
+                return added.empty() ? std::string(a_value) : api::Joined(api::SettingName(a_section, a_key), added, a_value);
+            };
             s.enabled = r.getBool("General", "bEnabled", s.enabled);
             s.harnessOnly = r.getBool("General", "bHarnessOnly", s.harnessOnly);
             s.logLevel = r.getInt("General", "iLogLevel", s.logLevel);
@@ -2126,6 +2136,15 @@ namespace ngvr
         g_changed.clear();
         Publish(settings, std::move(records));
         return settings;
+    }
+
+    void RereadSettings()
+    {
+        std::scoped_lock l(g_settingsMutex);
+        config::Reader reader(g_values);
+        Settings settings = Read(reader);
+        Publish(std::move(settings), reader.records());
+        REX::INFO("config: read again with what compatibility patches gave ([Patches])");
     }
 
     const Settings& GetSettings() { return *g_current.load(std::memory_order_acquire); }

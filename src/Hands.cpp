@@ -42,6 +42,7 @@
 #include "Camera.h"
 #include "CallSite.h"
 #include "Config.h"
+#include "Api.h"
 #include "Throw.h"
 #include "HandLogic.h"
 #include "HandPoseData.h"
@@ -2028,12 +2029,16 @@ namespace ngvr::hands
             if (const auto saved = g_savedGrips.find(s_heldKey); saved != g_savedGrips.end()) {
                 grip = saved->second;
                 REX::INFO("hands: {} has a saved grip: {}", s_heldKey, GripText(grip));
+            } else if (Grip patched; GripFromText(api::WeaponValue(s_heldKey, "sGrip"), patched)) {
+                grip = patched;
+                REX::INFO("hands: {} has a grip from a compatibility patch: {}", s_heldKey, GripText(grip));
             }
             HeldHolds magazine, round;
             if (s.reloadLearnedHolds) {
                 // magpose's keys are kept lines of the weapon's section; sMagazine and sRound are LoadGrips' own.
                 const auto other = g_savedOther.find(s_heldKey);
-                const WeaponHolds holds = other != g_savedOther.end() ? HoldsFromLines(other->second) : WeaponHolds{};
+                // A compatibility patch's magazine and round keys where the section has none of that name (Api.cpp).
+                const WeaponHolds holds = HoldsFromLines(api::WithPatchLines(s_heldKey, other != g_savedOther.end() ? other->second : std::vector<std::string>{}));
                 // A magazine mod with keys of its own uses them in place of the gun's, all four as a set.
                 const std::vector<std::string> fitted = holds.magazineByMod.empty() ? std::vector<std::string>{} : FittedModKeys(s_heldForm);
                 magazine.set = MagazineSetFor(holds, fitted, magazine.mod);
@@ -2042,9 +2047,13 @@ namespace ngvr::hands
                         magazine.mod.empty() ? std::string{ "the gun's" } : magazine.mod + "'s");
                 if (const auto saved = g_savedMagazines.find(s_heldKey); saved != g_savedMagazines.end() && magazine.mod.empty())
                     magazine.set.side[0] = { true, saved->second, magazine.set.side[0].hasFingers, magazine.set.side[0].fingers };
+                else if (Grip patched; magazine.mod.empty() && GripFromText(api::WeaponValue(s_heldKey, "sMagazine"), patched))
+                    magazine.set.side[0] = { true, patched, magazine.set.side[0].hasFingers, magazine.set.side[0].fingers };
                 round.set = holds.round;
                 if (const auto saved = g_savedRounds.find(s_heldKey); saved != g_savedRounds.end())
                     round.set.side[0] = { true, saved->second, round.set.side[0].hasFingers, round.set.side[0].fingers };
+                else if (Grip patched; GripFromText(api::WeaponValue(s_heldKey, "sRound"), patched))
+                    round.set.side[0] = { true, patched, round.set.side[0].hasFingers, round.set.side[0].fingers };
                 // Which hold the hand that isn't the gun's takes, and from which key.
                 const int side = 1 - s.gunHand;
                 for (const auto* kind : { &magazine, &round }) {
@@ -3484,24 +3493,34 @@ namespace ngvr::hands
     // A setting in a weapon's section of NGVR-Weapons.ini that the file's writer keeps as it was (magpose's), by its name, case aside.
     bool SavedWeaponValue(const std::string& a_key, std::string_view a_name, std::string& a_value)
     {
-        std::scoped_lock l(g_otherMutex);
-        const auto lines = g_savedOther.find(a_key);
-        if (lines == g_savedOther.end()) return false;
-        std::string want(a_name);
-        for (auto& c : want) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        for (const auto& line : lines->second) {
-            std::string key, value;
-            if (SplitKeptLine(line, key, value) && key == want) { a_value = value; return true; }
+        {
+            std::scoped_lock l(g_otherMutex);
+            if (const auto lines = g_savedOther.find(a_key); lines != g_savedOther.end()) {
+                std::string want(a_name);
+                for (auto& c : want) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                for (const auto& line : lines->second) {
+                    std::string key, value;
+                    if (SplitKeptLine(line, key, value) && key == want) { a_value = value; return true; }
+                }
+            }
         }
-        return false;
+        // None in the player's file: a compatibility patch's (Api.cpp), never written into it.
+        auto patched = api::WeaponValue(a_key, a_name);
+        if (patched.empty()) return false;
+        a_value = std::move(patched);
+        return true;
     }
 
     bool SavedBreech(const std::string& a_key, std::string& a_text)
     {
-        std::scoped_lock l(g_breechMutex);
-        const auto it = g_savedBreeches.find(a_key);
-        if (it == g_savedBreeches.end()) return false;
-        a_text = it->second;
+        {
+            std::scoped_lock l(g_breechMutex);
+            if (const auto it = g_savedBreeches.find(a_key); it != g_savedBreeches.end()) { a_text = it->second; return true; }
+        }
+        // A compatibility patch's opening counts as known, so bLearnBreeches doesn't learn and save one over it.
+        auto patched = api::WeaponValue(a_key, "sBreech");
+        if (patched.empty()) return false;
+        a_text = std::move(patched);
         return true;
     }
 
