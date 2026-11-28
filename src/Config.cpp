@@ -790,6 +790,11 @@ namespace ngvr
             s.grabYankJointFade = std::clamp(r.getFloat("Grab", "fYankJointFade", s.grabYankJointFade), 0.0f, 1.0f);
             s.grabYankJoints = std::clamp(r.getInt("Grab", "iYankJoints", s.grabYankJoints), 0, 32);
             s.grabYankKnock = std::clamp(r.getFloat("Grab", "fYankKnock", s.grabYankKnock), 0.0f, 100.0f);
+            s.grabFootTrip = r.getBool("Grab", "bFootTrip", s.grabFootTrip);
+            s.grabFootTripUnits = std::clamp(r.getFloat("Grab", "fFootTripUnits", s.grabFootTripUnits), 1.0f, 500.0f);
+            s.grabFootTripCooldownSeconds = std::clamp(r.getFloat("Grab", "fFootTripCooldownSeconds", s.grabFootTripCooldownSeconds), 0.0f, 60.0f);
+            s.grabFootTripActionPoints = std::clamp(r.getFloat("Grab", "fFootTripActionPoints", s.grabFootTripActionPoints), 0.0f, 1000.0f);
+            s.grabFootTripBones = r.getString("Grab", "sFootTripBones", s.grabFootTripBones);
             s.grabLivingActionPoints = std::clamp(r.getFloat("Grab", "fLivingActionPoints", s.grabLivingActionPoints), 0.0f, 100.0f);
             s.grabLivingHostileActionPoints = std::clamp(r.getFloat("Grab", "fLivingHostileActionPoints", s.grabLivingHostileActionPoints), 0.0f, 100.0f);
             s.grabAggression = r.getBool("Grab", "bAggression", s.grabAggression);

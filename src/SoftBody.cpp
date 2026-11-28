@@ -17,6 +17,7 @@
 #include "SoftBody.h"
 #include "Aggression.h"
 
+#include "BoneTree.h"
 #include "CallSite.h"
 #include "HavokUtil.h"
 #include "Config.h"
@@ -27,11 +28,15 @@
 #include "MeleeLogic.h"
 #include "PlanckLogic.h"
 
+#include <algorithm>
+#include <array>
 #include <bitset>
 #include <chrono>
 #include <cstring>
 #include <mutex>
 #include <optional>
+#include <string>
+#include <string_view>
 
 #include <windows.h>
 
@@ -258,6 +263,15 @@ namespace ngvr::softbody
         };
         std::vector<Pending> g_pending;   // the game thread's
 
+        // [Grab] bFootTrip: a bone's place from its parent in an animation pose, Havok's hkQsTransform: its offset, its turn (x y z w)
+        // and its scale.
+        struct Qs
+        {
+            float t[4]{}, r[4]{ 0, 0, 0, 1 }, s[4]{ 1, 1, 1, 1 };
+        };
+        static_assert(sizeof(Qs) == 0x30);
+        constexpr int kTripBones = 8;
+
         struct Reaction
         {
             std::uint32_t          form = 0;
@@ -275,6 +289,13 @@ namespace ngvr::softbody
             struct Span { std::uint32_t first, second; float bodies, bones; };
             std::vector<Span>      spans;   // bLog: each joint's two bodies apart at the blow, and their bones
             bool                   spansLogged = false;
+            // [Grab] bFootTrip: while it's held, where the last driveToPose's animation has sFootTripBones, in the actor's own frame (game
+            // units), a bit in animatedHave for each one known.
+            std::array<Qs, kTripBones> animated{};
+            std::uint32_t          animatedHave = 0;
+            float                  animatedAt = -1;
+            std::uintptr_t         animSkeleton = 0;   // its animation skeleton, found once
+            int                    animTries = 0;
         };
         std::mutex            g_mutex;   // g_reactions: driveToPose and slot 19 are called on the animation's threads
         std::vector<Reaction> g_reactions;
@@ -333,6 +354,138 @@ namespace ngvr::softbody
             std::uint8_t flags, type, pad[2];
         };
         static_assert(sizeof(Track) == 0x10);
+
+        // [Grab] bFootTrip: where the animation has a held one's feet. Its bones can't say: with its ragdoll solid they follow the
+        // bodies (fpr4, 2026-11-28: a held head's node went 31 units with its body). So it's read from the pose the graph hands
+        // driveToPose, before the driver has it: track 2, each bone's hkQsTransform from its parent, in game units, in the actor's own
+        // frame (track 0, the world from the model, is the identity: fpr6). The bones are the hkbCharacter's (the context's first word)
+        // setup's (+0x78) animation skeleton (+0x20), an hkaSkeleton: its parents (16-bit) at +0x18, its bones (a name first, 16 bytes
+        // each) at +0x28. Each is checked by its vtable.
+        Qs Compose(const Qs& a_parent, const Qs& a_child)
+        {
+            const auto turn = [](const float q[4], const m::Vec3& v) {
+                const m::Vec3 u{ q[0], q[1], q[2] };
+                const m::Vec3 c1 = m::Cross(u, v);
+                return m::Add(v, m::Add(m::Scale(c1, 2 * q[3]), m::Scale(m::Cross(u, c1), 2)));
+            };
+            Qs o;
+            const m::Vec3 t = m::Add({ a_parent.t[0], a_parent.t[1], a_parent.t[2] },
+                turn(a_parent.r, { a_child.t[0] * a_parent.s[0], a_child.t[1] * a_parent.s[1], a_child.t[2] * a_parent.s[2] }));
+            o.t[0] = t.x;
+            o.t[1] = t.y;
+            o.t[2] = t.z;
+            const float* const p = a_parent.r;
+            const float* const q = a_child.r;
+            o.r[0] = p[3] * q[0] + p[0] * q[3] + p[1] * q[2] - p[2] * q[1];
+            o.r[1] = p[3] * q[1] - p[0] * q[2] + p[1] * q[3] + p[2] * q[0];
+            o.r[2] = p[3] * q[2] + p[0] * q[1] - p[1] * q[0] + p[2] * q[3];
+            o.r[3] = p[3] * q[3] - p[0] * q[0] - p[1] * q[1] - p[2] * q[2];
+            for (int i = 0; i < 4; ++i) o.s[i] = a_parent.s[i] * a_child.s[i];
+            return o;
+        }
+
+        bool IsA(std::uintptr_t a_object, std::uintptr_t a_vtable)
+        {
+            std::uintptr_t vtable = 0;
+            return a_object && Read(a_object, vtable) && vtable == a_vtable;
+        }
+
+        // sFootTripBones, split at its commas; the game thread's settings, read on any thread as the rest are.
+        std::vector<std::string> TripBones()
+        {
+            std::vector<std::string> out;
+            const std::string& all = GetSettings().grabFootTripBones;
+            std::size_t at = 0;
+            while (at <= all.size() && static_cast<int>(out.size()) < kTripBones) {
+                const auto comma = all.find(',', at);
+                std::string name = all.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+                while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+                while (!name.empty() && name.back() == ' ') name.pop_back();
+                if (!name.empty()) out.push_back(std::move(name));
+                if (comma == std::string::npos) break;
+                at = comma + 1;
+            }
+            return out;
+        }
+
+        // An animation skeleton: each bone's parent, and the index of each of sFootTripBones (-1: it hasn't one). Under g_mutex.
+        struct AnimSkeleton
+        {
+            std::uintptr_t                    skeleton = 0;
+            std::string                       bones;   // the names these were found for
+            std::vector<std::int16_t>         parents;
+            std::array<int, kTripBones>       trip{};
+        };
+        std::vector<AnimSkeleton> g_animSkeletons;
+
+        const AnimSkeleton* AnimSkeletonOf(void* a_context)
+        {
+            static const auto characterType = RE::VTABLE::hkbCharacter[0].address();
+            static const auto setupType = RE::VTABLE::hkbCharacterSetup[0].address();
+            static const auto skeletonType = RE::VTABLE::hkaSkeleton[0].address();
+            std::uintptr_t character = 0, setup = 0, skeleton = 0;
+            if (!a_context || !Read(reinterpret_cast<std::uintptr_t>(a_context), character) || !IsA(character, characterType) || !Read(character + 0x78, setup) ||
+                !IsA(setup, setupType) || !Read(setup + 0x20, skeleton) || !IsA(skeleton, skeletonType)) {
+                return nullptr;
+            }
+            const std::string& wanted = GetSettings().grabFootTripBones;
+            for (const auto& k : g_animSkeletons)
+                if (k.skeleton == skeleton && k.bones == wanted) return &k;
+            AnimSkeleton k;
+            k.skeleton = skeleton;
+            k.bones = wanted;
+            k.trip.fill(-1);
+            std::uintptr_t parents = 0, bones = 0;
+            std::int32_t count = 0;
+            if (!Read(skeleton + 0x18, parents) || !Read(skeleton + 0x20, count) || !Read(skeleton + 0x28, bones) || count <= 0 || count > 1024) return nullptr;
+            k.parents.resize(static_cast<std::size_t>(count));
+            SIZE_T got = 0;
+            if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(parents), k.parents.data(), k.parents.size() * 2, &got) || got != k.parents.size() * 2) return nullptr;
+            const auto names = TripBones();
+            for (int i = 0; i < count; ++i) {
+                std::uintptr_t name = 0;
+                if (!Read(bones + static_cast<std::uintptr_t>(i) * 0x10, name)) return nullptr;
+                char text[64]{};
+                got = 0;
+                ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(name & ~std::uintptr_t{ 1 }), text, sizeof(text) - 1, &got);
+                const std::string_view bone(text, strnlen(text, sizeof(text) - 1));
+                for (std::size_t n = 0; n < names.size(); ++n)
+                    if (bone == names[n]) k.trip[n] = i;
+                if (k.parents[static_cast<std::size_t>(i)] >= count) return nullptr;
+            }
+            if (g_animSkeletons.size() > 32) g_animSkeletons.erase(g_animSkeletons.begin());
+            g_animSkeletons.push_back(std::move(k));
+            return &g_animSkeletons.back();
+        }
+
+        // Under g_mutex, before the driver has the pose: sFootTripBones' places in the actor's own frame, into a_r.
+        void Animate(Reaction& a_r, void* a_context, void* a_output, float a_now)
+        {
+            const AnimSkeleton* k = nullptr;
+            for (const auto& c : g_animSkeletons)
+                if (a_r.animSkeleton && c.skeleton == a_r.animSkeleton && c.bones == GetSettings().grabFootTripBones) { k = &c; break; }
+            if (!k && a_r.animTries < 3) {
+                ++a_r.animTries;
+                k = AnimSkeletonOf(a_context);
+                if (k) a_r.animSkeleton = k->skeleton;
+            }
+            auto* const output = *static_cast<std::byte**>(a_output);
+            if (!k || !output || *reinterpret_cast<const std::int32_t*>(output + 4) <= 2) return;
+            const auto& local = reinterpret_cast<const Track*>(output + 0x10)[2];
+            if (local.elementSize != static_cast<std::int16_t>(sizeof(Qs)) || local.dataOffset <= 0 || local.numData < static_cast<int>(k->parents.size())) return;
+            const auto* const pose = reinterpret_cast<const Qs*>(output + local.dataOffset);
+            a_r.animatedHave = 0;
+            for (int n = 0; n < kTripBones; ++n) {
+                const int bone = k->trip[static_cast<std::size_t>(n)];
+                if (bone < 0) continue;
+                Qs model = pose[bone];
+                int steps = 0;
+                for (int up = k->parents[static_cast<std::size_t>(bone)]; up >= 0 && steps < 1024; up = k->parents[static_cast<std::size_t>(up)], ++steps) model = Compose(pose[up], model);
+                a_r.animated[static_cast<std::size_t>(n)] = model;
+                a_r.animatedHave |= 1u << n;
+            }
+            a_r.animatedAt = a_now;
+        }
 
         // Track 13's data: its palette of controls, then from the next 16 bytes each bone's index into it.
         bool Inject(void* a_output, float a_stiffness, float a_weight, float a_dt, float a_catchUp, const std::bitset<kMaxBones>& a_feet)
@@ -412,6 +565,8 @@ namespace ngvr::softbody
                     ++r.calls;
                     const float now = Now();
                     const float stiffness = r.most * drs::Stiffness(now - r.start, r.softness / r.most, r.recover);   // from the softness up to r.most
+                    // [Grab] bFootTrip: before the driver has the pose (and before PoseScale's sizing).
+                    if (GetSettings().grabFootTrip && now < r.heldUntil) Animate(r, a_context, a_output, now);
                     if (Inject(a_output, stiffness, drs::Weight(r.end - now, r.blendOut), a_dt, r.catchUp, r.feet)) ++r.injected;
                     else r.refused = true;
                     scale = r.scale;
@@ -1274,11 +1429,53 @@ namespace ngvr::softbody
         g_yanks.push_back({ a_actor->GetFormID(), a_held, hand, Now() + 0.3f });
     }
 
+    void Trip(RE::Actor* a_actor, std::uint32_t a_held, const m::Vec3& a_handUnits, float a_pulled)
+    {
+        const auto& s = GetSettings();
+        auto* const player = RE::PlayerCharacter::GetSingleton();
+        if (!a_actor || !player || !a_actor->currentProcess || g_gameLoading) return;
+        REX::INFO("soft body: {:X}'s foot pulled {:.1f} units from where its animation has it, past fFootTripUnits {:.0f}, the hand at {:.0f} units a second: knocked down ([Grab] bFootTrip)",
+            a_actor->GetFormID(), a_pulled, s.grabFootTripUnits, m::Length(a_handUnits));
+        a_actor->currentProcess->KnockExplosion(a_actor, player->data.location, 0);
+        aggression::KnockedDown(a_actor);
+        std::erase_if(g_yanks, [&](const YankLeft& a_y) { return a_y.form == a_actor->GetFormID(); });
+        g_yanks.push_back({ a_actor->GetFormID(), a_held, m::Scale(a_handUnits, kHavokPerUnit), Now() + 0.3f });
+    }
+
     const char* WhyNotShoved(RE::Actor* a_actor)
     {
         if (!a_actor) return "nobody";
         if (RE::PowerArmor::ActorInPowerArmor(*a_actor)) return "it's in power armor";
         return WhyNotLiving(a_actor);
+    }
+
+    bool AnimatedBone(RE::Actor* a_actor, std::string_view a_bone, m::Vec3& a_at, m::Mat3& a_turn, float a_newerThan)
+    {
+        if (!a_actor || !g_installed) return false;
+        auto* const root = a_actor->Get3D();
+        if (!root) return false;
+        const auto names = TripBones();
+        const auto it = std::find(names.begin(), names.end(), a_bone);
+        if (it == names.end()) return false;
+        const auto n = static_cast<std::size_t>(it - names.begin());
+        Qs q;
+        {
+            std::scoped_lock lock(g_mutex);
+            const auto r = std::find_if(g_reactions.begin(), g_reactions.end(), [&](const Reaction& a_r) { return a_r.form == a_actor->GetFormID(); });
+            if (r == g_reactions.end() || !(r->animatedHave & (1u << n)) || Now() - r->animatedAt > a_newerThan) return false;
+            q = r->animated[n];
+        }
+        // The actor's own frame is its 3D's: the pose is in game units, without the skeleton's size (PoseScale).
+        const auto frame = hands::ToXform(root->world);
+        a_turn = m::Mul(frame.r, m::MatOf(m::Quat{ q.r[3], q.r[0], q.r[1], q.r[2] }));
+        a_at = m::Add(frame.t, m::Mul(frame.r, m::Scale({ q.t[0], q.t[1], q.t[2] }, frame.s)));
+        return true;
+    }
+
+    bool IsTripBone(std::string_view a_bone)
+    {
+        const auto names = TripBones();
+        return !a_bone.empty() && std::find(names.begin(), names.end(), a_bone) != names.end();
     }
 
     bool Solid(RE::Actor* a_actor)

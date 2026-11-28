@@ -783,6 +783,13 @@ namespace ngvr
         float       grabYankJointFade = 0.9f;     // times this for each joint from the part held
         int         grabYankJoints = 8;           // bodies further than this many joints take none
         float       grabYankKnock = 0;            // KnockExplosion's own push, from the player
+        // [Grab] bFootTrip: PLANCK's foot yank. A standing one held by one of sFootTripBones, its held point pulled more than
+        // fFootTripUnits from where its animation has it, is knocked down, once each fFootTripCooldownSeconds, for fFootTripActionPoints.
+        bool        grabFootTrip = false;
+        float       grabFootTripUnits = 22;
+        float       grabFootTripCooldownSeconds = 2;
+        float       grabFootTripActionPoints = 30;
+        std::string grabFootTripBones = "LLeg_Foot,RLeg_Foot,LLeg_Calf,RLeg_Calf";
         float       grabLivingActionPoints = 0;        // [Grab] fLivingActionPoints: a second, holding a living one (PLANCK's stamina 3); 0 none
         float       grabLivingHostileActionPoints = 0; // [Grab] fLivingHostileActionPoints: a hostile one (PLANCK's 10)
         // [Grab] bAggression: PLANCK's aggression without lines. Seconds held add up (a shove fAggressionShoveSeconds, a knock-down

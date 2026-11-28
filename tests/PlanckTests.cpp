@@ -35,6 +35,16 @@ int main()
         CHECK(!IsYank(4, 4));
         CHECK(!IsYank(0, 4));
     }
+    {   // A foot held 3 along its bone's x: on its animated place, nothing; the bone turned a quarter about z, the point swings to y.
+        const Vec axes[3]{ { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+        const Vec on = BoneDisplacement({ 13, 0, 5 }, { 3, 0, 0 }, { 10, 0, 5 }, axes);
+        CHECK(Near(on.x, 0) && Near(on.y, 0) && Near(on.z, 0));
+        const Vec turned[3]{ { 0, 1, 0 }, { -1, 0, 0 }, { 0, 0, 1 } };
+        const Vec off = BoneDisplacement({ 13, 0, 5 }, { 3, 0, 0 }, { 10, 0, 5 }, turned);
+        CHECK(Near(off.x, 3) && Near(off.y, -3) && Near(off.z, 0));
+        CHECK(IsFootYank(22.5f, 22));
+        CHECK(!IsFootYank(22, 22));
+    }
     {   // Fallout 4's settings: 1Mass 20 (Fallout4.esm), damage 1, speed base 1, mult 0.0001, least 500.
         CHECK(Near(ThrownDamage(0.2f, 650, 20, 1, 0, 1, 0.0001f, 500), 0.01f * 1.065f));      // a bowling ball, fast
         CHECK(Near(ThrownDamage(10, 250, 20, 1, 0, 1, 0.0001f, 500), 0.5f * 0.525f));         // light and slow

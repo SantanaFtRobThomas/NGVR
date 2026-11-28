@@ -29,6 +29,7 @@
 #include "PlanckLogic.h"
 #include "SoftBody.h"
 #include "Melee.h"
+#include "MeleeLogic.h"
 #include "Reload.h"
 #include "ReloadLogic.h"
 #include "ShapeLogic.h"
@@ -635,6 +636,8 @@ namespace ngvr::grab
             bool                 standing = false;   // [Grab] bStanding: a live one on its feet, its body held solid by SoftBody
             Recent               palm;               // [Grab] bYank: the palm's places while it holds, game units
             Recent               hand;               // and the controller's in tracking space, its own: bYankUndamped's aren't the damped hand's
+            std::string          tripBone;           // [Grab] bFootTrip: the bone held, if it's one of sFootTripBones
+            float                tripSaidAt = -1, tripMost = 0;   // and bLog's line, and the furthest it's been pulled
             // [Grab] fYankLookBackSeconds: each frame's speed of the hand in the room and the palm's velocity, the last few tenths of a
             // second, so a pull that's over as the grip opens still counts; and the fastest of the hold, for the log.
             struct Moment { float at = 0, speed = 0; m::Vec3 pull{}; };
@@ -643,6 +646,7 @@ namespace ngvr::grab
             bool Any() const { return constraint != 0x7FFFFFFF || anchor.Valid(); }
         };
         Drag g_drag[2];
+        melee::Cooldowns g_footTrips;   // [Grab] bFootTrip: by fFootTripCooldownSeconds
 
         // [Grab] bHeavySlows: the player's speed cut by what's held. HIGGS (UpdateSpeedReduction, ModSpeedMult) and ROCK
         // (applyPlayerSpeedReduction, for FO4) do it the same way: a temporary modifier on SpeedMult, then the carry weight nudged up and back
@@ -913,6 +917,7 @@ namespace ngvr::grab
                 g_heldDown[a_side] = a_what.ref->GetFormID();
                 g_keptDownSaid = 0;
                 drag.standing = static_cast<RE::Actor*>(a_what.ref.get())->knockState == 0;
+                if (a_what.part && softbody::IsTripBone(a_what.part)) drag.tripBone = a_what.part;   // [Grab] bFootTrip
                 // [Melee] bPainGrunts: taken hold of, they grunt.
                 melee::PainGrunt(static_cast<RE::Actor*>(a_what.ref.get()), "taken hold of");
             }
@@ -944,6 +949,56 @@ namespace ngvr::grab
             else if (ref->IsActor() && !ref->IsDead(false) && !KnockedDown(static_cast<RE::Actor*>(ref.get()))) {
                 LetLimb(a_world, a_side, std::format("it's getting up, knock state {} ([Grab] bKnockedDown)", static_cast<std::uint32_t>(static_cast<RE::Actor*>(ref.get())->knockState)));
                 return;
+            }
+            // [Grab] bFootTrip: PLANCK's foot yank. A foot (sFootTripBones) of a standing one pulled further than fFootTripUnits from
+            // where its animation has it (PLANCK's GetBoneDisplacement: the held point on the body against the same point on the bone's
+            // animated place) trips them: let go, knocked down, the foot given the hand's velocity as a yank's part is. Once each
+            // fFootTripCooldownSeconds a one, started before the cost is asked, as PLANCK's is; with fewer than fFootTripActionPoints,
+            // nothing.
+            if (s.grabFootTrip && !drag.tripBone.empty() && drag.standing && ref->IsActor() && !ref->IsDead(false) && static_cast<RE::Actor*>(ref.get())->knockState == 0) {
+                auto* const actor = static_cast<RE::Actor*>(ref.get());
+                m::Vec3 at;
+                m::Mat3 turn;
+                if (softbody::AnimatedBone(actor, drag.tripBone, at, turn)) {
+                    const auto pv = [](const m::Vec3& a_v) { return planck::Vec{ a_v.x, a_v.y, a_v.z }; };
+                    const Xform limb = XformOf(*body);
+                    const m::Vec3 pivot = m::Scale(drag.pivot, 1.0f / kHavokPerUnit);
+                    const m::Vec3 origin = m::Scale(limb.t, 1.0f / kHavokPerUnit);
+                    const m::Vec3 point = m::Add(origin, m::Mul(limb.r, pivot));
+                    const planck::Vec axes[3]{ pv(m::Column(turn, 0)), pv(m::Column(turn, 1)), pv(m::Column(turn, 2)) };
+                    const planck::Vec d = planck::BoneDisplacement(pv(point), pv(pivot), pv(at), axes);
+                    const float pulled = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+                    const float now = Clock();
+                    drag.tripMost = std::max(drag.tripMost, pulled);
+                    if (s.grabLog && drag.tripSaidAt < 0) {
+                        // The body's frame is taken for its bone's, as PLANCK's are: how far apart they are at the take.
+                        const m::Mat3 diff = m::Mul(m::Transpose(turn), limb.r);
+                        const float cosine = std::clamp((diff.m[0][0] + diff.m[1][1] + diff.m[2][2] - 1) / 2, -1.0f, 1.0f);
+                        REX::INFO("grab: hand {} holds {:08X}'s {}: its body {:.1f} units and {:.0f} deg from where the animation has the bone, the held point {:.1f} from its origin ([Grab] bFootTrip)",
+                            a_side, actor->GetFormID(), drag.tripBone, m::Length(m::Sub(origin, at)), m::Deg(std::acos(cosine)), m::Length(pivot));
+                    }
+                    if (s.grabLog && (drag.tripSaidAt < 0 || now - drag.tripSaidAt >= 0.25f)) {
+                        REX::INFO("grab: hand {} pulls {:08X}'s {} {:.1f} units ({:.1f} {:.1f} {:.1f}) from where its animation has it, the most {:.1f}; fFootTripUnits {:.0f} ([Grab] bFootTrip)",
+                            a_side, actor->GetFormID(), drag.tripBone, pulled, d.x, d.y, d.z, drag.tripMost, s.grabFootTripUnits);
+                        drag.tripSaidAt = now;
+                    }
+                    if (planck::IsFootYank(pulled, s.grabFootTripUnits) && g_footTrips.Take(actor->GetFormID(), now, s.grabFootTripCooldownSeconds)) {
+                        auto* const me = RE::PlayerCharacter::GetSingleton();
+                        auto* const avs = RE::ActorValue::GetSingleton();
+                        const float points = me && avs && avs->actionPoints ? me->GetActorValue(*avs->actionPoints) : 0;
+                        if (s.grabFootTripActionPoints > 0 && points < s.grabFootTripActionPoints) {
+                            REX::INFO("grab: no foot trip on {:08X}: {:.1f} action points of the {:.0f} it takes ([Grab] fFootTripActionPoints)", actor->GetFormID(), points, s.grabFootTripActionPoints);
+                        } else {
+                            if (s.grabFootTripActionPoints > 0 && me && avs && avs->actionPoints) me->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *avs->actionPoints, -s.grabFootTripActionPoints);
+                            const m::Vec3 hand = drag.palm.Velocity(s.grabYankSpeedSeconds);
+                            const std::uint32_t held = drag.body;
+                            const std::string bone = drag.tripBone;
+                            LetLimb(a_world, a_side, std::format("its {} pulled {:.1f} units from where its animation has it: a foot trip ([Grab] bFootTrip)", bone, pulled));
+                            softbody::Trip(actor, held, hand, pulled);
+                            return;
+                        }
+                    }
+                }
             }
             // [Grab] bAggression: a living one held, this frame.
             if (ref->IsActor() && !ref->IsDead(false)) aggression::Held(static_cast<RE::Actor*>(ref.get()));

@@ -12,6 +12,8 @@
 //   yankImpulseDownwardsMultiplier in include/config.h. PLANCK's impulse is the hand's velocity times the body's mass, so the change of
 //   velocity it makes is the hand's velocity, scaled; that's what's returned.
 //   IsYank: src/main.cpp GetDesiredGrabbedActorAction, the let-go case: the hand let go faster than yankRequiredHandSpeedRoomspace.
+//   BoneDisplacement, IsFootYank: src/main.cpp GetBoneDisplacement (the hand's place on the body against its place on the animated
+//   pose) and ShouldRagdollOnGrabOrFootYank (footYankRequiredStressAmount).
 //   ThrownDamage: src/main.cpp GetPhysicsDamage, the parts the game's own leaves at nothing: a thing lighter than fPhysicsDamage1Mass
 //   does fPhysicsDamage1Damage by its share of that mass, and one slower than fPhysicsDamageSpeedMin gets fPhysicsDamageSpeedBase by
 //   its share of that speed. PLANCK uses them for what the player threw (collisionDamageMinMassPlayerInflicted and
@@ -40,6 +42,20 @@ namespace ngvr::planck
 
     // A let-go is a yank when the hand was going faster than a_least (PLANCK's 4 metres a second, in the room).
     inline bool IsYank(float a_handSpeed, float a_least) { return a_handSpeed > a_least; }
+
+    // PLANCK's GetBoneDisplacement: the held point a_held less where it would be with its bone where the animation has it. a_inBone is
+    // the held point in the bone's own frame; a_at the animated bone's origin and a_axes its three axes.
+    inline Vec BoneDisplacement(const Vec& a_held, const Vec& a_inBone, const Vec& a_at, const Vec (&a_axes)[3])
+    {
+        const Vec on{ a_at.x + a_axes[0].x * a_inBone.x + a_axes[1].x * a_inBone.y + a_axes[2].x * a_inBone.z,
+                      a_at.y + a_axes[0].y * a_inBone.x + a_axes[1].y * a_inBone.y + a_axes[2].y * a_inBone.z,
+                      a_at.z + a_axes[0].z * a_inBone.x + a_axes[1].z * a_inBone.y + a_axes[2].z * a_inBone.z };
+        return { a_held.x - on.x, a_held.y - on.y, a_held.z - on.z };
+    }
+
+    // ShouldRagdollOnGrabOrFootYank: a held foot further than a_least from its animated place trips them (PLANCK's
+    // footYankRequiredStressAmount, 22).
+    inline bool IsFootYank(float a_displacement, float a_least) { return a_displacement > a_least; }
 
     // The physics damage of a thing of a_kg at a_speed (game units a second). By mass: a_damage1 by its share of a_mass1 under a_mass1,
     // a_heavy from there (the game's own by mass, given). By speed: a_speedBase by its share of a_speedLeast, up to all of it, and
