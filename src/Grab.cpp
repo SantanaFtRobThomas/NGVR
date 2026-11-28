@@ -477,7 +477,7 @@ namespace ngvr::grab
             float                kg = 0;
             float                size = 0;       // units, half its model's bounds across
             m::Vec3              v, at;
-            float                until = 0, quietUntil = 0;
+            float                from = 0, until = 0, quietUntil = 0;   // from: the let-go
             bool                 hurt = false;   // [Grab] bThrownHurts: it's hit someone, by this or by the game's own
         };
         std::vector<Landing>   g_landing;
@@ -1515,6 +1515,7 @@ namespace ngvr::grab
             if (const auto ref = a_held.ref.get(); ref && BoxOf(ref.get(), box)) l.size = 0.5f * box.s * m::Length(m::Sub(box.hi, box.lo));
             l.v = a_v;
             l.at = CentreOf(motion);
+            l.from = a_now;
             l.until = a_now + s.grabLandWatchSeconds;
             g_landing.push_back(l);
         }
@@ -1697,11 +1698,19 @@ namespace ngvr::grab
                 const auto* const motion = MotionOf(a_world, *body);
                 const m::Vec3 v = VelocityOf(motion);
                 // bThrownHurts looks at every landing till the throw's hurt someone: let go, the palm kicks a thing as it parts, a landing
-                // that would keep the one on someone 0.16 s later quiet (trs0, trf0).
+                // that would keep the one on someone 0.05 to 0.19 s later quiet (trl3, trf1).
                 const bool quiet = a_now < l.quietUntil;
-                if ((!quiet || (s.grabThrownHurts && !l.hurt)) && Landed(l.v, v, s.grabLandChange)) {
+                const bool changed = (!quiet || (s.grabThrownHurts && !l.hurt)) && Landed(l.v, v, s.grabLandChange);
+                const auto hit = changed ? LandedOn(l, a_dt) : rays::Hit{};
+                // [Grab] fLandPartingSeconds: the palm kicks a thing as it parts, 3 to 28 ms after the let-go in mid-air with nothing under
+                // the ray. Taken as a landing, bThrownBreaks damaged the thing as it left the hand and ended the watch, so its real landing
+                // made no noise and broke nothing (trs9, the user's INI).
+                const bool parting = changed && !hit.hit && a_now - l.from < s.grabLandPartingSeconds;
+                if (parting && s.grabLog)
+                    REX::INFO("grab: body {}'s way changed by {:.2f} m/s {:.3f} s after the let-go with nothing under it: the hand parting, not a landing ([Grab] fLandPartingSeconds)",
+                        l.body, m::Length(m::Sub(v, l.v)), a_now - l.from);
+                if (changed && !parting) {
                     if (!quiet) l.quietUntil = a_now + s.grabLandEverySeconds;
-                    const auto hit = LandedOn(l, a_dt);
                     auto* const onRef = hit.hit && hit.object ? RE::TESObjectREFR::FindReferenceFor3D(hit.object) : nullptr;
                     const bool onSomeone = onRef && onRef->As<RE::Actor>();
                     const bool onHand = hit.hit && (hit.layer == static_cast<std::uint32_t>(s.physicsLayer) || hit.layer == static_cast<std::uint32_t>(s.physicsWeaponLayer));

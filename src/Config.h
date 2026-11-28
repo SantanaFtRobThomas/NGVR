@@ -843,6 +843,7 @@ namespace ngvr
         float       grabNoiseLoudKg = 50;         // lighter is loud, 100; this or more is very loud, 200
         float       grabLandChange = 1;           // m/s: its velocity changed this much in a frame is a landing
         float       grabLandWatchSeconds = 10;    // a thing let go is watched for landings this long
+        float       grabLandPartingSeconds = 0.05f; // a change of way this soon after the let-go with nothing under the ray is the hand parting
         float       grabLandEverySeconds = 0.25f; // one landing a thing in this long at most: a box tumbling hits several frames running
         bool        grabThrownBreaks = false;     // a thing let go that lands fast enough damages itself, and what it lands on if it's no lighter (HIGGS's)
         float       grabBreakLeastSpeed = 5;      // m/s against what it lands on
