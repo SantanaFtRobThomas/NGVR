@@ -49,6 +49,12 @@ namespace ngvr_weaponmods
     // the LAERiachi, the Phase Pistol and the Assault Phaser (wcell3), the 29F2 Tempest (wtmp1). The three laer.esp guns' cell is the
     // shape FusionCell under WeaponMagazine; the two pistols' power pack the whole P-Mag under it (its Magazine:1 alone is a flat quad,
     // 0 units thick: wcell1).
+    // WE2's Rockwell CZ53-V is the game's Minigun's model (Weapons\Minigun\Minigun.nif; its 20 nodes where the Minigun's are, wmg0), so
+    // it follows the Minigun in each of its lists: its drum by hand with the way NGVR.ini gives the Minigun's (0.06 -0.86 0.51), seated
+    // from behind 19.8 cm from its place as the Minigun's at 20.0 (wcz0), near enough from any side, and the rear grip for the off hand
+    // at NGVR's numbers for the Minigun. WE2's Super Mutant Shishkebab is the game Shishkebab's model with two-handed animations: on
+    // sStabWeapons a thrust stuck in the test cell's raider (wkb1). Of the mods' new weapons only these two and two dud grenades name a
+    // game weapon's model (their records' MODL; most name a dummy receiver and take their model from a receiver mod).
     struct Following
     {
         ListEntry   entry;
@@ -57,12 +63,16 @@ namespace ngvr_weaponmods
         const char* like;       // the game's gun, plugin|id
         const char* likeName;
     };
-    inline constexpr std::array<Following, 5> kFollowing{ {
+    inline constexpr std::array<Following, 9> kFollowing{ {
         { { "Reload", "sCellWeapons", "laer.esp|000f99:FusionCell", "LAER" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|00cf52:FusionCell", "LAERiachi" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|0082e4:FusionCell", "29F2 Tempest" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|090ce8:P-Mag", "Institute Phase Pistol" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|08acb3:P-Mag", "Assault Phaser" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
+        { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|0909f0:Minigun_AmmoDrum:0.06 -0.86 0.51", "Rockwell CZ53-V" }, "Reload", "sCellWeapons", "fallout4.esm|01f669", "the Minigun" },
+        { { "Reload", "sNearEnoughWeapons", "weaponsmith extended 2.esp|0909f0", "Rockwell CZ53-V" }, "Reload", "sNearEnoughWeapons", "fallout4.esm|01f669", "the Minigun" },
+        { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0909f0:-20.7 1.8 0.7", "Rockwell CZ53-V" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
+        { { "Melee", "sStabWeapons", "weaponsmith extended 2.esp|088ddf", "Super Mutant Shishkebab" }, "Melee", "sStabWeapons", "fallout4.esm|0fa2fb", "the Shishkebab" },
     } };
 
     // NGVR-Weapons.ini's sBreech: how each revolver opens, as [Reload] bLearnBreeches learned it from the game's own reload (batch-1700,
