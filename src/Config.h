@@ -1115,6 +1115,7 @@ namespace ngvr
         float       workshopLeaveHoldSeconds = 0.5f;   // [Workshop] fLeaveHoldSeconds: how long bOffHandBack's button is held to leave
         bool        workshopPlaceOnPointing = false;   // [Workshop] bPlaceOnPointingTrigger: with bTwoModes, Spawn and Carry place on the pointing hand's trigger
         bool        workshopOffTriggerWires = true;   // [Workshop] bOffTriggerWires: with bTwoModes the off hand's trigger is the pad's Y, Attach Wire
+        int         workshopSupplyLineControl = 1;   // [Workshop] sSupplyLineControl: with bTwoModes the control that's the pad's RB, a SupplyControl
         bool        workshopTwoModes = false;   // [Workshop] bTwoModes: General and Spawn, the off hand's upper button between them (WorkshopLogic.h)
         int         workshopGeneralTapA = 1;    // [Workshop] sGeneralTapA: a tap of the pointing hand's A in General, a PointedAction (1 scrap)
         int         workshopGeneralHoldA = 2;   // [Workshop] sGeneralHoldA: the same held fGeneralHoldSeconds (2 store)

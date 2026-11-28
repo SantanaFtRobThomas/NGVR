@@ -135,6 +135,28 @@ int main()
         u = RouteOf(n);
         CHECK(u[LT].via == Via::None && SlotOfPad(u, kY) < 0);
     }
+    // [Workshop] sSupplyLineControl: an off hand's control is the pad's RB, the workshop's Supply Line and Tag for Search.
+    {
+        Now n = User();
+        n.twoModes = true;
+        n.pointing = 1;
+        n.twoTrigger = 1;
+        n.twoA = kX;
+        n.offBack = true;
+        n.rbSlot = LA;   // lower: the off hand's lower button
+        auto u = RouteOf(n);
+        CHECK(u[LA].via == Via::Pad && u[LA].pad == kRB && u[LA].why == Why::WorkshopSupply);
+        CHECK(SlotOfPad(u, kRB) == LA);   // the hint finds it (the grips are the modes')
+        CHECK(SlotOfPad(u, kX) == RA);    // SCRAP stays the pointing hand's A
+        CHECK(std::string_view(kWhyNames[static_cast<int>(Why::WorkshopSupply)]) == "sSupplyLineControl");
+        n.rbSlot = 9;    // click: the off hand's stick click
+        u = RouteOf(n);
+        CHECK(u[9].pad == kRB && u[9].why == Why::WorkshopSupply && u[LA].pad == kX && SlotOfPad(u, kRB) == 9);
+        CHECK(u[8].why == Why::QuickMenu);   // the quick menu keeps the other click
+        n.rbSlot = -1;   // none
+        u = RouteOf(n);
+        CHECK(SlotOfPad(u, kRB) < 0);
+    }
     // Power armor, in play: the off hand's lower button is Activate's, as an action.
     {
         Now n = InPlay();

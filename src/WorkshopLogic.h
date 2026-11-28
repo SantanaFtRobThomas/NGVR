@@ -450,6 +450,21 @@ namespace ngvr::workshop
         }
     };
 
+    // [Workshop] sSupplyLineControl: which of the off hand's controls is the pad's RB with bTwoModes (the game's SUPPLY LINE and TAG FOR
+    // SEARCH), by name, any case: its lower button (the Quest's X for the right-handed), which the workshop gives the game's SCRAP, as
+    // the pointing hand's A does; its stick click, play's Sprint there; or none.
+    enum class SupplyControl { None, Lower, Click };
+    inline std::optional<SupplyControl> SupplyControlOf(std::string_view a_name)
+    {
+        std::string n;
+        for (const char c : a_name)
+            if (c != ' ' && c != '\t') n += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (n.empty() || n == "none") return SupplyControl::None;
+        if (n == "lower") return SupplyControl::Lower;
+        if (n == "click") return SupplyControl::Click;
+        return std::nullopt;
+    }
+
     // [Workshop] sGeneralTapA and sGeneralHoldA: what the pointing hand's A does to what's pointed at in General, by name, any case.
     enum class PointedAction { None, Scrap, Store };
     inline std::optional<PointedAction> PointedActionOf(std::string_view a_name)

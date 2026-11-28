@@ -1329,6 +1329,12 @@ namespace ngvr
             s.workshopTwoModes = r.getBool("Workshop", "bTwoModes", s.workshopTwoModes);
             s.workshopPlaceOnPointing = r.getBool("Workshop", "bPlaceOnPointingTrigger", s.workshopPlaceOnPointing);
             s.workshopOffTriggerWires = r.getBool("Workshop", "bOffTriggerWires", s.workshopOffTriggerWires);
+            {
+                const auto name = r.getString("Workshop", "sSupplyLineControl", "lower");
+                const auto control = workshop::SupplyControlOf(name);
+                if (!control) REX::WARN("config: [Workshop] sSupplyLineControl={} isn't lower, click or none: lower", name);
+                s.workshopSupplyLineControl = static_cast<int>(control.value_or(workshop::SupplyControl::Lower));
+            }
             for (auto [key, out, fallback] : { std::tuple{ "sGeneralTapA", &s.workshopGeneralTapA, "scrap" }, std::tuple{ "sGeneralHoldA", &s.workshopGeneralHoldA, "store" } }) {
                 const auto name = r.getString("Workshop", key, fallback);
                 const auto action = workshop::PointedActionOf(name);

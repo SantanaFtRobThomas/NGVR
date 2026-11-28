@@ -206,6 +206,19 @@ namespace ngvr
                 const bool general = mode == workshop::TwoMode::General && workshop::PointedTakesWire();
                 if ((wire || (general && h != n.twoTrigger)) && h != n.laserHand && h != n.acceptHand) n.wireHand = h;
             }
+            // [Workshop] sSupplyLineControl: in bTwoModes the pad's RB, the workshop's RShoulder (SUPPLY LINE on a settler, TAG FOR SEARCH
+            // on a piece), is on no control: the grip play gives it is the modes'. The off hand's lower button gave the pad's X there, the
+            // game's SCRAP, as General's tap of the pointing hand's A does; its stick click is play's Sprint, which the workshop keeps
+            // (wss3: 1385 units in 3 s against 1070 walking). The user, 29 November: "pick an unbound button".
+            if (const auto rb = static_cast<workshop::SupplyControl>(s.workshopSupplyLineControl); rb != workshop::SupplyControl::None && two && !n.mouse) {
+                const int off = 1 - n.pointing;
+                for (int i = 0; i < 12; ++i) {
+                    const auto k = route::kKinds[i];
+                    if (n.hand[i] != off) continue;
+                    if ((rb == workshop::SupplyControl::Lower && k == route::Kind::A) || (rb == workshop::SupplyControl::Click && k == route::Kind::StickClick && off != n.quickHand))
+                        n.rbSlot = i;
+                }
+            }
             // [Input] bMenuLayout: each control's own button in a menu, by its place, where a menu's context on the stack has it.
             if (s.menuLayout) {
                 for (int p = 0; p < 12; ++p) n.layout[p] = input::PadBitOf(s.menuMap[p]);
