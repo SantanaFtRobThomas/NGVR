@@ -716,6 +716,7 @@ namespace ngvr::melee
             auto& tips = g_shoveTips[i];
             if (!on[i] || (i == 1 && hands::BladeStuck())) { striker.have = false; tips.clear(); continue; }   // [Melee] bStab: a stuck blade strikes nothing
             float shoveSpeed = 0;
+            m::Vec3 shoveWay{};   // the window's move, room carried: the stagger's way, as PLANCK's averaged velocity is
             if (!shoving) tips.clear();
             else {
                 for (auto& tip : tips) {
@@ -723,7 +724,10 @@ namespace ngvr::melee
                     tip.age += dt;
                 }
                 while (tips.size() >= 2 && tips[1].age >= kShoveWindowSeconds) tips.pop_front();   // the oldest is the one just past the window
-                if (!tips.empty()) shoveSpeed = m::Length(m::Sub(now_[i].b, tips.front().at)) / std::max(tips.front().age, kShoveWindowSeconds);
+                if (!tips.empty()) {
+                    shoveWay = m::Sub(now_[i].b, tips.front().at);
+                    shoveSpeed = m::Length(shoveWay) / std::max(tips.front().age, kShoveWindowSeconds);
+                }
                 tips.push_back({ now_[i].b, 0 });
                 if (tips.size() > kShoveTipsMost) tips.pop_front();
             }
@@ -746,8 +750,8 @@ namespace ngvr::melee
                 }
                 if (!target) continue;
                 if (shoving) {
-                    // PLANCK's ShouldShoveActor (softbody::WhyNotShoved): a living human, ghoul or super mutant on its feet, not a child, not
-                    // in power armor or furniture.
+                    // softbody::WhyNotShoved: a living human, ghoul or super mutant on its feet, not a child, not in power armor or furniture
+                    // (PLANCK's ShouldShoveActor goes by race size instead).
                     const char* const why = softbody::WhyNotShoved(target);
                     if (why && s.meleeLog && g_shoveLogs.Take(target->GetFormID(), now, s.meleeShoveCooldownSeconds))
                         REX::INFO("melee: no shove on {:X}: {}", target->GetFormID(), why);
@@ -759,7 +763,7 @@ namespace ngvr::melee
                             REX::INFO("melee: no shove on {:X}: {:.1f} action points of the {:.1f} it takes ([Melee] fShoveActionPoints)", target->GetFormID(), points, s.meleeShoveActionPoints);
                         } else {
                             if (s.meleeShoveActionPoints > 0) me->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *avs->actionPoints, -s.meleeShoveActionPoints);
-                            Shove(target, m::Sub(now_[i].b, carried.b), speed);
+                            Shove(target, shoveWay, speed);
                         }
                         if (auto* const headset = GetHeadset()) headset->Haptic(i, s.meleeHapticSeconds, s.meleeHapticStrength * 0.5f);
                     }
