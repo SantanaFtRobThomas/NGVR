@@ -130,6 +130,18 @@ int main()
         std::string key, value;
         CHECK(ngvr::hands::SplitKeptLine(lines[2], key, value) && key == "smagazinefingers" && value == "0.1,0.2,0.3,0.4,0.5");
     }
+    {   // ListHas: whether the player's list names a gun, whatever follows its form; the form as FormKey reads it.
+        const std::string cells = "fallout4.esm|09983b:LaserRifleMicrofusionCell:x, fallout4.esm|100ae9:PlasmaCellMagazine,dlcrobot.esm|003e07";
+        CHECK(ListHas(cells, "fallout4.esm|09983b") == 1);
+        CHECK(ListHas(cells, "Fallout4.esm|0x9983B") == 1);       // case, 0x and leading zeros aside
+        CHECK(ListHas(cells, "DLCRobot.esm|3e07") == 1);          // an entry with nothing after its form
+        CHECK(ListHas(cells, "fallout4.esm|09983c") == 0);
+        CHECK(ListHas(cells, "dlcrobot.esm|003e0") == 0);         // not a prefix of a longer id
+        CHECK(ListHas("", "fallout4.esm|09983b") == 0);           // the repo's empty sCellWeapons
+        CHECK(ListHas(cells, "Laser Gun") == -1);                 // not plugin|id
+        CHECK(ListHas("fallout4.esm|0a+fallout4.esm|0b,fallout4.esm|0c-fallout4.esm|0d", "fallout4.esm|00000c") == 1);   // sWeaponKeywords' gun
+        CHECK(ListHas("fallout4.esm|0a+fallout4.esm|0b", "fallout4.esm|0b") == 0);   // a keyword isn't the gun
+    }
     std::printf("ApiTests passed\n");
     return 0;
 }

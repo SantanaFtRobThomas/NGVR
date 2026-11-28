@@ -23,4 +23,8 @@ namespace ngvr::api
     // F4SE's kPostPostLoad, every plugin's kPostLoad done: the settings read again if a patch gave a list anything, and a summary
     // logged. Later calls read them again at once.
     void OnPostPostLoad();
+
+    // The player's own value for one of the lists (NGVR.ini's, or NGVR's default where the file has none), as the settings are read,
+    // before any patch's entries: for PlayerListHas. Config.cpp's reader.
+    void NotePlayerList(std::string_view a_section, std::string_view a_key, std::string_view a_value);
 }

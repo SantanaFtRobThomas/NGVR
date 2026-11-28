@@ -18,6 +18,7 @@ call works too: NGVR reads its settings again at once, from memory, keeping any 
 |---|---|---|
 | `AddToList(patch, section, key, entries)` | Adds comma-separated entries to one of NGVR.ini's lists of guns. | Where NGVR.ini (or the default) has an entry for the same gun, the patch's is left out. Most list readers take a gun's first entry, `sCovers` and the per-gun numbers its last; leaving it out makes the player's win under both. |
 | `SetWeaponValue(patch, weapon, key, value)` | A weapon's value in NGVR-Weapons.ini's form. | Used only where that file has no such key for the weapon. Never written into it; the player's adjust mode saves over it. A patch's sBreech gives way to the gun's [Reload] sBreechWeapons entry. |
+| `PlayerListHas(section, key, weapon)` | Whether the player's own list (NGVR.ini's, or the default; no patch's entries) has an entry for a gun: 1, 0, or -1. | Lets a patch follow the player's choice for a game gun its mod's guns are like. Answered as the settings are when asked; a later menu change isn't followed till the game starts again. Check `NGVR_API_HAS(api, PlayerListHas)` first. |
 
 The lists a patch may add to (`src/ApiLogic.h` kListKeys):
 

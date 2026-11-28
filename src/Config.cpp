@@ -106,6 +106,7 @@ namespace ngvr
             s.patchesIgnore = r.getString("Patches", "sIgnore", s.patchesIgnore);
             r.listWith = [enabled = s.patchesEnabled, ignored = api::IgnoredOf(s.patchesIgnore)](std::string_view a_section, std::string_view a_key, std::string_view a_value) {
                 if (!api::FindListKey(a_section, a_key)) return std::string(a_value);
+        api::NotePlayerList(a_section, a_key, a_value);
                 const auto added = api::ListAdditions(a_section, a_key, enabled, ignored);
                 return added.empty() ? std::string(a_value) : api::Joined(api::SettingName(a_section, a_key), added, a_value);
             };

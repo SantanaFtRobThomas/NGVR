@@ -9,6 +9,7 @@
 #include "../api/NGVR_API.h"
 
 #include <atomic>
+#include <map>
 #include <mutex>
 
 namespace ngvr::api
@@ -19,6 +20,7 @@ namespace ngvr::api
         Store             g_store;                 // under g_mutex
         std::atomic<bool> g_postPostLoad{ false };  // kPostPostLoad has come: a list added to after it reads the settings again at once
         std::atomic<bool> g_listsAdded{ false };
+        std::map<std::string, std::string> g_playerLists;   // under g_mutex: SettingName -> the player's value, NotePlayerList
 
         bool Off(std::string_view a_patch)
         {
@@ -72,12 +74,36 @@ namespace ngvr::api
             return !off;
         }
 
+        int PlayerListHas(const char* a_section, const char* a_key, const char* a_weapon)
+        {
+            const std::string section = Text(a_section), key = Text(a_key), weapon = Text(a_weapon);
+            const auto* list = FindListKey(section, key);
+            if (!list) {
+                REX::WARN("api: asked whether the player's [{}] {} has {}: that isn't one of the lists of guns", section, key, weapon);
+                return -1;
+            }
+            std::string value;
+            bool read = false;
+            {
+                std::scoped_lock l(g_mutex);
+                if (const auto it = g_playerLists.find(SettingName(list->section, list->key)); it != g_playerLists.end()) {
+                    value = it->second;
+                    read = true;
+                }
+            }
+            const int has = read ? ListHas(value, weapon) : -1;
+            REX::INFO("api: asked whether the player's [{}] {} has {}: {}", list->section, list->key, weapon,
+                !read ? "not read yet" : has == 1 ? "yes" : has == 0 ? "no" : "not a weapon as plugin|id");
+            return has;
+        }
+
         const NGVRApi g_api{
             NGVR_API_VERSION,
             static_cast<std::uint32_t>(sizeof(NGVRApi)),
             NGVR_VERSION_STRING,
             &AddToList,
             &SetWeaponValue,
+            &PlayerListHas,
         };
     }
 
@@ -108,6 +134,12 @@ namespace ngvr::api
             values = g_store.WeaponValues(a_weapon, IgnoredOf(s.patchesIgnore));
         }
         return values.empty() ? a_lines : LinesWith(a_lines, values);
+    }
+
+    void NotePlayerList(std::string_view a_section, std::string_view a_key, std::string_view a_value)
+    {
+        std::scoped_lock l(g_mutex);
+        g_playerLists[SettingName(a_section, a_key)] = std::string(a_value);
     }
 
     void OnPostPostLoad()

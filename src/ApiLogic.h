@@ -143,6 +143,20 @@ namespace ngvr::api
         return out;
     }
 
+    // Whether a list's value has an entry for a_weapon (plugin|id, any case, leading zeros or 0x): 1 or 0, or -1 when a_weapon isn't
+    // one. The entry's form is what counts, whatever follows it: fallout4.esm|09983b:LaserRifleMicrofusionCell:x is the Laser Gun's.
+    inline int ListHas(std::string_view a_list, std::string_view a_weapon)
+    {
+        const auto want = FormKey(a_weapon);
+        if (want.empty()) return -1;
+        for (const auto& e : Entries(a_list)) {
+            const auto normal = NormalEntry(e);
+            if (normal.empty()) continue;
+            if (normal.substr(0, normal.find_first_of(":+-", normal.find('|'))) == want) return 1;
+        }
+        return 0;
+    }
+
     // The value NGVR reads for a list (a_setting is SettingName's): a_added's entries first, each left out where a_value (the INI's, or
     // the default) has one for the same thing (EntryFor) or a later patch entry does, then a_value's entries, comma-separated.
     inline std::string Joined(std::string_view a_setting, const std::vector<std::string>& a_added, std::string_view a_value)

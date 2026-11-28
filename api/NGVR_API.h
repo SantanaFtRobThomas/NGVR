@@ -50,6 +50,14 @@ extern "C" {
         // from the same patch replaces its value. Returns false for a key that isn't one of these, a weapon that isn't plugin|id, or a
         // patch the player turned off.
         bool (*SetWeaponValue)(const char* a_patch, const char* a_weapon, const char* a_key, const char* a_value);
+
+        // Whether the player's own value of one of the lists above (NGVR.ini's, or NGVR's default where the file has none; no patch's
+        // entries) has an entry for a_weapon, plugin|id: so a patch can follow the player's choice for a gun of the game's that its
+        // mod's are like, as NGVR-WeaponMods gives the LAER's cell only where the Laser Gun's is in sCellWeapons. The answer is the
+        // settings as read when it's asked: a later change in the menu isn't followed till the game starts again. Returns 1 or 0, or
+        // -1 for a setting that isn't one of the lists, a weapon that isn't plugin|id, or settings not read yet. Added in version 1;
+        // check NGVR_API_HAS(api, PlayerListHas) before calling it.
+        int (*PlayerListHas)(const char* a_section, const char* a_key, const char* a_weapon);
     };
 
     // NGVR.dll's one export. Returns null when a_version is newer than this NGVR's.
