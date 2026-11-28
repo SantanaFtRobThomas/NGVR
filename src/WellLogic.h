@@ -208,6 +208,18 @@ namespace ngvr::reload::well
         return faces[best].axis;
     }
 
+    // [Reload] fHeldAtMiddleUnits: the point of a magazine the hand holds, in its own axes, from its box: its origin, 0, which on the
+    // game's guns is in it or at its top (0.49 units out at most, the Chinese Grenade Launcher's), or the box's middle where the origin
+    // is more than a_units outside it (Combined Arms' Steyr AUG's, 15.6 in front of it). a_units 0: always the origin.
+    inline Vec3 HeldPoint(float a_units, const Vec3& a_lo, const Vec3& a_hi)
+    {
+        if (a_units <= 0) return {};
+        const auto out = [](float a_lo, float a_hi) { return a_lo > 0 ? a_lo : a_hi < 0 ? -a_hi : 0.0f; };
+        const Vec3 o{ out(a_lo.x, a_hi.x), out(a_lo.y, a_hi.y), out(a_lo.z, a_hi.z) };
+        if (o.x * o.x + o.y * o.y + o.z * o.z <= a_units * a_units) return {};
+        return { (a_lo.x + a_hi.x) * 0.5f, (a_lo.y + a_hi.y) * 0.5f, (a_lo.z + a_hi.z) * 0.5f };
+    }
+
     struct Placed
     {
         Vec3  top;          // where the magazine's top goes

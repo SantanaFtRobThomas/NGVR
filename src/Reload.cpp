@@ -126,6 +126,7 @@ namespace ngvr::reload
             m::Vec3       boltHandle;
             float         length = 8;       // the magazine's, from its origin to its bottom, from its bound
             m::Vec3       ownDown{ 0, 0, -1 };   // the way it runs out of the well in its own axes: -z, or bMagazineOnPlug's measured face
+            m::Vec3       heldAt{};              // [Reload] fHeldAtMiddleUnits: the point of it the hand holds, in its own axes: its origin, or its box's middle
             bool          cell = false;          // [Reload] sCellWeapons: the magazine is a cell, core or drum with no chamber behind it
             bool          ammoModel = false;     // [Reload] sAmmoModelWeapons: single rounds, the round in the hand its ammo's model, no lever
             bool          ammoWhole = false;     // sAmmoModelWeapons' "all": the one in the hand is as many as there's room for
@@ -171,16 +172,17 @@ namespace ngvr::reload
         // it's upright, its rounds up and forward, and its origin fHeldDownUnits below and fHeldForwardUnits ahead of where the gun's frame
         // would be in that hand, then moved by the hold learned for the weapon, if any. a_onGun: its place on the gun. Any frame, the hand's and the result alike. Its origin is its middle:
         // the 10mm's runs 8 units down and 7.7 up from it (run shp6), so it's held there.
-        Xform HeldInGrip(const Xform& a_hand, const Xform& a_onGun)
+        // a_heldAt: the point of it held there, in its own axes (fHeldAtMiddleUnits): its origin, 0, unless that's well outside the magazine.
+        Xform HeldInGrip(const Xform& a_hand, const Xform& a_onGun, const m::Vec3& a_heldAt)
         {
             const auto& s = GetSettings();
             const Xform gunInHand = hands::GunInHand(1 - GetSettings().gunHand);   // the hand that isn't the gun's: the left, or left-handed the right
             Xform inHand = hands::Compose(gunInHand, a_onGun);
-            inHand.t = hands::Apply(gunInHand, m::Vec3{ 0, s.reloadHeldForward, -s.reloadHeldDown });
+            const m::Vec3 point = hands::Apply(gunInHand, m::Vec3{ 0, s.reloadHeldForward, -s.reloadHeldDown });
             // bLearnedHolds: the hold saved for this weapon, a turn about the magazine's top and a move, in the hand's axes.
             const Xform learned = hands::MagazineHold();
             inHand.r = m::Mul(learned.r, inHand.r);
-            inHand.t = m::Add(inHand.t, learned.t);
+            inHand.t = m::Sub(m::Add(point, learned.t), m::Mul(inHand.r, a_heldAt));
             // bLog: where it's held, in the holding hand's axes, every 300th frame it's held: which hold took it is in the hands log.
             if (s.reloadLog) {
                 static int s_calls = 0;
@@ -198,8 +200,8 @@ namespace ngvr::reload
         }
 
         // HeldInGrip backwards, for [Reload] bLearnByHand: the move from where bHeldInGrip puts it, as MagazineHold gives it, that puts the
-        // magazine at a_want. a_hand and a_want in one frame; a_onGun its place on the gun.
-        Xform HoldFor(const Xform& a_hand, const Xform& a_onGun, Xform a_want)
+        // magazine at a_want. a_hand and a_want in one frame; a_onGun its place on the gun, a_heldAt as HeldInGrip has it.
+        Xform HoldFor(const Xform& a_hand, const Xform& a_onGun, const m::Vec3& a_heldAt, Xform a_want)
         {
             const auto& s = GetSettings();
             a_want.t.z -= s.reloadHeldLiftCm * kUnitsPerCm;
@@ -209,13 +211,13 @@ namespace ngvr::reload
             const Xform inHand = hands::Compose(hands::Inverse(a_hand), a_want);
             Xform learned;
             learned.r = m::Mul(inHand.r, m::Transpose(base.r));
-            learned.t = m::Sub(inHand.t, base.t);
+            learned.t = m::Sub(m::Add(inHand.t, m::Mul(inHand.r, a_heldAt)), base.t);
             return learned;
         }
 
         // [Reload] bLearnByHand with the gun hidden: the gun's hand takes the held magazine with its grip, within fLearnGrabCm of it, and
         // carries it, the hold following, so letting go leaves it where it was put. a_where: where the hold puts it now. Render thread.
-        Xform LearnByHand(const Xform& a_left, const Xform& a_gunHand, const Xform& a_onGun, const Xform& a_where)
+        Xform LearnByHand(const Xform& a_left, const Xform& a_gunHand, const Xform& a_onGun, const m::Vec3& a_heldAt, const Xform& a_where)
         {
             static bool s_carrying = false, s_gripWas = true, s_check = false;
             static Xform s_inGunHand, s_placed;
@@ -245,7 +247,7 @@ namespace ngvr::reload
             }
             if (!s_carrying) return a_where;
             const Xform want = hands::Compose(a_gunHand, s_inGunHand);
-            hands::SetMagazineHoldFrom(HoldFor(a_left, a_onGun, want));
+            hands::SetMagazineHoldFrom(HoldFor(a_left, a_onGun, a_heldAt, want));
             s_placed = hands::Compose(hands::Inverse(a_left), want);
             return want;
         }
@@ -540,13 +542,13 @@ namespace ngvr::reload
         }
 
         // Where a held magazine goes for these hands and this gun, all in one frame. a_onGun: its place on the gun.
-        Xform HeldBy(const Xform& a_left, const Xform& a_right, const Xform& a_gun, const Xform& a_onGun)
+        Xform HeldBy(const Xform& a_left, const Xform& a_right, const Xform& a_gun, const Xform& a_onGun, const m::Vec3& a_heldAt)
         {
             const auto& s = GetSettings();
-            if (s.reloadHeldInGrip) return HeldInGrip(a_left, a_onGun);
+            if (s.reloadHeldInGrip) return HeldInGrip(a_left, a_onGun, a_heldAt);
             // The old way: the gun's turn against the right hand, which a mirrored hand turns over, and its origin, its top, on the palm.
             Xform where = hands::Compose(a_left, hands::Compose(hands::Inverse(a_right), hands::Compose(a_gun, a_onGun)));
-            where.t = hands::Apply(a_left, { s.reloadPalm, 0, 0 });
+            where.t = m::Sub(hands::Apply(a_left, { s.reloadPalm, 0, 0 }), m::Mul(where.r, a_heldAt));
             where.t.z += s.reloadHeldLiftCm * kUnitsPerCm;
             return where;
         }
@@ -1589,7 +1591,7 @@ namespace ngvr::reload
             heldWorld = HeldRound(left, parts.round);
             heldPoint = heldWorld.t;
         } else if (parts.complete) {
-            Xform held = HeldBy(left, right, gunFrame, parts.magazine);
+            Xform held = HeldBy(left, right, gunFrame, parts.magazine, parts.heldAt);
             heldFree = m::Length(m::Sub(held.t, wellWorld.t));
             heldAlong = m::Dot(m::Sub(held.t, wellWorld.t), m::Normalized(m::Mul(wellWorld.r, parts.ownDown)));
             if (g_gun.phase == Phase::Held) held = PulledBack(held, gunFrame, parts.magazine, parts.ownDown, g_pullOffset, wellLength);
@@ -2644,7 +2646,7 @@ namespace ngvr::reload
                 // (the mouth bWellMouthAtParts doesn't use), as the head has them. For a test's left hand.
                 static int s_magazineSaid = 0;
                 if (!g_single && parts.complete && g_gun.phase == Phase::Held && ++s_magazineSaid % 4 == 1) {
-                    const Xform heldNow = HeldBy(left, right, gunFrame, parts.magazine);
+                    const Xform heldNow = HeldBy(left, right, gunFrame, parts.magazine, parts.heldAt);
                     const Xform wellNow = hands::Compose(gunFrame, parts.magazine);
                     const m::Vec3 outW = m::Normalized(m::Mul(wellNow.r, parts.ownDown));
                     const float whole = WellLength(parts.length, parts.geometry.get(), parts.ownDown);
@@ -2672,7 +2674,7 @@ namespace ngvr::reload
                     const auto& mg = parts.geometry->magazine;
                     if (const int round = well::RoundAxis(mg.lo, mg.hi, s.reloadCellRoundShare); round >= 0) {
                         const m::Vec3 axis = round == 0 ? m::Vec3{ 1, 0, 0 } : round == 1 ? m::Vec3{ 0, 1, 0 } : m::Vec3{ 0, 0, 1 };
-                        const Xform heldNow = HeldBy(left, right, gunFrame, parts.magazine);
+                        const Xform heldNow = HeldBy(left, right, gunFrame, parts.magazine, parts.heldAt);
                         const Xform wellNow = hands::Compose(gunFrame, parts.magazine);
                         const float c = m::Dot(m::Normalized(m::Mul(heldNow.r, axis)), m::Normalized(m::Mul(wellNow.r, axis)));
                         REX::INFO("reload:   the cell's length {:.0f} degrees from its length seated", m::Deg(std::acos(std::clamp(c, -1.0f, 1.0f))));
@@ -2690,6 +2692,7 @@ namespace ngvr::reload
         static RE::NiTransform s_magazineRest, s_boltRest;
         static Xform s_magazineOnGun, s_boltOnGun;
         static m::Vec3 s_ownDown = well::kOwnDown;
+        static m::Vec3 s_heldAt{};   // fHeldAtMiddleUnits: Parts' heldAt, for the render thread
         static float s_length = 8;
         static std::shared_ptr<const Geometry> s_geometry;
         static std::uint32_t s_serial = 0;
@@ -2964,6 +2967,12 @@ namespace ngvr::reload
                     }
                 }
                 s_ownDown = parts.ownDown;
+                // fHeldAtMiddleUnits: an origin well outside the magazine's box (Combined Arms' AUG's, 15.6 units in front of it) is no place to hold it.
+                s_heldAt = parts.heldAt = parts.geometry && !parts.geometry->magazine.Empty()
+                    ? well::HeldPoint(s.reloadHeldAtMiddle, parts.geometry->magazine.lo, parts.geometry->magazine.hi) : m::Vec3{};
+                if (s.reloadLog && (parts.heldAt.x != 0 || parts.heldAt.y != 0 || parts.heldAt.z != 0))
+                    REX::INFO("reload: '{}': its origin is outside its magazine: held by the middle of its box, ({:.2f} {:.2f} {:.2f}) in its axes ([Reload] fHeldAtMiddleUnits)",
+                        a_held->name.c_str(), parts.heldAt.x, parts.heldAt.y, parts.heldAt.z);
                 if (s.reloadLog && (magazine == plug || cell))
                     REX::INFO("reload: the {} runs out along ({:.0f} {:.0f} {:.0f}) in its axes{}", cell ? "cell" : "P-Mag's magazine", parts.ownDown.x, parts.ownDown.y, parts.ownDown.z,
                         cell && cellEntry.way ? ", as sCellWeapons says" : "");
@@ -3930,9 +3939,9 @@ namespace ngvr::reload
             } else {
                 Xform where;
                 if (wanted.magazine == Shown::kHeld) {
-                    where = HeldBy(a_leftHand, a_rightHand, gun, s_magazineOnGun);
+                    where = HeldBy(a_leftHand, a_rightHand, gun, s_magazineOnGun, s_heldAt);
                     if (hands::LearningByHand() && hands::LearnGunHidden()) {
-                        where = LearnByHand(a_leftHand, a_rightHand, s_magazineOnGun, where);   // nothing to pull it back up or push against
+                        where = LearnByHand(a_leftHand, a_rightHand, s_magazineOnGun, s_heldAt, where);   // nothing to pull it back up or push against
                     } else {
                         where = PulledBack(where, gun, s_magazineOnGun, s_ownDown, wanted.pullOffset, WellLength(s_length, s_geometry.get(), s_ownDown));
                         if (s.reloadCollide) {

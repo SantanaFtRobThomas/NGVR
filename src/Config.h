@@ -542,6 +542,7 @@ namespace ngvr
         float       reloadPalm = 6;               // units along the hand from the wrist
         float       reloadHeldLiftCm = 0;         // the magazine above the palm
         bool        reloadHeldInGrip = true;      // held upright in the hand's grip, the fingers round it; 0 = the old way, on the palm
+        float       reloadHeldAtMiddle = 5.0f;    // dev: a magazine whose origin is this far outside its measured box held by the box's middle; 0 = off
         float       reloadHeldDown = 2.0f;        // with bHeldInGrip: its origin this many units below where the gun's frame would be
         float       reloadHeldForward = 0.0f;     // and this many forward
         float       reloadHeldCurl = 0.8f;        // with bHeldInGrip: the left hand's fingers at least this closed while it holds one

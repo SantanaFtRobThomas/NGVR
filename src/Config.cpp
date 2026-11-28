@@ -625,6 +625,7 @@ namespace ngvr
             s.reloadPalm = r.getFloat("Reload", "fPalmUnits", s.reloadPalm);
             s.reloadHeldLiftCm = r.getFloat("Reload", "fHeldLiftCm", s.reloadHeldLiftCm);
             s.reloadHeldInGrip = r.getBool("Reload", "bHeldInGrip", s.reloadHeldInGrip);
+            s.reloadHeldAtMiddle = r.getFloat("Reload", "fHeldAtMiddleUnits", s.reloadHeldAtMiddle);
             s.reloadHeldDown = r.getFloat("Reload", "fHeldDownUnits", s.reloadHeldDown);
             s.reloadHeldForward = r.getFloat("Reload", "fHeldForwardUnits", s.reloadHeldForward);
             s.reloadHeldCurl = std::clamp(r.getFloat("Reload", "fHeldCurl", s.reloadHeldCurl), 0.0f, 1.0f);

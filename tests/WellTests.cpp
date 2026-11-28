@@ -306,6 +306,15 @@ int main()
         CHECK(Near(FarthestFace({ -2.53f, -3.0f, -9.22f }, { 6.47f, 3.0f, 0.57f }), kOwnDown));        // its drum, under the receiver
         CHECK(Near(FarthestFace({ -1, -1, -1 }, { 1, 1, 1 }), kOwnDown));                              // a tie goes down
     }
+    {   // fHeldAtMiddleUnits: held by its origin where that's in the magazine or near it, by its box's middle where it's well outside.
+        CHECK(Near(HeldPoint(5, { -0.45f, -2.78f, -14.95f }, { 0.59f, 2.83f, 3.86f }), { 0, 0, 0 }));      // the 10mm's: in it
+        CHECK(Near(HeldPoint(5, { -4.55f, -3.65f, -10.33f }, { 4.87f, 3.48f, -0.49f }), { 0, 0, 0 }));     // the Chinese Grenade Launcher's: 0.49 above it
+        CHECK(Near(HeldPoint(5, { -0.9f, -19.57f, -11.47f }, { 1.0f, -15.62f, 2.37f }), { 0.05f, -17.595f, -4.55f }));   // the Steyr AUG's: 15.62 in front
+        CHECK(Near(HeldPoint(5, { -1.5f, -35.07f, -7.2f }, { 1.5f, -25.59f, 0.95f }), { 0, -30.33f, -3.125f }));         // the BR55's: 25.59
+        CHECK(Near(HeldPoint(5, { 3, 4, -1 }, { 4, 5, 1 }), { 0, 0, 0 }));                                 // out by 5, not more
+        CHECK(Near(HeldPoint(5, { 3, 4.1f, -1 }, { 4, 5, 1 }), { 3.5f, 4.55f, 0 }));                       // out by over 5, along x and y
+        CHECK(Near(HeldPoint(0, { -0.9f, -19.57f, -11.47f }, { 1.0f, -15.62f, 2.37f }), { 0, 0, 0 }));     // 0: always the origin
+    }
     {   // A magazine that loads from the side takes the well as one that loads from below, turned: the same reach, offset and turn.
         Gun below;
         below.length = 8;

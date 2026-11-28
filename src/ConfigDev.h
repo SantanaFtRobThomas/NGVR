@@ -232,6 +232,7 @@ namespace ngvr::config
         "Reload.fBreechEjectorSeconds",
         "Reload.bWatchAmmoGate",
         "Reload.bEjectKeepsPress",
+        "Reload.fHeldAtMiddleUnits",
         "Reload.bCrankTellsGraph",
         "Reload.fCellRoundShare",
         "Reload.fThumbReachSeconds",
