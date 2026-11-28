@@ -7316,7 +7316,7 @@ alternate isn't known, nor what else reads that handle. fTargetingSwitchSeconds 
   user's 16 sCellWeapons guns as the default (the latch needs a gun on it), and whether drawing should reach further than the square.
   The grenadier is a test (27d item 24).
 
-### PLANCK, the rest (2026-11-28; batches 1582 to 1600; 441cf41, f3beb18, 6048836, b42fc28, 56e7c43, 9d64f16, a2ef554, 52f06b8)
+### PLANCK, the rest (2026-11-28; batches 1582 to 1606; 441cf41, f3beb18, 6048836, b42fc28, 56e7c43, 9d64f16, a2ef554, 52f06b8, 00f7396)
 
 The user: "Bring the rest across from PLANCK". docs/PLANCK.md is the inventory, row by row, with what's built and why the rest isn't.
 Everything new is off by default. The runs: the test cell's raider FE00996E on the arena's navmesh (4000 -1255, facing the player),
@@ -7330,9 +7330,9 @@ the player at (4000 -1300) facing north, `tai`.
 | restart | 56e7c43: bSoftBody, bTouch, bKnockedDown, bKnockedStaysDown in kAtLoad | each is read only at the start (Install*, the layer rows set once) | from the code |
 | 7, a standing NPC held | 6048836 `[Grab] bStanding` | sta0, sta1 (repo INI): Head and SPINE2 held, layer 32 while held and 33 0.11 and 0.17 s after; std2 (off): nothing taken | measured |
 | 8, the yank | b42fc28 `[Grab] bYank`, src/PlanckLogic.h | "yanked: 18 of 18 bodies given the hand's" speed in yk3 and yk4 (repo INI), both knocked down; yk5 slow, stands; yk1 off, stands. Landed 116 units along the pull (yk3), 106 and 113 (ysh0, ysh1, with bShove), 77 with no speed change (yk6) | the yank measured; how far, one run a setting |
-| 10, the shove | a2ef554 `[Melee] bShove`, fShoveActionPoints | shv0, shv2 (repo INI): staggered 11 and 10 units back; shv1 off: still. apc0 (200 of 70): no shove. apc2 (30): 70 to 40. apc3 (0): 70 throughout. 52f06b8: only on whom PLANCK shoves, none after a let-go, the speed over a sliding 1/30 s: apc8 (user INI) and swn8 (repo INI) shoved at the sweep (6.7 and 11.7 m/s) and nowhere else; swn7 the same with the camera root's height jumping; ysh0 refused the yanked raider ("it's knocked down") | measured |
-| 5, thrown things hurt | not built: the game's own does it | drp1, drp3: a typewriter the console put into the raider's feet came out through it, health 30 to 19 to -3 (it went down) and 30 to 1.9, no NGVR key. drp0, drp2: a bowling ball bounced away, nothing | measured (a placement, not a throw) |
-| 13, action points | 9d64f16 `[Grab] fLivingActionPoints`, fLivingHostileActionPoints | apg0 (20): 70 gone in 3.5 s, let go; apg1 (0): held 9 s to the let-go | measured |
+| 10, the shove | a2ef554 `[Melee] bShove`, fShoveActionPoints | shv0, shv2 (repo INI): staggered 11 and 10 units back; shv1 off: still. apc0 (200 of 70): no shove. apc2 (30): 70 to 40. apc3 (0): 70 throughout. 52f06b8: only on a standing human, ghoul or super mutant (NGVR's set; PLANCK's goes by race size), none after a let-go, the speed over a sliding 1/30 s: apc8 (user INI) and swn8 (repo INI) shoved at the sweep (6.7 and 11.7 m/s) and nowhere else; swn7 the same with the camera root's height jumping; ysh0 refused the yanked raider ("it's knocked down"). Room speed: wsv0, wsv1 ran the player into the raider with the hand out, no shove; tsq0's 45 degree snap turn swung the hand into the raider's hip, no shove, and tsq1 swept it there in the room, a shove at 5.2 m/s. 00f7396: the stagger's way from the window too | measured; the other refusals (power armor, furniture, a child, not a human, ghoul or super mutant) from the code |
+| 5, thrown things hurt | not built: the game's own does it for a heavy, fast throw; NGVR's default weights keep a throw under its 500 | drp1, drp3: a typewriter the console put into the raider's feet came out through it, health 30 to 19 to -3 (it went down) and 30 to 1.9, no NGVR key. drp0, drp2: a bowling ball bounced away, nothing. tyw3 (fMostKg 100): NGVR's hand threw the 70 kg typewriter at 249 units a second and it fell short, the raider at 30. tyw4 (fLightKg 0): thrown at 854, it hit the raider's chest, health -2.23, ragdolled 84 units back | measured |
+| 13, action points | 9d64f16 `[Grab] fLivingActionPoints`, fLivingHostileActionPoints | apg0 (20): 70 gone in 3.5 s, let go; apg1 (0): held 9 s to the let-go; apg2 (repo INI, 20): let go 3.5 s on, as apg0 | measured |
 
 - **The stagger's direction.** The unarmed raider steps straight back whatever staggerDirection says: a push across it (sdx0,
   sdy0, 0.25 of a turn) moved it 10 and 11 units back and none across. In Animations.ba2's character behaviours, staggerDirection
@@ -7346,7 +7346,8 @@ the player at (4000 -1300) facing north, `tai`.
   ones (47899, 711BD) have no responses in Fallout4.esm or any DLC; its Hit topics are pain sounds. Read by DIAL SNAM with
   tools/magpose/esm.py, asking for QUST too: FO4 keeps DIAL inside the quest groups, so asking for DIAL alone finds none.
 - **Not built:** row 9 (FO4's movement controller: not searched), rows 11 and 12 (GetBumpedEx's ten engine calls: not searched; no
-  lines), row 5 (the game's own does it), row 14, the foot yank and row 7's small or weak knock-down. Reasons in docs/PLANCK.md.
+  lines), row 5 (the game's own does it for a heavy, fast throw; the default weights keep a throw under its 500), row 14, the foot
+  yank and row 7's small or weak knock-down. Reasons in docs/PLANCK.md.
 - **Harness lessons.** A fake hand put somewhere at once moves at 12 to 16 m/s for a frame and shoves whatever it passes (shv0 at 5
   s, sdx0 and sdx1 at 11 s): bring the hand up slowly (batch-1591's FAKE). A sweep starting at the raider's side misses half the
   time (the ray starts inside its capsule: apc1, sdy1); start 0.55 m out (batch-1593). `setangle` on the raider away from the player
@@ -7357,7 +7358,9 @@ the player at (4000 -1300) facing north, `tai`.
   8.5 units by turns on the repo INI in the harness (the flipbook's world camera at 112.00 and 120.49; 147.49 and 120.49 on the user
   INI), taking the hands with it (swn5): cause not looked for. grab::OwnsGrip is true for a hand that would take something in reach,
   not only one that holds. The console's setpos on a placed thing moves its body along the floor first: a typewriter went into the
-  raider's feet whichever axis came first (drp1, drp3), so it can't drop things from a height.
+  raider's feet whichever axis came first (drp1, drp3), so it can't drop things from a height. A typewriter is 70 kg: over `[Grab]
+  fMostKg` 40, and at fLightKg 10 it follows at a quarter of 1000 (tyw2, tyw3). A leading "|" in sTimedCommands makes one console
+  command of the lot and the world never draws (tyw1).
 
 ### The 27b answers (batches 1513 to 1541; 479242d, b061778, 12b174a, 5c15ba1, 8e72007, bb9a42b, 9acd07e, be9503b, 9471cdd, 370e5bb, 817fa70, 7962a1e, 15d94fb, 15d55d4, 87a49bc, 9bb4bcc)
 
