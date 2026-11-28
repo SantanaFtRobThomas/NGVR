@@ -772,6 +772,8 @@ namespace ngvr
             s.grabYank = r.getBool("Grab", "bYank", s.grabYank);
             s.grabYankMetresPerSecond = std::clamp(r.getFloat("Grab", "fYankMetresPerSecond", s.grabYankMetresPerSecond), 0.5f, 50.0f);
             s.grabYankSpeedSeconds = std::clamp(r.getFloat("Grab", "fYankSpeedSeconds", s.grabYankSpeedSeconds), 0.01f, 0.5f);
+            s.grabYankLookBackSeconds = std::clamp(r.getFloat("Grab", "fYankLookBackSeconds", s.grabYankLookBackSeconds), 0.0f, 1.0f);
+            s.grabYankUndamped = r.getBool("Grab", "bYankUndamped", s.grabYankUndamped);
             s.grabYankAcross = std::clamp(r.getFloat("Grab", "fYankAcross", s.grabYankAcross), 0.0f, 5.0f);
             s.grabYankUp = std::clamp(r.getFloat("Grab", "fYankUp", s.grabYankUp), 0.0f, 5.0f);
             s.grabYankDown = std::clamp(r.getFloat("Grab", "fYankDown", s.grabYankDown), 0.0f, 5.0f);

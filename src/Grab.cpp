@@ -37,6 +37,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <deque>
 #include <fstream>
 #include <map>
 #include <optional>
@@ -621,6 +622,12 @@ namespace ngvr::grab
             m::Vec3              easeAt;             // the anchor's place while it eases, game units
             bool                 standing = false;   // [Grab] bStanding: a live one on its feet, its body held solid by SoftBody
             Recent               palm;               // [Grab] bYank: the palm's places while it holds, game units
+            Recent               hand;               // and the controller's in tracking space, its own: bYankUndamped's aren't the damped hand's
+            // [Grab] fYankLookBackSeconds: each frame's speed of the hand in the room and the palm's velocity, the last few tenths of a
+            // second, so a pull that's over as the grip opens still counts; and the fastest of the hold, for the log.
+            struct Moment { float at = 0, speed = 0; m::Vec3 pull{}; };
+            std::deque<Moment>   moments;
+            float                fastest = 0;
             bool Any() const { return constraint != 0x7FFFFFFF || anchor.Valid(); }
         };
         Drag g_drag[2];
@@ -2604,9 +2611,19 @@ namespace ngvr::grab
 
             if (g_drag[side].Any()) {
                 if (tracked) {   // [Grab] bYank: the hand's speed in the room, and the palm's velocity in the world for the pull's way
-                    const auto& pose = frame.hand[side].pose.pos;
-                    g_handTrack[side].Push(now, m::Vec3{ pose[0], pose[1], pose[2] });
-                    g_drag[side].palm.Push(now, hands::Apply(hand, { s.grabPalm, 0, 0 }));
+                    // bYankUndamped: the controller as it is, as the flick reads it, not as [Hands] bHandDamping steadies it, which lags a
+                    // quick pull and takes off its peak. A frame SteadyHands hasn't seen has none.
+                    const auto& raw = frame.hand[side].rawPos;
+                    const auto& pose = s.grabYankUndamped && (raw[0] != 0 || raw[1] != 0 || raw[2] != 0) ? raw : frame.hand[side].pose.pos;
+                    auto& d = g_drag[side];
+                    const auto& damped = frame.hand[side].pose.pos;   // the finger hint's, after the let-go
+                    g_handTrack[side].Push(now, m::Vec3{ damped[0], damped[1], damped[2] });
+                    d.hand.Push(now, m::Vec3{ pose[0], pose[1], pose[2] });
+                    d.palm.Push(now, hands::Apply(hand, { s.grabPalm, 0, 0 }));
+                    const float speed = m::Length(d.hand.Velocity(s.grabYankSpeedSeconds));
+                    d.moments.push_back({ now, speed, d.palm.Velocity(s.grabYankSpeedSeconds) });
+                    while (d.moments.size() > 1 && now - d.moments.front().at > s.grabYankLookBackSeconds) d.moments.pop_front();
+                    d.fastest = std::max(d.fastest, speed);
                 }
                 if (down && tracked && !busy) { KeepLimb(world, side, hand, dt); g_owns[side] = g_drag[side].Any(); Unmark(side); continue; }
                 // PLANCK's GetDesiredGrabbedActorAction, the let-go case: a standing one let go by a hand moving faster than
@@ -2616,13 +2633,21 @@ namespace ngvr::grab
                 m::Vec3 pull{};
                 float roomSpeed = 0;
                 if (s.grabYank && !down && tracked && !busy && g_drag[side].standing) {
-                    roomSpeed = m::Length(g_handTrack[side].Velocity(s.grabYankSpeedSeconds));
+                    const auto& d = g_drag[side];
+                    const float atLetGo = m::Length(d.hand.Velocity(s.grabYankSpeedSeconds));
+                    roomSpeed = atLetGo;
+                    pull = d.palm.Velocity(s.grabYankSpeedSeconds);
+                    // fYankLookBackSeconds: the fastest of the last moments counts, with the palm's way then. 0: the let-go's alone, PLANCK's.
+                    for (const auto& mo : d.moments)
+                        if (s.grabYankLookBackSeconds > 0 && now - mo.at <= s.grabYankLookBackSeconds && mo.speed > roomSpeed) { roomSpeed = mo.speed; pull = mo.pull; }
                     if (planck::IsYank(roomSpeed, s.grabYankMetresPerSecond)) {
-                        yanked = g_drag[side].ref.get();
-                        yankedBody = g_drag[side].body;
-                        pull = g_drag[side].palm.Velocity(s.grabYankSpeedSeconds);
+                        yanked = d.ref.get();
+                        yankedBody = d.body;
+                        if (s.grabLog) REX::INFO("grab: hand {} let go at {:.1f} m/s in the room, the fastest in the last {:.2f} s {:.1f}, past fYankMetresPerSecond {:.1f}: a yank",
+                            side, atLetGo, s.grabYankLookBackSeconds, roomSpeed, s.grabYankMetresPerSecond);
                     }
-                    else if (s.grabLog) REX::INFO("grab: hand {} let go at {:.1f} m/s in the room, not past fYankMetresPerSecond {:.1f}: no yank", side, roomSpeed, s.grabYankMetresPerSecond);
+                    else if (s.grabLog) REX::INFO("grab: hand {} let go at {:.1f} m/s in the room, the fastest in the last {:.2f} s {:.1f}, of the hold {:.1f}, not past fYankMetresPerSecond {:.1f}: no yank",
+                        side, atLetGo, s.grabYankLookBackSeconds, roomSpeed, d.fastest, s.grabYankMetresPerSecond);
                 }
                 LetLimb(world, side, !down ? (yanked ? "a yank" : "the grip's let go") : "the hand's lost or busy");
                 if (yanked && yanked->IsActor() && !yanked->IsDead(false)) softbody::Yank(static_cast<RE::Actor*>(yanked.get()), yankedBody, pull, roomSpeed);

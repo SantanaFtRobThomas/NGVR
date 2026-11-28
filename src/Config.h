@@ -765,6 +765,8 @@ namespace ngvr
         bool        grabYank = false;             // [Grab] bYank: a standing one let go by a fast hand is knocked down along the pull (PLANCK)
         float       grabYankMetresPerSecond = 4;  // the hand's speed in the room past which a let-go is a yank
         float       grabYankSpeedSeconds = 0.06f; // the hand's speed is its movement over this long
+        bool        grabYankUndamped = true;   // bYankUndamped: the yank's speed from the controllers as they are, not as bHandDamping steadies them
+        float       grabYankLookBackSeconds = 0.25f;   // fYankLookBackSeconds: the fastest of this long before the let-go counts
         float       grabYankAcross = 0.45f;       // the share of the hand's velocity a body takes across, up and down
         float       grabYankUp = 0.35f;
         float       grabYankDown = 0.35f;
