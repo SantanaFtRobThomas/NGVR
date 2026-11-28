@@ -59,3 +59,6 @@ src/Holsters.cpp	virtualholsters	Holsters.cpp	ff9d233	idea	the gun hand against 
 src/Sight.cpp	virtualholsters	Holsters.cpp	ff9d233	idea	[Holsters] iShowSlots: the slots shown (its DisplaySpheres, a sphere while the hand is in one; here a ring drawn by NGVR, not its mesh), and every slot or the near ones too
 src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	GetDesiredGrabbedActorAction and the grab of a ragdolled actor: a knocked-down NPC's part held as a dead one's, [Grab] bKnockedDown
 src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	Actor_IsRagdollMovingSlowEnoughToGetUp_Hook (preventGetUpWhenRagdollIsGrabbed, resetKnockedDownTimerWhenRagdollIsGrabbed, resetFallStateWhenRagdollIsGrabbed): one held doesn't get up, [Grab] bKnockedStaysDown
+src/SoftBody.cpp	planck	src/main.cpp	e5f62cc	idea	ProcessHavokHitJobsHook's active ragdoll and PreDriveToPoseHook: a living body near a hand or the weapon enrolled and driven to its animation, [Melee] bTouch
+src/Physics.cpp	planck	src/main.cpp	e5f62cc	idea	CollisionFilterComparisonCallback: the hands and the weapon meet the living's biped layer, [Melee] bTouch
+src/SoftBody.cpp	planck	src/main.cpp	e5f62cc	idea	Actor_SetPosition_Hook and disableActorOnSetPositionTime: a moved actor's ragdoll let go and left alone 2.5 s

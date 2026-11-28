@@ -393,6 +393,10 @@ namespace ngvr
         float       softBodyCatchUp = 7.0f;          // how fast the bodies may catch up with the animation, Havok units a second
         float       softBodySizeWithin = 0.1f;       // only skeletons sized within this of 1 react: a ragdoll's joints are a grown-up's
         bool        softBodyFitJoints = false;       // bSoftBodyFitJoints: a sized skeleton's ragdoll joints are sized to it
+        bool        touch = false;                   // [Melee] bTouch: a body near a hand or the weapon is solid to them (PLANCK's active ragdoll)
+        float       touchReachUnits = 30.0f;         // fTouchReachUnits: that near one of its ragdoll's bodies
+        float       touchSeconds = 1.0f;             // fTouchSeconds: and solid this long after
+        float       touchStiffness = 0.6f;           // fTouchStiffness: how hard it's pulled back to its animation meanwhile, 1 as animated
         bool        meleeLog = false;
         bool        physicsLog = false;
         std::uint32_t physicsLogForm = 0;         // log where things of this base form are, for a test

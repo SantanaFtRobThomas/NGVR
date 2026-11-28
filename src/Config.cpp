@@ -446,6 +446,10 @@ namespace ngvr
             s.softBodyCatchUp = r.getFloat("Melee", "fSoftBodyCatchUp", s.softBodyCatchUp);
             s.softBodySizeWithin = r.getFloat("Melee", "fSoftBodySizeWithin", s.softBodySizeWithin);
             s.softBodyFitJoints = r.getBool("Melee", "bSoftBodyFitJoints", s.softBodyFitJoints);
+            s.touch = r.getBool("Melee", "bTouch", s.touch);
+            s.touchReachUnits = std::clamp(r.getFloat("Melee", "fTouchReachUnits", s.touchReachUnits), 0.0f, 500.0f);
+            s.touchSeconds = std::clamp(r.getFloat("Melee", "fTouchSeconds", s.touchSeconds), 0.0f, 60.0f);
+            s.touchStiffness = std::clamp(r.getFloat("Melee", "fTouchStiffness", s.touchStiffness), 0.01f, 1.0f);
             s.meleeLog = r.getBool("Melee", "bLog", s.meleeLog);
             s.physicsHandLength = r.getFloat("Physics", "fHandLengthUnits", s.physicsHandLength);
             s.physicsHandRadius = r.getFloat("Physics", "fHandRadiusUnits", s.physicsHandRadius);

@@ -461,8 +461,11 @@ namespace ngvr::physics
             auto* const rows = LayerRows();
             if (rows) {
                 REX::INFO("physics: rows: static {:#018x} clutter {:#018x} weapon {:#018x} char {:#018x} layer {} was {:#018x}", rows[1], rows[4], rows[5], rows[30], s.physicsLayer, rows[s.physicsLayer]);
-                SetLayerRow(rows, s.physicsLayer, LayerMask(s.physicsCollidesWith));
-                SetLayerRow(rows, s.physicsWeaponLayer, LayerMask(s.physicsWeaponCollidesWith));
+                // [Melee] bTouch: the hands and the weapon touch layer 33 too, BipedNoCC, where a body near them is put (SoftBody.cpp).
+                constexpr int kBipedNoCC = 33;
+                const std::uint64_t touch = s.touch ? std::uint64_t{ 1 } << kBipedNoCC : 0;
+                SetLayerRow(rows, s.physicsLayer, LayerMask(s.physicsCollidesWith) | touch);
+                SetLayerRow(rows, s.physicsWeaponLayer, LayerMask(s.physicsWeaponCollidesWith) | touch);
                 REX::INFO("physics: layer {} now collides with {:#018x}, layer {} with {:#018x}", s.physicsLayer, rows[s.physicsLayer], s.physicsWeaponLayer, rows[s.physicsWeaponLayer]);
             }
         }

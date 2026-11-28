@@ -22,12 +22,14 @@
 #include "DrsLogic.h"
 #include "GameState.h"
 #include "GrabLogic.h"
+#include "Hands.h"
 #include "MeleeLogic.h"
 
 #include <bitset>
 #include <chrono>
 #include <cstring>
 #include <mutex>
+#include <optional>
 
 #include <windows.h>
 
@@ -250,6 +252,7 @@ namespace ngvr::softbody
             float                  scale = 1;   // the skeleton's
             std::bitset<kMaxBones> feet;
             bool                   pushed = false, refused = false;
+            bool                   touch = false;   // [Melee] bTouch's: held solid while a hand is near, at fTouchStiffness, no push
             Pending                blow;
             std::uint32_t          calls = 0, injected = 0, answered = 0;
             struct Span { std::uint32_t first, second; float bodies, bones; };
@@ -259,6 +262,17 @@ namespace ngvr::softbody
         std::mutex            g_mutex;   // g_reactions: driveToPose and slot 19 are called on the animation's threads
         std::vector<Reaction> g_reactions;
         std::atomic<int>      g_count{ 0 };
+
+        // [Melee] bTouch: actors the game has just moved elsewhere (SetPosition) aren't touched again until then. Under g_mutex.
+        struct Aside { std::uint32_t form; float until; };
+        std::vector<Aside> g_aside;
+
+        bool SetAside(std::uint32_t a_form, float a_now)
+        {
+            std::scoped_lock lock(g_mutex);
+            std::erase_if(g_aside, [&](const Aside& a_a) { return a_a.until <= a_now; });
+            return std::any_of(g_aside.begin(), g_aside.end(), [&](const Aside& a_a) { return a_a.form == a_form; });
+        }
 
         // bLog: a struck body's place against its actor's, at these seconds after the blow, on or off.
         struct Watch
@@ -674,8 +688,9 @@ namespace ngvr::softbody
             REX::INFO("soft body: {:X} doesn't react: {}", a_form, a_why);
         }
 
-        // Starts a reaction, or begins one again. False: try again next frame (the world's lock was busy).
-        bool Start(const Pending& a_blow, float a_now)
+        // Starts a reaction, or begins one again. False: try again next frame (the world's lock was busy). a_touch: [Melee] bTouch's, a
+        // hand near: held at fTouchStiffness, no push, for fTouchSeconds from the last frame a hand was near; a blow during it is a blow's.
+        bool Start(const Pending& a_blow, float a_now, bool a_touch = false)
         {
             auto* const actor = RE::TESForm::GetFormByID<RE::Actor>(a_blow.form);
             if (!actor) return true;
@@ -690,8 +705,18 @@ namespace ngvr::softbody
                 std::scoped_lock lock(g_mutex);
                 for (auto& r : g_reactions) {
                     if (r.form != a_blow.form) continue;
+                    if (a_touch) {
+                        r.end = std::max(r.end, a_now + s.touchSeconds);
+                        return true;
+                    }
+                    if (r.touch) {   // a blow on a body held by a touch: the blow's softness and recovery from now
+                        r.touch = false;
+                        r.softness = RE::PowerArmor::ActorInPowerArmor(*actor) ? s.softBodyPowerArmorSoftness : s.softBodySoftness;
+                        r.recover = s.softBodyRecoverSeconds;
+                        r.most = std::max(s.softBodyMostStiffness, r.softness);
+                    }
                     r.start = a_now;
-                    r.end = a_now + s.softBodySeconds;
+                    r.end = std::max(r.end, a_now + s.softBodySeconds);
                     r.blow = a_blow;
                     r.pushed = false;
                     return true;
@@ -730,6 +755,12 @@ namespace ngvr::softbody
             r.blendOut = s.softBodyBlendOut;
             r.catchUp = s.softBodyCatchUp;
             r.blow = a_blow;
+            if (a_touch) {
+                r.touch = true;
+                r.pushed = true;
+                r.softness = r.most = std::clamp(s.touchStiffness, 0.01f, 1.0f);
+                r.end = a_now + s.touchSeconds;
+            }
             r.scale = root->world.scale;
             r.spans = std::move(spans);
             float lowest = 1e9f;
@@ -743,7 +774,10 @@ namespace ngvr::softbody
                 g_count = static_cast<int>(g_reactions.size());
             }
             if (s.meleeLog) {
-                REX::INFO("soft body: {:X} reacts, its ragdoll's {} bones on layer {}, dynamic; {} feet", a_blow.form, ragdoll.body.size(), kBipedNoCC, r.feet.count());
+                REX::INFO("soft body: {:X} {}, its ragdoll's {} bones on layer {}, dynamic; {} feet", a_blow.form, a_touch ? "is touched ([Melee] bTouch)" : "reacts",
+                    ragdoll.body.size(), kBipedNoCC, r.feet.count());
+            }
+            if (s.meleeLog) {
                 if (measured) {
                     auto middle = joints.gaps;
                     float mid = 0;
@@ -918,6 +952,148 @@ namespace ngvr::softbody
         }
     }
 
+    namespace
+    {
+        // [Melee] bTouch: PLANCK's active ragdoll (docs/PLANCK.md rows 1 and 2), for the bodies near a hand. PLANCK keeps every actor within
+        // 50 m in the world, driven to its animation; here one is, while a hand or the weapon in it is within fTouchReachUnits of one of
+        // its ragdoll's bodies, and fTouchSeconds after. The hands' and the weapon's layers touch layer 33 then (Physics.cpp), so a part
+        // they meet is pushed, and the engine's controller pulls it back at fTouchStiffness. Each frame, on the game thread.
+        struct TouchSaid { std::uint32_t form = 0; float at = 0; };
+        std::vector<TouchSaid> g_touchSaid;
+        float                  g_scanSaid = 0;   // bLog: the nearest body to a hand, every kScanEvery, on or off
+        constexpr float        kScanEvery = 0.1f;
+
+        void Touching(float a_now)
+        {
+            const auto& s = GetSettings();
+            std::vector<m::Vec3> points;
+            for (int side = 0; side < 2; ++side) {
+                hands::Xform hand;
+                if (hands::WorldHand(side, hand)) points.push_back(hand.t);
+            }
+            hands::Xform weapon;
+            hands::WeaponLine line;
+            if (hands::WorldWeapon(weapon, line) && line.any) {
+                const m::Vec3 a = hands::Apply(weapon, line.a), b = hands::Apply(weapon, line.b);
+                points.push_back(a);
+                points.push_back(b);
+                points.push_back(m::Scale(m::Add(a, b), 0.5f));
+            }
+            auto* const tes = RE::TES::GetSingleton();
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            if (points.empty() || !tes || !me) return;
+            m::Vec3 centre{};
+            for (const auto& p : points) centre = m::Add(centre, p);
+            centre = m::Scale(centre, 1.0f / static_cast<float>(points.size()));
+            float spread = 0;
+            for (const auto& p : points) spread = std::max(spread, m::Length(m::Sub(p, centre)));
+            std::vector<RE::Actor*> nearby;
+            tes->ForEachReferenceInRange(RE::NiPoint3{ centre.x, centre.y, centre.z }, spread + s.touchReachUnits + 100.0f, [&](RE::TESObjectREFR* a_ref) {
+                if (a_ref && a_ref != me && a_ref->IsActor() && !a_ref->IsDeleted() && !a_ref->IsDisabled() && !a_ref->IsDead(false)) nearby.push_back(static_cast<RE::Actor*>(a_ref));
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+            const float reach = s.touchReachUnits * kHavokPerUnit;
+            const bool scanSay = s.meleeLog && a_now - g_scanSaid >= kScanEvery;
+            for (auto* const actor : nearby) {
+                auto* const world = WorldOf(actor);
+                const auto driver = DriverOf(actor);
+                Ragdoll ragdoll;
+                if (!world || !driver || !RagdollOf(driver, ragdoll)) continue;
+                float nearest = 1e9f;
+                std::uint32_t nearestId = kNoBody;
+                m::Vec3 nearestPoint{};
+                for (const auto id : ragdoll.body) {
+                    const auto* const body = id != kNoBody ? BodyOf(world, id) : nullptr;
+                    if (!body) continue;
+                    for (const auto& p : points)
+                        if (const float d = m::Length(m::Sub(PlaceOf(*body), m::Scale(p, kHavokPerUnit))); d < nearest) { nearest = d; nearestId = id; nearestPoint = p; }
+                }
+                // bLog, with bTouch on or off: the body nearest a hand, where it is against its actor and against the hand.
+                if (scanSay && nearest <= 3 * reach && nearestId != kNoBody) {
+                    g_scanSaid = a_now;
+                    const auto* const body = BodyOf(world, nearestId);
+                    RE::hknpBodyId bid;
+                    bid.m_value = nearestId;
+                    auto* const bone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, bid);
+                    const m::Vec3 at = m::Scale(PlaceOf(*body), 1.0f / kHavokPerUnit);
+                    const m::Vec3 from{ actor->data.location.x, actor->data.location.y, actor->data.location.z };
+                    const m::Vec3 off = m::Sub(at, from);
+                    REX::INFO("soft body: touch scan: {:X}'s body {} '{}' at ({:.1f} {:.1f} {:.1f}) from its feet, {:.1f} units from a hand at ({:.1f} {:.1f} {:.1f}), layer {}, {}; "
+                        "the actor at ({:.1f} {:.1f} {:.1f})", actor->GetFormID(), nearestId, bone ? bone->name.c_str() : "?", off.x, off.y, off.z, nearest / kHavokPerUnit,
+                        nearestPoint.x, nearestPoint.y, nearestPoint.z, body->m_collisionFilterInfo & 0x7F, Moving(world, *body) ? "moving" : "keyframed", from.x, from.y, from.z);
+                }
+                if (!s.touch || !g_installed || nearest > reach) continue;
+                const auto form = actor->GetFormID();
+                if (const char* why = WhyNot(actor)) { LogOnce(form, why); continue; }
+                if (SetAside(form, a_now)) continue;
+                Pending touch;
+                touch.form = form;
+                if (!Start(touch, a_now, true)) continue;
+                if (s.meleeLog) {
+                    auto said = std::find_if(g_touchSaid.begin(), g_touchSaid.end(), [&](const TouchSaid& a_t) { return a_t.form == form; });
+                    if (said == g_touchSaid.end() || a_now - said->at > 1.0f) {
+                        REX::INFO("soft body: a hand is {:.1f} units from {:X}'s nearest body ([Melee] bTouch)", nearest / kHavokPerUnit, form);
+                        if (said == g_touchSaid.end()) g_touchSaid.push_back({ form, a_now });
+                        else said->at = a_now;
+                    }
+                }
+            }
+        }
+    }
+
+    namespace
+    {
+        // PLANCK's Actor_SetPosition_Hook (docs/PLANCK.md row 15): an actor the game moves through Actor's slot 0xCA (CommonLib) while its
+        // ragdoll is in the world has the reaction ended first, so its bodies don't stay behind, and is left alone for kAsideSeconds
+        // (PLANCK's disableActorOnSetPositionTime). Seen: the game's own move of an NPC with no navmesh
+        // under it onto the nearest navmesh, a queued move (2229712 called from 2230320), which in the test cell's yard put a raider at the
+        // arena's corner (3291 -948) about 12 s after the load whether touched or not (tou3, touch off); held then, its head was dragged
+        // 2,800 units before this (std0). The console's setpos doesn't come this way (arn2). Slot 0xCA on Actor's own table: NPCs are Actors.
+        constexpr float kAsideSeconds = 2.5f;
+        using SetPosition_t = void(RE::Actor*, const RE::NiPoint3&, bool);
+        REL::THookVFT<SetPosition_t>* g_setPosHook = nullptr;
+
+        void HookedSetPosition(RE::Actor* a_actor, const RE::NiPoint3& a_pos, bool a_controller)
+        {
+            if (a_actor && g_count.load(std::memory_order_relaxed) > 0) {
+                const auto form = a_actor->GetFormID();
+                std::optional<Reaction> mine;
+                {
+                    std::scoped_lock lock(g_mutex);
+                    for (const auto& r : g_reactions)
+                        if (r.form == form) { mine = r; break; }
+                }
+                if (mine) {
+                    std::string by;
+                    if (GetSettings().meleeLog) {   // the game's own: a move queued to the nearest navmesh comes from 0x140c9e18c (2230320)
+                        void* frames[6]{};
+                        const auto count = RtlCaptureStackBackTrace(1, 6, frames, nullptr);
+                        const auto base = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+                        for (USHORT i = 0; i < count; ++i) {
+                            const auto at = reinterpret_cast<std::uintptr_t>(frames[i]);
+                            by += at >= base && at < base + 0x4000000 ? std::format(" {:#x}", at - base + 0x140000000) : std::string(" -");
+                        }
+                        by = ", called from" + by;
+                    }
+                    const float now = Now();
+                    const bool ended = End(*mine);
+                    {
+                        std::scoped_lock lock(g_mutex);
+                        if (ended) std::erase_if(g_reactions, [&](const Reaction& a_r) { return a_r.form == form; });
+                        else
+                            for (auto& r : g_reactions)
+                                if (r.form == form) r.end = now;   // the world's lock was busy: ended next frame
+                        g_count = static_cast<int>(g_reactions.size());
+                        g_aside.push_back({ form, now + kAsideSeconds });
+                    }
+                    REX::INFO("soft body: {:X} is put at ({:.0f} {:.0f} {:.0f}) from ({:.0f} {:.0f} {:.0f}), so its reaction {}, and it's left alone {:.1f} s{}", form, a_pos.x,
+                        a_pos.y, a_pos.z, a_actor->data.location.x, a_actor->data.location.y, a_actor->data.location.z, ended ? "ended first" : "ends next frame", kAsideSeconds, by);
+                }
+            }
+            (*g_setPosHook)(a_actor, a_pos, a_controller);
+        }
+    }
+
     void Struck(RE::Actor* a_actor, std::uint32_t a_body, const math::Vec3& a_point, const math::Vec3& a_along, float a_damage)
     {
         if (!a_actor) return;
@@ -953,6 +1129,7 @@ namespace ngvr::softbody
         const float now = Now();
         if (g_gameLoading) return;
         Watching(now);
+        if (GetSettings().touch || GetSettings().meleeLog) Touching(now);
         if (!g_installed) return;
 
         auto pending = std::move(g_pending);
@@ -994,7 +1171,7 @@ namespace ngvr::softbody
             REX::INFO("soft body: Dynamic Ragdoll System is loaded, so it reacts to blows and bSoftBody does nothing");
             return;
         }
-        if (!GetSettings().softBody) return;
+        if (!GetSettings().softBody && !GetSettings().touch) return;
         // Every site as DRS's map has it and text.asm reads it: the driveToPose call, and the two calls to slot 19 whose answer is changed.
         const auto driveAt = REL::ID{ 2256836 }.address() + 0x144;
         const auto graphAt = REL::ID{ 2256850 }.address() + 0x69;
@@ -1014,6 +1191,10 @@ namespace ngvr::softbody
         g_activeHook = &activeHook;
         activeHook.Init();
         activeHook.Enable();
+        static REL::THookVFT<SetPosition_t> setPosHook{ "Actor::SetPosition, for the soft body", REL::Offset{ RE::VTABLE::Actor[0].offset() }, 0xCA, &HookedSetPosition };
+        g_setPosHook = &setPosHook;
+        setPosHook.Init();
+        setPosHook.Enable();
         g_graphReturn = graphAt + 6;
         g_moveReturn = moveAt + 6;
         g_installed = true;
