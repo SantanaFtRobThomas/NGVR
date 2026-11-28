@@ -759,6 +759,7 @@ namespace ngvr
         float       grabThrowSeconds = 0.1f;      // the throw is the average velocity over this long
         float       grabThrowScale = 1;
         bool        grabThrowLikeGrenades = true;   // bThrowLikeGrenades: a throw's scale is [Throw] fStrength, not fThrowScale
+        bool        grabThrowEased = true;          // bThrowEased: and less of it below [Throw] fFullSpeed, as a grenade's
         float       grabThrowMost = 1400;         // units a second
         float       grabThrowSpinScale = 1;       // the share of its spin a thrown thing keeps (HIGGS's 0.6)
         float       grabThrowSpinMost = 0;        // m/s: its centre of mass goes round the palm no faster than this; 0, no limit (HIGGS's 5)

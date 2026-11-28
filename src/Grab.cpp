@@ -32,6 +32,7 @@
 #include "Reload.h"
 #include "ReloadLogic.h"
 #include "ShapeLogic.h"
+#include "ThrowLogic.h"
 #include "BoneTree.h"
 
 #include <algorithm>
@@ -2063,8 +2064,16 @@ namespace ngvr::grab
                     if (g_player.Known()) v = m::Scale(g_player.velocity, kHavokPerUnit);
                     if (s.grabLog) REX::INFO("grab: hand {} let go {:.2f} s after body {} reached it: it drops ([Grab] bPullForgetsSpeed)", a_side, a_now - held.arrivedAt, held.body);
                 } else if (a_throw && !held.pulling) {
-                    // [Grab] bThrowLikeGrenades: [Throw] fStrength, the grenades' multiplier, in place of fThrowScale.
-                    v = ThrowOf(held.recent.Velocity(s.grabThrowSeconds), s.grabThrowLikeGrenades ? s.throwStrength : s.grabThrowScale, s.grabThrowMost * kHavokPerUnit);
+                    // [Grab] bThrowLikeGrenades: [Throw] fStrength, the grenades' multiplier, in place of fThrowScale. bThrowEased: less of it
+                    // below [Throw] fFullSpeed, as a grenade's (0.1 of it at rest), so a gentle let-go isn't three times the hand's speed.
+                    const m::Vec3 moving = held.recent.Velocity(s.grabThrowSeconds);
+                    float scale = s.grabThrowScale;
+                    if (s.grabThrowLikeGrenades) {
+                        scale = s.throwStrength;
+                        if (s.grabThrowEased) scale *= throwing::Ease(m::Length(moving), s.throwFullSpeed);
+                        if (s.grabLog) REX::INFO("grab: hand {} lets body {} go at {:.2f} m/s, times {:.2f} ([Grab] bThrowLikeGrenades, bThrowEased {})", a_side, held.body, m::Length(moving), scale, s.grabThrowEased);
+                    }
+                    v = ThrowOf(moving, scale, s.grabThrowMost * kHavokPerUnit);
                     // HIGGS's spin (row 13): a share of it, cut so the centre of mass goes round the palm no faster than fThrowSpinMost.
                     const float turn = m::Length(held.spin);
                     float across = 0;

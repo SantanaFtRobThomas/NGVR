@@ -767,6 +767,7 @@ namespace ngvr
             s.grabThrowSeconds = r.getFloat("Grab", "fThrowSeconds", s.grabThrowSeconds);
             s.grabThrowScale = r.getFloat("Grab", "fThrowScale", s.grabThrowScale);
             s.grabThrowLikeGrenades = r.getBool("Grab", "bThrowLikeGrenades", s.grabThrowLikeGrenades);
+            s.grabThrowEased = r.getBool("Grab", "bThrowEased", s.grabThrowEased);
             s.grabThrowMost = r.getFloat("Grab", "fThrowMostUnitsPerSecond", s.grabThrowMost);
             s.grabThrowSpinScale = std::clamp(r.getFloat("Grab", "fThrowSpinScale", s.grabThrowSpinScale), 0.0f, 5.0f);
             s.grabThrowSpinMost = std::clamp(r.getFloat("Grab", "fThrowSpinMostMetresPerSecond", s.grabThrowSpinMost), 0.0f, 100.0f);
