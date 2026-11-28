@@ -1,0 +1,57 @@
+#pragma once
+// Guns.h - what NGVR-WeaponMods gives NGVR (main.cpp): entries for NGVR.ini's lists of guns and values in NGVR-Weapons.ini's form, each
+// gun as plugin|id (the plugin's file name, the form's id within it). Measured in the game on 2026-11-29: the sweep of the 140 guns
+// of the weapon mods (wsw0-5: the nodes NGVR's reload finds on each, and whether it reloads it by hand) and the reload runs after it.
+#include <array>
+
+namespace ngvr_weaponmods
+{
+    struct ListEntry
+    {
+        const char* section;
+        const char* key;
+        const char* entry;
+        const char* name;   // the gun's name in the game, for the reader
+    };
+    struct WeaponValue
+    {
+        const char* weapon;
+        const char* key;
+        const char* value;
+        const char* name;
+    };
+
+    // [Reload] sMagazineWithoutPlug: a box magazine under WeaponMagazine, a bolt, and no P-Mag node; each reloads by its animations'
+    // magazine (the Anims keyword in the comment), so NGVR leaves it to the game's reload without this. Each was ejected and a fresh
+    // magazine taken from the shoulder (batch-1700 wnp0-2), its magazine 11.7 to 28.1 units across. Not here, though the same at a
+    // glance: the Glock 20, FN Five-seveN, WWII Colt 1911, Nambu Type 14, M1014, Mauser 98 and Necromonger, whose WeaponMagazine is
+    // empty or a round (0 to 2.3 units; the Glock's magazine is part of its receiver's mesh, wnt0's tree): the hand took a round.
+    inline constexpr ListEntry kListEntries[] = {
+        { "Reload", "sMagazineWithoutPlug", "weaponsmith extended 2.esp|087d1b", "M2216" },   // AnimsSubmachineGun
+        { "Reload", "sMagazineWithoutPlug", "weaponsmith extended 2.esp|087e09", "MK14 EBR" },   // AnimsSubmachineGun
+        { "Reload", "sMagazineWithoutPlug", "weaponsmith extended 2.esp|08aae5", "PTRS-41" },   // AnimsCombatRifle
+        { "Reload", "sMagazineWithoutPlug", "weaponsmith extended 2.esp|08aae6", "Simonov Anti-Tank" },   // AnimsCombatRifle
+        { "Reload", "sMagazineWithoutPlug", "weaponsmith extended 2.esp|08aae8", "QBU-76-20 Black Shark" },   // AnimsCombatRifle
+        { "Reload", "sMagazineWithoutPlug", "weaponsmith extended 2.esp|08aae9", "Mk.76 mod.0" },   // AnimsCombatRifle
+        { "Reload", "sMagazineWithoutPlug", "weaponsmith extended 2.esp|08aaec", "Mk.76 mod.1" },   // AnimsCombatRifle
+        { "Reload", "sMagazineWithoutPlug", "weaponsmith extended 2.esp|08aaed", "Ol' Painless" },   // AnimsCombatRifle
+        { "Reload", "sMagazineWithoutPlug", "weaponsmith extended 2.esp|09109d", "Atom's Glory" },   // AnimsAssaultCarbine
+        { "Reload", "sMagazineWithoutPlug", "weaponsmith extended 2.esp|09109f", "Makeshift Gauss Rifle" },   // AnimsAssaultCarbine
+        { "Reload", "sMagazineWithoutPlug", "weaponsmith extended 2.esp|0910a0", "Survivalist's Rifle" },   // AnimsAssaultCarbine
+        { "Reload", "sMagazineWithoutPlug", "combinedarmsnv.esp|000fbf", "Steyr AUG" },   // AnimsAUGForegrip
+        { "Reload", "sMagazineWithoutPlug", "combinedarmsnv.esp|00185c", "Steyr AUG - A3 Para Preset" },   // AnimsAUGForegrip
+        { "Reload", "sMagazineWithoutPlug", "combinedarmsnv.esp|000f9c", "Desert Eagle" },   // AnimsDeagle
+    };
+
+    // NGVR-Weapons.ini's sBreech: how each revolver opens, as [Reload] bLearnBreeches learned it from the game's own reload (batch-1700,
+    // wrv0), so it opens by hand ([Reload] bBreeches) without that first reload. The player's own sBreech for the gun wins.
+    inline constexpr std::array<WeaponValue, 7> kWeaponValues{ {
+        { "weaponsmith extended 2.esp|087ffd", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumBulletCase:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.41 -0.00", "Mysterious Magnum" },
+        { "weaponsmith extended 2.esp|088059", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumBulletCase:0", "Rhino M1" },
+        { "weaponsmith extended 2.esp|088116", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBulletCase:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.40 -0.00", "That Gun" },
+        { "weaponsmith extended 2.esp|088454", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.40 -0.00", "M2019 PKD Detective Special" },
+        { "weaponsmith extended 2.esp|089d70", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load proyectiles,casings,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.41 -0.00", "Colt Python" },
+        { "weaponsmith extended 2.esp|089dcd", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load FlaregunReceiver:0,FlaregunShell:0|ejector WeaponMagazineChild2|push -0.00 -1.40 -0.00", "Colt 6520" },
+        { "weaponsmith extended 2.esp|08ac53", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load bullets,casing,44MagnumMoonClip:0", "Remington 1858" },
+    } };
+}

@@ -74,6 +74,14 @@ target_compile_options(NGVR PRIVATE /W4 /WX)
 target_compile_definitions(NGVR PRIVATE NGVR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NGVR_VERSION_MINOR=${PROJECT_VERSION_MINOR} NGVR_VERSION_PATCH=${PROJECT_VERSION_PATCH} NGVR_VERSION_STRING="${PROJECT_VERSION}")
 set_target_properties(NGVR PROPERTIES PREFIX "" OUTPUT_NAME NGVR)
 
+# ---- NGVR-WeaponMods.dll: the compatibility patch for Weaponsmith Extended 2 and the weapon mods beside it, through NGVR's API ----
+add_library(NGVR-WeaponMods SHARED patches/WeaponMods/main.cpp)
+target_include_directories(NGVR-WeaponMods PRIVATE api)
+target_link_libraries(NGVR-WeaponMods PRIVATE commonlibf4)
+target_compile_options(NGVR-WeaponMods PRIVATE /W4 /WX)
+target_compile_definitions(NGVR-WeaponMods PRIVATE NGVR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NGVR_VERSION_MINOR=${PROJECT_VERSION_MINOR} NGVR_VERSION_PATCH=${PROJECT_VERSION_PATCH} NGVR_VERSION_STRING="${PROJECT_VERSION}")
+set_target_properties(NGVR-WeaponMods PROPERTIES PREFIX "" OUTPUT_NAME NGVR-WeaponMods)
+
 # ---- Tests: pure logic headers, Windows executables run under Wine by ctest ----
 enable_testing()
 file(GLOB NGVR_TESTS CONFIGURE_DEPENDS tests/*Tests.cpp)
