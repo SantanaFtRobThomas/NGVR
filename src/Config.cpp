@@ -847,6 +847,7 @@ namespace ngvr
             s.grabPullCatchSeconds = std::clamp(r.getFloat("Grab", "fPullCatchSeconds", s.grabPullCatchSeconds), 0.02f, 2.0f);
             s.grabPullLetKeeps = r.getBool("Grab", "bPullLetKeepsSpeed", s.grabPullLetKeeps);
             s.grabPullCatchLetDrops = r.getBool("Grab", "bPullCatchLetDrops", s.grabPullCatchLetDrops);
+            s.grabGroupWholeModel = r.getBool("Grab", "bGroupWholeModel", s.grabGroupWholeModel);
             s.grabPullForgetsSpeed = r.getBool("Grab", "bPullForgetsSpeed", s.grabPullForgetsSpeed);
             s.grabPullKeepsUp = r.getBool("Grab", "bPullKeepsUp", s.grabPullKeepsUp);
             s.grabPullPresents = r.getBool("Grab", "bPullPresents", s.grabPullPresents);

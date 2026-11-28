@@ -278,6 +278,14 @@ namespace ngvr::grab
             return best;
         }
 
+        // [Grab] bGroupWholeModel: another body of a held or flicked thing's model, given the player's group with it, and what it had.
+        struct Sibling
+        {
+            std::uint32_t        body = kNoBody;
+            const RE::hknpShape* shape = nullptr;
+            std::uint32_t        filter = 0, ourFilter = 0;
+        };
+
         struct Held
         {
             RE::ObjectRefHandle ref;
@@ -285,6 +293,7 @@ namespace ngvr::grab
             const RE::hknpShape* shape = nullptr;
             std::uint32_t       filter = 0;      // what it had before it was ours
             std::uint32_t       ourFilter = 0;
+            std::vector<Sibling> siblings;       // [Grab] bGroupWholeModel: its model's other bodies, ours with it
             Xform               inHand;          // in Havok's metres
             Recent              recent;
             m::Vec3             spin;
@@ -988,6 +997,8 @@ namespace ngvr::grab
             for (int side = 0; side < 2; ++side) LetLimb(g_world.get(), side, "everything's let go");
             if (auto* const world = g_world.get()) {
                 for (auto& held : g_held) if (held.Any() && StillThere(world, held.body, held.shape, held.ourFilter)) world->SetBodyCollisionFilterInfo(IdOf(held.body), held.filter);
+                for (auto& held : g_held)
+                    for (const auto& sib : held.siblings) if (StillThere(world, sib.body, sib.shape, sib.ourFilter)) world->SetBodyCollisionFilterInfo(IdOf(sib.body), sib.filter);
                 for (auto& leaving : g_leaving) if (StillThere(world, leaving.body, leaving.shape, leaving.ourFilter)) world->SetBodyCollisionFilterInfo(IdOf(leaving.body), leaving.filter);
             }
             for (auto& held : g_held) held = {};
@@ -1076,6 +1087,7 @@ namespace ngvr::grab
             auto* const base = ref->GetObjectReference();
             const std::uint32_t had = me->GetInventoryObjectCount(base);
             a_world->SetBodyCollisionFilterInfo(IdOf(held.body), held.filter);
+            for (const auto& sib : held.siblings) if (StillThere(a_world, sib.body, sib.shape, sib.ourFilter)) a_world->SetBodyCollisionFilterInfo(IdOf(sib.body), sib.filter);
             const std::int32_t count = CountOf(ref.get());
             const bool took = ref->ActivateRef(me, nullptr, count, false, false, false);
             const std::uint32_t has = me->GetInventoryObjectCount(base);
@@ -1083,6 +1095,7 @@ namespace ngvr::grab
                 ref->IsDeleted() ? "deleted" : ref->IsDisabled() ? "disabled" : "still there", ref->Get3D() ? ", with its 3D" : ", without 3D");
             if (!took) {
                 if (StillThere(a_world, held.body, held.shape, held.filter)) a_world->SetBodyCollisionFilterInfo(IdOf(held.body), held.ourFilter);
+                for (const auto& sib : held.siblings) if (StillThere(a_world, sib.body, sib.shape, sib.filter)) a_world->SetBodyCollisionFilterInfo(IdOf(sib.body), sib.ourFilter);
                 return false;
             }
             held = {};
@@ -1321,6 +1334,40 @@ namespace ngvr::grab
             if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, PickUpStrength(MassOf(MotionOf(a_world, *BodyOf(a_world, held.body)))));
         }
 
+        // [Grab] bGroupWholeModel: the other bodies of a_ref's model (a weapon's mod parts: the 28 Nov pipe pistol's magazine, receiver, grip
+        // and scope, five bodies on one motion) take a_group with a_body. With a_body alone in the player's group it met its own parts: caught,
+        // it hung 17 to 19 units off the palm for 2 s and was given up (pps3), and the user's 17:46 one juddered and landed on its own
+        // receiver. Each one's own filter comes back from g_leaving first, as a_body's does. Not an actor's: its limbs are dragged, not taken.
+        std::vector<Sibling> GroupWholeModel(RE::hknpBSWorld* a_world, RE::TESObjectREFR* a_ref, std::uint32_t a_body, std::uint32_t a_group)
+        {
+            std::vector<Sibling> out;
+            if (!GetSettings().grabGroupWholeModel || !a_ref || a_ref->IsActor()) return out;
+            const auto* const motion = MotionOf(a_world, *BodyOf(a_world, a_body));
+            int shared = 0;
+            ForEachBodyOf(a_world, a_ref->Get3D(), 8, [&](std::uint32_t a_id, RE::NiAVObject*) {
+                if (a_id == a_body || out.size() >= 16) return;
+                for (const auto& had : out) if (had.body == a_id) return;
+                const auto& b = *BodyOf(a_world, a_id);
+                std::uint32_t filter = b.m_collisionFilterInfo;
+                for (auto it = g_leaving.begin(); it != g_leaving.end(); ++it) {
+                    if (it->body == a_id) { filter = it->filter; g_leaving.erase(it); break; }
+                }
+                const std::uint32_t ours = InGroup(filter, a_group);
+                a_world->SetBodyCollisionFilterInfo(IdOf(a_id), ours);
+                out.push_back({ a_id, b.m_shape, filter, ours });
+                if (MotionOf(a_world, b) == motion) ++shared;
+            });
+            if (!out.empty() && GetSettings().grabLog)
+                REX::INFO("grab: body {}'s model has {} more bodies ({} on its motion), kept out of the player's way with it ([Grab] bGroupWholeModel)", a_body, out.size(), shared);
+            return out;
+        }
+
+        // Each of a_siblings' filters back after a_until, by g_leaving.
+        void LeaveSiblings(const std::vector<Sibling>& a_siblings, float a_until, bool a_letGo)
+        {
+            for (const auto& sib : a_siblings) g_leaving.push_back({ sib.body, sib.shape, sib.filter, sib.ourFilter, a_until, a_letGo });
+        }
+
         void Take(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what, const Xform& a_hand, std::uint32_t a_group, bool a_arc = false, float a_inSeconds = 0)
         {
             const auto& s = GetSettings();
@@ -1331,7 +1378,7 @@ namespace ngvr::grab
             // before stays what it goes back to.
             auto& other = g_held[1 - a_side];
             if (other.body == a_what.body && s.grabTwoHands && !a_what.pulled && !other.pulling && !g_adjust.active && !g_two.on) { Join(a_world, a_side, a_hand); return; }
-            if (other.body == a_what.body) { filter = other.filter; other = {}; g_owns[1 - a_side] = false; }
+            if (other.body == a_what.body) { filter = other.filter; LeaveSiblings(other.siblings, 0, false); other = {}; g_owns[1 - a_side] = false; }
             for (auto it = g_leaving.begin(); it != g_leaving.end(); ++it) {
                 if (it->body == a_what.body) { filter = it->filter; g_leaving.erase(it); break; }
             }
@@ -1353,6 +1400,7 @@ namespace ngvr::grab
             held.shape = body.m_shape;
             held.filter = filter;
             held.ourFilter = ours;
+            held.siblings = GroupWholeModel(a_world, a_what.ref.get(), a_what.body, a_group);
             held.inHand = HeldIn(InHavok(a_hand), thing);
             if (ModelBox box; BoxOf(a_what.ref.get(), box)) {   // bFingersClose: the model's bounds, kept on the body
                 Xform model;
@@ -1510,6 +1558,30 @@ namespace ngvr::grab
             }
             REX::INFO("grab: hand {} {} {:08X}, base {:08X}, body {}, {:.1f} units from the hand, preset {} now {}, {:.2f} kg, filter {:#x} now {:#x}", a_side, a_what.pulled ? "pulls" : "took", a_what.ref->GetFormID(),
                 a_what.ref->GetObjectReference()->GetFormID(), a_what.body, a_what.gap, preset, PresetOf(motion), MassOf(motion), filter, ours);
+            if (s.grabLog) {
+                // Every body of what's taken: its collision objects' under its model, and the physics system's own list (hknpPhysicsSystem
+                // +0x20 the body ids, +0x30 the constraints, after the world at +0x18 that BodyIdOf reads). The 28 Nov play: a pipe pistol
+                // held by one body juddered, and the body it landed on later was another of its own.
+                std::string bodies;
+                int count = 0;
+                ForEachBodyOf(a_world, a_what.ref->Get3D(), 8, [&](std::uint32_t a_id, RE::NiAVObject* a_node) {
+                    ++count;
+                    bodies += std::format(" {} ('{}', {:.2f} kg, preset {})", a_id, a_node->name.c_str(), MassOf(MotionOf(a_world, *BodyOf(a_world, a_id))), PresetOf(MotionOf(a_world, *BodyOf(a_world, a_id))));
+                });
+                std::string system;
+                if (auto* const first = CollisionOf(a_what.ref->Get3D(), 4)) {
+                    if (const auto* const sys = reinterpret_cast<const std::byte*>(first->system.get())) {
+                        if (const auto* const instance = *reinterpret_cast<const std::byte* const*>(sys + 0x18)) {
+                            const auto* const ids = *reinterpret_cast<const std::uint32_t* const*>(instance + 0x20);
+                            const int n = *reinterpret_cast<const int*>(instance + 0x28), constraints = *reinterpret_cast<const int*>(instance + 0x38);
+                            system = std::format("; its physics system {} bodies", n);
+                            for (int i = 0; ids && i < std::min(n, 8); ++i) system += std::format(" {}", ids[i]);
+                            system += std::format(", {} constraints", constraints);
+                        }
+                    }
+                }
+                REX::INFO("grab: {:08X} has {} bodies under its model:{}{}", a_what.ref->GetFormID(), count, bodies, system);
+            }
             const float pulse = PickUpStrength(MassOf(motion));
             if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, pulse);
             if (s.grabLog) REX::INFO("grab: hand {} pulse {:.2f} for {:.2f} s", a_side, pulse, s.grabHapticSeconds);
@@ -1898,6 +1970,7 @@ namespace ngvr::grab
             const std::uint32_t ours = InGroup(filter, a_group);
             a_world->SetBodyCollisionFilterInfo(IdOf(a_body), ours);
             g_leaving.push_back({ a_body, body.m_shape, filter, ours, a_now + l.seconds + s.grabPullCatchAfter });
+            LeaveSiblings(GroupWholeModel(a_world, a_ref, a_body, a_group), a_now + l.seconds + s.grabPullCatchAfter, false);
             Aim(a_world, l, a_now);
             REX::INFO("grab: hand {} sent {:08X} flying from {:.0f} units, to reach the palm in {:.2f} s (iPullMode 3)", a_side, l.form, span / kHavokPerUnit, l.seconds);
             if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds * 0.5f, s.grabHapticStrength * 0.5f);
@@ -1969,6 +2042,7 @@ namespace ngvr::grab
             // bTwoHands: the other hand still has it. It isn't thrown or given its filter back; the other keeps it, with how it's been moving.
             if (auto& other = g_held[1 - a_side]; g_two.on && other.Any() && other.body == held.body) {
                 if (a_side == g_two.first) { other.recent = held.recent; other.spin = held.spin; }
+                if (other.siblings.empty()) other.siblings = std::move(held.siblings);
                 REX::INFO("grab: hand {} let go of body {}, which hand {} still holds", a_side, held.body, 1 - a_side);
                 held = {};
                 KeepAlone(a_world, 1 - a_side, "the other hand let go");
@@ -2019,6 +2093,7 @@ namespace ngvr::grab
                 }
                 g_letAt[a_side] = a_now;
                 g_leaving.push_back({ held.body, held.shape, held.filter, held.ourFilter, a_now + s.grabLeaveSeconds, true });
+                LeaveSiblings(held.siblings, a_now + s.grabLeaveSeconds, true);
                 REX::INFO("grab: hand {} let go of body {}{}, at {:.0f} units a second", a_side, held.body, a_throw ? "" : ", no throw", m::Length(v) / kHavokPerUnit);
                 if (s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts || s.grabThrownPushes) WatchLanding(a_world, held, v, a_now);
             }
