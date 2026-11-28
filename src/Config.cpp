@@ -467,6 +467,8 @@ namespace ngvr
             s.physicsMostSpeed = r.getFloat("Physics", "fMostUnitsPerSecond", s.physicsMostSpeed);
             s.physicsSnap = r.getFloat("Physics", "fSnapUnits", s.physicsSnap);
             s.physicsLog = r.getBool("Physics", "bLog", s.physicsLog);
+            s.physicsPlayerRadius = std::clamp(r.getFloat("Physics", "fPlayerRadiusUnits", s.physicsPlayerRadius), 0.0f, 200.0f);
+            s.physicsPlayerRadiusPowerArmor = std::clamp(r.getFloat("Physics", "fPlayerRadiusUnitsPowerArmor", s.physicsPlayerRadiusPowerArmor), 0.0f, 200.0f);
             s.physicsHandsTraps = r.getBool("Physics", "bHandsSetOffTraps", s.physicsHandsTraps);
             {
                 const std::string list = r.getString("Physics", "sTrapTriggers", "?");   // left empty, no trap is set off

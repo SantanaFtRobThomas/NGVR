@@ -27,6 +27,10 @@ int main()
         CHECK(none.x == 0 && none.y == 0 && none.z == 0);
     }
     {   // A yank is faster than the least, not at it.
+        CHECK(Near(BottomRingRise(0.543f, 0.257f, 0.257f, 0.25f), 0.543f));             // the same ring: where it was
+        CHECK(Near(BottomRingRise(0.543f, 0.257f, 0.2f, 0.25f), 0.2f * 0.543f / 0.257f)); // pulled in a little: on the slope
+        CHECK(Near(BottomRingRise(0.543f, 0.257f, 0.093f, 0.25f), 0.293f));              // pulled in far: down 0.25 at most
+        CHECK(Near(BottomRingRise(0.543f, 0, 0.1f, 0.25f), 0.543f));
         CHECK(IsYank(4.1f, 4));
         CHECK(!IsYank(4, 4));
         CHECK(!IsYank(0, 4));

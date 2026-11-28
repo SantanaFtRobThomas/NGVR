@@ -76,3 +76,5 @@ src/PlanckLogic.h	planck	include/config.h	e5f62cc	code	aggressionRequiredGrabTim
 src/Aggression.cpp	planck	src/main.cpp	e5f62cc	idea	NPCData::StateUpdate's actions: the bump (ActionBumpedInto), the assault alarm, StopCombatAlarm at a distance, [Grab] bAggression
 src/HeldWalk.cpp	planck	src/main.cpp	e5f62cc	idea	UpdateGrabbedActorMovementState and Actor_CheckAndHandleMotionOrAnimationDrivenChange: a held standing actor walked by the planner's direct control, [Grab] bHeldWalks
 src/Grab.cpp	planck	src/main.cpp	e5f62cc	idea	doClutterVsBipedCollisionDamage's push on the struck ragdoll: a thrown thing pushes the part it meets, [Grab] bThrownPushes
+src/PlanckLogic.h	planck	src/main.cpp	e5f62cc	code	the player controller shape rebuild's bottom ring kept on its slope (BottomRingRise), playerCharControllerBottomRingMaxHeightAdjustment
+src/PlayerSize.cpp	planck	src/main.cpp	e5f62cc	idea	the player's controller shape rebuilt with its rings pulled in (playerCharControllerRadius) and its capsule shrunk (playerCapsuleRadius, centerPlayerCapsule), [Physics] fPlayerRadiusUnits

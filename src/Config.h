@@ -410,6 +410,8 @@ namespace ngvr
         float       touchStiffness = 0.6f;           // fTouchStiffness: how hard it's pulled back to its animation meanwhile, 1 as animated
         bool        meleeLog = false;
         bool        physicsLog = false;
+        float       physicsPlayerRadius = 0;             // [Physics] fPlayerRadiusUnits: the player's controller's reach, 0 = the game's
+        float       physicsPlayerRadiusPowerArmor = 0;   // fPlayerRadiusUnitsPowerArmor: in power armor
         std::uint32_t physicsLogForm = 0;         // log where things of this base form are, for a test
         bool        physicsHandsTraps = false;    // a hand in a trap's trigger sets it off, as you would (HIGGS's)
         std::vector<std::uint32_t> physicsTrapTriggers{ 0xEB4D4, 0x10BE7F, 0x10BE8C, 0x112877, 0x198849, 0x115BA7, 0x163EB3, 0x163EB5, 0x163EB6 };

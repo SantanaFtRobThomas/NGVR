@@ -18,7 +18,11 @@
 //   collisionDamageMinSpeedPlayerInflicted in include/config.h, ApplyPhysicsDamage's floors).
 //   StepAggression, AfterAssault: src/main.cpp NPCData::StateUpdate's accumulatedGrabbedTime and moods, without its lines, and the
 //   aggression* settings with shoveAggressionImpact and ragdollAggressionImpact in include/config.h.
+//   BottomRingRise: src/main.cpp, the player's controller shape rebuilt with its rings pulled in (playerCharControllerRadius), its
+//   bottom ring moved to keep the slope up from the bottom point (adjustPlayerCharControllerBottomRingHeightToMaintainSlope,
+//   playerCharControllerBottomRingMaxHeightAdjustment 0.25 in include/config.h).
 
+#include <algorithm>
 #include <cmath>
 
 namespace ngvr::planck
@@ -138,6 +142,15 @@ namespace ngvr::planck
             }
         }
         return out;
+    }
+
+    // How high the controller's bottom ring sits above its bottom point once the ring's radius goes from a_radiusOld to a_radiusNew:
+    // on the old slope from the point to the ring, so it climbs steps as before, but moved by at most a_maxAdjust (PLANCK's 0.25).
+    inline float BottomRingRise(float a_riseOld, float a_radiusOld, float a_radiusNew, float a_maxAdjust)
+    {
+        if (!(a_radiusOld > 0)) return a_riseOld;
+        const float riseNew = a_radiusNew * (a_riseOld / a_radiusOld);
+        return a_riseOld + std::clamp(riseNew - a_riseOld, -a_maxAdjust, a_maxAdjust);
     }
 
     // After the assault alarm StepAggression asked for: hostile to the player now, they've been assaulted. Not, and the next step asks
