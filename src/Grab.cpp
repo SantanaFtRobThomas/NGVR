@@ -292,6 +292,7 @@ namespace ngvr::grab
             float               tooFarFor = 0;
             bool                pulling = false;
             bool                catching = false;   // the pull is iPullMode 3's catch, the last stretch in fPullCatchSeconds
+            float               arrivedAt = -1;     // when a pull reached the hand ([Grab] bPullForgetsSpeed)
             float               pullLeft = 0;
             bool                arc = false;     // pulled by a flick (iPullMode 2): along an arc from where it was, in Havok's metres
             m::Vec3             arcFrom;
@@ -1977,7 +1978,15 @@ namespace ngvr::grab
                 m::Vec3 v;
                 // Either way it's set: what it's been told last may be the top speed, pressing it into the floor, and that would go with it.
                 m::Vec3 spin{};
-                if (a_throw && !held.pulling) {
+                // [Grab] bPullForgetsSpeed: let go within fThrowSeconds of a pull reaching the hand, it drops beside the player. A throw reads
+                // the body's last fThrowSeconds (0.1), and a pull "arrives" a few units short and closes them fast, so a grip opened just
+                // after a catch threw it at the pull's speed from a still hand: 848 a second 0.03 s after (ppl2), 814 with that reading
+                // started over at the arrival (ppl4); the user's pipe pistol flew off past them.
+                const bool justArrived = a_throw && !held.pulling && s.grabPullForgetsSpeed && held.arrivedAt >= 0 && a_now - held.arrivedAt < s.grabThrowSeconds;
+                if (justArrived) {
+                    if (g_player.Known()) v = m::Scale(g_player.velocity, kHavokPerUnit);
+                    if (s.grabLog) REX::INFO("grab: hand {} let go {:.2f} s after body {} reached it: it drops ([Grab] bPullForgetsSpeed)", a_side, a_now - held.arrivedAt, held.body);
+                } else if (a_throw && !held.pulling) {
                     // [Grab] bThrowLikeGrenades: [Throw] fStrength, the grenades' multiplier, in place of fThrowScale.
                     v = ThrowOf(held.recent.Velocity(s.grabThrowSeconds), s.grabThrowLikeGrenades ? s.throwStrength : s.grabThrowScale, s.grabThrowMost * kHavokPerUnit);
                     // HIGGS's spin (row 13): a share of it, cut so the centre of mass goes round the palm no faster than fThrowSpinMost.
@@ -2094,6 +2103,7 @@ namespace ngvr::grab
                 held.pullLeft -= a_dt;
                 if (distance <= s.grabPullArrive) {
                     held.pulling = false;
+                    held.arrivedAt = a_now;   // [Grab] bPullForgetsSpeed
                     if (held.presenting) { present(1.0f); held.presenting = false; }   // there before the turn was done: the rest at once
                     if (held.easing) ease(1.0f);
                     std::string off;

@@ -834,6 +834,7 @@ namespace ngvr
         bool        grabPullCatchHeld = false;    // bPullCatchHeld: the flicking hand's grip held from the flick catches it
         float       grabPullCatchSeconds = 0.1f;  // fPullCatchSeconds: a caught thing comes the rest of the way into the hand in this long
         bool        grabPullLetKeeps = true;      // bPullLetKeepsSpeed: let go on its way, a pulled thing keeps its speed
+        bool        grabPullForgetsSpeed = true;  // bPullForgetsSpeed: let go just after a pull arrives, it drops
         bool        grabPullCatchLetDrops = true; // bPullCatchLetDrops: let go in a catch's last stretch, it drops beside the player
         bool        grabPullKeepsUp = true;       // bPullKeepsUp: a pull that isn't an arc goes at its speed beside the player
         bool        grabPullPresents = false;     // a long thing pulled turns on the way to lie along the hand's grip line
