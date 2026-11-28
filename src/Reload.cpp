@@ -161,6 +161,7 @@ namespace ngvr::reload
             Xform         latchOn;
             m::Vec3       latchAxis{ 0, 0, 1 };
             float         latchDegrees = 0;
+            m::Vec3       latchFar{};   // the far end of its handle, in its own axes: twice its bound's centre from the hinge
         };
 
         // Where the render thread is to put them.
@@ -2119,7 +2120,14 @@ namespace ngvr::reload
             if (g_latch.serial != g_serial) g_latch = { false, 0, 0, g_serial };
             const m::Vec3 palm = hands::Apply(left, { s.reloadPalm, 0, 0 });
             const m::Vec3 pivot = hands::Apply(gunFrame, parts.latchOn.t);
-            const float toLatch = m::Length(m::Sub(palm, pivot));
+            // From the hinge along the handle to its far end, turned as it's drawn: the grip's nearest point on that.
+            Xform turned = parts.latchOn;
+            turned.r = m::Mul(turned.r, CrankTurn(parts.latchAxis, g_latch.angle));
+            const m::Vec3 far = s.reloadLatchHandle ? hands::Apply(gunFrame, hands::Apply(turned, parts.latchFar)) : pivot;   // [Reload] bLatchHandle
+            const m::Vec3 along = m::Sub(far, pivot);
+            const float length2 = m::Dot(along, along);
+            const float share = length2 > 1e-6f ? std::clamp(m::Dot(m::Sub(palm, pivot), along) / length2, 0.0f, 1.0f) : 0.0f;
+            const float toLatch = m::Length(m::Sub(palm, m::Add(pivot, m::Scale(along, share))));
             atLatch = toLatch <= s.reloadLatchReachCm * kUnitsPerCm;
             const m::Vec3 axisOnGun = m::Mul(parts.latchOn.r, parts.latchAxis);
             float degrees = 0;
@@ -2130,9 +2138,11 @@ namespace ngvr::reload
                 g_latch.held = true;
                 g_latch.prev = degrees;
                 Pulse(0, 0.5f);
-                REX::INFO("reload: the latch taken, {:.1f} cm from its hinge, {:.0f} of its {:.0f} degrees open ([Reload] sLatches)", toLatch / kUnitsPerCm, g_latch.angle, parts.latchDegrees);
+                REX::INFO("reload: the latch taken, {:.1f} cm from its handle, {:.0f} % of the way from the hinge, {:.0f} of its {:.0f} degrees open ([Reload] sLatches)", toLatch / kUnitsPerCm,
+                    share * 100, g_latch.angle, parts.latchDegrees);
             } else if (gripPressed && !g_latch.held && toLatch <= 3 * s.reloadLatchReachCm * kUnitsPerCm && s.reloadLog)
-                REX::INFO("reload: the grip missed the latch, {:.1f} cm from its hinge (it's taken within {:.0f})", toLatch / kUnitsPerCm, s.reloadLatchReachCm);
+                REX::INFO("reload: the grip missed the latch, {:.1f} cm from its handle, {:.1f} from its hinge (it's taken within {:.0f})", toLatch / kUnitsPerCm,
+                    m::Length(m::Sub(palm, pivot)) / kUnitsPerCm, s.reloadLatchReachCm);
             if (g_latch.held && !grip) {
                 g_latch.held = false;
                 REX::INFO("reload: the latch let go at {:.0f} of its {:.0f} degrees: {}", g_latch.angle, parts.latchDegrees,
@@ -3322,12 +3332,20 @@ namespace ngvr::reload
                     parts.latchOn = chainOf(latch);
                     parts.latchAxis = latchEntry.axis;
                     parts.latchDegrees = latchEntry.degrees;
+                    // The handle's length: its bound's centre in its own axes, and as far again from the hinge. The 28 Nov weapon test's
+                    // grip on the Gatling Laser's handle was 17.4 cm from the hinge.
+                    if (latch->worldBound.fRadius > 0) {
+                        const Xform own = hands::Inverse(hands::ToXform(latch->world));
+                        const m::Vec3 c = hands::Apply(own, { latch->worldBound.center.x, latch->worldBound.center.y, latch->worldBound.center.z });
+                        parts.latchFar = m::Scale(c, 2.0f);
+                    }
                 }
                 if (s.reloadLog) {
                     const m::Vec3 axis = m::Mul(parts.latchOn.r, parts.latchAxis);
                     REX::INFO("reload: '{}': on sLatches, its latch '{}' {}", a_held->name.c_str(), latchEntry.node, parts.latch
-                        ? std::format("hinged on the gun at ({:.2f} {:.2f} {:.2f}), turning {:.0f} degrees about ({:.2f} {:.2f} {:.2f}) of the gun", parts.latchOn.t.x,
-                              parts.latchOn.t.y, parts.latchOn.t.z, latchEntry.degrees, axis.x, axis.y, axis.z)
+                        ? std::format("hinged on the gun at ({:.2f} {:.2f} {:.2f}), turning {:.0f} degrees about ({:.2f} {:.2f} {:.2f}) of the gun; its handle reaches ({:.2f} {:.2f} {:.2f}) on the gun",
+                              parts.latchOn.t.x, parts.latchOn.t.y, parts.latchOn.t.z, latchEntry.degrees, axis.x, axis.y, axis.z, hands::Apply(parts.latchOn, parts.latchFar).x,
+                              hands::Apply(parts.latchOn, parts.latchFar).y, hands::Apply(parts.latchOn, parts.latchFar).z)
                         : std::string("isn't there"));
                 }
             }

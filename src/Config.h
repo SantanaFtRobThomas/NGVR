@@ -489,6 +489,7 @@ namespace ngvr
         // sLatches: a cover the off hand turns open before the magazine comes out or goes in ("key:node:degrees:way", as sCovers)
         std::string reloadLatches = "fallout4.esm|0e27bc:WeaponExtra2:50:-y,ccsbjfo4003-grenade.esl|000152:WeaponExtra2:50:-y";
         float       reloadLatchReachCm = 8;       // fLatchReachCm: the off grip this near the latch's hinge takes it
+        bool        reloadLatchHandle = true;     // bLatchHandle: near its handle, from the hinge out, not the hinge alone
         float       reloadLatchOpenShare = 0.7f;  // fLatchOpenShare: turned this share of its way, it's open
         float       reloadCrankReachCm = 10;      // the left grip this near the crank's pivot takes it
         float       reloadCrankRadiusCm = 1.5f;   // the hand nearer the crank's axis than this doesn't turn it
