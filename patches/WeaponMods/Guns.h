@@ -55,6 +55,13 @@ namespace ngvr_weaponmods
     // at NGVR's numbers for the Minigun. WE2's Super Mutant Shishkebab is the game Shishkebab's model with two-handed animations: on
     // sStabWeapons a thrust stuck in the test cell's raider (wkb1). Of the mods' new weapons only these two and two dud grenades name a
     // game weapon's model (their records' MODL; most name a dummy receiver and take their model from a receiver mod).
+    // Others are built on a game gun's nodes by their receiver: WE2's Atomic Annie on the Gamma Gun's (its WeaponMagazine's 66 nodes and
+    // shapes where the Gamma Gun's are), the Kids Rocket Launcher and the Red Rocket Launcher on the Missile Launcher's, the Meloncider
+    // on the Broadsider's (the same nodes; only where the round's shape sits under them differs), the L.A.E.P. on the Laser Gun's (its
+    // cell straight under WeaponMagazine): wlt0 against wlg0. Each on its twin's entry took its round or cell from the shoulder to the
+    // gate or the well and fired: Atomic Annie empty to 80 (:all) and 79 after the shot, the three launchers 1 then 0, the L.A.E.P.
+    // seated 2.0 cm off with 30 (wtl0). Not the Bean Baller: the Missile Launcher's nodes, but a four-tube MissileMag where the
+    // Missile Launcher's rocket is, 9 rounds, not tried.
     struct Following
     {
         ListEntry   entry;
@@ -63,7 +70,7 @@ namespace ngvr_weaponmods
         const char* like;       // the game's gun, plugin|id
         const char* likeName;
     };
-    inline constexpr std::array<Following, 9> kFollowing{ {
+    inline constexpr std::array<Following, 15> kFollowing{ {
         { { "Reload", "sCellWeapons", "laer.esp|000f99:FusionCell", "LAER" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|00cf52:FusionCell", "LAERiachi" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|0082e4:FusionCell", "29F2 Tempest" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
@@ -73,6 +80,12 @@ namespace ngvr_weaponmods
         { { "Reload", "sNearEnoughWeapons", "weaponsmith extended 2.esp|0909f0", "Rockwell CZ53-V" }, "Reload", "sNearEnoughWeapons", "fallout4.esm|01f669", "the Minigun" },
         { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0909f0:-20.7 1.8 0.7", "Rockwell CZ53-V" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
         { { "Melee", "sStabWeapons", "weaponsmith extended 2.esp|088ddf", "Super Mutant Shishkebab" }, "Melee", "sStabWeapons", "fallout4.esm|0fa2fb", "the Shishkebab" },
+        { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08b047:WeaponMagazineChild3:all", "Atomic Annie" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|0ddb7c", "the Gamma Gun" },
+        { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|087bd5:WeaponMagazineChild1", "Kids Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
+        { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08a546:WeaponMagazineChild1", "Red Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
+        { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08a53f:WeaponMagazineChild1", "Meloncider" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|0fd11b", "the Broadsider" },
+        { { "Reload", "sGateShifts", "weaponsmith extended 2.esp|08a53f:0/-12/9", "Meloncider" }, "Reload", "sGateShifts", "fallout4.esm|0fd11b", "the Broadsider" },
+        { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|08abe9:LaserRifleMicrofusionCell:x", "L.A.E.P." }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
     } };
 
     // NGVR-Weapons.ini's sBreech: how each revolver opens, as [Reload] bLearnBreeches learned it from the game's own reload (batch-1700,
