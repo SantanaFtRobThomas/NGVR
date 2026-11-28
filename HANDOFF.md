@@ -7316,7 +7316,7 @@ alternate isn't known, nor what else reads that handle. fTargetingSwitchSeconds 
   user's 16 sCellWeapons guns as the default (the latch needs a gun on it), and whether drawing should reach further than the square.
   The grenadier is a test (27d item 24).
 
-### PLANCK, the rest (2026-11-28; batches 1582 to 1593; 441cf41, f3beb18, 6048836, b42fc28, 56e7c43, 9d64f16, a2ef554)
+### PLANCK, the rest (2026-11-28; batches 1582 to 1600; 441cf41, f3beb18, 6048836, b42fc28, 56e7c43, 9d64f16, a2ef554, 52f06b8)
 
 The user: "Bring the rest across from PLANCK". docs/PLANCK.md is the inventory, row by row, with what's built and why the rest isn't.
 Everything new is off by default. The runs: the test cell's raider FE00996E on the arena's navmesh (4000 -1255, facing the player),
@@ -7325,28 +7325,39 @@ the player at (4000 -1300) facing north, `tai`.
 | Row | Built | Runs | Measured or inferred |
 |---|---|---|---|
 | 6, held stays down | 441cf41 `[Grab] bKnockedStaysDown` (on, with bKnockedDown) | kst0 to kst2 | measured |
-| 1 and 2, bodies solid near a hand | f3beb18 `[Melee] bTouch` | tqh0/tqh1, the hand through the head: least 7.5 units and no push (off), 11.2 and the head pushed 3.4 (on). tqg0/tqg1, the 10mm through it: the head moved 2.5 (off), 15 along the sweep (on). fsp0/fsp1: a fist blow lands either way | measured |
-| 15, the game's moves | f3beb18: SetPosition (Actor slot 0xCA) ends the reaction, 2.5 s alone | std0, before it: a held head dragged 2,800 units by the game's move of an NPC off navmesh (2229712 from 2230320). arn2: the console's setpos doesn't come this way, so the guard wasn't seen acting | measured |
+| 1 and 2, bodies solid near a hand | f3beb18 `[Melee] bTouch` | tqh0/tqh1, the hand through the head: least 7.5 units and no push (off), 11.2 and the head pushed 3.4 (on). tqh2 (repo INI): the hand met the left forearm and pushed it 18 units along the sweep, least 12.4. tqg0/tqg1, the 10mm through it: the head moved 2.5 (off), 15 along the sweep (on). fsp0/fsp1: a fist blow lands either way | measured |
+| 15, the game's moves | f3beb18: SetPosition (Actor slot 0xCA) ends the reaction, 2.5 s alone | tou5, std0: the game moved the raider off the yard's no-navmesh (2229712 from 2230320), (-444 -235) to the arena's corner (3291 -948), and the guard logged "is put at ..., so its reaction ended first"; in std0 the held head's grip let go 7 s on, 53 units from the palm. arn2: the console's setpos doesn't come this way | measured |
 | restart | 56e7c43: bSoftBody, bTouch, bKnockedDown, bKnockedStaysDown in kAtLoad | each is read only at the start (Install*, the layer rows set once) | from the code |
 | 7, a standing NPC held | 6048836 `[Grab] bStanding` | sta0, sta1 (repo INI): Head and SPINE2 held, layer 32 while held and 33 0.11 and 0.17 s after; std2 (off): nothing taken | measured |
-| 8, the yank | b42fc28 `[Grab] bYank`, src/PlanckLogic.h | yk3 landed 116 units along the pull, yk6 (no speed change) 77; yk4 (repo INI) knocked down; yk5 slow, stands; yk1 off, stands | measured, one run each |
-| 10, the shove | a2ef554 `[Melee] bShove`, fShoveActionPoints | shv0, shv2 (repo INI): staggered 11 and 10 units back; shv1 off: still. apc0 (200 of 70): no shove. apc2 (30): 70 to 40. apc3 (0): 70 throughout | measured |
+| 8, the yank | b42fc28 `[Grab] bYank`, src/PlanckLogic.h | "yanked: 18 of 18 bodies given the hand's" speed in yk3 and yk4 (repo INI), both knocked down; yk5 slow, stands; yk1 off, stands. Landed 116 units along the pull (yk3), 106 and 113 (ysh0, ysh1, with bShove), 77 with no speed change (yk6) | the yank measured; how far, one run a setting |
+| 10, the shove | a2ef554 `[Melee] bShove`, fShoveActionPoints | shv0, shv2 (repo INI): staggered 11 and 10 units back; shv1 off: still. apc0 (200 of 70): no shove. apc2 (30): 70 to 40. apc3 (0): 70 throughout. 52f06b8: only on whom PLANCK shoves, none after a let-go, the speed over a sliding 1/30 s: apc8 (user INI) and swn8 (repo INI) shoved at the sweep (6.7 and 11.7 m/s) and nowhere else; swn7 the same with the camera root's height jumping; ysh0 refused the yanked raider ("it's knocked down") | measured |
+| 5, thrown things hurt | not built: the game's own does it | drp1, drp3: a typewriter the console put into the raider's feet came out through it, health 30 to 19 to -3 (it went down) and 30 to 1.9, no NGVR key. drp0, drp2: a bowling ball bounced away, nothing | measured (a placement, not a throw) |
 | 13, action points | 9d64f16 `[Grab] fLivingActionPoints`, fLivingHostileActionPoints | apg0 (20): 70 gone in 3.5 s, let go; apg1 (0): held 9 s to the let-go | measured |
 
 - **The stagger's direction.** The unarmed raider steps straight back whatever staggerDirection says: a push across it (sdx0,
   sdy0, 0.25 of a turn) moved it 10 and 11 units back and none across. In Animations.ba2's character behaviours, staggerDirection
   is only in the melee and Power Fist wrapping ones (inferred: the strings, not a run with a melee NPC). PLANCK's graph event,
   staggerStart, is refused here (sdy0). Setting the variables again after the action wasn't seen: its run, sdy1, missed the raider.
+- **Keys together.** bStanding, bYank and bShove (ysh0, ysh1): the yank as alone, then "no shove on FE00996E: it's knocked down". bKnockedDown
+  with bTouch (knt0): held down to the grip's let-go at 22 s, as kst1; a knocked-down NPC isn't touched (softbody's WhyNot).
 - **Walking into a touched NPC** (wlk0/wlk1): off, the player stops 45 units short, head on; on, the player is turned 45 units aside
   and walks on past it. Standing beside a touched one the player isn't pushed (tqh1, tqg1, fsp1, arn0). PLANCK's row 14 is its answer.
-- **Not built:** row 9 (FO4's movement controller places), rows 11 and 12 (Skyrim's GetBumpedEx is ten engine calls PLANCK rebuilt;
-  FO4's lines by dialogue subtype), row 5 (the game's own physics damage, 2230727 to 2208698, may already hurt with a thrown thing:
-  not tried), row 14, the foot yank and row 7's small or weak knock-down. Reasons in docs/PLANCK.md.
-- **Harness lessons.** A fake hand put somewhere at once moves at 12 to 16 m/s for a frame and shoves whatever it passes (shv0 at
-  5 s, sdx0 and sdx1 at 11 s): bring the hand up slowly (batch-1591's FAKE). A sweep starting at the raider's side misses half the
+- **No lines.** FO4's ActorCollideWithActor topics (DialogueGeneric 4789A, DialogueGenericCitizens 711BE) and PlayerInIronSights
+  ones (47899, 711BD) have no responses in Fallout4.esm or any DLC; its Hit topics are pain sounds. Read by DIAL SNAM with
+  tools/magpose/esm.py, asking for QUST too: FO4 keeps DIAL inside the quest groups, so asking for DIAL alone finds none.
+- **Not built:** row 9 (FO4's movement controller: not searched), rows 11 and 12 (GetBumpedEx's ten engine calls: not searched; no
+  lines), row 5 (the game's own does it), row 14, the foot yank and row 7's small or weak knock-down. Reasons in docs/PLANCK.md.
+- **Harness lessons.** A fake hand put somewhere at once moves at 12 to 16 m/s for a frame and shoves whatever it passes (shv0 at 5
+  s, sdx0 and sdx1 at 11 s): bring the hand up slowly (batch-1591's FAKE). A sweep starting at the raider's side misses half the
   time (the ray starts inside its capsule: apc1, sdy1); start 0.55 m out (batch-1593). `setangle` on the raider away from the player
   doesn't hold: it turns back and steps off 60 to 77 units (sfa1, sfa2). `tgm` keeps action points full: leave it out of action
-  point runs. The yard has no navmesh: the game moves an NPC there to the arena's corner about 12 s after the load (tou3).
+  point runs. The yard has no navmesh: the game moves an NPC there to the arena's corner (tou5, std0). Melee's update runs every 3
+  to 5 ms in the harness, so a one-frame speed reads a fake hand's 2 cm step as metres a second (swn0). A fake sweep that meets the
+  raider on its first step reads slow over a window: batch-1598's FAKE gets going 0.4 m before it. The camera root's height jumps
+  8.5 units by turns on the repo INI in the harness (the flipbook's world camera at 112.00 and 120.49; 147.49 and 120.49 on the user
+  INI), taking the hands with it (swn5): cause not looked for. grab::OwnsGrip is true for a hand that would take something in reach,
+  not only one that holds. The console's setpos on a placed thing moves its body along the floor first: a typewriter went into the
+  raider's feet whichever axis came first (drp1, drp3), so it can't drop things from a height.
 
 ### The 27b answers (batches 1513 to 1541; 479242d, b061778, 12b174a, 5c15ba1, 8e72007, bb9a42b, 9acd07e, be9503b, 9471cdd, 370e5bb, 817fa70, 7962a1e, 15d94fb, 15d55d4, 87a49bc, 9bb4bcc)
 
