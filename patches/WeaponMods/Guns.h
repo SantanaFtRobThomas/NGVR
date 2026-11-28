@@ -66,8 +66,10 @@ namespace ngvr_weaponmods
     // on the Broadsider's (the same nodes; only where the round's shape sits under them differs), the L.A.E.P. on the Laser Gun's (its
     // cell straight under WeaponMagazine): wlt0 against wlg0. Each on its twin's entry took its round or cell from the shoulder to the
     // gate or the well and fired: Atomic Annie empty to 80 (:all) and 79 after the shot, the three launchers 1 then 0, the L.A.E.P.
-    // seated 2.0 cm off with 30 (wtl0). Not the Bean Baller: the Missile Launcher's nodes, but a four-tube MissileMag where the
-    // Missile Launcher's rocket is, 9 rounds, not tried.
+    // seated 2.0 cm off with 30 (wtl0). The Bean Baller is on the Missile Launcher's nodes too, a four-tube MissileMag where the
+    // Missile Launcher's rocket is, its round a baseball, 9 of them: on the Missile Launcher's entry a ball taken to the gate went in
+    // 8.4 cm from it, count 1, and fired (wbb4); with :all the one load filled it to 9 (wbb5). One a load, as the Missile Launcher's
+    // and the Broadsider's 5 are.
     // The six revolvers kWeaponValues opens use the .44's animations (Anims44), which thumb the hammer back after each shot as the .44's
     // do, and each has the .44's hammer node, WeaponExtra1 with a hammer under it (whm0): so they follow the .44 on sHammerWeapons. The
     // Colt Python on it: loaded by hand, a shot left the hammer down, the trigger then only clicked, the left grip took the hammer 1.2 cm
@@ -80,7 +82,7 @@ namespace ngvr_weaponmods
         const char* like;       // the game's gun, plugin|id
         const char* likeName;
     };
-    inline constexpr std::array<Following, 24> kFollowing{ {
+    inline constexpr std::array<Following, 25> kFollowing{ {
         { { "Reload", "sCellWeapons", "laer.esp|000f99:FusionCell", "LAER" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|00cf52:FusionCell", "LAERiachi" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|001f00:FusionCell", "LAER (Institute unique)" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
@@ -96,6 +98,7 @@ namespace ngvr_weaponmods
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08b047:WeaponMagazineChild3:all", "Atomic Annie" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|0ddb7c", "the Gamma Gun" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|087bd5:WeaponMagazineChild1", "Kids Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08a546:WeaponMagazineChild1", "Red Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
+        { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08804c:WeaponMagazineChild1", "Bean Baller" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08a53f:WeaponMagazineChild1", "Meloncider" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|0fd11b", "the Broadsider" },
         { { "Reload", "sGateShifts", "weaponsmith extended 2.esp|08a53f:0/-12/9", "Meloncider" }, "Reload", "sGateShifts", "fallout4.esm|0fd11b", "the Broadsider" },
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|08abe9:LaserRifleMicrofusionCell:x", "L.A.E.P." }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
