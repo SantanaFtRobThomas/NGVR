@@ -558,6 +558,7 @@ namespace ngvr
             s.reloadCovers = r.getString("Reload", "sCovers", s.reloadCovers);
             s.reloadCoverSeconds = std::clamp(r.getFloat("Reload", "fCoverSeconds", s.reloadCoverSeconds), 0.0f, 5.0f);
             s.reloadCoverOnEject = r.getBool("Reload", "bCoverOnEject", s.reloadCoverOnEject);
+            s.reloadCoverFlickShuts = r.getBool("Reload", "bCoverFlickShuts", s.reloadCoverFlickShuts);
             s.reloadLatches = r.getString("Reload", "sLatches", s.reloadLatches);
             s.reloadLatchReachCm = std::clamp(r.getFloat("Reload", "fLatchReachCm", s.reloadLatchReachCm), 1.0f, 50.0f);
             s.reloadLatchHandle = r.getBool("Reload", "bLatchHandle", s.reloadLatchHandle);

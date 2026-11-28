@@ -785,6 +785,7 @@ namespace ngvr::reload
         Opening       g_opening;
         Breech        g_breechState;
         Flick         g_flick;
+        Flick         g_coverFlick;   // [Reload] bCoverFlickShuts
         float         g_breechShare = 0;       // how far open, 0 to 1
         bool          g_loadIn = true;         // the gun shows a load in it, spent or live
         bool          g_ejectPending = false;  // opened with a load in: it falls out once the opener's all the way open
@@ -989,6 +990,7 @@ namespace ngvr::reload
             g_breech = false;
             g_breechState = {};
             g_flick = {};
+            g_coverFlick = {};
             g_breechShare = 0;
             g_loadIn = true;
             g_ejectPending = false;
@@ -2180,7 +2182,20 @@ namespace ngvr::reload
             // The eject button does nothing on these, but open and shut a cover ([Reload] bCoverOnEject).
             if (Eject(g_tap, button, target, dt, s.reloadTapSeconds) && g_coverOnEject && g_coverSeen) {
                 g_coverOpen = !g_coverOpen;
+                g_coverFlick = {};
                 REX::INFO("reload: the cover {} by the eject button ([Reload] bCoverOnEject)", g_coverOpen ? "opened" : "shut");
+            }
+            // [Reload] bCoverFlickShuts: an open cover shuts with a flick of the muzzle up too, as a breech does (fFlickDegrees within
+            // fFlickSeconds). "It should close with an upwards wrist flick" (the user's weapon test of 28 November, the Railway Rifle).
+            if (g_coverOnEject && g_coverSeen && g_coverOpen && s.reloadCoverFlickShuts && s.reloadFlickDegrees > 0) {
+                const m::Vec3 muzzle = m::Normalized(m::Mul(gunFrame.r, m::Vec3{ 0, 1, 0 }));
+                const float elevation = std::asin(std::clamp(muzzle.z, -1.0f, 1.0f)) * 57.29578f;
+                if (StepFlick(g_coverFlick, dt, elevation, s.reloadFlickSeconds, s.reloadFlickDegrees)) {
+                    g_coverOpen = false;
+                    REX::INFO("reload: the cover shut by a flick, the muzzle up to {:.0f} degrees ([Reload] bCoverFlickShuts)", elevation);
+                }
+            } else {
+                g_coverFlick = {};
             }
         } else if (s.reloadPullOut) {
             const HoldStep held = EjectHold(g_hold, button, target);

@@ -485,6 +485,7 @@ namespace ngvr
         std::string reloadCrankWeapons;           // plugin|id:node[:axis], comma-separated: guns charged by turning a crank, a turn a shot
         std::string reloadCovers = "fallout4.esm|0ff995:WeaponExtra1:80:-z,dlcnukaworld.esm|01a5be:WeaponExtra1:80:-z,fallout4.esm|0fe268:RailwayRifleLid:0:105:-x,fallout4.esm|221235:RailwayRifleLid:0:105:-x";   // sCovers: plugin|id:node:degrees:way, a cover opened while the magazine's out
         float       reloadCoverSeconds = 0.15f;   // fCoverSeconds: how long the cover takes to open or shut
+        bool        reloadCoverFlickShuts = true; // bCoverFlickShuts: and an open one shuts with a flick of the muzzle up, as a breech
         bool        reloadCoverOnEject = true;    // bCoverOnEject: a one-round gun's cover opened and shut by the eject button, its round in only while open
         // sLatches: a cover the off hand turns open before the magazine comes out or goes in ("key:node:degrees:way", as sCovers)
         std::string reloadLatches = "fallout4.esm|0e27bc:WeaponExtra2:50:-y,ccsbjfo4003-grenade.esl|000152:WeaponExtra2:50:-y";
