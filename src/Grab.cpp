@@ -638,6 +638,9 @@ namespace ngvr::grab
             Recent               hand;               // and the controller's in tracking space, its own: bYankUndamped's aren't the damped hand's
             std::string          tripBone;           // [Grab] bFootTrip: the bone held, if it's one of sFootTripBones
             float                tripSaidAt = -1, tripMost = 0;   // and bLog's line, and the furthest it's been pulled
+            bool                 tripSettled = false;              // and its displacement once it reached the palm
+            float                tripArrivedAt = -1;               // when the anchor got there
+            m::Vec3              tripBase{};
             // [Grab] fYankLookBackSeconds: each frame's speed of the hand in the room and the palm's velocity, the last few tenths of a
             // second, so a pull that's over as the grip opens still counts; and the fastest of the hold, for the log.
             struct Moment { float at = 0, speed = 0; m::Vec3 pull{}; };
@@ -954,7 +957,10 @@ namespace ngvr::grab
             // where its animation has it (PLANCK's GetBoneDisplacement: the held point on the body against the same point on the bone's
             // animated place) trips them: let go, knocked down, the foot given the hand's velocity as a yank's part is. Once each
             // fFootTripCooldownSeconds a one, started before the cost is asked, as PLANCK's is; with fewer than fFootTripActionPoints,
-            // nothing.
+            // nothing. HIGGS holds a part where the hand met it; here it's brought to the palm first (fKnockedPullUnitsPerSecond), up to
+            // fReachUnits and a limb's thickness, which isn't a pull: ftr6's take read 7.7 before any, from a palm 8.7 off. So nothing
+            // counts while it's on its way, and the pull is the change from where it is 0.1 s after the anchor gets there (the body
+            // was 0.1 units off the palm 0.04 s after, ftr6).
             if (s.grabFootTrip && !drag.tripBone.empty() && drag.standing && ref->IsActor() && !ref->IsDead(false) && static_cast<RE::Actor*>(ref.get())->knockState == 0) {
                 auto* const actor = static_cast<RE::Actor*>(ref.get());
                 m::Vec3 at;
@@ -967,8 +973,15 @@ namespace ngvr::grab
                     const m::Vec3 point = m::Add(origin, m::Mul(limb.r, pivot));
                     const planck::Vec axes[3]{ pv(m::Column(turn, 0)), pv(m::Column(turn, 1)), pv(m::Column(turn, 2)) };
                     const planck::Vec d = planck::BoneDisplacement(pv(point), pv(pivot), pv(at), axes);
-                    const float pulled = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+                    const float apart = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
                     const float now = Clock();
+                    if (!drag.easing && drag.tripArrivedAt < 0) drag.tripArrivedAt = now;
+                    if (!drag.tripSettled && drag.tripArrivedAt >= 0 && now - drag.tripArrivedAt >= 0.1f) {
+                        drag.tripSettled = true;
+                        drag.tripBase = { d.x, d.y, d.z };
+                    }
+                    const m::Vec3 change = drag.tripSettled ? m::Sub({ d.x, d.y, d.z }, drag.tripBase) : m::Vec3{};
+                    const float pulled = m::Length(change);
                     drag.tripMost = std::max(drag.tripMost, pulled);
                     if (s.grabLog && drag.tripSaidAt < 0) {
                         // The body's frame is taken for its bone's, as PLANCK's are: how far apart they are at the take.
@@ -978,8 +991,8 @@ namespace ngvr::grab
                             a_side, actor->GetFormID(), drag.tripBone, m::Length(m::Sub(origin, at)), m::Deg(std::acos(cosine)), m::Length(pivot));
                     }
                     if (s.grabLog && (drag.tripSaidAt < 0 || now - drag.tripSaidAt >= 0.25f)) {
-                        REX::INFO("grab: hand {} pulls {:08X}'s {} {:.1f} units ({:.1f} {:.1f} {:.1f}) from where its animation has it, the most {:.1f}; fFootTripUnits {:.0f} ([Grab] bFootTrip)",
-                            a_side, actor->GetFormID(), drag.tripBone, pulled, d.x, d.y, d.z, drag.tripMost, s.grabFootTripUnits);
+                        REX::INFO("grab: hand {} pulls {:08X}'s {} {:.1f} units ({:.1f} {:.1f} {:.1f}) since it reached the palm{}, the most {:.1f}; {:.1f} from where its animation has it; fFootTripUnits {:.0f} ([Grab] bFootTrip)",
+                            a_side, actor->GetFormID(), drag.tripBone, pulled, change.x, change.y, change.z, drag.tripSettled ? "" : " (on its way there)", drag.tripMost, apart, s.grabFootTripUnits);
                         drag.tripSaidAt = now;
                     }
                     if (planck::IsFootYank(pulled, s.grabFootTripUnits) && g_footTrips.Take(actor->GetFormID(), now, s.grabFootTripCooldownSeconds)) {
@@ -989,7 +1002,10 @@ namespace ngvr::grab
                         if (s.grabFootTripActionPoints > 0 && points < s.grabFootTripActionPoints) {
                             REX::INFO("grab: no foot trip on {:08X}: {:.1f} action points of the {:.0f} it takes ([Grab] fFootTripActionPoints)", actor->GetFormID(), points, s.grabFootTripActionPoints);
                         } else {
-                            if (s.grabFootTripActionPoints > 0 && me && avs && avs->actionPoints) me->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *avs->actionPoints, -s.grabFootTripActionPoints);
+                            if (s.grabFootTripActionPoints > 0 && me && avs && avs->actionPoints) {
+                                me->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *avs->actionPoints, -s.grabFootTripActionPoints);
+                                if (s.grabLog) REX::INFO("grab: a foot trip on {:08X} took action points from {:.1f} to {:.1f} ([Grab] fFootTripActionPoints {:.0f})", actor->GetFormID(), points, me->GetActorValue(*avs->actionPoints), s.grabFootTripActionPoints);
+                            }
                             const m::Vec3 hand = drag.palm.Velocity(s.grabYankSpeedSeconds);
                             const std::uint32_t held = drag.body;
                             const std::string bone = drag.tripBone;
