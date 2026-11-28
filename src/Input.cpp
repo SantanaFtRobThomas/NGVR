@@ -209,8 +209,11 @@ namespace ngvr
             // [Workshop] sSupplyLineControl: in bTwoModes the pad's RB, the workshop's RShoulder (SUPPLY LINE on a settler, TAG FOR SEARCH
             // on a piece), is on no control: the grip play gives it is the modes'. The off hand's lower button gave the pad's X there, the
             // game's SCRAP, as General's tap of the pointing hand's A does; its stick click is play's Sprint, which the workshop keeps
-            // (wss3: 1385 units in 3 s against 1070 walking). The user, 29 November: "pick an unbound button".
-            if (const auto rb = static_cast<workshop::SupplyControl>(s.workshopSupplyLineControl); rb != workshop::SupplyControl::None && two && !n.mouse) {
+            // (wss3: 1385 units in 3 s against 1070 walking). The user, 29 November: "pick an unbound button". Not in Carry: the bar offers
+            // SCRAP for what's taken up, which no other control sends there (the pointing hand's A is General's), and neither Supply Line
+            // nor Tag for Search has a use (wtg1).
+            if (const auto rb = static_cast<workshop::SupplyControl>(s.workshopSupplyLineControl);
+                rb != workshop::SupplyControl::None && two && !n.mouse && workshop::CurrentTwoMode() != workshop::TwoMode::Carry) {
                 const int off = 1 - n.pointing;
                 for (int i = 0; i < 12; ++i) {
                     const auto k = route::kKinds[i];
