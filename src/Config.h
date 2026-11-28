@@ -365,7 +365,9 @@ namespace ngvr
         float       meleeCooldownSeconds = 0.4f;  // before the same target can be struck again
         bool        meleeShove = false;           // [Melee] bShove: a bare hand fast into someone, no weapon drawn, staggers them (PLANCK)
         float       meleeShoveMetresPerSecond = 2.5f;
-        float       meleeShoveMagnitude = 0.35f;  // the game's staggerMagnitude
+        float       meleeShoveMagnitude = 0.35f;  // the game's staggerMagnitude, with iShoveStagger 0
+        bool        meleeShoveStaggerMirrored = true;   // bShoveStaggerMirrored: the way's sides swapped, as the game's stagger reads it
+        int         meleeShoveStagger = 2;        // iShoveStagger: the game's own stagger at this level, 1 small to 4 extra large; 0 = PLANCK's
         float       meleeShoveCooldownSeconds = 2.0f;
         float       meleeShoveActionPoints = 0;   // [Melee] fShoveActionPoints: what a shove costs (PLANCK's stamina 40); 0 none
         float       meleeHapticSeconds = 0.08f, meleeHapticStrength = 1.0f;

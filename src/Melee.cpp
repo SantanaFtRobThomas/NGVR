@@ -90,6 +90,34 @@ namespace ngvr::melee
         const auto g_start = std::chrono::steady_clock::now();
         float      Now() { return std::chrono::duration<float>(std::chrono::steady_clock::now() - g_start).count(); }
 
+        // [Melee] iShoveStagger: the game's own stagger, as its hits make one (ID 2230135, 0x140c92870 in 1.11.240). It takes a level, 1
+        // (small) to 4 (extra large), the action and a hit, which may be null. It refuses an actor staggered already (ActorState +0x134
+        // bit 9) or dead, sets staggerMagnitude in the graph and the high process (ID 2231846), performs the action, and marks the actor
+        // staggered. FO4's staggerMagnitude is that level: PLANCK's 0.35, Skyrim's share of 1, was less than the smallest, and the user's
+        // 28 Nov shoves "staggered" with the settler not moving. The way is set first, as the game's own from a hit's source (ID 2231138):
+        // the high process's (ID 2231844, which GetActorStaggerDirection reads), the graph's staggerDirection, and cHitReactionDir, the
+        // quarter it's from (direction times 4 plus a half, mod 4).
+        bool StaggerLikeGame(RE::Actor* a_target, int a_level, float a_direction, RE::BGSAction* a_action, bool& a_already)
+        {
+            static const bool there = callsite::CallsTo(2230135, 0xe8, 2231846) && callsite::CallsTo(2231138, 0xb7, 2231844);
+            if (static bool said = false; !there && !said) { said = true; REX::WARN("melee: the game's stagger isn't where expected; [Melee] iShoveStagger as 0"); }
+            auto* const process = a_target->currentProcess;
+            if (!there || !process || !process->high) return false;
+            const auto bits = [&] { return *reinterpret_cast<const std::uint32_t*>(reinterpret_cast<const std::uint8_t*>(a_target) + 0x134); };
+            a_already = (bits() >> 9) & 1;
+            if (a_already) return false;
+            using SetDirection_t = void(RE::AIProcess*, float);
+            static REL::Relocation<SetDirection_t*> setDirection{ REL::ID{ 2231844 } };
+            setDirection(process, a_direction);
+            auto* const holder = static_cast<RE::IAnimationGraphManagerHolder*>(a_target);
+            holder->SetGraphVariableFloat(RE::BSFixedString("staggerDirection"), a_direction);
+            holder->SetGraphVariableInt(RE::BSFixedString("cHitReactionDir"), static_cast<int>(a_direction * 4 + 0.5f) % 4);
+            using Stagger_t = void(RE::Actor*, std::int32_t, RE::BGSAction*, void*);
+            static REL::Relocation<Stagger_t*> stagger{ REL::ID{ 2230135 } };
+            stagger(a_target, a_level, a_action, nullptr);
+            return (bits() >> 9) & 1;
+        }
+
         // [Melee] bShove: PLANCK's StaggerActor and UpdateActorShove. The game's stagger takes staggerDirection, a share of a turn from
         // where the actor faces (0 and 1 back, 0.5 forward), and staggerMagnitude, then the race's ActionStaggerStart; a refusal tries
         // ActionBumpedInto. a_way: the hand's way, in the world.
@@ -100,14 +128,24 @@ namespace ngvr::melee
             const float turn = 2 * std::numbers::pi_v<float>;
             float rel = std::fmod(heading - a_target->data.angle.z, turn);
             if (rel < 0) rel += turn;
-            const float direction = rel / turn;
-            auto* const holder = static_cast<RE::IAnimationGraphManagerHolder*>(a_target);
-            holder->SetGraphVariableFloat(RE::BSFixedString("staggerMagnitude"), s.meleeShoveMagnitude);
-            holder->SetGraphVariableFloat(RE::BSFixedString("staggerDirection"), direction);
+            const float direction = std::min(rel / turn, 0.9999f);
             auto* const stagger = RE::TESForm::GetFormByEditorID<RE::BGSAction>(RE::BSFixedString("ActionStaggerStart"));
             auto* const bump = RE::TESForm::GetFormByEditorID<RE::BGSAction>(RE::BSFixedString("ActionBumpedInto"));
-            const bool staggered = stagger && a_target->PerformAction(stagger, nullptr);
-            const bool bumped = !staggered && bump && a_target->PerformAction(bump, RE::PlayerCharacter::GetSingleton());
+            bool staggered = false, already = false;
+            const bool likeGame = s.meleeShoveStagger > 0 && stagger;
+            if (likeGame) {
+                // bShoveStaggerMirrored: the game's stagger reads the way with its sides swapped. The raider facing south, pushed east
+                // from its west: 0.25 took it 73 units west (shs2), 0.75 74 east (shs5); pushed north from its front, 0 took it 74 north
+                // (shf0). So a turn the other way: 1 less the share.
+                const float way = s.meleeShoveStaggerMirrored && direction > 0 ? 1.0f - direction : direction;
+                staggered = StaggerLikeGame(a_target, s.meleeShoveStagger, std::min(way, 0.9999f), stagger, already);
+            } else {
+                auto* const holder = static_cast<RE::IAnimationGraphManagerHolder*>(a_target);
+                holder->SetGraphVariableFloat(RE::BSFixedString("staggerMagnitude"), s.meleeShoveMagnitude);
+                holder->SetGraphVariableFloat(RE::BSFixedString("staggerDirection"), direction);
+                staggered = stagger && a_target->PerformAction(stagger, nullptr);
+            }
+            const bool bumped = !staggered && !already && bump && a_target->PerformAction(bump, RE::PlayerCharacter::GetSingleton());
             if (staggered || bumped) aggression::Shoved(a_target);
             REX::INFO("melee: a shove on {:X} at {:.1f} m/s from heading {:.0f} deg, {:.2f} of a turn from its facing: {} ([Melee] bShove)", a_target->GetFormID(), a_speed / 70.0f,
                 heading * 180.0f / std::numbers::pi_v<float>, direction, staggered ? "staggered" : bumped ? "bumped, the stagger refused" : !stagger ? "no ActionStaggerStart" : "refused");
