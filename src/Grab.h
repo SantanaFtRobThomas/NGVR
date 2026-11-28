@@ -35,6 +35,8 @@ namespace ngvr::grab
 
     // This hand holds something now. On the game's update thread.
     bool Holding(int a_side);
+    // This hand holds a part of a body ([Grab] bBodies, bKnockedDown, bStanding). On the game's update thread.
+    bool Dragging(int a_side);
     // [Grab] bHeldHits: what this hand holds as a striking line in the game's world, in units, from its middle to its far side from the
     // palm, and its form id. On the game's update thread. False when it holds nothing, or is still pulling it in.
     bool HeldLine(int a_side, math::Vec3& a_from, math::Vec3& a_to, std::uint32_t& a_formId);

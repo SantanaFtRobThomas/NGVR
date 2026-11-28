@@ -26,6 +26,7 @@
 #include "Rays.h"
 #include "PlanckLogic.h"
 #include "SoftBody.h"
+#include "Melee.h"
 #include "Reload.h"
 #include "ReloadLogic.h"
 #include "ShapeLogic.h"
@@ -760,6 +761,7 @@ namespace ngvr::grab
                 physics::DropAnchor(a_world, drag.anchor);
             }
             REX::INFO("grab: hand {} let go of body {}: {}", a_side, drag.body, a_why);
+            if (const auto ref = drag.ref.get(); ref && ref->IsActor() && !ref->IsDead(false)) melee::LetGoOf(static_cast<RE::Actor*>(ref.get()));
             drag = {};
         }
 
@@ -2044,6 +2046,7 @@ namespace ngvr::grab
     }
 
     bool Holding(int a_side) { return g_held[a_side].Any(); }
+    bool Dragging(int a_side) { return a_side >= 0 && a_side <= 1 && g_drag[a_side].Any(); }
 
     bool HeldLine(int a_side, m::Vec3& a_from, m::Vec3& a_to, std::uint32_t& a_formId)
     {

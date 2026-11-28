@@ -13,6 +13,10 @@ namespace ngvr::softbody
     // Each frame, on the game thread.
     void Update();
 
+    // [Melee] bShove: why a_actor can't be shoved, or nothing. PLANCK's ShouldShoveActor here: a living human, ghoul or super mutant
+    // (not a child) on its feet, not in power armor, furniture, a paired animation, a kill move or interacting.
+    const char* WhyNotShoved(RE::Actor* a_actor);
+
     // [Grab] bStanding: a living actor's ragdoll is in the world now, its bodies moved by physics, by [Melee] bTouch or a blow, so a hand
     // can hold a part of it.
     bool Solid(RE::Actor* a_actor);

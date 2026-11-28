@@ -220,9 +220,9 @@ namespace ngvr::softbody
             return false;
         }
 
-        // Why an actor isn't to react, or nothing. Where its animation is locked (furniture, a paired animation, a kill move) the engine
-        // snaps it out of any ragdoll.
-        const char* WhyNot(RE::Actor* a_actor)
+        // Why a living actor isn't to be moved, or nothing: what the reaction and [Melee] bShove both ask. Where its animation is locked
+        // (furniture, a paired animation, a kill move) the engine snaps it out of any ragdoll.
+        const char* WhyNotLiving(RE::Actor* a_actor)
         {
             if (a_actor->IsDead(false) || a_actor->lifeState != static_cast<std::uint32_t>(RE::ACTOR_LIFE_STATE::kAlive)) return "it isn't alive";
             if (a_actor->knockState != 0) return "it's knocked down";
@@ -234,6 +234,13 @@ namespace ngvr::softbody
             if (a_actor->inSyncAnim && InRunningSync(a_actor)) return "it's in a paired animation";
             if (a_actor->interactingState != static_cast<RE::INTERACTING_STATE>(0)) return "it's interacting";
             if (a_actor->boolFlags.all(RE::Actor::BOOL_FLAGS::kIsInKillMove)) return "it's in a kill move";
+            return nullptr;
+        }
+
+        // Why an actor isn't to react, or nothing.
+        const char* WhyNot(RE::Actor* a_actor)
+        {
+            if (const char* const why = WhyNotLiving(a_actor)) return why;
             auto* const root = a_actor->Get3D();
             if (!root) return "it has no 3D";
             if (std::fabs(root->world.scale - 1.0f) > GetSettings().softBodySizeWithin) return "its skeleton is sized further from 1 than fSoftBodySizeWithin";
@@ -1262,6 +1269,13 @@ namespace ngvr::softbody
         a_actor->currentProcess->KnockExplosion(a_actor, player->data.location, s.grabYankKnock);
         std::erase_if(g_yanks, [&](const YankLeft& a_y) { return a_y.form == a_actor->GetFormID(); });
         g_yanks.push_back({ a_actor->GetFormID(), a_held, hand, Now() + 0.3f });
+    }
+
+    const char* WhyNotShoved(RE::Actor* a_actor)
+    {
+        if (!a_actor) return "nobody";
+        if (RE::PowerArmor::ActorInPowerArmor(*a_actor)) return "it's in power armor";
+        return WhyNotLiving(a_actor);
     }
 
     bool Solid(RE::Actor* a_actor)

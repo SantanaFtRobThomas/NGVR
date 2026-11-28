@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -66,7 +67,27 @@ namespace ngvr::melee
         m::Vec3   g_playerWas{};
         float     g_turnWas = 0;
         Cooldowns g_cooldowns;
-        Cooldowns g_shoves;   // [Melee] bShove's, by fShoveCooldownSeconds
+        Cooldowns g_shoves;   // [Melee] bShove's, by fShoveCooldownSeconds; a hand letting go of someone starts it too (LetGoOf)
+        Cooldowns g_shoveLogs;   // bLog's "no shove" lines, one a target each fShoveCooldownSeconds
+
+        // [Melee] bShove's speed: each hand's tip over the last kShoveWindowSeconds or a little more, its places carried along with the
+        // camera root and its turns. One frame's can be a step of a centimetre in a frame of a millisecond or two, which reads as metres a
+        // second: the harness's fake hand stepping without bHandDamping did it (swn0, 11.3 m/s from a hand moving at 0.2). The window
+        // slides, so a push is measured as it meets someone, not a window late (apc4 missed with a window that only ended every 1/30 s).
+        struct TipPlace
+        {
+            m::Vec3 at{};
+            float   age = 0;
+        };
+        std::deque<TipPlace> g_shoveTips[2];
+        m::Vec3              g_pivotWas{};   // the places are carried by the camera root's moves, so the speed is the hand's in the room, as
+        bool                 g_pivotHave = false;   // PLANCK's: the root's height jumped 8.5 units between frames in swn5, and shoved
+        constexpr float kShoveWindowSeconds = 1.0f / 30;
+        constexpr std::size_t kShoveTipsMost = 64;
+
+        // The cooldowns' clock: seconds since the plugin loaded.
+        const auto g_start = std::chrono::steady_clock::now();
+        float      Now() { return std::chrono::duration<float>(std::chrono::steady_clock::now() - g_start).count(); }
 
         // [Melee] bShove: PLANCK's StaggerActor and UpdateActorShove. The game's stagger takes staggerDirection, a share of a turn from
         // where the actor faces (0 and 1 back, 0.5 forward), and staggerMagnitude, then the race's ActionStaggerStart; a refusal tries
@@ -447,6 +468,12 @@ namespace ngvr::melee
 
     float DamageScaleNow() { return g_scale; }
 
+    void LetGoOf(RE::Actor* a_actor)
+    {
+        const auto& s = GetSettings();
+        if (a_actor && s.meleeShove) g_shoves.Take(a_actor->GetFormID(), Now(), s.meleeShoveCooldownSeconds);
+    }
+
     bool TriggerWeaponOut() { return g_triggerWeapon; }
 
     namespace
@@ -542,7 +569,7 @@ namespace ngvr::melee
     {
         const auto& s = GetSettings();
         auto* const me = RE::PlayerCharacter::GetSingleton();
-        const auto reset = [] { g_strikers[0].have = g_strikers[1].have = g_heldStrikers[0].have = g_heldStrikers[1].have = g_heldCarried[0].have = g_heldCarried[1].have = g_heldInHandSet[0] = g_heldInHandSet[1] = false; };
+        const auto reset = [] { g_shoveTips[0].clear(); g_shoveTips[1].clear(); g_pivotHave = false; g_strikers[0].have = g_strikers[1].have = g_heldStrikers[0].have = g_heldStrikers[1].have = g_heldCarried[0].have = g_heldCarried[1].have = g_heldInHandSet[0] = g_heldInHandSet[1] = false; };
         // A throwable in the hand ([Throw]): the swing is a throw, and the gun's out of sight, so neither hand strikes.
         {
             // [Melee] sTriggerWeapons: read here, on the game's thread, for the input's (TriggerWeaponOut).
@@ -568,10 +595,9 @@ namespace ngvr::melee
         if (!weaponHits && !shoves) g_strikers[0].have = g_strikers[1].have = false;
 
         static auto s_last = std::chrono::steady_clock::now();
-        static const auto s_start = s_last;
         const auto clock = std::chrono::steady_clock::now();
         const float dt = std::chrono::duration<float>(clock - s_last).count();
-        const float now = std::chrono::duration<float>(clock - s_start).count();
+        const float now = std::chrono::duration<float>(clock - g_start).count();
         s_last = clock;
 
         if (g_limbWatch.form && now >= g_limbWatch.at) {
@@ -593,6 +619,9 @@ namespace ngvr::melee
         if (!root) { reset(); return; }
         // With [Physics] bHandsAtView the segments are on the headset's root, which a turn takes them round, not the game's (hands::ViewShift).
         const m::Vec3 pivot = m::Add({ root->world.translate.x, root->world.translate.y, root->world.translate.z }, hands::ViewShift());
+        const m::Vec3 rootMoved = g_pivotHave ? m::Sub(pivot, g_pivotWas) : m::Vec3{};
+        g_pivotWas = pivot;
+        g_pivotHave = true;
 
         // What's striking: what's in the right hand, a gun if bashing is allowed, or both fists if nothing is.
         Segment now_[2];
@@ -606,7 +635,7 @@ namespace ngvr::melee
                 fists = shoving = true;
                 for (int i = 0; i < 2; ++i) {
                     hands::Xform hand;
-                    if (!hands::WorldHand(i, hand) || grab::Holding(i)) continue;
+                    if (!hands::WorldHand(i, hand) || grab::Holding(i) || grab::Dragging(i)) continue;   // a hand that holds a thing or a body
                     on[i] = true;
                     now_[i] = { hand.t, hands::Apply(hand, { s.physicsHandLength, 0, 0 }) };
                 }
@@ -684,14 +713,27 @@ namespace ngvr::melee
         const float slowest = s.meleeSlowestMetres * 70.0f, fastest = s.meleeFastestMetres * 70.0f;
         for (int i = 0; i < 2; ++i) {
             auto& striker = g_strikers[i];
-            if (!on[i] || (i == 1 && hands::BladeStuck())) { striker.have = false; continue; }   // [Melee] bStab: a stuck blade strikes nothing
+            auto& tips = g_shoveTips[i];
+            if (!on[i] || (i == 1 && hands::BladeStuck())) { striker.have = false; tips.clear(); continue; }   // [Melee] bStab: a stuck blade strikes nothing
+            float shoveSpeed = 0;
+            if (!shoving) tips.clear();
+            else {
+                for (auto& tip : tips) {
+                    tip.at = Carried({ tip.at, tip.at }, rootMoved, pivot, turned).b;
+                    tip.age += dt;
+                }
+                while (tips.size() >= 2 && tips[1].age >= kShoveWindowSeconds) tips.pop_front();   // the oldest is the one just past the window
+                if (!tips.empty()) shoveSpeed = m::Length(m::Sub(now_[i].b, tips.front().at)) / std::max(tips.front().age, kShoveWindowSeconds);
+                tips.push_back({ now_[i].b, 0 });
+                if (tips.size() > kShoveTipsMost) tips.pop_front();
+            }
             const Segment was = striker.was;
             const bool had = striker.have;
             striker.was = now_[i];
             striker.have = true;
             if (!had) continue;
             const Segment carried = Carried(was, moved, pivot, turned);
-            const float speed = TipSpeed(carried, now_[i], dt);
+            const float speed = shoving ? shoveSpeed : TipSpeed(carried, now_[i], dt);
             if (speed < (shoving ? s.meleeShoveMetresPerSecond * 70.0f : slowest)) continue;
 
             const Segment lines[] = { { Along(carried, 1), Along(now_[i], 1) }, { Along(carried, 0.6f), Along(now_[i], 0.6f) }, now_[i] };
@@ -704,10 +746,12 @@ namespace ngvr::melee
                 }
                 if (!target) continue;
                 if (shoving) {
-                    // PLANCK's ShouldShoveActor: not one too big to move (here, one in power armor) nor a child (Fallout4.esm's ActorTypeChild).
-                    constexpr RE::TESFormID kChild = 0x001157E8;
-                    const bool shovable = target->knockState == 0 && !RE::PowerArmor::ActorInPowerArmor(*target) && !(target->race && target->race->HasKeywordID(kChild));
-                    if (shovable && g_shoves.Take(target->GetFormID(), now, s.meleeShoveCooldownSeconds)) {
+                    // PLANCK's ShouldShoveActor (softbody::WhyNotShoved): a living human, ghoul or super mutant on its feet, not a child, not
+                    // in power armor or furniture.
+                    const char* const why = softbody::WhyNotShoved(target);
+                    if (why && s.meleeLog && g_shoveLogs.Take(target->GetFormID(), now, s.meleeShoveCooldownSeconds))
+                        REX::INFO("melee: no shove on {:X}: {}", target->GetFormID(), why);
+                    if (!why && g_shoves.Take(target->GetFormID(), now, s.meleeShoveCooldownSeconds)) {
                         // [Melee] fShoveActionPoints: PLANCK's shoveStaminaCost; short of it, the hand meets them and nothing more.
                         auto* const avs = RE::ActorValue::GetSingleton();
                         const float points = avs && avs->actionPoints ? me->GetActorValue(*avs->actionPoints) : 0;

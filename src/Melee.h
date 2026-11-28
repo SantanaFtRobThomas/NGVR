@@ -6,6 +6,10 @@ namespace ngvr::melee
     // Each frame, on the game's update thread.
     void Update();
 
+    // [Melee] bShove: a hand has let go of a_actor, so it isn't shoved for fShoveCooldownSeconds (PLANCK stamps the let-go as a shove).
+    // The game's update thread, as Update.
+    void LetGoOf(RE::Actor* a_actor);
+
     // Stops the game's own melee hit, whose reach and cone have nothing to do with where your hand went. Call when the game's data is ready.
     void InstallHooks();
 
