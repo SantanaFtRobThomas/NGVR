@@ -66,6 +66,29 @@ namespace ngvr::melee
         m::Vec3   g_playerWas{};
         float     g_turnWas = 0;
         Cooldowns g_cooldowns;
+        Cooldowns g_shoves;   // [Melee] bShove's, by fShoveCooldownSeconds
+
+        // [Melee] bShove: PLANCK's StaggerActor and UpdateActorShove. The game's stagger takes staggerDirection, a share of a turn from
+        // where the actor faces (0 and 1 back, 0.5 forward), and staggerMagnitude, then the race's ActionStaggerStart; a refusal tries
+        // ActionBumpedInto. a_way: the hand's way, in the world.
+        void Shove(RE::Actor* a_target, const m::Vec3& a_way, float a_speed)
+        {
+            const auto& s = GetSettings();
+            const float heading = std::atan2(-a_way.x, -a_way.y);   // the way it's pushed from, as a heading (0 north, clockwise)
+            const float turn = 2 * std::numbers::pi_v<float>;
+            float rel = std::fmod(heading - a_target->data.angle.z, turn);
+            if (rel < 0) rel += turn;
+            const float direction = rel / turn;
+            auto* const holder = static_cast<RE::IAnimationGraphManagerHolder*>(a_target);
+            holder->SetGraphVariableFloat(RE::BSFixedString("staggerMagnitude"), s.meleeShoveMagnitude);
+            holder->SetGraphVariableFloat(RE::BSFixedString("staggerDirection"), direction);
+            auto* const stagger = RE::TESForm::GetFormByEditorID<RE::BGSAction>(RE::BSFixedString("ActionStaggerStart"));
+            auto* const bump = RE::TESForm::GetFormByEditorID<RE::BGSAction>(RE::BSFixedString("ActionBumpedInto"));
+            const bool staggered = stagger && a_target->PerformAction(stagger, nullptr);
+            const bool bumped = !staggered && bump && a_target->PerformAction(bump, RE::PlayerCharacter::GetSingleton());
+            REX::INFO("melee: a shove on {:X} at {:.1f} m/s from heading {:.0f} deg, {:.2f} of a turn from its facing: {} ([Melee] bShove)", a_target->GetFormID(), a_speed / 70.0f,
+                heading * 180.0f / std::numbers::pi_v<float>, direction, staggered ? "staggered" : bumped ? "bumped, the stagger refused" : !stagger ? "no ActionStaggerStart" : "refused");
+        }
         float     g_scale = 1;     // during LandBlow
         bool      g_power = false; // during LandBlow: [Melee] bTriggerPowerAttack, the striking hand's trigger held
         float     g_damage = 0;    // the last blow's, as LandBlow made it
@@ -539,8 +562,10 @@ namespace ngvr::melee
         // [Grab] bHeldHits: what a hand holds strikes too, with or without a weapon out.
         const bool heldHits = s.grabHeldHits && !g_gameLoading && me && !throwing::Active() && (grab::Holding(0) || grab::Holding(1));
         const bool weaponHits = s.meleeEnabled && !g_gameLoading && me && me->GetWeaponMagicDrawn() && !throwing::Active();
-        if (!weaponHits && !heldHits) { reset(); return; }
-        if (!weaponHits) g_strikers[0].have = g_strikers[1].have = false;
+        // [Melee] bShove: with no weapon drawn, a bare hand moving fast into someone shoves them (PLANCK's disableShoveWhileWeaponsDrawn).
+        const bool shoves = s.meleeShove && s.meleeEnabled && !g_gameLoading && me && !me->GetWeaponMagicDrawn() && !throwing::Active();
+        if (!weaponHits && !heldHits && !shoves) { reset(); return; }
+        if (!weaponHits && !shoves) g_strikers[0].have = g_strikers[1].have = false;
 
         static auto s_last = std::chrono::steady_clock::now();
         static const auto s_start = s_last;
@@ -573,9 +598,19 @@ namespace ngvr::melee
         Segment now_[2];
         bool    on[2]{};
         bool    fists = false;   // the strikers are bare fists, each its own hand's
+        bool    shoving = false; // [Melee] bShove: bare hands with no weapon drawn, which shove
         hands::Xform frame;
         hands::WeaponLine line;
         if (!weaponHits) {
+            if (shoves) {
+                fists = shoving = true;
+                for (int i = 0; i < 2; ++i) {
+                    hands::Xform hand;
+                    if (!hands::WorldHand(i, hand) || grab::Holding(i)) continue;
+                    on[i] = true;
+                    now_[i] = { hand.t, hands::Apply(hand, { s.physicsHandLength, 0, 0 }) };
+                }
+            }
         } else if (hands::WorldWeapon(frame, line)) {
             if (!hands::GunOut() || s.meleeGunBash) {
                 on[1] = true;
@@ -657,7 +692,7 @@ namespace ngvr::melee
             if (!had) continue;
             const Segment carried = Carried(was, moved, pivot, turned);
             const float speed = TipSpeed(carried, now_[i], dt);
-            if (speed < slowest) continue;
+            if (speed < (shoving ? s.meleeShoveMetresPerSecond * 70.0f : slowest)) continue;
 
             const Segment lines[] = { { Along(carried, 1), Along(now_[i], 1) }, { Along(carried, 0.6f), Along(now_[i], 0.6f) }, now_[i] };
             for (const Segment& ray : lines) {
@@ -668,6 +703,24 @@ namespace ngvr::melee
                         hit.object ? hit.object->name.c_str() : "nothing", target ? " on someone" : "");
                 }
                 if (!target) continue;
+                if (shoving) {
+                    // PLANCK's ShouldShoveActor: not one too big to move (here, one in power armor) nor a child (Fallout4.esm's ActorTypeChild).
+                    constexpr RE::TESFormID kChild = 0x001157E8;
+                    const bool shovable = target->knockState == 0 && !RE::PowerArmor::ActorInPowerArmor(*target) && !(target->race && target->race->HasKeywordID(kChild));
+                    if (shovable && g_shoves.Take(target->GetFormID(), now, s.meleeShoveCooldownSeconds)) {
+                        // [Melee] fShoveActionPoints: PLANCK's shoveStaminaCost; short of it, the hand meets them and nothing more.
+                        auto* const avs = RE::ActorValue::GetSingleton();
+                        const float points = avs && avs->actionPoints ? me->GetActorValue(*avs->actionPoints) : 0;
+                        if (s.meleeShoveActionPoints > 0 && points < s.meleeShoveActionPoints) {
+                            REX::INFO("melee: no shove on {:X}: {:.1f} action points of the {:.1f} it takes ([Melee] fShoveActionPoints)", target->GetFormID(), points, s.meleeShoveActionPoints);
+                        } else {
+                            if (s.meleeShoveActionPoints > 0) me->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *avs->actionPoints, -s.meleeShoveActionPoints);
+                            Shove(target, m::Sub(now_[i].b, carried.b), speed);
+                        }
+                        if (auto* const headset = GetHeadset()) headset->Haptic(i, s.meleeHapticSeconds, s.meleeHapticStrength * 0.5f);
+                    }
+                    break;
+                }
                 if (i == 1 && g_clearUntil >= 0 && target->GetFormID() == g_stuckIn) {   // [Melee] bStab: still coming out of them
                     if (s.meleeLog) REX::INFO("melee: no blow on {:X}: the blade's coming out of them", target->GetFormID());
                     continue;

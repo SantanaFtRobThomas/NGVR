@@ -362,6 +362,11 @@ namespace ngvr
         float       meleeDamageAtSlowest = 0.5f;  // of the game's damage
         float       meleeDamageAtFastest = 1.25f;
         float       meleeCooldownSeconds = 0.4f;  // before the same target can be struck again
+        bool        meleeShove = false;           // [Melee] bShove: a bare hand fast into someone, no weapon drawn, staggers them (PLANCK)
+        float       meleeShoveMetresPerSecond = 2.5f;
+        float       meleeShoveMagnitude = 0.35f;  // the game's staggerMagnitude
+        float       meleeShoveCooldownSeconds = 2.0f;
+        float       meleeShoveActionPoints = 0;   // [Melee] fShoveActionPoints: what a shove costs (PLANCK's stamina 40); 0 none
         float       meleeHapticSeconds = 0.08f, meleeHapticStrength = 1.0f;
         bool        meleeImpactAtContact = true;  // tell the game where and which way it landed
         bool        meleeLimbAtContact = false;   // [Melee] bLimbAtContact: the game picks the limb along the swing, through the contact
