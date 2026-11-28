@@ -291,6 +291,7 @@ namespace ngvr::grab
             m::Vec3             palm;            // the palm last frame, Havok's metres, for the throw's spin
             float               tooFarFor = 0;
             bool                pulling = false;
+            bool                catching = false;   // the pull is iPullMode 3's catch, the last stretch in fPullCatchSeconds
             float               pullLeft = 0;
             bool                arc = false;     // pulled by a flick (iPullMode 2): along an arc from where it was, in Havok's metres
             m::Vec3             arcFrom;
@@ -1366,6 +1367,7 @@ namespace ngvr::grab
             const auto* const motion = MotionOf(a_world, body);
             if (a_what.pulled) {
                 held.pulling = true;
+                held.catching = a_inSeconds > 0;
                 held.pullLeft = s.grabPullSeconds;
                 const m::Vec3 inside = m::Mul(m::Transpose(thing.r), m::Sub(CentreOf(motion), thing.t));
                 held.palmAt = { s.grabPalm * kHavokPerUnit, 0, 0 };
@@ -1989,6 +1991,10 @@ namespace ngvr::grab
                     const float share = higgs::ThrowSpinShare(turn, across, s.grabThrowSpinScale, s.grabThrowSpinMost);
                     spin = m::Scale(held.spin, share);
                     if (s.grabLog) REX::INFO("grab: hand {} throws body {} with {:.2f} rad/s of its {:.2f}, its centre of mass {:.2f} m off the axis", a_side, held.body, turn * share, turn, across);
+                } else if (a_throw && held.catching && s.grabPullCatchLetDrops) {
+                    // bPullCatchLetDrops: let go in the catch's last stretch, it goes as the player does, and drops beside them. The 28 Nov
+                    // play: a pipe pistol caught 61 units off came at 715 a second, the grip opened 0.04 s later, and it flew on past.
+                    if (g_player.Known()) v = m::Scale(g_player.velocity, kHavokPerUnit);
                 } else if (a_throw && s.grabPullLetKeeps) {
                     // bPullLetKeepsSpeed: let go on its way to the hand, it goes on as it was going.
                     const auto* const motion = MotionOf(a_world, *BodyOf(a_world, held.body));
@@ -2127,7 +2133,8 @@ namespace ngvr::grab
             // Heavy things lag: less of the top speed, and less of the turn each frame. A pull keeps its own speed, or a heavy one would run out of time.
             const float share = held.pulling ? 1.0f : HeavyShare(MassOf(MotionOf(a_world, body)), s.grabLightKg, s.grabHeavyLeast);
             // bKeepUpWithPlayer: the top speed is how fast it goes beside the player, not over the ground. Not for a pull.
-            const bool keepUp = s.grabKeepUp && !held.pulling && g_player.Known();
+            // bPullKeepsUp: a pull that isn't an arc, too: its speed is beside the player, so it arrives while they run.
+            const bool keepUp = ((s.grabKeepUp && !held.pulling) || (s.grabPullKeepsUp && held.pulling && !arcing)) && g_player.Known();
             // bLeadWithPlayer: the player's own velocity on top, so it moves with the player in the step that moves the player, not a step
             // behind; toward the hand at no more than the top speed beside the player, as bKeepUpWithPlayer has it.
             const bool lead = s.grabLead && !held.pulling && g_player.Known();
