@@ -1565,17 +1565,18 @@ namespace ngvr::grab
         }
 
         // [Grab] bThrownHurts: whom a landing the ray didn't name struck. The ray goes from the thing's centre, and a typewriter strikes a
-        // capsule with a corner its centre passes by (trs2: the raider pushed 57 units back, no landing on him). Someone living whose
-        // upright body the thing's centre is within its size of, and whom its change of way across the ground points away from, at least
-        // as much across as up: the floor by someone's feet turns a thing more up than across (trf2: 1.33 across, 1.10 up, the thing
-        // against the raider's legs).
+        // capsule with a corner its centre passes by (trs2: the raider pushed 57 units back, no landing on him), or meets the head
+        // (lpt5: at z 122, its way changed 0.93 across and 0.92 up). Someone living whose upright body the thing's centre is within its
+        // size of, and whom its change of way across the ground points away from. Low by their feet, at least as much across as up: the
+        // floor turns a thing more up than across (trf2: 1.33 across, 1.10 up, the thing against the raider's legs).
         RE::NiPointer<RE::Actor> Struck(RE::PlayerCharacter* a_me, const Landing& a_l, const m::Vec3& a_v, const m::Vec3& a_at)
         {
             constexpr float kRadius = 35, kHeight = 180;   // units: a capsule a little wider than a person's, a super mutant's height
+            constexpr float kLow = 15, kLeastAcross = 0.3f;  // units over its size above their feet; m/s across, for a way to point
             auto* const lists = RE::ProcessLists::GetSingleton();
             const m::Vec3 change = m::Sub(a_v, a_l.v);
             const float across = std::hypot(change.x, change.y);
-            if (!lists || across < GetSettings().grabLandChange || across < change.z) return {};
+            if (!lists || across < kLeastAcross) return {};
             RE::NiPointer<RE::Actor> best;
             float nearest = 1e9f;
             for (const auto& h : lists->highActorHandles) {
@@ -1584,6 +1585,7 @@ namespace ngvr::grab
                 const auto& p = a->data.location;
                 const float dx = a_at.x - p.x, dy = a_at.y - p.y, flat = std::hypot(dx, dy);
                 if (flat > a_l.size + kRadius || a_at.z < p.z - 10 || a_at.z > p.z + kHeight) continue;
+                if (a_at.z < p.z + a_l.size + kLow && across < change.z) continue;
                 if (flat > 1 && (change.x * dx + change.y * dy) < 0.3f * across * flat) continue;
                 if (flat < nearest) { nearest = flat; best = a; }
             }
