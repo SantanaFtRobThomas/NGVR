@@ -2066,14 +2066,21 @@ namespace ngvr::grab
                 } else if (a_throw && !held.pulling) {
                     // [Grab] bThrowLikeGrenades: [Throw] fStrength, the grenades' multiplier, in place of fThrowScale. bThrowEased: less of it
                     // below [Throw] fFullSpeed, as a grenade's (0.1 of it at rest), so a gentle let-go isn't three times the hand's speed.
+                    // bThrowFromPlayer: the multiplier on the hand's speed beside the player's, the player's own added back as it is, so a
+                    // thing let go running isn't thrown at three times the run.
                     const m::Vec3 moving = held.recent.Velocity(s.grabThrowSeconds);
+                    const m::Vec3 base = s.grabThrowLikeGrenades && s.grabThrowFromPlayer && g_player.Known() ? m::Scale(g_player.velocity, kHavokPerUnit) : m::Vec3{};
+                    const m::Vec3 own = m::Sub(moving, base);
                     float scale = s.grabThrowScale;
                     if (s.grabThrowLikeGrenades) {
                         scale = s.throwStrength;
-                        if (s.grabThrowEased) scale *= throwing::Ease(m::Length(moving), s.throwFullSpeed);
-                        if (s.grabLog) REX::INFO("grab: hand {} lets body {} go at {:.2f} m/s, times {:.2f} ([Grab] bThrowLikeGrenades, bThrowEased {})", a_side, held.body, m::Length(moving), scale, s.grabThrowEased);
+                        if (s.grabThrowEased) scale *= throwing::Ease(m::Length(own), s.throwFullSpeed);
+                        if (s.grabLog)
+                            REX::INFO("grab: hand {} lets body {} go at {:.2f} m/s, {:.2f} of it beside the player's {:.2f}, that times {:.2f} ([Grab] bThrowLikeGrenades, "
+                                      "bThrowEased {}, bThrowFromPlayer {})",
+                                a_side, held.body, m::Length(moving), m::Length(own), m::Length(base), scale, s.grabThrowEased, s.grabThrowFromPlayer);
                     }
-                    v = ThrowOf(moving, scale, s.grabThrowMost * kHavokPerUnit);
+                    v = ThrowOf(m::Add(base, m::Scale(own, scale)), 1.0f, s.grabThrowMost * kHavokPerUnit);
                     // HIGGS's spin (row 13): a share of it, cut so the centre of mass goes round the palm no faster than fThrowSpinMost.
                     const float turn = m::Length(held.spin);
                     float across = 0;
