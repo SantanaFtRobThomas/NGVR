@@ -28,6 +28,7 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <mutex>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -147,9 +148,18 @@ namespace ngvr::melee
             }
             const bool bumped = !staggered && !already && bump && a_target->PerformAction(bump, RE::PlayerCharacter::GetSingleton());
             if (staggered || bumped) aggression::Shoved(a_target);
-            REX::INFO("melee: a shove on {:X} at {:.1f} m/s from heading {:.0f} deg, {:.2f} of a turn from its facing: {} ([Melee] bShove)", a_target->GetFormID(), a_speed / 70.0f,
-                heading * 180.0f / std::numbers::pi_v<float>, direction, staggered ? "staggered" : bumped ? "bumped, the stagger refused" : !stagger ? "no ActionStaggerStart" : "refused");
+            if (staggered || bumped) PainGrunt(a_target, "shoved");
+            REX::INFO("melee: a shove on {:X} at {:.1f} m/s from heading {:.0f} deg, {:.2f} of a turn from its facing: {}{} ([Melee] bShove)", a_target->GetFormID(), a_speed / 70.0f,
+                heading * 180.0f / std::numbers::pi_v<float>, direction,
+                staggered ? "staggered" : already ? "staggered already" : bumped ? "bumped, the stagger refused" : !stagger ? "no ActionStaggerStart" : "refused",
+                likeGame ? std::format(", the game's stagger at level {} (iShoveStagger)", s.meleeShoveStagger) : std::format(", magnitude {:.2f} (fShoveMagnitude)", s.meleeShoveMagnitude));
         }
+        // [Melee] bPainGrunts: one a target each fPainGruntCooldownSeconds, from any thread that calls PainGrunt.
+        std::mutex g_gruntMutex;
+        Cooldowns  g_grunts;
+        struct Said { std::uint32_t id = 0; float at = 0; };
+        std::vector<Said> g_saidLog;   // with bLog: each grunt's speaker is looked at again 0.5 s later, while its line plays
+
         float     g_scale = 1;     // during LandBlow
         bool      g_power = false; // during LandBlow: [Melee] bTriggerPowerAttack, the striking hand's trigger held
         float     g_damage = 0;    // the last blow's, as LandBlow made it
@@ -609,6 +619,15 @@ namespace ngvr::melee
     {
         const auto& s = GetSettings();
         auto* const me = RE::PlayerCharacter::GetSingleton();
+        {
+            std::scoped_lock lock(g_gruntMutex);
+            for (auto it = g_saidLog.begin(); it != g_saidLog.end();) {
+                if (Now() - it->at < 0.5f) { ++it; continue; }
+                auto* const who = RE::TESForm::GetFormByID<RE::Actor>(it->id);
+                REX::INFO("melee: {:08X} 0.5 s after its grunt: {} ([Melee] bPainGrunts)", it->id, !who ? "gone" : who->IsTalking() ? "talking" : "not talking");
+                it = g_saidLog.erase(it);
+            }
+        }
         const auto reset = [] { g_shoveTips[0].clear(); g_shoveTips[1].clear(); g_pivotHave = false; g_strikers[0].have = g_strikers[1].have = g_heldStrikers[0].have = g_heldStrikers[1].have = g_heldCarried[0].have = g_heldCarried[1].have = g_heldInHandSet[0] = g_heldInHandSet[1] = false; };
         // A throwable in the hand ([Throw]): the swing is a throw, and the gun's out of sight, so neither hand strikes.
         {
@@ -931,5 +950,70 @@ namespace ngvr::melee
             REX::WARN("melee: the limb finder's eye call isn't as expected, so bLimbAtContact does nothing");
         }
         REX::INFO("melee: hooks on{}", failed ? std::format(", {} of them not", failed) : std::string{});
+    }
+
+    namespace
+    {
+        // sPainTopics' topic for a_actor: its race's entry (the race's editor ID, a colon, the topic's form ID in hex), or the first
+        // entry with no race. 0 for none.
+        std::uint32_t PainTopicOf(RE::Actor* a_actor, std::string_view a_list)
+        {
+            const char* const race = a_actor->race ? a_actor->race->formEditorID.c_str() : "";   // a race keeps its editor ID
+            std::uint32_t fallback = 0;
+            for (std::size_t at = 0; at <= a_list.size();) {
+                const std::size_t comma = std::min(a_list.find(',', at), a_list.size());
+                std::string_view one = a_list.substr(at, comma - at);
+                at = comma + 1;
+                while (!one.empty() && one.front() == ' ') one.remove_prefix(1);
+                while (!one.empty() && one.back() == ' ') one.remove_suffix(1);
+                if (one.empty()) continue;
+                const std::size_t colon = one.find(':');
+                const std::string_view id = colon == std::string_view::npos ? one : one.substr(colon + 1);
+                std::uint32_t form = 0;
+                for (const char c : id) {
+                    const int v = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+                    if (v < 0) { form = 0; break; }
+                    form = form * 16 + static_cast<std::uint32_t>(v);
+                }
+                if (colon == std::string_view::npos) { if (!fallback) fallback = form; continue; }
+                if (race && _strnicmp(race, one.data(), colon) == 0 && race[colon] == 0) return form;
+            }
+            return fallback;
+        }
+    }
+
+    // [Melee] bPainGrunts: the one handled says its race's Hit topic, as a hit makes it: the game's ObjectReference.Say (its native,
+    // ID 2253528, jumps to ID 2254291 with the speaker, the topic, null, whom it speaks as, a target and whether in the player's head).
+    // The 28 Nov answer to "shoves and holds say nothing": "Pain grunts". Fallout4.esm's DialogueGeneric Hit topic (219CC) has six
+    // lines with no conditions, each voiced by the generic voice types; the super mutants' and the feral ghouls' are their own.
+    void PainGrunt(RE::Actor* a_actor, const char* a_why)
+    {
+        const auto& s = GetSettings();
+        if (!s.meleePainGrunts || !a_actor || a_actor->IsDead(false) || a_actor->IsPlayerRef()) return;
+        static const bool there = callsite::CallsTo(2253528, 0x2c, 2254291, 0xE9);
+        if (static bool said = false; !there && !said) { said = true; REX::WARN("melee: the game's Say isn't where expected; no pain grunts ([Melee] bPainGrunts)"); }
+        if (!there) return;
+        {
+            std::scoped_lock lock(g_gruntMutex);
+            if (!g_grunts.Take(a_actor->GetFormID(), Now(), s.meleePainGruntCooldownSeconds)) return;
+        }
+        const std::uint32_t id = PainTopicOf(a_actor, s.meleePainTopics);
+        if (s.meleeLog) REX::INFO("melee: {:08X}'s race '{}': sPainTopics gives {:08X}", a_actor->GetFormID(), a_actor->race ? a_actor->race->formEditorID.c_str() : "", id);
+        auto* const form = id ? RE::TESForm::GetFormByID(id) : nullptr;
+        auto* const topic = form && form->GetFormType() == RE::ENUM_FORM_ID::kDIAL ? static_cast<RE::TESTopic*>(form) : nullptr;
+        if (!topic) {
+            if (s.meleeLog) REX::INFO("melee: {:08X} {}, but sPainTopics has no topic for its race '{}' ({:08X} isn't one)", a_actor->GetFormID(), a_why,
+                a_actor->race ? a_actor->race->formEditorID.c_str() : "", id);
+            return;
+        }
+        using Say_t = void(RE::TESObjectREFR*, RE::TESTopic*, void*, RE::Actor*, RE::TESObjectREFR*, bool);
+        static REL::Relocation<Say_t*> say{ REL::ID{ 2254291 } };
+        const bool before = a_actor->IsTalking();
+        say(a_actor, topic, nullptr, nullptr, nullptr, false);
+        REX::INFO("melee: {:08X} {}: says {:08X} ([Melee] bPainGrunts), talking {} then {}", a_actor->GetFormID(), a_why, id, before, a_actor->IsTalking());
+        if (s.meleeLog) {
+            std::scoped_lock lock(g_gruntMutex);
+            g_saidLog.push_back({ a_actor->GetFormID(), Now() });
+        }
     }
 }

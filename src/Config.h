@@ -366,6 +366,9 @@ namespace ngvr
         bool        meleeShove = false;           // [Melee] bShove: a bare hand fast into someone, no weapon drawn, staggers them (PLANCK)
         float       meleeShoveMetresPerSecond = 2.5f;
         float       meleeShoveMagnitude = 0.35f;  // the game's staggerMagnitude, with iShoveStagger 0
+        bool        meleePainGrunts = false;      // bPainGrunts: a shove, a hold's take and aggression's bump make the one handled grunt
+        float       meleePainGruntCooldownSeconds = 2;   // fPainGruntCooldownSeconds
+        std::string meleePainTopics = "219CC,SuperMutantRace:6DFC5,FeralGhoulRace:A02C4,FeralGhoulGlowingRace:A02C4";   // sPainTopics
         bool        meleeShoveStaggerMirrored = true;   // bShoveStaggerMirrored: the way's sides swapped, as the game's stagger reads it
         int         meleeShoveStagger = 2;        // iShoveStagger: the game's own stagger at this level, 1 small to 4 extra large; 0 = PLANCK's
         float       meleeShoveCooldownSeconds = 2.0f;

@@ -423,6 +423,9 @@ namespace ngvr
             s.meleeShoveMagnitude = std::clamp(r.getFloat("Melee", "fShoveMagnitude", s.meleeShoveMagnitude), 0.0f, 1.0f);
             s.meleeShoveStagger = std::clamp(r.getInt("Melee", "iShoveStagger", s.meleeShoveStagger), 0, 4);
             s.meleeShoveStaggerMirrored = r.getBool("Melee", "bShoveStaggerMirrored", s.meleeShoveStaggerMirrored);
+            s.meleePainGrunts = r.getBool("Melee", "bPainGrunts", s.meleePainGrunts);
+            s.meleePainGruntCooldownSeconds = std::clamp(r.getFloat("Melee", "fPainGruntCooldownSeconds", s.meleePainGruntCooldownSeconds), 0.0f, 600.0f);
+            s.meleePainTopics = r.getString("Melee", "sPainTopics", s.meleePainTopics);
             s.meleeShoveCooldownSeconds = std::clamp(r.getFloat("Melee", "fShoveCooldownSeconds", s.meleeShoveCooldownSeconds), 0.0f, 60.0f);
             s.meleeShoveActionPoints = std::clamp(r.getFloat("Melee", "fShoveActionPoints", s.meleeShoveActionPoints), 0.0f, 200.0f);
             s.meleeHapticSeconds = r.getFloat("Melee", "fHapticSeconds", s.meleeHapticSeconds);

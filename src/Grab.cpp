@@ -912,6 +912,8 @@ namespace ngvr::grab
                 g_heldDown[a_side] = a_what.ref->GetFormID();
                 g_keptDownSaid = 0;
                 drag.standing = static_cast<RE::Actor*>(a_what.ref.get())->knockState == 0;
+                // [Melee] bPainGrunts: taken hold of, they grunt.
+                melee::PainGrunt(static_cast<RE::Actor*>(a_what.ref.get()), "taken hold of");
             }
             REX::INFO("grab: hand {} holds body {} ({}) of the {} {:08X} by constraint {} from anchor {}: {:.1f} kg of {:.1f}, held {:.1f} units from its centre, {:.1f} from the palm", a_side, a_what.body,
                 a_what.part, !a_what.ref->IsActor() || a_what.ref->IsDead(false) ? "dead" : drag.standing ? "standing" : "knocked-down", a_what.ref->GetFormID(), drag.constraint, drag.anchor.id, MassOf(MotionOf(a_world, body)), drag.kg, m::Length(m::Sub(point, centre)) / kHavokPerUnit, m::Length(m::Sub(point, palm)) / kHavokPerUnit);

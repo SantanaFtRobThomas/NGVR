@@ -18,4 +18,8 @@ namespace ngvr::melee
 
     // [Melee] sTriggerWeapons: the drawn melee weapon's trigger still goes to the game (the Ripper's rev). Any thread.
     bool TriggerWeaponOut();
+
+    // [Melee] bPainGrunts: a_actor says its race's Hit topic (sPainTopics), once each fPainGruntCooldownSeconds; a_why for the log. Any
+    // thread the game's own say can run on: the update thread, as a shove, a take or a bump.
+    void PainGrunt(RE::Actor* a_actor, const char* a_why);
 }

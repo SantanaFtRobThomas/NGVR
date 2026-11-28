@@ -9,6 +9,7 @@
 #include "Aggression.h"
 #include "CallSite.h"
 #include "Config.h"
+#include "Melee.h"
 #include "PlanckLogic.h"
 
 #include <chrono>
@@ -191,6 +192,7 @@ namespace ngvr::aggression
             if (out.bump) {
                 auto* const bump = RE::TESForm::GetFormByEditorID<RE::BGSAction>(RE::BSFixedString("ActionBumpedInto"));
                 const bool bumped = bump && actor->PerformAction(bump, player);
+                if (bumped) melee::PainGrunt(actor, "bumped");   // [Melee] bPainGrunts
                 if (s.grabLog)
                     REX::INFO("aggression: {:08X} bumped ({}, {:.2f} s){}: {}", it->first, Name(t.state.mood), t.state.accumulated, out.bumpLeavesFurniture && in.inFurniture ? " in furniture" : "",
                         bumped ? "the game took it" : bump ? "refused" : "no ActionBumpedInto");
