@@ -446,6 +446,7 @@ namespace ngvr
         float       reloadPullReachCm = 15;       // with bPullOut: how near the loose magazine the hand takes it
         bool        reloadLoseDropped = false;    // a magazine's rounds leave the inventory with it, so a dropped one's are lost
         bool        reloadMagazineOnPlug = false; // P-Mag is the magazine moved when WeaponMagazine holds nothing to see and P-Mag isn't under it
+        std::string reloadMagazineWithoutPlug;    // sMagazineWithoutPlug: plugin|id, comma-separated: WeaponMagazine is a magazine to take out though the gun has no P-Mag
         std::string reloadCellWeapons;            // plugin|id:shape[:way], comma-separated: a cell, core or drum under WeaponMagazine is the magazine, with no chamber
         std::string reloadGraphEvents = "dlcnukaworld.esm|007bc6:weaponFireEffect";   // sGraphEvents: plugin|id:event/event..., told to the gun's own graph after a seat by hand
         std::string reloadLogGunNode;      // [Reload] sLogGunNode: a node of the gun whose place is logged as it moves, with bLog

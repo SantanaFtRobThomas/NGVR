@@ -2912,11 +2912,20 @@ namespace ngvr::reload
                         std::string unused;
                         ammoListed = AmmoModelOf(s.reloadAmmoModelWeapons, KeyOf(form), unused);
                     }
+            // [Reload] sMagazineWithoutPlug: a gun listed has WeaponMagazine taken out as its magazine with no P-Mag, as some mods' pistols
+            // and rifles with a box magazine have none (Weaponsmith Extended 2's Glock 20 and FN Five-seveN; the 2026-11-29 sweep, wsw).
+            bool withoutPlug = false;
+            if (!cell && magazine && !plug && bolt && !s.reloadMagazineWithoutPlug.empty())
+                if (auto* const player = RE::PlayerCharacter::GetSingleton())
+                    if (auto* const form = EquippedGun(player).form; form && OnKeys(s.reloadMagazineWithoutPlug, KeyOf(form))) {
+                        withoutPlug = true;
+                        if (s.reloadLog) REX::INFO("reload: '{}': no P-Mag, but on sMagazineWithoutPlug: WeaponMagazine is its magazine", a_held->name.c_str());
+                    }
             Parts parts;
             parts.serial = s_serial;
             parts.measured = true;
             parts.cell = cell;
-            parts.complete = cell || (magazine && plug && bolt && !ammoListed);
+            parts.complete = cell || (magazine && (plug || withoutPlug) && bolt && !ammoListed);
             if (cell && !bolt) bolt = magazine;   // no slide: where it would be is never wanted
             g_learnedLift = 0;   // bWorkBolt: nothing seen of this gun's bolt yet
             g_learnedTravel = 0;
