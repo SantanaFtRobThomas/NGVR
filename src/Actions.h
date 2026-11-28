@@ -47,6 +47,10 @@ namespace ngvr::actions
     std::uint32_t JumpPadBit();
     bool          Airborne();
 
+    // [Workshop] bOffTriggerWires: while a_down, PlayerControls alone gets Jump, events of NGVR's own, not the pad's Y (which the workshop
+    // takes as Attach Wire on a thing that takes a wire, and doesn't jump). Called each poll from Input.cpp.
+    void JumpToPlayer(bool a_down);
+
     // [VATS] bWalk: while a_on, PlayerControls gets a left-stick event of NGVR's own each frame, the gameplay map's 'Move' at a_x, a_y
     // (the stick's -1 to 1), before the game's events; one more at rest after a_on goes false. In VATS the pad's own stick events
     // aren't 'Move'. Called each frame from the main thread.

@@ -890,6 +890,7 @@ namespace ngvr
                 workshop::SetMoveStick(0, 0, false);
                 actions::Hold(actions::kFlickUp, false);
                 actions::Hold(actions::kFlickDown, false);
+                actions::JumpToPlayer(false);
                 return XINPUT_GAMEPAD{};
             }
             // A stick click reaching the game, logged as each starts: the two-stick hold mustn't let one through.
@@ -1052,7 +1053,17 @@ namespace ngvr
             const bool sendUp = s.sendActions && actions::Takes(actions::kFlickUp), sendDown = s.sendActions && actions::Takes(actions::kFlickDown);
             actions::Hold(actions::kFlickUp, sendUp && flick.up);
             actions::Hold(actions::kFlickDown, sendDown && flick.down);
-            if (flick.up && !sendUp) press(PadFor(s.turnStickUp, actions::kFlickUp));
+            // [Workshop] bOffTriggerWires: in bTwoModes only that trigger wires, so a flick that is the pad's Y (play's Jump) jumps and is
+            // never the workshop's Attach Wire: its Jump goes to PlayerControls alone (Actions.cpp), not by the pad, whose Y the workshop
+            // takes as Attach Wire on a thing that takes a wire (the user, 29 November: "keep the jump and only Offhand trigger starts a
+            // wire"). wfj0: pointed at a generator, a jump of 85 units and no wire.
+            const bool flickJumpsOnly = s.workshopOffTriggerWires && two && !sendUp && PadFor(s.turnStickUp, actions::kFlickUp) == kBtnY;
+            actions::JumpToPlayer(flickJumpsOnly && flick.up);
+            if (static bool s_saidJump = false; flickJumpsOnly && flick.up != s_saidJump) {
+                s_saidJump = flick.up;
+                if (flick.up) REX::INFO("input: workshop {}: the flick's Jump to the player alone, not the pad's Y ([Workshop] bOffTriggerWires)", workshop::TwoModeName(twoMode));
+            }
+            if (flick.up && !sendUp && !flickJumpsOnly) press(PadFor(s.turnStickUp, actions::kFlickUp));
             if (flick.down && !sendDown) press(PadFor(s.turnStickDown, actions::kFlickDown));
             pad.sThumbRY = paused ? Axis(turn.y) : 0;
             // With snap or smooth turning the stick's x is the plugin's (Camera.cpp turns the player), not the pad's.

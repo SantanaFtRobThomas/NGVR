@@ -74,6 +74,7 @@ namespace ngvr::actions
         std::array<std::atomic<std::uint32_t>, kSlots> g_promptPad{};   // [Input] sPromptControl: the pad button a control presses for the prompt
         std::array<std::atomic<bool>, kSlots>          g_melee{};
         std::atomic<std::uint32_t>                     g_jumpPad{ 0 };      // [Input] bJetpackOnHold: the pad's button for Jump
+        std::atomic<std::uint32_t>                     g_jumpCode{ 0 };     // the gameplay map's pad code for Jump, for JumpToPlayer's event
         std::atomic<bool>                              g_airborne{ false };   // as of PlayerControls' last turn
 
         // The main thread's side.
@@ -138,7 +139,10 @@ namespace ngvr::actions
             s_done = true;
             const RE::BSFixedString jump{ "Jump" };
             for (const auto& m : a_context.deviceMappings[std::to_underlying(RE::INPUT_DEVICE::kGamepad)])
-                if (m.eventID == jump && static_cast<std::uint32_t>(m.inputKey) != 0xff) g_jumpPad = input::PadBitOfGameCode(static_cast<std::uint32_t>(m.inputKey));
+                if (m.eventID == jump && static_cast<std::uint32_t>(m.inputKey) != 0xff) {
+                    g_jumpPad = input::PadBitOfGameCode(static_cast<std::uint32_t>(m.inputKey));
+                    g_jumpCode = static_cast<std::uint32_t>(m.inputKey);
+                }
             std::string missing;
             for (const auto name : kGameplayActions) {
                 const RE::BSFixedString wanted{ std::string(name) };
@@ -724,6 +728,39 @@ namespace ngvr::actions
             return e;
         }
 
+        // [Workshop] bOffTriggerWires: Jump to PlayerControls alone (JumpToPlayer), an event of NGVR's own each frame it's held and one as
+        // it's let go, as the pad's would be. The pad's Y, pointed at a thing that takes a wire, is the workshop's Attach Wire and no jump
+        // (wir2, wir3); this one, never given to MenuControls, jumped there (wfj0: 85 units) and began no wire.
+        std::atomic<bool>  g_playerJump{ false };
+        Track              g_playerJumpTrack;
+        RE::ButtonEvent*   g_playerJumpEvent = nullptr;
+        alignas(RE::ButtonEvent) std::byte g_rawPlayerJump[sizeof(RE::ButtonEvent)];
+
+        const RE::InputEvent* WithPlayerJump(RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
+        {
+            const Step step = StepTrack(g_playerJumpTrack, g_playerJump.load(), Now());
+            if (!step.emit) return a_head;
+            if (!g_playerJumpEvent) {
+                g_playerJumpEvent = new (g_rawPlayerJump) RE::ButtonEvent();
+                g_playerJumpEvent->strUserEvent = RE::BSFixedString{ "Jump" };
+            }
+            auto* const e = g_playerJumpEvent;
+            *reinterpret_cast<std::uintptr_t*>(e) = RE::VTABLE::ButtonEvent[0].address();
+            e->device = RE::INPUT_DEVICE::kGamepad;
+            e->deviceID = 0;
+            e->eventType = RE::INPUT_EVENT_TYPE::kButton;
+            e->idCode = static_cast<std::int32_t>(g_jumpCode.load() ? g_jumpCode.load() : 0x8000);
+            e->disabled = false;
+            e->handled = RE::InputEvent::HANDLED_RESULT::kUnhandled;
+            e->timeCode = a_this->currInputTimeCount;
+            e->value = step.value;
+            e->heldDownSecs = step.held;
+            e->next = const_cast<RE::InputEvent*>(a_head);
+            if ((step.value == 0.0f || step.held == 0.0f) && GetSettings().workshopLog)
+                REX::INFO("actions: 'Jump' {} to PlayerControls alone ([Workshop] bOffTriggerWires)", step.value != 0.0f ? "pressed" : "let go");
+            return e;
+        }
+
         void HookedPlayer(RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
         {
             const Inside inside{ 0 };
@@ -735,6 +772,7 @@ namespace ngvr::actions
                 if (GetSettings().sendActions) head = WithOurs(0, a_this, a_head);
             }
             head = WithMove(a_this, head);
+            head = WithPlayerJump(a_this, head);
             if (GetSettings().logInputEvents) { LogMap(); LogEvents("PlayerControls", head, _ReturnAddress()); }
             (*g_player)(a_this, head);
             if (GetSettings().logInputEvents) LogTaken("PlayerControls", head, a_head);
@@ -819,6 +857,7 @@ namespace ngvr::actions
     std::uint32_t PromptPad(int a_slot) { return a_slot >= 0 && a_slot < kSlots ? g_promptPad[a_slot].load() : 0; }
     bool          IsMelee(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_melee[a_slot].load(); }
     std::uint32_t JumpPadBit() { return g_jumpPad.load(); }
+    void          JumpToPlayer(bool a_down) { g_playerJump = a_down; }
     bool          Airborne() { return g_airborne.load(); }
 
     void Move(bool a_on, float a_x, float a_y)
