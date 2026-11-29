@@ -20,13 +20,23 @@
 
 namespace ngvr::api
 {
-    // The settings whose value is a comma-separated list of guns (or of gun:data entries), each named plugin|id: the ones a patch may
-    // add to. A new per-gun list joins here. sGunSounds isn't one: its entries are split by '|', which plugin|id holds too.
+    // What each entry of a list starts with: a form's key, plugin|id (a gun, or gun:data, an ammo, an aid item), or a label and '='
+    // before one ([GunPalette] sButtons' Label=plugin|id[@plugin|id]).
+    enum class EntryForm
+    {
+        Form,
+        Button
+    };
+
+    // The settings whose value is a list of forms, each named plugin|id, comma-separated (sButtons, ';'): the ones a patch may add to.
+    // A new per-gun list joins here. sGunSounds isn't one: its entries are split by '|', which plugin|id holds too.
     struct ListKey
     {
         std::string_view section, key;
+        EntryForm        form = EntryForm::Form;
+        char             separator = ',';
     };
-    inline constexpr std::array<ListKey, 23> kListKeys{ {
+    inline constexpr std::array<ListKey, 25> kListKeys{ {
         { "Melee", "sStabWeapons" },
         { "Reload", "sNoExtraRoundAmmo" },
         { "Reload", "sCellWeapons" },
@@ -50,6 +60,8 @@ namespace ngvr::api
         { "Scope", "sEyepieces" },
         { "Hands", "sTwoHandGrips" },
         { "Game", "sWeaponKeywords" },
+        { "Quick", "sAmmoItems" },
+        { "GunPalette", "sButtons", EntryForm::Button, ';' },
     } };
 
     inline std::string Lower(std::string_view a_s)
@@ -78,13 +90,21 @@ namespace ngvr::api
         return nullptr;
     }
 
-    // A comma-separated list's entries, trimmed, the empty ones left out.
-    inline std::vector<std::string> Entries(std::string_view a_list)
+    // The list a patch may add to by its SettingName, or null.
+    inline const ListKey* ListKeyNamed(std::string_view a_setting)
+    {
+        for (const auto& k : kListKeys)
+            if (SettingName(k.section, k.key) == a_setting) return &k;
+        return nullptr;
+    }
+
+    // A list's entries, split at a_separator (a comma, or a list's own), trimmed, the empty ones left out.
+    inline std::vector<std::string> Entries(std::string_view a_list, char a_separator = ',')
     {
         std::vector<std::string> out;
         std::size_t at = 0;
         while (at <= a_list.size()) {
-            const auto comma = a_list.find(',', at);
+            const auto comma = a_list.find(a_separator, at);
             const auto part = Trim(a_list.substr(at, comma == std::string_view::npos ? std::string_view::npos : comma - at));
             if (!part.empty()) out.emplace_back(part);
             if (comma == std::string_view::npos) break;
@@ -129,11 +149,42 @@ namespace ngvr::api
         return key + std::string(a_entry.substr(end));
     }
 
+    // A [GunPalette] sButtons entry, Label=plugin|id or Label=plugin|id@plugin|id, with its keys written as NGVR writes them; empty when
+    // it isn't one. The label is kept as it is, trimmed; it can't hold ',' or ';'.
+    inline std::string NormalButton(std::string_view a_entry)
+    {
+        a_entry = Trim(a_entry);
+        const auto equals = a_entry.find('=');
+        if (equals == std::string_view::npos) return {};
+        const auto label = Trim(a_entry.substr(0, equals));
+        if (label.empty() || label.find_first_of(",;") != std::string_view::npos) return {};
+        const auto rest = a_entry.substr(equals + 1);
+        const auto at = rest.find('@');
+        const auto item = FormKey(rest.substr(0, at));
+        if (item.empty()) return {};
+        std::string out = std::string(label) + "=" + item;
+        if (at != std::string_view::npos) {
+            const auto need = FormKey(rest.substr(at + 1));
+            if (need.empty()) return {};
+            out += "@" + need;
+        }
+        return out;
+    }
+
+    // An entry for a_list in its form, its keys written as NGVR writes them, or empty when it isn't one.
+    inline std::string NormalEntryOf(const ListKey& a_list, std::string_view a_entry) { return a_list.form == EntryForm::Button ? NormalButton(a_entry) : NormalEntry(a_entry); }
+
     // What an entry is for, to tell when two are about the same thing: its form's key; in [Game] sWeaponKeywords, whose entries are
-    // gun+keyword or gun-keyword and a gun may have several, the gun's and the keyword's. Empty for an entry that doesn't start with a
-    // form's key.
+    // gun+keyword or gun-keyword and a gun may have several, the gun's and the keyword's; in [GunPalette] sButtons, the item's. Empty
+    // for an entry that isn't in its list's form.
     inline std::string EntryFor(std::string_view a_setting, std::string_view a_entry)
     {
+        if (const auto* list = ListKeyNamed(a_setting); list && list->form == EntryForm::Button) {
+            const auto button = NormalButton(a_entry);
+            if (button.empty()) return {};
+            const auto equals = button.find('=');
+            return button.substr(equals + 1, button.find('@', equals) - equals - 1);
+        }
         const auto normal = NormalEntry(a_entry);
         if (normal.empty()) return {};
         const auto bar = normal.find('|');
@@ -146,10 +197,16 @@ namespace ngvr::api
 
     // Whether a list's value has an entry for a_weapon (plugin|id, any case, leading zeros or 0x): 1 or 0, or -1 when a_weapon isn't
     // one. The entry's form is what counts, whatever follows it: fallout4.esm|09983b:LaserRifleMicrofusionCell:x is the Laser Gun's.
-    inline int ListHas(std::string_view a_list, std::string_view a_weapon)
+    // a_setting (SettingName's) for a list of another form or separator: in [GunPalette] sButtons, a button's item.
+    inline int ListHas(std::string_view a_list, std::string_view a_weapon, std::string_view a_setting = {})
     {
         const auto want = FormKey(a_weapon);
         if (want.empty()) return -1;
+        if (const auto* list = ListKeyNamed(a_setting); list && list->form == EntryForm::Button) {
+            for (const auto& e : Entries(a_list, list->separator))
+                if (EntryFor(a_setting, e) == want) return 1;
+            return 0;
+        }
         for (const auto& e : Entries(a_list)) {
             const auto normal = NormalEntry(e);
             if (normal.empty()) continue;
@@ -159,10 +216,13 @@ namespace ngvr::api
     }
 
     // The value NGVR reads for a list (a_setting is SettingName's): a_added's entries first, each left out where a_value (the INI's, or
-    // the default) has one for the same thing (EntryFor) or a later patch entry does, then a_value's entries, comma-separated.
+    // the default) has one for the same thing (EntryFor) or a later patch entry does, then a_value's entries, separated as the list is.
     inline std::string Joined(std::string_view a_setting, const std::vector<std::string>& a_added, std::string_view a_value)
     {
-        const auto own = Entries(a_value);
+        const auto* list = ListKeyNamed(a_setting);
+        const char separator = list ? list->separator : ',';
+        const std::string sep(1, separator);
+        const auto own = Entries(a_value, separator);
         std::set<std::string> taken;
         for (const auto& e : own)
             if (auto f = EntryFor(a_setting, e); !f.empty()) taken.insert(std::move(f));
@@ -176,8 +236,8 @@ namespace ngvr::api
             kept.push_back(e);
         }
         std::string out;
-        for (const auto& e : kept) out += (out.empty() ? "" : ",") + e;
-        for (const auto& e : own) out += (out.empty() ? "" : ",") + e;
+        for (const auto& e : kept) out += (out.empty() ? "" : sep) + e;
+        for (const auto& e : own) out += (out.empty() ? "" : sep) + e;
         return out;
     }
 

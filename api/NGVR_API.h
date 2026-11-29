@@ -37,10 +37,14 @@ extern "C" {
         // sBreechWeapons, sHammerWeapons, sSingleWeapons, sBoltFedWeapons, sCellWeapons, sCovers, sWellMouths, sCapacities,
         // sMagazineWays, sMagazineWithoutPlug, sGateNearGun, sGateShifts, sNearEnoughWeapons, sCrankWeapons, sAmmoModelWeapons,
         // sGameCountWeapons, sGraphEvents, sNoExtraRoundAmmo; [Scope] sEyepieces; [Hands] sTwoHandGrips; [Melee] sStabWeapons;
-        // [Game] sWeaponKeywords. Where NGVR.ini (or NGVR's default) has an entry for the same gun, the patch's is left out, so the
-        // player's counts; in sWeaponKeywords, for the same gun and keyword. sWeaponKeywords is applied once, as the game's data is
-        // ready, so give it at kPostLoad. Returns how many entries it took (one not starting with plugin|id is left out and logged), or
-        // -1 for a setting that isn't one of these lists or a patch the player turned off.
+        // [Game] sWeaponKeywords; and, from 30 November 2026, [Quick] sAmmoItems (the aid items that switch the gun's ammo on the
+        // quick menu's Ammo section, as Loads of Ammo's do) and [GunPalette] sButtons (Label=plugin|id or Label=plugin|id@plugin|id,
+        // these entries separated by ';': an aid item poked on the palette by the gun, shown while the gun has the keyword or one of the
+        // form list's). Where NGVR.ini (or NGVR's default) has an entry for the same gun, the patch's is left out, so the player's
+        // counts; in sWeaponKeywords, for the same gun and keyword; in sButtons, for the same item. sWeaponKeywords is applied once, as
+        // the game's data is ready, so give it at kPostLoad. Returns how many entries it took (one not in its list's form is left out
+        // and logged), or -1 for a setting that isn't one of these lists (sAmmoItems and sButtons, on an NGVR older than they are) or a
+        // patch the player turned off.
         int (*AddToList)(const char* a_patch, const char* a_section, const char* a_key, const char* a_entries);
 
         // A weapon's setting in NGVR-Weapons.ini's form: sGrip, sBreech, sSwungHold, sThrowHold, sThrowFingers, sThrowThumb, and

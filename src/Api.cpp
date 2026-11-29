@@ -35,13 +35,17 @@ namespace ngvr::api
             const std::string patch = Text(a_patch), section = Text(a_section), key = Text(a_key);
             const auto* list = FindListKey(section, key);
             if (patch.empty() || !list) {
-                REX::WARN("api: patch '{}' asked to add to [{}] {}, which isn't one of the lists of guns a patch may add to: nothing taken", patch, section, key);
+                REX::WARN("api: patch '{}' asked to add to [{}] {}, which isn't one of the lists a patch may add to: nothing taken", patch, section, key);
                 return -1;
             }
             std::vector<std::string> taken;
-            for (const auto& e : Entries(Text(a_entries))) {
-                auto normal = NormalEntry(e);
-                if (normal.empty()) { REX::WARN("api: patch '{}', [{}] {}: '{}' doesn't start with plugin|id: left out", patch, list->section, list->key, e); continue; }
+            for (const auto& e : Entries(Text(a_entries), list->separator)) {
+                auto normal = NormalEntryOf(*list, e);
+                if (normal.empty()) {
+                    REX::WARN("api: patch '{}', [{}] {}: '{}' {}: left out", patch, list->section, list->key, e,
+                        list->form == EntryForm::Button ? "isn't Label=plugin|id or Label=plugin|id@plugin|id" : "doesn't start with plugin|id");
+                    continue;
+                }
                 taken.push_back(std::move(normal));
             }
             {
@@ -79,7 +83,7 @@ namespace ngvr::api
             const std::string section = Text(a_section), key = Text(a_key), weapon = Text(a_weapon);
             const auto* list = FindListKey(section, key);
             if (!list) {
-                REX::WARN("api: asked whether the player's [{}] {} has {}: that isn't one of the lists of guns", section, key, weapon);
+                REX::WARN("api: asked whether the player's [{}] {} has {}: that isn't one of the lists a patch may add to", section, key, weapon);
                 return -1;
             }
             std::string value;
@@ -91,7 +95,7 @@ namespace ngvr::api
                     read = true;
                 }
             }
-            const int has = read ? ListHas(value, weapon) : -1;
+            const int has = read ? ListHas(value, weapon, SettingName(list->section, list->key)) : -1;
             REX::INFO("api: asked whether the player's [{}] {} has {}: {}", list->section, list->key, weapon,
                 !read ? "not read yet" : has == 1 ? "yes" : has == 0 ? "no" : "not a weapon as plugin|id");
             return has;

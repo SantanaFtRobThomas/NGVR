@@ -2,6 +2,7 @@
 // the player's own entry for a gun wins under every list's reader, and the store of what each patch gave.
 #include "ApiLogic.h"
 #include "ConfigLogic.h"
+#include "GunPaletteLogic.h"
 #include "HandLogic.h"
 #include "HeldPoseLogic.h"
 #include "ReloadLogic.h"
@@ -22,6 +23,10 @@ int main()
         CHECK(FindListKey("Reload", "sPumpWeapons") != nullptr);
         CHECK(FindListKey("Reload", "bLog") == nullptr);
         CHECK(FindListKey("Scope", "sBreechWeapons") == nullptr);
+        CHECK(FindListKey("Quick", "sAmmoItems") != nullptr && FindListKey("Quick", "sAmmoItems")->separator == ',');
+        CHECK(FindListKey("gunpalette", "SBUTTONS") != nullptr && FindListKey("GunPalette", "sButtons")->separator == ';');
+        CHECK(FindListKey("GunPalette", "sButtons")->form == EntryForm::Button);
+        CHECK(FindListKey("Quick", "sAmmoSwitchers") == nullptr);
     }
     {   // Every list is in the shipped NGVR.ini under its section, and every entry shipped in one reads as a patch's entry would, unchanged.
         std::ifstream in(NGVR_SOURCE_DIR "/NGVR.ini", std::ios::binary);
@@ -31,8 +36,8 @@ int main()
         for (const auto& k : kListKeys) {
             const auto* value = shipped.find(k.section, k.key);
             if (!value) { std::printf("FAILED: [%.*s] %.*s isn't in NGVR.ini\n", int(k.section.size()), k.section.data(), int(k.key.size()), k.key.data()); std::exit(1); }
-            for (const auto& e : Entries(*value))
-                if (const auto n = NormalEntry(e); n.empty() || Lower(n) != Lower(e)) { std::printf("FAILED: [%.*s] %.*s's '%s' isn't one a patch could give\n", int(k.section.size()), k.section.data(), int(k.key.size()), k.key.data(), e.c_str()); std::exit(1); }
+            for (const auto& e : Entries(*value, k.separator))
+                if (const auto n = NormalEntryOf(k, e); n.empty() || Lower(n) != Lower(e)) { std::printf("FAILED: [%.*s] %.*s's '%s' isn't one a patch could give\n", int(k.section.size()), k.section.data(), int(k.key.size()), k.key.data(), e.c_str()); std::exit(1); }
         }
         CHECK(shipped.find("Patches", "bEnabled") && *shipped.find("Patches", "bEnabled") == "1");
         CHECK(shipped.find("Patches", "sIgnore") && shipped.find("Patches", "sIgnore")->empty());
@@ -81,6 +86,25 @@ int main()
         // sWeaponKeywords: a gun's entries are per keyword.
         const auto kw = Joined("game.sweaponkeywords", { "mod.esp|801+fallout4.esm|0b2bee", "mod.esp|801+fallout4.esm|10a2be" }, "mod.esp|000801-fallout4.esm|10A2BE");
         CHECK(kw == "mod.esp|801+fallout4.esm|0b2bee,mod.esp|000801-fallout4.esm|10A2BE");
+    }
+    {   // [GunPalette] sButtons: Label=item[@need], ';' between; a patch's button left out where the player's has the same item.
+        CHECK(NormalButton(" Zoom in = Loads.esm|B42 @ Loads.esm|0xB2B ") == "Zoom in=loads.esm|000b42@loads.esm|000b2b");
+        CHECK(NormalButton("Fire rate=Loads.esm|B15") == "Fire rate=loads.esm|000b15");
+        CHECK(NormalButton("Zoom").empty() && NormalButton("=a.esp|1").empty() && NormalButton("x=a.esp|1@").empty());
+        CHECK(NormalButton("x=a.esp").empty() && NormalButton("a,b=a.esp|1").empty());
+        CHECK(EntryFor("gunpalette.sbuttons", "Zoom in=Loads.esm|B42@Loads.esm|B2B") == "loads.esm|000b42");
+        CHECK(EntryFor("gunpalette.sbuttons", "In=a.esp|1") == "a.esp|000001");
+        const std::vector<std::string> zoom{ "Zoom in=loads.esm|000b42@loads.esm|000b2b", "Zoom out=loads.esm|000b51@loads.esm|000b2b" };
+        CHECK(Joined("gunpalette.sbuttons", zoom, "") == "Zoom in=loads.esm|000b42@loads.esm|000b2b;Zoom out=loads.esm|000b51@loads.esm|000b2b");
+        CHECK(Joined("gunpalette.sbuttons", zoom, "Mine=Loads.esm|B42") == "Zoom out=loads.esm|000b51@loads.esm|000b2b;Mine=Loads.esm|B42");
+        const auto buttons = ngvr::gunpalette::ButtonsOf(Joined("gunpalette.sbuttons", zoom, "Rate=Loads.esm|B15"));
+        CHECK(buttons.size() == 3 && buttons[0].label == "Zoom in" && buttons[1].needs && buttons[2].label == "Rate" && !buttons[2].needs);
+        CHECK(ListHas("Zoom in=Loads.esm|B42@Loads.esm|B2B;Out=Loads.esm|B51", "loads.esm|b51", "gunpalette.sbuttons") == 1);
+        CHECK(ListHas("Zoom in=Loads.esm|B42@Loads.esm|B2B", "loads.esm|b2b", "gunpalette.sbuttons") == 0);   // the need isn't the item
+        // [Quick] sAmmoItems: aid items as plugin|id, one taken once.
+        CHECK(Joined("quick.sammoitems", { "loads.esm|000a5a", "loads.esm|000a66" }, "Loads.esm|A5A,loads.esm|a60") == "loads.esm|000a66,Loads.esm|A5A,loads.esm|a60");
+        // An existing gun list joins as it did.
+        CHECK(Joined("reload.ssingleweapons", { "mod.esp|000801" }, "dlccoast.esm|02c8b0") == "mod.esp|000801,dlccoast.esm|02c8b0");
     }
     {   // The INI reader joins a list through listWith, and its record keeps the file's own text for the menu to show and save.
         ngvr::config::Values v;
