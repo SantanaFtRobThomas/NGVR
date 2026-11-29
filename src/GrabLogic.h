@@ -653,6 +653,14 @@ namespace ngvr::grab
         return a_yank > 0 && a_handSpeed >= a_yank ? Stretch::Knock : Stretch::LetGo;
     }
 
+    // The same while bHeldWalks walks them (a_walked): a fast pull past a_least still knocks them over, and a slow one lets go only past
+    // a_walkingLeast ([Grab] fStretchWalkingUnits), since the hand leads them while they start walking.
+    inline Stretch StretchActionWalked(float a_pulled, float a_least, float a_walkingLeast, bool a_walked, float a_handSpeed, float a_yank)
+    {
+        const Stretch what = StretchAction(a_pulled, a_least, a_handSpeed, a_yank);
+        return what == Stretch::LetGo && a_walked && !(a_pulled > a_walkingLeast) ? Stretch::Hold : what;
+    }
+
     // A system group of our own on a body's filter: bits 16 up. Two bodies in one group don't touch, by bhkCollisionFilter's test at 0x141887d50.
     inline std::uint32_t InGroup(std::uint32_t a_filter, std::uint32_t a_groupBits)
     {

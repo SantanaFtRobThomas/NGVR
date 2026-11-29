@@ -465,6 +465,12 @@ namespace
         CHECK(StretchAction(22.5f, 22, 1.9f, 2) == Stretch::LetGo);   // walked off, or a slow pull
         CHECK(StretchAction(22.5f, 22, 2, 2) == Stretch::Knock);
         CHECK(StretchAction(140, 22, 9, 0) == Stretch::LetGo);        // fStretchYankMetresPerSecond 0: never knocked over
+        // fStretchWalkingUnits (600) while the held walk walks them: a slow pull holds to 600, a fast one past 22 still knocks over.
+        CHECK(StretchActionWalked(250, 22, 600, true, 0.5f, 2) == Stretch::Hold);
+        CHECK(StretchActionWalked(601, 22, 600, true, 0.5f, 2) == Stretch::LetGo);
+        CHECK(StretchActionWalked(23, 22, 600, true, 2.9f, 2) == Stretch::Knock);
+        CHECK(StretchActionWalked(23, 22, 600, false, 0.5f, 2) == Stretch::LetGo);   // not walked: fStretchUnits as before
+        CHECK(StretchActionWalked(21, 22, 600, true, 9, 2) == Stretch::Hold);
         CHECK(StretchAction(std::nanf(""), 22, 9, 2) == Stretch::Hold);
     }
 

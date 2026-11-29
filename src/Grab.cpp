@@ -976,6 +976,7 @@ namespace ngvr::grab
                 // [Grab] fStretchWalkingUnits: while the held walk walks them, the hand leads them, by the walk's speed over
                 // fHeldWalkInfluence once they walk and by up to 250 units in the two seconds they take to start (hws2), so fStretchUnits
                 // let go as the walk started (the user's play test of 29 November, 9 and 11; hws0 at 60 units let go too).
+                // A fast pull past fStretchUnits still knocks them over (StretchActionWalked).
                 const bool walked = stretches && heldwalk::Walking(static_cast<RE::Actor*>(ref.get()));
                 const float stretchUnits = walked ? std::max(s.grabStretchUnits, s.grabStretchWalkingUnits) : s.grabStretchUnits;
                 const float least = trips ? s.grabFootTripUnits : stretchUnits;
@@ -1018,12 +1019,13 @@ namespace ngvr::grab
                         m::Vec3 pull = drag.palm.Velocity(s.grabYankSpeedSeconds);
                         for (const auto& mo : drag.moments)
                             if (s.grabYankLookBackSeconds > 0 && now - mo.at <= s.grabYankLookBackSeconds && mo.speed > speed) { speed = mo.speed; pull = mo.pull; }
-                        const auto what = StretchAction(pulled, stretchUnits, speed, s.grabStretchYankMetresPerSecond);
+                        const auto what = StretchActionWalked(pulled, s.grabStretchUnits, stretchUnits, walked, speed, s.grabStretchYankMetresPerSecond);
                         if (what != Stretch::Hold) {
                             const std::uint32_t heldBody = drag.body;
                             const bool knock = what == Stretch::Knock;
                             LetLimb(a_world, a_side, std::format("its {} pulled {:.1f} units from where its animation has it, past {} {:.0f}, the hand at {:.1f} m/s in the room{} ([Grab] bStretchLetGo)",
-                                held, pulled, walked ? "fStretchWalkingUnits" : "fStretchUnits", stretchUnits, speed, knock ? std::format(", fStretchYankMetresPerSecond {:.1f} or more: a yank", s.grabStretchYankMetresPerSecond) : std::string(": let go")));
+                                held, pulled, walked && !knock ? "fStretchWalkingUnits" : "fStretchUnits", knock ? s.grabStretchUnits : stretchUnits, speed,
+                                knock ? std::format(", fStretchYankMetresPerSecond {:.1f} or more: a yank", s.grabStretchYankMetresPerSecond) : std::string(": let go")));
                             if (knock) softbody::Yank(actor, heldBody, pull, speed, std::format("fStretchYankMetresPerSecond {:.1f} ([Grab] bStretchLetGo)", s.grabStretchYankMetresPerSecond));
                             return;
                         }
