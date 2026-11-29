@@ -1073,7 +1073,29 @@ namespace ngvr::handhud
                 const float pad = piece.pad >= 0 ? piece.pad : s.handHudPad;
                 for (const auto& element : piece.elements) {
                     GV v;
-                    if (!Find(movie, element, v, hideOthers)) continue;
+                    const bool found = Find(movie, element, v, hideOthers);
+                    // [HandHud] bLog: each element as it's found or not, and its box, as they change, 80 lines.
+                    if (s.handHudLog) {
+                        static std::map<std::string, std::string> s_elementSaid;
+                        static int s_elementLines = 0;
+                        GV rect, x, y, w, h, visible;
+                        std::string text = "not found";
+                        if (found) {
+                            v.GetMember("visible", &visible);
+                            text = "found, no bounds";
+                            if (v.Invoke("getBounds", &rect, &root, 1) && rect.IsObject()) {
+                                rect.GetMember("x", &x); rect.GetMember("y", &y); rect.GetMember("width", &w); rect.GetMember("height", &h);
+                                text = std::format("at ({:.0f} {:.0f} {:.0f} {:.0f}) visible {}", Num(x), Num(y), Num(w), Num(h), visible.IsBoolean() ? (visible.GetBoolean() ? "true" : "false") : "?");
+                            }
+                        }
+                        auto& said = s_elementSaid[piece.name + "." + element];
+                        if (said != text && s_elementLines < 80) {
+                            ++s_elementLines;
+                            said = text;
+                            REX::INFO("hand HUD: {}'s {}: {} ([HandHud] bLog)", piece.name, element, text);
+                        }
+                    }
+                    if (!found) continue;
                     Rect box = ElementBounds(v, root, map, s.handHudSkipStageCovers, piece.name + "." + element, 0);
                     const Rect whole = box;
                     if (piece.shownChildrenOnly || tight) {
@@ -1186,6 +1208,22 @@ namespace ngvr::handhud
                 g_pieces[i].fullW = fresh[i].fullW;
                 g_pieces[i].shiftX = fresh[i].shiftX;
                 g_pieces[i].shiftY = fresh[i].shiftY;
+                // [HandHud] bLog: each piece's parts, as they change, 80 lines.
+                if (s.handHudLog) {
+                    static std::vector<std::string> s_partsText;
+                    static int s_partsTextLines = 0;
+                    s_partsText.resize(fresh.size());
+                    std::string text;
+                    for (const auto& r : fresh[i].parts) text += std::format(" ({:.0f} {:.0f} {:.0f} {:.0f})", r.x, r.y, r.w, r.h);
+                    std::string own;
+                    for (const auto& r : fresh[i].own) own += std::format(" ({:.0f} {:.0f} {:.0f} {:.0f})", r.x, r.y, r.w, r.h);
+                    if (text + own != s_partsText[i] && s_partsTextLines < 80) {
+                        ++s_partsTextLines;
+                        s_partsText[i] = text + own;
+                        REX::INFO("hand HUD: {}'s parts in the layer:{}; its elements' boxes:{} ([HandHud] bLog)", s.hudPieces[i].name,
+                            text.empty() ? std::string{ " the whole box" } : text, own.empty() ? std::string{ " none" } : own);
+                    }
+                }
                 const std::size_t parts = std::max<std::size_t>(fresh[i].parts.size(), 1);
                 if (parts != s_partsSaid[i] && !Empty(fresh[i].pixels) && s_partsLines < 40 && !s.hudPieces[i].rest) {
                     ++s_partsLines;

@@ -1038,7 +1038,7 @@ namespace ngvr
         float       handHudEnemyScale = 0.6f;          // [HandHud] fEnemyScale: their size, times the piece's own (FO4VR's fEnemyHealthScale:VRUI)
         float       handHudEnemyScaleFrom = 40.0f;     // [HandHud] fEnemyScaleFromUnits (FO4VR's fDynamicScaleMinDist:VRUI)
         float       handHudEnemyScalePerUnit = 0.003f; // [HandHud] fEnemyScalePerUnit (FO4VR's fDynamicScaleFactor:VRUI); 0 = no growth
-        bool        handHudLog = false;            // [HandHud] bLog: the enemy bar's place once a second
+        bool        handHudLog = false;            // [HandHud] bLog: the enemy bar's place once a second, each piece's parts and elements as they change
         bool        handHudEnemyGameChoice = false;    // [HandHud] bEnemyGameChoice: the bar's actor is the game's own choice (VATS, auto-aim, pick), as FO4VR; 0 = by gaze
         float       handHudEnemyAboveVats = 0.3f;      // [HandHud] fEnemyAboveVatsMetres: in VATS, raised this much more (times its size), over VATS's box
         float       handHudTargetMove = 0.75f;   // [HandHud] metres the pick moves from a target piece's place before the piece follows it
