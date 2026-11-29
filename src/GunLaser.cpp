@@ -188,10 +188,10 @@ namespace ngvr::laser
 
     bool OwnSightOn(RE::PlayerCharacter* a_player)
     {
-        // With the stick menu, its laser switch or that switch's sight off there's no way to turn a gun's beam back on: none is kept
-        // off then.
+        // With the stick menu, its laser switch or that switch's sight off, or its grip left to the game's grenade throw
+        // (bStickMenuLeavesThrow), there's no way to turn a gun's beam back on: none is kept off then.
         const auto& s = GetSettings();
-        if (!g_anyOwnOff || !s.gunPaletteLaser || !s.gunPaletteLaserSight || !s.gunPaletteStickMenu) return true;
+        if (!g_anyOwnOff || !s.gunPaletteLaser || !s.gunPaletteLaserSight || !s.gunPaletteStickMenu || gunpalette::GripLeftToThrow()) return true;
         static std::uint32_t s_gun = 0, s_serial = 0;
         static bool s_on = true;
         const auto* gun = equipped::InHand(a_player).form;

@@ -636,7 +636,7 @@ namespace ngvr
                     // the grenade never left (grt5: 5 frags carried after a 2.5 s hold; grt4, the menu off: 4).
                     bool leftToThrow = false;
                     if (s.gunPaletteStickLeavesThrow && actions::IsMelee(i)) {
-                        auto* const delay = RE::GetINISetting("fThrowDelay:Controls");
+                        static RE::Setting* const delay = RE::GetINISetting("fThrowDelay:Controls");   // looked up once: the look-up walks the list
                         leftToThrow = !delay || delay->GetFloat() < 10.0f;
                         static int s_said = -1;
                         if (s_said != static_cast<int>(leftToThrow)) {
@@ -646,6 +646,7 @@ namespace ngvr
                                 leftToThrow ? "leaves it to the game" : "takes it");
                         }
                     }
+                    gunpalette::SetGripLeftToThrow(leftToThrow);
                     const bool applies = actions::InPlay() && gunpalette::StickMenuReady() && !menu::QuickOpen() && !panel::Up() && !leftToThrow;
                     const bool was = s_gunMenu.down, gated = s_gunMenu.gated && !s_gunMenu.fired;
                     const auto st = input::StepHoldOrTap(s_gunMenu, held, applies, pollDt, s.gunPaletteStickHoldSeconds, 0.1f);

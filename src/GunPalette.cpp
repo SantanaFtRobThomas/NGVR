@@ -238,6 +238,13 @@ namespace ngvr::gunpalette
 
     bool StickMenuReady() { return GetSettings().gunPaletteStickMenu && g_stickReady; }
 
+    namespace
+    {
+        std::atomic<bool> g_gripLeftToThrow{ false };
+    }
+    void SetGripLeftToThrow(bool a_left) { g_gripLeftToThrow = a_left; }
+    bool GripLeftToThrow() { return g_gripLeftToThrow; }
+
     void StickMenu(bool a_open, float a_x, float a_y)
     {
         const auto& s = GetSettings();

@@ -43,6 +43,10 @@ namespace ngvr::gunpalette
     int  StickMenuHand();
     bool StickMenuReady();
     void StickMenu(bool a_open, float a_x, float a_y);
+    // [GunPalette] bStickMenuLeavesThrow: Input.cpp says, each poll, whether that grip is left to the game's held-Melee throw, so the
+    // menu can't open; GunLaser asks, as no gun's beam can be turned back on then.
+    void SetGripLeftToThrow(bool a_left);
+    bool GripLeftToThrow();
 
     // On the game's thread each frame, after the gun is posed: which buttons show for the gun drawn now; a_drawn false, none.
     void Watch(bool a_drawn);
