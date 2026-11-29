@@ -8427,8 +8427,8 @@ the limit. To win it needs about 1 ms less GPU: foveating its double-width G-buf
 ### Answers to the play test of 29 November (b) (2026-11-30, list 29b)
 
 The user's answers in `shots/work/playtest-open-2026-11-29b.md` (23:49), with a new issue from their 23:30 F10. The next list is
-`shots/work/playtest-open-2026-11-30.md`. Batches 1806 to 1830 in `shots/work/s1112/`, the user's INI (base-user.ini) unless said,
-the weapon test off unless said. Builds b545 to b562.
+`shots/work/playtest-open-2026-11-30.md`. Batches 1806 to 1841 in `shots/work/s1112/`, the user's INI (base-user.ini) unless said,
+the weapon test off unless said. Builds b545 to b566.
 
 | Item | What was done | Commit | Proof | Measured or inferred |
 |---|---|---|---|---|
@@ -8437,7 +8437,7 @@ the weapon test off unless said. Builds b545 to b562.
 | 3: a one-pixel sliver over the perk boxes | Open: the 23:33:19 F10 has a short green stroke above and left of "Trading Emporium" on the hand card. Asked in 30 whether that's it. | | | |
 | 8: melee weapons and explosives on the desk | The catalog takes them; an explosive is a stack (10); the weapon key's walk passes them | 20bc8fe | wtk2, wtk3 | measured |
 | 9, 11: dragging one along, then walking | fStretchWalkingUnits 600 while the held walk walks them; a fast pull still knocks over past fStretchUnits | 8039263, 3112a7a | hws0 to hws2, stw0, stw1 | measured; retest in 30 |
-| 10: the knocked settler fell through the test cell's floor | Nothing in NGVR. It sinks as it gets up: lying at z 13 to 16, then -45 to -56 for 0.5 to 1 s, then 0 (kfy2, z every 0.25 s); kfy3's stills looking down show it gone from the floor and rising back out of it. The same with NGVR's yank given to no body (kfy0, kfy3, kfy5: the three shares 0) and with the player moved 290 units off before the get-up (kfy4); fYankKnock 10 throws it to z 222 first and the same dip follows (kfy1). A killed settler stays on the floor (kfd0). The game does it alone: a settler knocked by the game's PushActorAway with no grab (32caa50's ngvr.withref names it; magnitude 3) dips the same, -56 with NGVR on (kfy8 console, kfy9 Papyrus) and -46 to -49 with bHarnessOnly 1 (kfy10, kfy11). Whether Sanctuary's ground does it is untested: three runs there (kfs0 to kfs2) never knocked (the settler walks off), and a frag explosion (0E574F) at a 5000-health settler didn't knock (kfy6, kfy7). kfl1's bYank=0 wasn't a control: the stretch let-go's yank is fStretchYankMetresPerSecond's. Earlier "no settler in the 13 s still" was the view: it lay at the player's feet, below the picture. | | kfy0 to kfy11 | measured: the game's; Sanctuary untested |
+| 10: the knocked settler fell through the test cell's floor | Nothing in NGVR. It sinks as it gets up: lying at z 13 to 16, then -45 to -56 for 0.5 to 1 s, then 0 (kfy2, z every 0.25 s); kfy3's stills looking down show it gone from the floor and rising back out of it. The same with NGVR's yank given to no body (kfy0, kfy3, kfy5: the three shares 0) and with the player moved 290 units off before the get-up (kfy4); fYankKnock 10 throws it to z 222 first and the same dip follows (kfy1). A killed settler stays on the floor (kfd0). The game does it alone: a settler knocked by the game's PushActorAway with no grab (32caa50's ngvr.withref names it; magnitude 3) dips the same, -56 with NGVR on (kfy8 console, kfy9 Papyrus) and -46 to -49 with bHarnessOnly 1 (kfy10, kfy11). Sanctuary does it too: knocked the same way a second after it's placed, the settler's z goes from the ground's 7794 to 7744 for half a second, NGVR on (kfs3, whose stills show it gone at 11.0 s and rising at 11.5) and off (kfs4). Earlier Sanctuary runs (kfs0 to kfs2) never knocked (the settler walks off before a grab), and a frag explosion (0E574F) at a 5000-health settler didn't knock (kfy6, kfy7). Whether this is what the user saw is asked in 30. kfl1's bYank=0 wasn't a control: the stretch let-go's yank is fStretchYankMetresPerSecond's. Earlier "no settler in the 13 s still" was the view: it lay at the player's feet, below the picture. | | kfy0 to kfy11, kfs3, kfs4 | measured: the game's, in both places; that it's what the user saw, inferred |
 | 12: no smash at 23:39 | Persistence counts only for a master's reference; an alias's never smashes | cf6a1a7 | rfl2 to rfl4, bmc3 | measured |
 | 17: "cannot use multiple copies in inventory" | Mods go on the equipped copy (GunMods.h), now through NGVR's API for the Loads patch | 8d0eb65, 23fe3f5 | gmz0 to gmz6, lps0 | measured |
 | 19: zoom on a held-grip stick menu | `[GunPalette] bStickMenu` and the Loads patch's AddGunActions | 23fe3f5, 90c858f | lpu1, lps1; lzk9 (off), lzk5 (sIgnore) | measured |
@@ -8463,7 +8463,7 @@ Seen and not fixed:
 - The installed NGVR-LoadsOfAmmo.dll (01:45) differs from build/Release's (01:53) in the timestamp only (4 bytes). Reinstalled at
   02:44 with d4ac3bc's lock.
 
-After the review (b563, b564; batches 1831 to 1836):
+After the review (b563 to b566; batches 1831 to 1841):
 - The patch's choose and the stick menu's act run from F4SE's task queue, on another thread than the options and actions
   (lzm4: lists read on 372, choose on 540; lzk10: act on 548 and 532). d4ac3bc locks GunLaser's and the patch's first reads and
   corrects the API's wording. lzm4 repeats lzm0: High Voltage loaded, counts 50 and 30 unchanged.
@@ -8476,8 +8476,11 @@ After the review (b563, b564; batches 1831 to 1836):
   lzk15 beam with the file holding the 10mm; lzk13 and lzk14 repeat lzk11 and lzk12 on the repo INI.
 - GunPalette's stick menu labels, keys and gun are written on the main thread and read at a push on the input thread, all under
   its g_mutex (checked in the code, no change).
-- On the user's INI the gun hand's grip is sRightGrip=Melee: with every gun having the stick menu, a quick press reaches the game as
-  a 0.1 s tap at the let-go and a held one opens the menu, so a held bash never reaches the game on a gun.
+- The gun hand's grip held is the game's grenade throw where it's Melee (the repo's RB; fThrowDelay:Controls 0.30 s). With every
+  gun having a stick menu action the menu took that hold, and on the repo's INI no grenade could be thrown with a gun drawn (grt4,
+  menu off: 5 frags to 4; grt5, on: 5). 1b407d5 [GunPalette] bStickMenuLeavesThrow (on) leaves such a grip to the game while
+  fThrowDelay:Controls is under 10 s (grt6 4 after, grt7 at 0 the menu, grt8 the user's 99: the menu). grt0 to grt3 had tgm, which
+  keeps grenades, so their counts say nothing. On the user's INI a quick grip press reaches the game as a 0.1 s tap at the let-go.
 
 ### Answers to the play tests of 28 November (b) and 29 November (2026-11-29, lists 28b and 29)
 
