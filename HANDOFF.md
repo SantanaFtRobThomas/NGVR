@@ -8447,6 +8447,10 @@ pmr0, pnb0, pnb2, pnh0 to pnh9), and none of the 12 pump runs after 18:05 (batch
 presses sent has a drawn gun that never fired, other than a Focused Laser Musket run (lmq1). The pump batches are 1777 to 1795. The
 scope zoom batches are 1796 to 1798. Weaponsmith Extended 2 wins most of the scope records Loads changes and keeps its keywords (94 of
 105 OMODs, all 26 WEAPs); it drops them on the Pipe Revolver's scopes and a few others, whose zoom then has no buttons.
+3dscopes.esp (in both load orders) has no scope mods of its own, only models, reticles and its scripts' globals, so its scopes
+keep Loads' zoom. Zoom in wraps from the scope's most to 2x and Zoom out from 2x to the most (zma0, zme0). Pokes are gated
+(223461d, batches 1799 to 1804): no press with the poking hand's grip held or the reload owning it, nor faster than [GunPalette]
+fPokeMostMetresPerSecond over 40 ms. A harness sweep has to start well out from the palette: one 10 cm out read 1.36 m/s for 2.
 
 ### Answers to the checklist of 23 November, evening (2026-11-23)
 
