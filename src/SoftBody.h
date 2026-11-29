@@ -25,7 +25,7 @@ namespace ngvr::softbody
     // can hold a part of it.
     bool Solid(RE::Actor* a_actor);
 
-    // [Grab] bFootTrip: where a_actor's animation has bone a_bone (one of sFootTripBones) this frame while a hand holds it solid, in the
+    // [Grab] bFootTrip and bStretchLetGo: where a_actor's animation has bone a_bone (any of its animation skeleton's) this frame while a hand holds it solid, in the
     // world, game units: its origin and its turn. False if it isn't known, or older than a_newerThan seconds. From the pose its graph
     // hands the ragdoll driver: its bones themselves follow the ragdoll's bodies.
     bool AnimatedBone(RE::Actor* a_actor, std::string_view a_bone, math::Vec3& a_at, math::Mat3& a_turn, float a_newerThan = 0.25f);
@@ -37,10 +37,10 @@ namespace ngvr::softbody
     // on the game thread.
     void Hold(RE::Actor* a_actor);
 
-    // [Grab] bYank: a hand let go of a part of it moving faster than fYankMetresPerSecond in the room: its ragdoll's bodies are given the
-    // hand's velocity (a_handUnits, game units a second), scaled for their joints from body a_held, and it's knocked down. Game thread,
-    // after the grip's let go.
-    void Yank(RE::Actor* a_actor, std::uint32_t a_held, const math::Vec3& a_handUnits, float a_roomSpeed);
+    // [Grab] bYank: a hand let go of a part of it moving faster than fYankMetresPerSecond in the room (bStretchLetGo: stretched with the hand
+    // at fStretchYankMetresPerSecond): its ragdoll's bodies are given the hand's velocity (a_handUnits, game units a second), scaled for
+    // their joints from body a_held, and it's knocked down. a_past names the speed it was past, for the log. Game thread, after the let go.
+    void Yank(RE::Actor* a_actor, std::uint32_t a_held, const math::Vec3& a_handUnits, float a_roomSpeed, std::string_view a_past);
 
     // [Grab] bFootTrip: a held foot of it was pulled a_pulled units from where its animation has it: it's knocked down with no push of the
     // knock-down's own (PLANCK's RagdollActor), and its bodies given the hand's velocity (a_handUnits) from body a_held as a yank's are.

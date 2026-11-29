@@ -792,6 +792,11 @@ namespace ngvr
         float       grabFootTripCooldownSeconds = 2;
         float       grabFootTripActionPoints = 30;
         std::string grabFootTripBones = "LLeg_Foot,RLeg_Foot,LLeg_Calf,RLeg_Calf";
+        // [Grab] bStretchLetGo: with bStanding, a part held (any, a foot or calf too without bFootTrip) pulled more than fStretchUnits
+        // from where its animation has it lets go; with the hand at fStretchYankMetresPerSecond or faster (0 never) it's a yank.
+        bool        grabStretchLetGo = true;
+        float       grabStretchUnits = 22;
+        float       grabStretchYankMetresPerSecond = 2;
         float       grabLivingActionPoints = 0;        // [Grab] fLivingActionPoints: a second, holding a living one (PLANCK's stamina 3); 0 none
         float       grabLivingHostileActionPoints = 0; // [Grab] fLivingHostileActionPoints: a hostile one (PLANCK's 10)
         // [Grab] bAggression: PLANCK's aggression without lines. Seconds held add up (a shove fAggressionShoveSeconds, a knock-down

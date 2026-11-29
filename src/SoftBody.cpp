@@ -289,10 +289,9 @@ namespace ngvr::softbody
             struct Span { std::uint32_t first, second; float bodies, bones; };
             std::vector<Span>      spans;   // bLog: each joint's two bodies apart at the blow, and their bones
             bool                   spansLogged = false;
-            // [Grab] bFootTrip: while it's held, where the last driveToPose's animation has sFootTripBones, in the actor's own frame (game
-            // units), a bit in animatedHave for each one known.
-            std::array<Qs, kTripBones> animated{};
-            std::uint32_t          animatedHave = 0;
+            // [Grab] bFootTrip and bStretchLetGo: while it's held, where the last driveToPose's animation has each bone of its animation
+            // skeleton, in the actor's own frame (game units), as of animatedAt.
+            std::vector<Qs>        animated;
             float                  animatedAt = -1;
             std::uintptr_t         animSkeleton = 0;   // its animation skeleton, found once
             int                    animTries = 0;
@@ -408,13 +407,13 @@ namespace ngvr::softbody
             return out;
         }
 
-        // An animation skeleton: each bone's parent, and the index of each of sFootTripBones (-1: it hasn't one). Under g_mutex.
+        // An animation skeleton: each bone's parent and name. Under g_mutex.
         struct AnimSkeleton
         {
             std::uintptr_t                    skeleton = 0;
-            std::string                       bones;   // the names these were found for
             std::vector<std::int16_t>         parents;
-            std::array<int, kTripBones>       trip{};
+            std::vector<std::string>          names;
+            bool                              ordered = true;   // each bone's parent comes before it, so one pass finds them all
         };
         std::vector<AnimSkeleton> g_animSkeletons;
 
@@ -428,42 +427,38 @@ namespace ngvr::softbody
                 !IsA(setup, setupType) || !Read(setup + 0x20, skeleton) || !IsA(skeleton, skeletonType)) {
                 return nullptr;
             }
-            const std::string& wanted = GetSettings().grabFootTripBones;
             for (const auto& k : g_animSkeletons)
-                if (k.skeleton == skeleton && k.bones == wanted) return &k;
+                if (k.skeleton == skeleton) return &k;
             AnimSkeleton k;
             k.skeleton = skeleton;
-            k.bones = wanted;
-            k.trip.fill(-1);
             std::uintptr_t parents = 0, bones = 0;
             std::int32_t count = 0;
             if (!Read(skeleton + 0x18, parents) || !Read(skeleton + 0x20, count) || !Read(skeleton + 0x28, bones) || count <= 0 || count > 1024) return nullptr;
             k.parents.resize(static_cast<std::size_t>(count));
             SIZE_T got = 0;
             if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(parents), k.parents.data(), k.parents.size() * 2, &got) || got != k.parents.size() * 2) return nullptr;
-            const auto names = TripBones();
+            k.names.reserve(static_cast<std::size_t>(count));
             for (int i = 0; i < count; ++i) {
                 std::uintptr_t name = 0;
                 if (!Read(bones + static_cast<std::uintptr_t>(i) * 0x10, name)) return nullptr;
                 char text[64]{};
                 got = 0;
                 ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(name & ~std::uintptr_t{ 1 }), text, sizeof(text) - 1, &got);
-                const std::string_view bone(text, strnlen(text, sizeof(text) - 1));
-                for (std::size_t n = 0; n < names.size(); ++n)
-                    if (bone == names[n]) k.trip[n] = i;
+                k.names.emplace_back(text, strnlen(text, sizeof(text) - 1));
                 if (k.parents[static_cast<std::size_t>(i)] >= count) return nullptr;
+                if (k.parents[static_cast<std::size_t>(i)] >= i) k.ordered = false;
             }
             if (g_animSkeletons.size() > 32) g_animSkeletons.erase(g_animSkeletons.begin());
             g_animSkeletons.push_back(std::move(k));
             return &g_animSkeletons.back();
         }
 
-        // Under g_mutex, before the driver has the pose: sFootTripBones' places in the actor's own frame, into a_r.
+        // Under g_mutex, before the driver has the pose: every bone's place in the actor's own frame, into a_r.
         void Animate(Reaction& a_r, void* a_context, void* a_output, float a_now)
         {
             const AnimSkeleton* k = nullptr;
             for (const auto& c : g_animSkeletons)
-                if (a_r.animSkeleton && c.skeleton == a_r.animSkeleton && c.bones == GetSettings().grabFootTripBones) { k = &c; break; }
+                if (a_r.animSkeleton && c.skeleton == a_r.animSkeleton) { k = &c; break; }
             if (!k && a_r.animTries < 3) {
                 ++a_r.animTries;
                 k = AnimSkeletonOf(a_context);
@@ -474,15 +469,18 @@ namespace ngvr::softbody
             const auto& local = reinterpret_cast<const Track*>(output + 0x10)[2];
             if (local.elementSize != static_cast<std::int16_t>(sizeof(Qs)) || local.dataOffset <= 0 || local.numData < static_cast<int>(k->parents.size())) return;
             const auto* const pose = reinterpret_cast<const Qs*>(output + local.dataOffset);
-            a_r.animatedHave = 0;
-            for (int n = 0; n < kTripBones; ++n) {
-                const int bone = k->trip[static_cast<std::size_t>(n)];
-                if (bone < 0) continue;
+            const std::size_t count = k->parents.size();
+            a_r.animated.resize(count);
+            for (std::size_t bone = 0; bone < count; ++bone) {
+                const int parent = k->parents[bone];
+                if (k->ordered) {
+                    a_r.animated[bone] = parent < 0 ? pose[bone] : Compose(a_r.animated[static_cast<std::size_t>(parent)], pose[bone]);
+                    continue;
+                }
                 Qs model = pose[bone];
                 int steps = 0;
-                for (int up = k->parents[static_cast<std::size_t>(bone)]; up >= 0 && steps < 1024; up = k->parents[static_cast<std::size_t>(up)], ++steps) model = Compose(pose[up], model);
-                a_r.animated[static_cast<std::size_t>(n)] = model;
-                a_r.animatedHave |= 1u << n;
+                for (int up = parent; up >= 0 && steps < 1024; up = k->parents[static_cast<std::size_t>(up)], ++steps) model = Compose(pose[up], model);
+                a_r.animated[bone] = model;
             }
             a_r.animatedAt = a_now;
         }
@@ -565,8 +563,8 @@ namespace ngvr::softbody
                     ++r.calls;
                     const float now = Now();
                     const float stiffness = r.most * drs::Stiffness(now - r.start, r.softness / r.most, r.recover);   // from the softness up to r.most
-                    // [Grab] bFootTrip: before the driver has the pose (and before PoseScale's sizing).
-                    if (GetSettings().grabFootTrip && now < r.heldUntil) Animate(r, a_context, a_output, now);
+                    // [Grab] bFootTrip and bStretchLetGo: before the driver has the pose (and before PoseScale's sizing).
+                    if ((GetSettings().grabFootTrip || GetSettings().grabStretchLetGo) && now < r.heldUntil) Animate(r, a_context, a_output, now);
                     if (Inject(a_output, stiffness, drs::Weight(r.end - now, r.blendOut), a_dt, r.catchUp, r.feet)) ++r.injected;
                     else r.refused = true;
                     scale = r.scale;
@@ -1414,14 +1412,13 @@ namespace ngvr::softbody
         }
     }
 
-    void Yank(RE::Actor* a_actor, std::uint32_t a_held, const m::Vec3& a_handUnits, float a_roomSpeed)
+    void Yank(RE::Actor* a_actor, std::uint32_t a_held, const m::Vec3& a_handUnits, float a_roomSpeed, std::string_view a_past)
     {
         const auto& s = GetSettings();
         auto* const player = RE::PlayerCharacter::GetSingleton();
         if (!a_actor || !player || !a_actor->currentProcess || g_gameLoading) return;
         const m::Vec3 hand = m::Scale(a_handUnits, kHavokPerUnit);
-        REX::INFO("soft body: {:X} let go with the hand at {:.1f} m/s in the room, past fYankMetresPerSecond {:.1f}: knocked down along the pull ([Grab] bYank)", a_actor->GetFormID(),
-            a_roomSpeed, s.grabYankMetresPerSecond);
+        REX::INFO("soft body: {:X} let go with the hand at {:.1f} m/s in the room, past {}: knocked down along the pull", a_actor->GetFormID(), a_roomSpeed, a_past);
         // PLANCK's RagdollActor: PushActorAway from the player with no force, the push being the yank's. Fallout 4's is the process's KnockExplosion.
         a_actor->currentProcess->KnockExplosion(a_actor, player->data.location, s.grabYankKnock);
         aggression::KnockedDown(a_actor);
@@ -1451,18 +1448,19 @@ namespace ngvr::softbody
 
     bool AnimatedBone(RE::Actor* a_actor, std::string_view a_bone, m::Vec3& a_at, m::Mat3& a_turn, float a_newerThan)
     {
-        if (!a_actor || !g_installed) return false;
+        if (!a_actor || !g_installed || a_bone.empty()) return false;
         auto* const root = a_actor->Get3D();
         if (!root) return false;
-        const auto names = TripBones();
-        const auto it = std::find(names.begin(), names.end(), a_bone);
-        if (it == names.end()) return false;
-        const auto n = static_cast<std::size_t>(it - names.begin());
         Qs q;
         {
             std::scoped_lock lock(g_mutex);
             const auto r = std::find_if(g_reactions.begin(), g_reactions.end(), [&](const Reaction& a_r) { return a_r.form == a_actor->GetFormID(); });
-            if (r == g_reactions.end() || !(r->animatedHave & (1u << n)) || Now() - r->animatedAt > a_newerThan) return false;
+            if (r == g_reactions.end() || r->animatedAt < 0 || Now() - r->animatedAt > a_newerThan) return false;
+            const auto k = std::find_if(g_animSkeletons.begin(), g_animSkeletons.end(), [&](const AnimSkeleton& a_k) { return a_k.skeleton == r->animSkeleton; });
+            if (k == g_animSkeletons.end()) return false;
+            const auto it = std::find(k->names.begin(), k->names.end(), a_bone);
+            const auto n = static_cast<std::size_t>(it - k->names.begin());
+            if (it == k->names.end() || n >= r->animated.size()) return false;
             q = r->animated[n];
         }
         // The actor's own frame is its 3D's: the pose is in game units, without the skeleton's size (PoseScale).

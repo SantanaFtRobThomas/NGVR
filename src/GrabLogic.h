@@ -605,6 +605,17 @@ namespace ngvr::grab
         return a_tooFarFor > a_seconds;
     }
 
+    // [Grab] bStretchLetGo: what a hold on a standing one's part does once the part is pulled a_pulled units from where its animation has
+    // it (the user's play test of 28 November, Q7: any part lets go once stretched as far as a foot trips; and of 29 November, Q2: a pull
+    // at fStretchYankMetresPerSecond or faster knocks them over along it). Past a_least: Knock with the hand that fast in the room (a_yank
+    // 0: never), else LetGo; Hold under it.
+    enum class Stretch { Hold, LetGo, Knock };
+    inline Stretch StretchAction(float a_pulled, float a_least, float a_handSpeed, float a_yank)
+    {
+        if (!(a_pulled > a_least)) return Stretch::Hold;
+        return a_yank > 0 && a_handSpeed >= a_yank ? Stretch::Knock : Stretch::LetGo;
+    }
+
     // A system group of our own on a body's filter: bits 16 up. Two bodies in one group don't touch, by bhkCollisionFilter's test at 0x141887d50.
     inline std::uint32_t InGroup(std::uint32_t a_filter, std::uint32_t a_groupBits)
     {

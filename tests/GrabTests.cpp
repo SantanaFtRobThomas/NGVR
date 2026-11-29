@@ -424,6 +424,16 @@ namespace
         CHECK(Near(ThrowOf({}, 1, 10), math::Vec3{}));
     }
 
+    void Stretched()
+    {
+        CHECK(StretchAction(21.9f, 22, 5, 2) == Stretch::Hold);
+        CHECK(StretchAction(22, 22, 5, 2) == Stretch::Hold);
+        CHECK(StretchAction(22.5f, 22, 1.9f, 2) == Stretch::LetGo);   // walked off, or a slow pull
+        CHECK(StretchAction(22.5f, 22, 2, 2) == Stretch::Knock);
+        CHECK(StretchAction(140, 22, 9, 0) == Stretch::LetGo);        // fStretchYankMetresPerSecond 0: never knocked over
+        CHECK(StretchAction(std::nanf(""), 22, 9, 2) == Stretch::Hold);
+    }
+
     void Lost()
     {
         float t = 0;
@@ -572,6 +582,7 @@ int main()
     Fingers();
     Seat();
     TwoHands();
+    Stretched();
     Lost();
     Heavy();
     Filters();
