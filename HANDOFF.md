@@ -3467,7 +3467,7 @@ the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsm
   NGVR-LoadsOfAmmo.log. Runs: batches 1806 to 1810 (qla0-2, lpa0-4, lpb2-3, lpq0-1; lpa0 and lpa1 had a stale base-user.ini with the
   old default sButtons, and lpb0/lpb1 were older runs' names, so neither counts). The quick menu's Items switcher ran with Loads' real
   items for the first time: Next Type took the Laser Gun from the fusion cell to the High Voltage cell (qla2, lpa2). It can't switch
-  a gun NewCalibers has rechambered (its 10mm fires a .475 Wildey, the Combat Rifle 5.45x39, the Hunting Rifle 8mm or others by roll):
+  a gun NewCalibers has rechambered (in these runs the 10mm made by additem fired a .475 Wildey, the Combat Rifle 5.45x39, the Hunting Rifle 8mm or others by roll; which guns it takes wasn't surveyed):
   Loads' script re-equips it and the ammo stays (qla0, qla1). All 101 Loads ammo records have a model, and its ballistic kinds a
   casing, so the held round and the thrown casing need nothing from the patch.
 - **The weapon test's files** in the user's Plugins/NGVR-WeaponTest: parts.json was made again with the mods (242 guns, 185 new) and
