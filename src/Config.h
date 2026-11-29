@@ -903,7 +903,7 @@ namespace ngvr
         float       grabBreakLeastSpeed = 5;      // m/s against what it lands on
         float       grabBreakDamage = 1;          // to what it lands on
         float       grabBreakSelfDamage = 1;      // to itself
-        bool        grabThrownHurts = false;      // a thing let go landing on someone hurts them where the game's own physics damage wouldn't (PLANCK's)
+        bool        grabThrownHurts = true;       // a thing let go landing on someone hurts them where the game's own physics damage wouldn't (PLANCK's)
         float       grabHurtLeastSpeed = 5.7f;    // m/s against them: PLANCK's 400 units a second
         float       grabHurtLeastKg = 0.1f;       // Havok's kilograms: PLANCK's
         bool        grabThrownPushes = false;     // a thing let go landing on someone pushes the part it met, as a blow does with [Melee] bSoftBody
