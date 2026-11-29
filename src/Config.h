@@ -1202,6 +1202,7 @@ namespace ngvr
         float       gunPaletteWidth = 0.06f;           // [GunPalette] fWidth: metres across
         float       gunPaletteRowMetres = 0.028f;      // [GunPalette] fRowMetres: each button's height, its share of the gaps included
         bool        gunPaletteHideOnTwoHands = true;   // [GunPalette] bHideOnTwoHands: not while both hands hold the gun
+        float       gunPalettePokeMostSpeed = 1.5f;    // [GunPalette] fPokeMostMetresPerSecond: a fingertip faster through it isn't a press; 0, any
         bool        gunPaletteLog = false;             // [GunPalette] bLog
         bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
         bool        menuTurns = true;      // [UI] bMenuTurns: the menus' layer kept as each menu's turn ends, laid over each other

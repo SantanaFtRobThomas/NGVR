@@ -8,8 +8,11 @@
 #include "Palette.h"
 #include "PaletteLogic.h"
 #include "Panel.h"
+#include "Reload.h"
 #include "Quick.h"
 #include "Workshop.h"
+
+#include <deque>
 
 #include <imgui.h>
 
@@ -29,6 +32,12 @@ namespace ngvr::gunpalette
         constexpr auto  kFlash = std::chrono::milliseconds(150);
         constexpr auto  kWatchEvery = std::chrono::milliseconds(200);   // how often the game's side looks again at what's carried
 
+        // A point on the palette in metres from its middle: across, up and in front.
+        struct OnPanelMetres { float x = 0, y = 0, z = 0; };
+        constexpr auto kSpeedOver = std::chrono::milliseconds(40);   // the fingertip's speed is its move over this long: a pose repeated
+                                                                    // between updates reads no slower, the tracking's jitter no faster
+        constexpr std::size_t kSpeedSamples = 32;
+
         struct ButtonNow
         {
             std::string   label;
@@ -47,6 +56,9 @@ namespace ngvr::gunpalette
         std::chrono::steady_clock::time_point g_flashUntil{};
         math::Vec3          g_tip{ 0, -0.02f, -0.07f };   // the fingertip in the poking controller's axes, this frame
         int                 g_tipFrom = -1;               // 1 the drawn forefinger, 0 [Workshop] sPaletteTip's offset; for the log
+        // The fingertip on the palette at its last updates, oldest first, for its speed; cleared when it's off the palette or it's down.
+        struct TipSample { OnPanelMetres at; std::chrono::steady_clock::time_point when; };
+        std::deque<TipSample> g_samples;
 
         // The gun's hand has it; the other pokes.
         int GunHand() { return std::clamp(GetSettings().gunHand, 0, 1); }
@@ -206,6 +218,7 @@ namespace ngvr::gunpalette
             g_shown = up;
             g_poke = {};
             g_over = -1;
+            g_samples.clear();
             if (s.gunPaletteLog) REX::INFO("gun palette: {}{}", up ? "up" : "down", !up && twoHands ? " (both hands on the gun)" : "");
         }
         if (!up) return;
@@ -219,19 +232,46 @@ namespace ngvr::gunpalette
         if (!TipFrom(a_frame, g_tip, tip)) {
             g_poke.have = false;
             g_over = -1;
+            g_samples.clear();
             return;
         }
         const auto at = palette::ToPanel(tip, pose);
+        // The fingertip's speed against the palette, which moves with the gun: a hand sweeping past isn't a poke.
+        const auto nowAt = std::chrono::steady_clock::now();
+        const OnPanelMetres here{ (at.u - 0.5f) * pose.width, (0.5f - at.v) * pose.height, at.depth };
+        if (s.gunPaletteLog && !g_samples.empty() && (here.z <= 0) != (g_samples.back().at.z <= 0))
+            REX::INFO("gun palette: the fingertip {} the palette's plane, {:.3f} to {:.3f} m", here.z <= 0 ? "through" : "back out of", g_samples.back().at.z, here.z);
+        g_samples.push_back({ here, nowAt });
+        // The oldest sample still within kSpeedOver, or the newest before it when none is: the move from there to here.
+        while (g_samples.size() > kSpeedSamples || (g_samples.size() > 2 && nowAt - g_samples[1].when >= kSpeedOver)) g_samples.pop_front();
+        float speed = 0;
+        if (g_samples.size() > 1) {
+            const auto& from = g_samples.front();
+            const float dt = std::chrono::duration<float>(nowAt - from.when).count();
+            if (dt > 1e-4f) speed = math::Length(math::Vec3{ here.x - from.at.x, here.y - from.at.y, here.z - from.at.z }) / dt;
+        }
         const auto step = palette::StepPoke(g_poke, at, count, kGap, s.workshopPaletteRelease, kHover);
         if (step.over != g_over && s.gunPaletteLog)
             REX::INFO("gun palette: fingertip over {} (u {:.2f} v {:.2f}, {:.3f} m in front)", step.over >= 0 ? g_buttons[static_cast<std::size_t>(step.over)].label : std::string("nothing"), at.u, at.v, at.depth);
         g_over = step.over;
         if (step.pressed < 0) return;
         const ButtonNow pressed = g_buttons[static_cast<std::size_t>(step.pressed)];
+        // Not a press while that hand is about something else: its grip held (taking the gun in both hands, a grab), or a magazine or
+        // round in it, or the reload's (bringing one up past the gun); nor one faster than fPokeMostMetresPerSecond. The poke is spent
+        // as a press would be: the fingertip goes back out before it can press.
+        const bool gripped = (a_frame.hand[PokingHand()].buttons & kGrip) != 0;
+        const bool reloading = reload::OwnsOffHand() || reload::HoldingMagazine() || reload::HoldingRound();
+        const bool fast = s.gunPalettePokeMostSpeed > 0 && speed > s.gunPalettePokeMostSpeed;
+        if (gripped || reloading || fast) {
+            REX::INFO("gun palette: through '{}', not a press: {}", pressed.label, gripped ? "that hand's grip held" : reloading ? "that hand is the reload's" :
+                std::format("{:.2f} m/s, faster than [GunPalette] fPokeMostMetresPerSecond", speed));
+            return;
+        }
         g_flash = step.pressed;
         g_flashUntil = std::chrono::steady_clock::now() + kFlash;
         if (s.workshopPaletteHapticStrength > 0 && s.workshopPaletteHapticSeconds > 0)
             if (auto* hs = GetHeadset()) hs->Haptic(PokingHand(), s.workshopPaletteHapticSeconds, s.workshopPaletteHapticStrength);
+        if (s.gunPaletteLog) REX::INFO("gun palette: a press on '{}' at {:.2f} m/s", pressed.label, speed);
         if (auto* task = F4SE::GetTaskInterface())
             task->AddTask([item = pressed.item, label = pressed.label] { Use(item, label); });
     }

@@ -1463,6 +1463,7 @@ namespace ngvr
             s.gunPaletteWidth = std::clamp(r.getFloat("GunPalette", "fWidth", s.gunPaletteWidth), 0.02f, 0.5f);
             s.gunPaletteRowMetres = std::clamp(r.getFloat("GunPalette", "fRowMetres", s.gunPaletteRowMetres), 0.01f, 0.2f);
             s.gunPaletteHideOnTwoHands = r.getBool("GunPalette", "bHideOnTwoHands", s.gunPaletteHideOnTwoHands);
+            s.gunPalettePokeMostSpeed = std::clamp(r.getFloat("GunPalette", "fPokeMostMetresPerSecond", s.gunPalettePokeMostSpeed), 0.0f, 20.0f);
             s.gunPaletteLog = r.getBool("GunPalette", "bLog", s.gunPaletteLog);
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
             s.closeMenus = r.getString("UI", "sCloseMenus", s.closeMenus);
