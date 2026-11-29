@@ -1185,12 +1185,12 @@ namespace ngvr
         bool        markersOnOverlay = true;   // the HUD's floating quest markers projected so the overlay shows each over its target
         bool        questMarkersEnabled = true;      // [QuestMarkers] markers in the world, per eye, at their targets
         bool        questMarkersHideGame = true;     // [QuestMarkers] and the HUD's flat floating ones left out
-        std::string questMarkerTypes = "1,2,3";      // [QuestMarkers] the game's marker types drawn: 1 quest, 2 quest door, 3 your own
+        std::string questMarkerTypes = "1,2,3,6";    // [QuestMarkers] the game's marker types drawn: 1 quest, 2 quest door, 3 your own, 6 locked
         float       questMarkerDegrees = 1.6f;       // [QuestMarkers] across, as the eye sees it
         float       questMarkerMaxMetres = 25.0f;    // [QuestMarkers] hung no further than this, however far the target
         float       questMarkerRaise = 0.0f;         // [QuestMarkers] units above the game's point
         float       questMarkerAlpha = 1.0f;         // [QuestMarkers] how solid
-        bool        questMarkerEnemyDiamond = false; // [QuestMarkers] bEnemyDiamond: types 4, 6 and 10 drawn as a diamond, not the chevron
+        bool        questMarkerEnemyDiamond = true;  // [QuestMarkers] bEnemyDiamond: types 4, 6 and 10 drawn as a diamond, not the chevron
         float       questMarkerEnemyColour[3]{};     // [QuestMarkers] sEnemyColour: their tint, 0 to 1
         bool        questMarkerEnemyColourSet = false;   // [QuestMarkers] sEnemyColour given; otherwise the HUD's colour, as the rest
         bool        questMarkerPlayer = false;       // [QuestMarkers] bPlayerMarker: the marker you set on the map, from the player, drawn as type 3
