@@ -387,6 +387,8 @@ namespace ngvr::config
         "WeaponTest.sKeyNok",
         "WeaponTest.sKeyAmmo",
         "WeaponTest.iAmmoKey",
+        "WeaponTest.sKeyClose",
+        "WeaponTest.bDesktop",
         "WeaponTest.sNextMarksOk",
         "WeaponTest.bWrapLines",
         "WeaponTest.bRedraw",
