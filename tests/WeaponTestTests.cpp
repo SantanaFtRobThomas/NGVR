@@ -3,6 +3,8 @@
 #include "WeaponTestLogic.h"
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <sstream>
 using namespace ngvr::weapontest::logic;
 #define CHECK(x) do { if (!(x)) { std::printf("FAILED line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
 
@@ -196,6 +198,88 @@ int main()
         lines = StatusLines(s);
         CHECK(lines[3] == "Queue q1: eyepiece");
         CHECK(lines[5] == "the game's copy differs: scope Reflex Sight");
+    }
+    // The desktop tool's files: tests/data holds a command as tools/wtdesk writes it and a status as the game writes it; the tool's own
+    // test (tools/wtdesk/test_wtdesk.py) writes the first and reads the second, so the two sides are held to the same text.
+    const auto readData = [](const char* a_name) {
+        std::ifstream in(std::string(NGVR_SOURCE_DIR "/tests/data/") + a_name, std::ios::binary);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        return ss.str();
+    };
+    {   // The command file read.
+        std::string why;
+        const auto c = ParseCommand(readData("wtdesk-command.json"), why);
+        CHECK(c && why.empty());
+        CHECK(c->ping == 1795920000500.0 && c->serial == 1795920000123.0);
+        CHECK(c->verb == "verdict" && c->id == "desk-1129-140501" && c->weapon == "fallout4.esm|004822");
+        CHECK(c->verdict == "NOK");
+        CHECK(c->note == "the magazine sits \"inside\" the grip\nsecond line, \xC3\xBC");
+        CHECK(c->ammo == 50);
+        // Done once, and only when asked after the game started.
+        CHECK(CommandIsNew(*c, 1795919000000.0, 0));
+        CHECK(!CommandIsNew(*c, 1795919000000.0, c->serial));
+        CHECK(!CommandIsNew(*c, 1795920000124.0, 0));   // left from before the game started
+        auto ping = *c;
+        ping.verb.clear();
+        CHECK(!CommandIsNew(ping, 0, 0));                // a ping alone does nothing
+        // The tool's there for 6 s after its last ping, and not on a ping from before the game started.
+        CHECK(ToolPresent(c->ping, c->ping + 5999, 1795919000000.0));
+        CHECK(!ToolPresent(c->ping, c->ping + 6001, 1795919000000.0));
+        CHECK(!ToolPresent(c->ping, c->ping + 10, c->ping + 1));
+        // Keys made as NGVR's; ammo out of range or missing left at the INI's.
+        const auto k = ParseCommand(R"({"do": "build", "weapon": "Fallout4.esm|4822", "ammo": -3})", why);
+        CHECK(k && k->weapon == "fallout4.esm|004822" && k->ammo == -1 && k->serial == 0);
+        CHECK(!ParseCommand("[1]", why) && why == "the command file isn't an object");
+        CHECK(!ParseCommand("{\"do\": ", why) && !why.empty());
+    }
+    {   // The status file written.
+        DeskStatus s;
+        s.time = 1795920001000.0;
+        s.started = 1795919000000.0;
+        s.done = s.answered = 1795920000123.0;
+        s.answer = "NOK recorded as r1795920000200-508";
+        s.engaged = true;
+        s.pending = 3;
+        s.queue = "desk-1129-140501";
+        s.weapon = "fallout4.esm|004822";
+        s.name = "10mm Pistol";
+        s.scopeName = "none";
+        s.magazine = "fallout4.esm|18e5a8";
+        s.magazineName = "Large Magazine";
+        s.byTool = true;
+        s.readDone = true;
+        s.read = { "fallout4.esm|18e5a8", "fallout4.esm|047a8d" };
+        s.capacity = 24;
+        s.matched = false;
+        s.differs = "BUILD DIFFERS: no Reflex \"Sight\" on it";
+        s.ammoName = "10mm Round";
+        s.carried = 124;
+        s.panel = { "Weapon test 3/242: 10mm Pistol", "Scope 1/5: none" };
+        const std::string text = StatusJson(s);
+        if (text != readData("wtdesk-status.json")) std::printf("%s", text.c_str());
+        CHECK(text == readData("wtdesk-status.json"));
+        std::string why;
+        CHECK(ngvr::mcm::ParseJson(text, why) && why.empty());
+    }
+    {   // Results another wrote put together with the game's: the file's order, the game's own version of an entry, then the game's new.
+        Result a, b, c, b2;
+        a.id = "a";
+        b.id = "b";
+        b.note = "from the file";
+        b2 = b;
+        b2.note = "the game's note";
+        c.id = "c";
+        Result t;
+        t.id = "t";   // the tool's, with the game shut
+        int added = 0;
+        const auto merged = MergeResults({ a, b2, c }, { a, b, t }, added);
+        CHECK(added == 1);
+        CHECK(merged.size() == 4);
+        CHECK(merged[0].id == "a" && merged[1].id == "b" && merged[2].id == "t" && merged[3].id == "c");
+        CHECK(merged[1].note == "the game's note");
+        CHECK(MergeResults({ a }, {}, added).size() == 1 && added == 0);
+        CHECK(MergeResults({}, { a, a }, added).size() == 1 && added == 1);   // an id twice in the file kept once
     }
     std::printf("WeaponTestTests passed\n");
     return 0;

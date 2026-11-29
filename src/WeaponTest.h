@@ -13,12 +13,12 @@
 namespace ngvr::weapontest
 {
     // The render thread, at each Present: the keys' presses, each handed to the game's main thread; and the read-back of a gun just
-    // put in hand, once it's had time to be equipped.
+    // put in hand, once it's had time to be equipped. The first call starts the desktop tool's link ([WeaponTest] bDesktop).
     void PollKeys();
 
     // "ngvr.wt ACTION" from [Debug] sTimedCommands (Debug.cpp), on the main thread, as the keys do: scope, magazine, weapon, ok,
     // nok NOTE (no window), window (NOK with the window, as the key), fill NOTE (the open window given that note and its OK pressed,
-    // as typing and Enter would), start (the gun in hand, nothing changed but the panel), again
+    // as typing and Enter would), start (the gun in hand, nothing changed but the panel), close (the panel put away), again
     // (the same config built again), gun KEY (that gun, plugin|id or its form ID in hex, at its stock parts), queue (the queue file read again). What it
     // did, for the log.
     std::string Command(std::string_view a_args);

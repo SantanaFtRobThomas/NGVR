@@ -1591,6 +1591,8 @@ namespace ngvr
         std::string weaponTestKeyNok = "End";                   // sKeyNok: and a window for what's wrong
         std::string weaponTestKeyAmmo = "PageDown";             // sKeyAmmo: iAmmoKey rounds of the held gun's ammo
         int         weaponTestAmmoKey = 100;                    // iAmmoKey
+        std::string weaponTestKeyClose = "Pause";               // sKeyClose: the panel put away
+        bool        weaponTestDesktop = true;                   // bDesktop: tools/wtdesk's command.json read, status.json written while it's there
         std::string weaponTestNextMarksOk = "shown";            // sNextMarksOk: shown, all or none: what the next-gun key OKs
         bool        weaponTestWrapLines = true;                 // bWrapLines: a line wider than the panel wraps, not shrinks the text
         bool        weaponTestRedraw = true;                    // bRedraw: a gun built with one drawn is put away and drawn again

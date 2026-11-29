@@ -16,8 +16,13 @@
 // (BGSInventoryItem::ModifyModDataFunctor, the console's AttachModToInventoryItem) can't be used from here: CommonLibF4 has only the
 // pre-1.11 vtable ID for it and no body for its WriteDataImpl.
 //
-// The files, in sFolder: catalog.json and results.json written by the game (results whole, through a temporary file), queue.json read
-// (written by hand or by Claude) whenever it's changed.
+// The files, in sFolder: catalog.json and results.json written by the game (results whole, through a temporary file, put together first
+// with what another wrote there since), queue.json read (written by hand, by Claude or by the desktop tool) whenever it's changed.
+//
+// The desktop tool (tools/wtdesk, [WeaponTest] bDesktop), asked for by the user on 2026-11-29: a page beside the game to pick a gun and
+// its parts, put it in hand with ammo, and judge each queued config OK or NOK. It writes command.json; a thread of the game's own reads
+// it four times a second and hands each new command to the main thread, and while the tool's there writes status.json: what's in hand,
+// what the read-back found, the panel's lines and the answer to the last command. The game stays the only one to build and to judge.
 #include "WeaponTest.h"
 #include "Actions.h"
 #include "Config.h"
@@ -56,7 +61,7 @@ namespace ngvr::weapontest
         using Clock = std::chrono::steady_clock;
         constexpr std::string_view kPrefix = "[WT] ";
 
-        enum class Action { Scope, Magazine, Weapon, Ok, Nok, Start, Ammo };
+        enum class Action { Scope, Magazine, Weapon, Ok, Nok, Start, Ammo, Close };
 
         // ---- State: the main thread's, but for the panel's lines (g_statusMutex) and the flags the render thread reads ------------
 
@@ -104,6 +109,13 @@ namespace ngvr::weapontest
         };
         std::vector<Seen>   g_seen;
         bool                g_builtNow = false;   // what's in hand is a copy BuildNow made, not the gun taken from the hand
+        bool                g_byTool = false;     // the desktop tool put it in hand: judged there, never OK'd by the next-gun key
+        int                 g_topUp = -1;         // the desktop tool's ammo for the next build: carried topped up to this; -1 iAmmo
+        std::filesystem::file_time_type g_resultsTime{};   // results.json's time when the game last read or wrote it
+
+        // The desktop tool's status (g_statusMutex), and a serial that changes with it, for the thread that writes it.
+        L::DeskStatus       g_desk;
+        std::atomic<std::uint64_t> g_deskSerial{ 0 };
 
         // ---- Paths and time ----------------------------------------------------------------------------------------------------
 
@@ -367,6 +379,8 @@ namespace ngvr::weapontest
             if (g_resultsRead) return;
             g_resultsRead = true;
             const auto path = Folder() / "results.json";
+            std::error_code ec;
+            g_resultsTime = std::filesystem::last_write_time(path, ec);
             const auto text = ReadText(path);
             if (!text) return;
             std::string why;
@@ -374,7 +388,6 @@ namespace ngvr::weapontest
             g_results = L::ParseResults(*text, why, skipped);
             if (!why.empty()) {
                 // Kept aside, so it isn't written over: the next verdict starts a new file.
-                std::error_code ec;
                 auto aside = path;
                 aside += ".unreadable";
                 std::filesystem::rename(path, aside, ec);
@@ -383,11 +396,32 @@ namespace ngvr::weapontest
             REX::INFO("weapon test: {} earlier results{}", g_results.size(), skipped ? std::format(", {} entries unreadable", skipped) : std::string());
         }
 
+        // Written whole. Changed since the game last read or wrote it (the desktop tool with no game answering, or a hand), it's read
+        // first and its entries kept: the game holds the file's entries in memory from its first read, and writing them alone would
+        // drop the others'.
         bool SaveResults()
         {
             const auto path = Folder() / "results.json";
+            std::error_code ec;
+            const auto time = std::filesystem::last_write_time(path, ec);
+            if (!ec && time != g_resultsTime)
+                if (const auto text = ReadText(path)) {
+                    std::string why;
+                    int skipped = 0, added = 0;
+                    const auto theirs = L::ParseResults(*text, why, skipped);
+                    if (why.empty()) {
+                        g_results = L::MergeResults(g_results, theirs, added);
+                        REX::INFO("weapon test: {} changed since the game last wrote it: {} of its entries the game didn't have, kept", path.string(), added);
+                    } else {
+                        auto aside = path;
+                        aside += ".unreadable";
+                        std::filesystem::rename(path, aside, ec);
+                        REX::WARN("weapon test: {} changed and couldn't be read ({}); moved to {}", path.string(), why, aside.string());
+                    }
+                }
             const bool ok = WriteText(path, L::ResultsJson(g_results));
             if (!ok) REX::WARN("weapon test: couldn't write {}", path.string());
+            g_resultsTime = std::filesystem::last_write_time(path, ec);
             return ok;
         }
 
@@ -521,6 +555,24 @@ namespace ngvr::weapontest
 
         // ---- Building and showing ----------------------------------------------------------------------------------------------
 
+        // The held gun's ammo and how many are carried, for the desktop tool. Main thread.
+        void CountAmmo()
+        {
+            std::string name;
+            int carried = -1;
+            if (auto* const player = RE::PlayerCharacter::GetSingleton())
+                if (const auto held = equipped::First(player))
+                    if (auto* const ammo = held.instance && held.instance->ammo ? held.instance->ammo : held.form->weaponData.ammo) {
+                        name = std::string(RE::TESFullName::GetFullName(*ammo));
+                        carried = static_cast<int>(player->GetInventoryObjectCount(ammo));
+                    }
+            std::scoped_lock l(g_statusMutex);
+            if (name == g_desk.ammoName && carried == g_desk.carried) return;
+            g_desk.ammoName = std::move(name);
+            g_desk.carried = carried;
+            ++g_deskSerial;
+        }
+
         void Publish()
         {
             const auto& s = GetSettings();
@@ -547,11 +599,48 @@ namespace ngvr::weapontest
             sh.read = g_read;
             sh.last = g_last;
             if (Clock::now() < g_busyUntil) sh.busy = g_busy;
-            sh.keys = std::format("{} scope  {} magazine  {} next{}  {} OK  {} NOK  {} ammo", s.weaponTestKeyScope, s.weaponTestKeyMagazine, s.weaponTestKeyWeapon,
-                s.weaponTestNextMarksOk == "none" ? "" : " (rest OK)", s.weaponTestKeyOk, s.weaponTestKeyNok, s.weaponTestKeyAmmo);
+            sh.keys = std::format("{} scope  {} magazine  {} next{}  {} OK  {} NOK  {} ammo  {} close", s.weaponTestKeyScope, s.weaponTestKeyMagazine,
+                s.weaponTestKeyWeapon, s.weaponTestNextMarksOk == "none" ? "" : " (rest OK)", s.weaponTestKeyOk, s.weaponTestKeyNok, s.weaponTestKeyAmmo,
+                s.weaponTestKeyClose);
+            CountAmmo();
             std::scoped_lock l(g_statusMutex);
             g_status.lines = L::StatusLines(sh);
             g_status.serial = ++g_serial;
+            auto& d = g_desk;
+            d.engaged = g_engaged.load();
+            d.pending = sh.pending;
+            d.queue = g_queueId;
+            d.byTool = g_byTool;
+            d.readDone = g_readDone;
+            d.read = g_readDone ? g_readMods : std::vector<std::string>{};
+            d.capacity = g_readDone ? g_readCapacity : -1;
+            d.matched = !g_readDone || g_readMatched;
+            d.differs = g_read;
+            d.panel = g_status.lines;
+            if (g_gun >= 0 && g_gun < static_cast<int>(g_guns.size())) {
+                const auto& g = g_guns[g_gun];
+                d.weapon = g.key;
+                d.name = g.name;
+                d.scope = g.scopes[g_scope].key;
+                d.scopeName = sh.scope;
+                d.magazine = g.magazines[g_mag].key;
+                d.magazineName = sh.magazine;
+            } else {
+                d.weapon = d.name = d.scope = d.scopeName = d.magazine = d.magazineName = "";
+            }
+            ++g_deskSerial;
+        }
+
+        // The panel put away ([WeaponTest] sKeyClose, or the desktop tool): nothing judged, a build waiting for play dropped. Any of
+        // the test's keys brings it back.
+        std::string Close(std::string_view a_by)
+        {
+            const bool was = g_engaged.exchange(false);
+            const bool waiting = g_buildPending.exchange(false);
+            g_busyUntil = {};
+            REX::INFO("weapon test: the panel put away by {}{}{}", a_by, was ? "" : " (it was away already)", waiting ? "; the build waiting for play dropped" : "");
+            Publish();
+            return was ? "the panel's put away" : "the panel was away already";
         }
 
         // What's in hand read back from the game: its mods against what was asked.
@@ -659,14 +748,16 @@ namespace ngvr::weapontest
                 player->DrawWeaponMagicHands(false);
                 g_redrawSince = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
             }
-            // Its ammo, topped up.
+            // Its ammo, topped up: to iAmmo, or to what the desktop tool asked with the build.
             const auto* wi = static_cast<const RE::TESObjectWEAP::InstanceData*>(carried->instance.get());
             auto* const ammo = wi && wi->ammo ? wi->ammo : gun->weaponData.ammo;
+            const int topUp = g_topUp >= 0 ? g_topUp : s.weaponTestAmmo;
+            g_topUp = -1;
             int given = 0;
-            if (ammo && s.weaponTestAmmo > 0) {
+            if (ammo && topUp > 0) {
                 const int have = static_cast<int>(player->GetInventoryObjectCount(ammo));
-                if (have < s.weaponTestAmmo) {
-                    given = s.weaponTestAmmo - have;
+                if (have < topUp) {
+                    given = topUp - have;
                     player->AddObjectToContainer(ammo, nullptr, given, nullptr, RE::ITEM_REMOVE_REASON::kNone);
                 }
             }
@@ -697,6 +788,7 @@ namespace ngvr::weapontest
             g_scope = scope;
             g_mag = mag;
             g_queueId = q.id;
+            g_byTool = false;
             REX::INFO("weapon test: queue {}: {}{}", q.id, g_guns[g_gun].name, q.why.empty() ? std::string() : " (" + q.why + ")");
             return true;
         }
@@ -762,7 +854,9 @@ namespace ngvr::weapontest
         // The config in hand, if BuildNow made it, among those seen since the last next-gun key, with its read-back.
         Seen* NoteSeen()
         {
-            if (g_gun < 0 || !g_builtNow) return nullptr;
+            // One the desktop tool put in hand is judged there: the next-gun key's sNextMarksOk OK'd every config shown since the last
+            // press, 32 of the PTRS-41's at 13:12:45 on 2026-11-29, and the tool's would go the same way unseen.
+            if (g_gun < 0 || !g_builtNow || g_byTool) return nullptr;
             if (!g_readDone) ReadBack();
             auto it = std::ranges::find_if(g_seen, [](const Seen& a_s) { return a_s.gun == g_gun && a_s.scope == g_scope && a_s.mag == g_mag && a_s.queue == g_queueId; });
             if (it == g_seen.end()) {
@@ -970,17 +1064,18 @@ namespace ngvr::weapontest
 
         // [WeaponTest] sKeyAmmo: iAmmoKey rounds of the ammo the gun in hand takes, as its mods make it (a receiver that changes the
         // calibre, say), any gun, the test's or your own.
-        std::string GiveAmmo()
+        std::string GiveAmmo(int a_rounds = -1)
         {
             const auto& s = GetSettings();
+            const int rounds = a_rounds > 0 ? a_rounds : s.weaponTestAmmoKey;
             auto* const player = RE::PlayerCharacter::GetSingleton();
             const auto held = player ? equipped::First(player) : equipped::Weapon{};
             auto* const ammo = !held ? nullptr : held.instance && held.instance->ammo ? held.instance->ammo : held.form->weaponData.ammo;
             if (!ammo) { Busy("no ammo to give: no gun in hand, or it takes none"); return "no ammo to give"; }
             const auto before = player->GetInventoryObjectCount(ammo);
-            player->AddObjectToContainer(ammo, nullptr, s.weaponTestAmmoKey, nullptr, RE::ITEM_REMOVE_REASON::kNone);
+            player->AddObjectToContainer(ammo, nullptr, rounds, nullptr, RE::ITEM_REMOVE_REASON::kNone);
             const char* name = RE::TESFullName::GetFullName(*ammo).data();
-            const std::string said = std::format("{} {} given ({} carried now)", s.weaponTestAmmoKey, name ? name : "rounds", player->GetInventoryObjectCount(ammo));
+            const std::string said = std::format("{} {} given ({} carried now)", rounds, name ? name : "rounds", player->GetInventoryObjectCount(ammo));
             REX::INFO("weapon test: {} for {}, {} carried before", said, hands::FormKey(held.form), before);
             Busy(said);
             Publish();
@@ -990,6 +1085,7 @@ namespace ngvr::weapontest
         std::string Act(Action a_action, const std::string& a_note, bool a_window, HWND a_game)
         {
             if (!GetSettings().weaponTest) return "[WeaponTest] bEnabled is off";
+            if (a_action == Action::Close) return Close("its key");
             if (a_action == Action::Ammo) return GiveAmmo();
             if (!List()) { Busy("no guns found"); return "no guns found"; }
             ReadResults();
@@ -1011,6 +1107,7 @@ namespace ngvr::weapontest
                 if (a_action == Action::Scope) g_scope = L::Next(g_scope, g.scopes.size());
                 else g_mag = L::Next(g_mag, g.magazines.size());
                 g_queueId.clear();   // changed by hand: not the queued config any more
+                g_byTool = false;
                 said = BuildNow() ? "built" : "not built: " + g_busy;
                 break;
             }
@@ -1043,6 +1140,7 @@ namespace ngvr::weapontest
                     g_byNameAt = g_gun;
                     g_scope = g_mag = 0;
                     g_queueId.clear();
+                    g_byTool = false;
                     said = BuildNow() ? (resume >= 0 ? "built the first gun with no verdict" : "built the next gun") : "not built: " + g_busy;
                 }
                 break;
@@ -1069,6 +1167,173 @@ namespace ngvr::weapontest
             return said;
         }
 
+        // ---- The desktop tool ------------------------------------------------------------------------------------------------------
+
+        double WallMs() { return std::chrono::duration<double, std::milli>(std::chrono::system_clock::now().time_since_epoch()).count(); }
+
+        // A command from the desktop tool, on the main thread, answered in the status file.
+        void DeskAct(const L::Command& a_c)
+        {
+            const auto& s = GetSettings();
+            std::string said;
+            if (!s.weaponTest) said = "[WeaponTest] bEnabled is off";
+            else if (a_c.verb == "close") said = Close("the desktop tool");
+            else if (a_c.verb == "ammo") said = GiveAmmo(a_c.ammo);
+            else if (!List()) said = "no guns found";
+            else {
+                ReadResults();
+                ReadQueue();
+                if (a_c.verb == "build" || a_c.verb == "next") {
+                    NoteSeen();   // what's in hand, before it's changed
+                    bool loaded = false;
+                    if (a_c.verb == "next") {
+                        loaded = LoadNextQueued(g_queueId);
+                        if (!loaded) said = "the queue's all judged";
+                    } else {
+                        const auto at = std::ranges::find_if(g_queue, [&](const L::Queued& a_q) { return a_q.id == a_c.id; });
+                        if (at == g_queue.end()) said = "no config " + a_c.id + " in the queue file";
+                        else if (!(loaded = LoadQueued(static_cast<int>(at - g_queue.begin())))) said = "not built: " + g_busy;
+                    }
+                    if (loaded) {
+                        g_engaged = true;
+                        g_byTool = true;
+                        g_topUp = a_c.ammo;
+                        said = BuildNow() ? "built " + g_queueId : "not built yet: " + g_busy;
+                    }
+                } else if (a_c.verb == "verdict") {
+                    const bool nok = a_c.verdict == "NOK";
+                    if (a_c.verdict != "OK" && !nok) said = "not judged: the verdict is OK or NOK, not '" + a_c.verdict + "'";
+                    else if (g_gun < 0 || g_queueId != a_c.id || (!a_c.weapon.empty() && g_guns[g_gun].key != a_c.weapon))
+                        said = std::format("not judged: {} isn't in hand (in hand: {}{})", a_c.id.empty() ? a_c.weapon : a_c.id,
+                            g_gun < 0 ? std::string("nothing") : g_guns[g_gun].name, g_queueId.empty() ? std::string() : ", " + g_queueId);
+                    else if (g_buildPending) said = "not judged: it isn't built yet";
+                    else {
+                        if (auto* const seen = NoteSeen()) seen->judged = true;   // one the keys built: not OK'd again by the next-gun key
+                        std::string id;
+                        Record(nok ? "NOK" : "OK", a_c.note, id);
+                        said = std::format("{} recorded as {}", nok ? "NOK" : "OK", id);
+                    }
+                } else if (a_c.verb == "again") {
+                    if (g_gun < 0) said = "nothing built yet";
+                    else {
+                        g_engaged = true;
+                        g_topUp = a_c.ammo;
+                        said = BuildNow() ? "built again" : "not built yet: " + g_busy;
+                    }
+                } else {
+                    said = "unknown command '" + a_c.verb + "'";
+                }
+            }
+            REX::INFO("weapon test: the desktop tool's {}{}: {}", a_c.verb, a_c.id.empty() ? std::string() : " " + a_c.id, said);
+            {
+                std::scoped_lock l(g_statusMutex);
+                g_desk.answered = a_c.serial;
+                g_desk.answer = said;
+            }
+            Publish();
+        }
+
+        // Read and written with Windows' own calls, not the C runtime's streams: this thread is ended where it stands as the game quits,
+        // and a stream's lock it held would stop the runtime's flush of every stream at the exit.
+        std::optional<std::string> ReadSmall(const std::filesystem::path& a_path)
+        {
+            HANDLE f = ::CreateFileW(a_path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+            if (f == INVALID_HANDLE_VALUE) return std::nullopt;
+            std::string text;
+            char buf[4096];
+            DWORD got = 0;
+            while (text.size() < (1u << 20) && ::ReadFile(f, buf, sizeof(buf), &got, nullptr) && got > 0) text.append(buf, got);
+            ::CloseHandle(f);
+            return text;
+        }
+
+        bool WriteWhole(const std::filesystem::path& a_path, const std::string& a_text)
+        {
+            auto temp = a_path;
+            temp += L".tmp";
+            HANDLE f = ::CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (f == INVALID_HANDLE_VALUE) return false;
+            DWORD wrote = 0;
+            const bool ok = ::WriteFile(f, a_text.data(), static_cast<DWORD>(a_text.size()), &wrote, nullptr) && wrote == a_text.size();
+            ::CloseHandle(f);
+            return ok && ::MoveFileExW(temp.c_str(), a_path.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+        }
+
+        // The desktop tool's link, on a thread of its own: command.json looked at four times a second (once a second while the test or
+        // the link is off), each new command handed to the main thread; status.json written while the tool's there, as it changes and
+        // every 2 s, with the held gun's ammo counted again on the main thread as often. Nothing's written while the tool isn't there.
+        void DeskLoop()
+        {
+            const double started = WallMs();
+            {
+                std::scoped_lock l(g_statusMutex);
+                g_desk.started = started;
+            }
+            REX::INFO("weapon test: the desktop tool's link is up ([WeaponTest] bDesktop); commands asked before now aren't done");
+            std::filesystem::path folder;
+            std::filesystem::file_time_type seenTime{};
+            std::uintmax_t seenSize = 0;
+            double ping = 0, done = 0, wroteAt = 0, countedAt = 0;
+            std::uint64_t wroteSerial = 0;
+            bool present = false;
+            for (;;) {
+                const auto& s = GetSettings();
+                if (!s.weaponTest || !s.weaponTestDesktop) {
+                    std::this_thread::sleep_for(std::chrono::seconds(1));
+                    continue;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(250));
+                if (folder.empty()) folder = Folder();
+                const auto commandPath = folder / "command.json";
+                std::error_code ec;
+                const auto time = std::filesystem::last_write_time(commandPath, ec);
+                const auto size = ec ? 0 : std::filesystem::file_size(commandPath, ec);
+                if (!ec && (time != seenTime || size != seenSize)) {
+                    seenTime = time;
+                    seenSize = size;
+                    std::string why;
+                    const auto text = ReadSmall(commandPath);
+                    const auto c = text ? L::ParseCommand(*text, why) : std::nullopt;
+                    if (c) {
+                        ping = std::max(ping, c->ping);
+                        if (L::CommandIsNew(*c, started, done)) {
+                            done = c->serial;
+                            {
+                                std::scoped_lock l(g_statusMutex);
+                                g_desk.done = done;
+                            }
+                            ++g_deskSerial;
+                            if (auto* task = F4SE::GetTaskInterface()) task->AddTask([cmd = *c] { DeskAct(cmd); });
+                        }
+                    } else if (text) {
+                        REX::WARN("weapon test: {} couldn't be read: {}", commandPath.string(), why);
+                    }
+                }
+                const double now = WallMs();
+                const bool here = L::ToolPresent(ping, now, started);
+                if (here != present) {
+                    present = here;
+                    REX::INFO("weapon test: the desktop tool {}", here ? "is there: status.json written" : "has gone: status.json no longer written");
+                }
+                if (!here) continue;
+                if (now - countedAt >= 2000) {
+                    countedAt = now;
+                    if (auto* task = F4SE::GetTaskInterface()) task->AddTask([] { CountAmmo(); });
+                }
+                const auto serial = g_deskSerial.load();
+                if (serial == wroteSerial && now - wroteAt < 2000) continue;
+                std::string text;
+                {
+                    std::scoped_lock l(g_statusMutex);
+                    g_desk.time = now;
+                    text = L::StatusJson(g_desk);
+                }
+                wroteSerial = serial;
+                wroteAt = now;
+                if (!WriteWhole(folder / "status.json", text)) REX::WARN("weapon test: couldn't write {}", (folder / "status.json").string());
+            }
+        }
+
         // ---- Keys --------------------------------------------------------------------------------------------------------------
 
         struct Key
@@ -1084,6 +1349,10 @@ namespace ngvr::weapontest
     {
         const auto& s = GetSettings();
         if (!s.weaponTest) return;
+        if (s.weaponTestDesktop) {
+            static std::once_flag s_link;
+            std::call_once(s_link, [] { std::thread(DeskLoop).detach(); });
+        }
         const auto at = g_readBackAt.load();
         const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
         if (at && nowMs >= at) {
@@ -1122,10 +1391,11 @@ namespace ngvr::weapontest
                     Publish();
                 });
         }
-        static Key s_keys[]{ { Action::Scope }, { Action::Magazine }, { Action::Weapon }, { Action::Ok }, { Action::Nok }, { Action::Ammo } };
+        static Key s_keys[]{ { Action::Scope }, { Action::Magazine }, { Action::Weapon }, { Action::Ok }, { Action::Nok }, { Action::Ammo }, { Action::Close } };
         const std::string* names[]{ &s.weaponTestKeyScope, &s.weaponTestKeyMagazine, &s.weaponTestKeyWeapon, &s.weaponTestKeyOk, &s.weaponTestKeyNok,
-            &s.weaponTestKeyAmmo };
-        for (int i = 0; i < 6; ++i) {
+            &s.weaponTestKeyAmmo, &s.weaponTestKeyClose };
+        static_assert(std::size(s_keys) == std::size(names));
+        for (std::size_t i = 0; i < std::size(s_keys); ++i) {
             if (s_keys[i].name != *names[i]) {
                 s_keys[i].name = *names[i];
                 const int vk = L::VirtualKeyOf(*names[i]);
@@ -1171,6 +1441,7 @@ namespace ngvr::weapontest
         if (verb == "nok") return Act(Action::Nok, rest, false, nullptr);
         if (verb == "ammo") return Act(Action::Ammo, {}, false, nullptr);
         if (verb == "start") return Act(Action::Start, {}, false, nullptr);
+        if (verb == "close") return Act(Action::Close, {}, false, nullptr);
         if (verb == "again") {   // what's in hand built again, the same config: a new copy each time
             if (!GetSettings().weaponTest) return "[WeaponTest] bEnabled is off";
             if (g_gun < 0) return "nothing built yet";
@@ -1214,11 +1485,12 @@ namespace ngvr::weapontest
             g_gun = g_byNameAt = found;
             g_scope = g_mag = 0;
             g_queueId.clear();
+            g_byTool = false;
             const bool built = BuildNow();
             Publish();
             return built ? "built " + g_guns[g_gun].name : "not built: " + g_busy;
         }
-        return "unknown: ngvr.wt scope|magazine|weapon|ok [note]|nok [note]|ammo|window|fill note|start|again|queue|gun plugin|id";
+        return "unknown: ngvr.wt scope|magazine|weapon|ok [note]|nok [note]|ammo|window|fill note|start|close|again|queue|gun plugin|id";
     }
 
     bool Current(Status& a_out)

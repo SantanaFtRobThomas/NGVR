@@ -184,16 +184,21 @@ namespace ngvr::weapontest::logic
         bool                     matched = true;   // the read-back had the scope and magazine asked for
     };
 
+    inline std::string KeysJson(const std::vector<std::string>& a_keys)
+    {
+        std::string out = "[";
+        for (std::size_t k = 0; k < a_keys.size(); ++k) out += (k ? ", " : "") + Quoted(a_keys[k]);
+        return out + "]";
+    }
+
     inline std::string ResultJson(const Result& a_r)
     {
-        std::string mods = "[";
-        for (std::size_t k = 0; k < a_r.mods.size(); ++k) mods += (k ? ", " : "") + Quoted(a_r.mods[k]);
-        mods += "]";
         return "  {\"id\": " + Quoted(a_r.id) + ", \"time\": " + Quoted(a_r.time) + ", \"build\": " + Quoted(a_r.build) + ", \"queue\": " +
                Quoted(a_r.queue) + ",\n   \"weapon\": " + Quoted(a_r.weapon) + ", \"weaponName\": " + Quoted(a_r.weaponName) + ",\n   \"scope\": " +
                Quoted(a_r.scope) + ", \"scopeName\": " + Quoted(a_r.scopeName) + ",\n   \"magazine\": " + Quoted(a_r.magazine) +
                ", \"magazineName\": " + Quoted(a_r.magazineName) + ",\n   \"verdict\": " + Quoted(a_r.verdict) + ", \"note\": " + Quoted(a_r.note) +
-               ",\n   \"capacity\": " + std::to_string(a_r.capacity) + ", \"matched\": " + (a_r.matched ? "true" : "false") + ", \"mods\": " + mods + "}";
+               ",\n   \"capacity\": " + std::to_string(a_r.capacity) + ", \"matched\": " + (a_r.matched ? "true" : "false") + ", \"mods\": " +
+               KeysJson(a_r.mods) + "}";
     }
 
     inline std::string ResultsJson(const std::vector<Result>& a_all)
@@ -242,6 +247,25 @@ namespace ngvr::weapontest::logic
                     if (m.kind == mcm::Json::Kind::String) r.mods.push_back(m.s);
             out.push_back(std::move(r));
         }
+        return out;
+    }
+
+    // The results file as another wrote it (the desktop tool with the game shut, or a hand) since the game last read or wrote it, put
+    // together with the game's: the file's entries in its order, the game's own in place of any with the same id (a note the NOK window
+    // gave since), then the game's that aren't in it. a_added: how many of the file's the game didn't have.
+    inline std::vector<Result> MergeResults(const std::vector<Result>& a_mine, const std::vector<Result>& a_file, int& a_added)
+    {
+        std::vector<Result> out;
+        std::set<std::string> fileIds;
+        a_added = 0;
+        for (const auto& f : a_file) {
+            if (!fileIds.insert(f.id).second) continue;
+            const auto mine = std::ranges::find_if(a_mine, [&](const Result& a_r) { return a_r.id == f.id; });
+            if (mine == a_mine.end()) ++a_added;
+            out.push_back(mine == a_mine.end() ? f : *mine);
+        }
+        for (const auto& m : a_mine)
+            if (!fileIds.contains(m.id)) out.push_back(m);
         return out;
     }
 
@@ -405,5 +429,95 @@ namespace ngvr::weapontest::logic
         if (!a_s.last.empty()) out.push_back("Last: " + a_s.last);
         if (!a_s.keys.empty()) out.push_back(a_s.keys);
         return out;
+    }
+
+    // ---- The desktop tool ([WeaponTest] bDesktop): tools/wtdesk writes command.json, the game writes status.json -------------------
+
+    // What the tool asks: the command file, written whole, {"ping": ms, "serial": ms, "do": verb, "id", "weapon", "verdict", "note",
+    // "ammo"}.
+    // Times are the tool's clock in ms since 1970. ping: when it last said it's there (it writes the file again every 2 s); serial: when
+    // it asked what "do" says, kept by the pings after, so each command is done once. The verbs: build (the queue's config "id", the
+    // gun's ammo topped up to "ammo"), next (the queue's next config not judged), verdict ("OK" or "NOK" with a "note", on the config
+    // "id" and gun "weapon", which must be what's in hand: an empty id for a gun the keys put there), ammo (that many rounds of the
+    // held gun's ammo), again (the config in hand built again), close (the panel put away, as [WeaponTest] sKeyClose).
+    struct Command
+    {
+        double      ping = 0, serial = 0;
+        std::string verb, id, weapon, verdict, note;
+        int         ammo = -1;   // -1: the INI's (iAmmo for build, iAmmoKey for ammo)
+    };
+
+    inline std::optional<Command> ParseCommand(std::string_view a_text, std::string& a_why)
+    {
+        const auto json = mcm::ParseJson(a_text, a_why);
+        if (!json) return std::nullopt;
+        if (json->kind != mcm::Json::Kind::Object) {
+            a_why = "the command file isn't an object";
+            return std::nullopt;
+        }
+        Command c;
+        c.ping = json->number("ping").value_or(0);
+        c.serial = json->number("serial").value_or(0);
+        c.verb = json->text("do");
+        c.id = json->text("id");
+        c.weapon = NormalKey(json->text("weapon"));
+        c.verdict = json->text("verdict");
+        c.note = json->text("note");
+        if (const auto n = json->number("ammo"); n && *n >= 0 && *n <= 100000) c.ammo = static_cast<int>(*n);
+        return c;
+    }
+
+    // A command to do: asked once the game had started (one left from a session before isn't, as the build it asked for would be made at
+    // the load) and after the last one done.
+    inline bool CommandIsNew(const Command& a_c, double a_started, double a_done)
+    {
+        return !a_c.verb.empty() && a_c.serial > a_done && a_c.serial >= a_started;
+    }
+
+    // The tool's there: it said so within a_within ms, since the game started. Only then is the status file written.
+    inline bool ToolPresent(double a_ping, double a_now, double a_started, double a_within = 6000)
+    {
+        return a_ping >= a_started && a_now - a_ping <= a_within;
+    }
+
+    // What the game tells the tool: the status file, written whole while the tool's there, when what's in hand or an answer changes and
+    // every 2 s. features: what this NGVR.dll does, so the tool offers only that.
+    struct DeskStatus
+    {
+        double                   time = 0, started = 0;   // ms since 1970: when written, when the game started
+        double                   done = 0, answered = 0;  // the serial of the last command taken, and of the last answered
+        std::string              answer;                  // what that one did
+        bool                     engaged = false;         // the panel's up
+        int                      pending = 0;             // queued configs not judged
+        std::string              queue, weapon, name, scope, scopeName, magazine, magazineName;   // what's in hand; queue: its config
+        bool                     byTool = false;          // put in hand by the tool
+        bool                     readDone = false;        // read back since it was built
+        std::vector<std::string> read;                    // its mods, read back
+        int                      capacity = -1;           // its magazine, read back
+        bool                     matched = true;
+        std::string              differs;                 // "BUILD DIFFERS: ..." when it doesn't match
+        std::string              ammoName;                // the held gun's ammo
+        int                      carried = -1;            // how many are carried
+        std::vector<std::string> panel;                   // the panel's lines
+    };
+
+    inline constexpr std::string_view kDeskFeatures = R"(["build", "next", "verdict", "ammo", "again", "close"])";
+
+    inline std::string Millis(double a_ms) { return std::to_string(static_cast<long long>(a_ms)); }
+
+    inline std::string StatusJson(const DeskStatus& a_s)
+    {
+        std::string out = "{\"version\": 1, \"features\": " + std::string(kDeskFeatures) + ",\n \"time\": " + Millis(a_s.time) +
+                          ", \"started\": " + Millis(a_s.started) + ", \"done\": " + Millis(a_s.done) + ", \"answered\": " + Millis(a_s.answered) +
+                          ", \"answer\": " + Quoted(a_s.answer) + ",\n \"engaged\": " + (a_s.engaged ? "true" : "false") + ", \"pending\": " +
+                          std::to_string(a_s.pending) + ",\n \"hand\": {\"queue\": " + Quoted(a_s.queue) + ", \"weapon\": " + Quoted(a_s.weapon) +
+                          ", \"name\": " + Quoted(a_s.name) + ",\n  \"scope\": " + Quoted(a_s.scope) + ", \"scopeName\": " + Quoted(a_s.scopeName) +
+                          ",\n  \"magazine\": " + Quoted(a_s.magazine) + ", \"magazineName\": " + Quoted(a_s.magazineName) + ",\n  \"byTool\": " +
+                          (a_s.byTool ? "true" : "false") + ", \"readDone\": " + (a_s.readDone ? "true" : "false") + ", \"capacity\": " +
+                          std::to_string(a_s.capacity) + ", \"matched\": " + (a_s.matched ? "true" : "false") + ", \"differs\": " + Quoted(a_s.differs) +
+                          ",\n  \"read\": " + KeysJson(a_s.read) + "},\n \"ammo\": {\"name\": " + Quoted(a_s.ammoName) + ", \"carried\": " +
+                          std::to_string(a_s.carried) + "},\n \"panel\": [";
+        for (std::size_t i = 0; i < a_s.panel.size(); ++i) out += (i ? ", " : "") + Quoted(a_s.panel[i]);
+        return out + "]}\n";
     }
 }

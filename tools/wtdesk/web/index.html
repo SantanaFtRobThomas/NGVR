@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weapon test desk</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="row">
+    <h1>Weapon test desk</h1>
+    <span id="game" class="pill">…</span>
+    <span id="folder" class="dim"></span>
+  </div>
+  <div class="row" id="hand">
+    <div id="handText" class="grow">Nothing in hand from the test yet.</div>
+    <label>Rounds <input id="ammoN" type="number" min="1" max="100000" value="100"></label>
+    <button id="ammoBtn" title="That many rounds of the held gun's ammo">Give ammo</button>
+    <button id="nextBtn" title="The queue's next config with no verdict, put in hand">Next not judged</button>
+    <button id="againBtn" title="What's in hand built again">Build again</button>
+    <button id="closeBtn" title="The panel in game put away, as [WeaponTest] sKeyClose">Put panel away</button>
+  </div>
+  <div class="row" id="keysVerdict" hidden>
+    <span class="grow" id="keysText"></span>
+    <input id="keysNote" class="note" placeholder="Note" title="What's wrong, for a NOK">
+    <button class="ok" id="keysOk">OK</button>
+    <button class="nok" id="keysNok">NOK</button>
+  </div>
+  <div class="row dim" id="answer"></div>
+</header>
+<main>
+  <section id="guns">
+    <h2>Guns <span id="gunCount" class="dim"></span></h2>
+    <div class="row">
+      <input id="search" class="grow" placeholder="Search" title="By name, editor ID or plugin|id" autocomplete="off">
+      <select id="plugin"><option value="">every plugin</option></select>
+    </div>
+    <ul id="gunList"></ul>
+    <div id="source" class="dim small"></div>
+  </section>
+  <section id="right">
+    <div id="config">
+      <h2 id="cfgName">Pick a gun</h2>
+      <div id="cfgKey" class="dim small"></div>
+      <div class="grid">
+        <label for="scope">Scope</label><select id="scope" disabled></select>
+        <label for="magazine">Magazine</label><select id="magazine" disabled></select>
+        <label for="why">What to look at</label><input id="why" placeholder="Shown on the panel in game" autocomplete="off">
+        <label for="cfgAmmo">Rounds</label><input id="cfgAmmo" type="number" min="0" max="100000" value="100" title="Carried ammo topped up to this">
+      </div>
+      <div class="row">
+        <button id="addBtn" disabled>Add to queue</button>
+        <button id="addHandBtn" class="primary" disabled>Add and put in hand</button>
+      </div>
+    </div>
+    <div id="queue">
+      <div class="row">
+        <h2 class="grow">Queue <span id="queueCount" class="dim"></span></h2>
+        <span class="chips" id="filters">
+          <button data-f="open" class="chip on">Not judged</button>
+          <button data-f="nok" class="chip">NOK</button>
+          <button data-f="here" class="chip">Made here</button>
+          <button data-f="all" class="chip">All</button>
+        </span>
+      </div>
+      <div id="queueProblem" class="bad"></div>
+      <table>
+        <thead><tr><th>Config</th><th>Gun and parts</th><th>Last verdict</th><th>Note</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
