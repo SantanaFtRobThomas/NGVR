@@ -220,6 +220,16 @@ int main()
         n.pipboyY = true;
         CHECK(RoutedMark(Shown{ true, true, "O" }, RouteOf(n), Keys(n), touch, &c).None() && c == Control::LeftMenu);
         CHECK(RoutedMark(Shown{ true, true, "D" }, RouteOf(n), Keys(n), index, &c).glyph == 'B' && c == Control::LeftB);
+        {   // [Prompts] bWorkshopExit: the workshop's EXIT (View, E), which nothing sends, is the off hand's upper button held (trd1).
+            Now w = n;
+            CHECK(RoutedMark(Shown{ true, true, "E" }, RouteOf(w), Keys(w), touch).None());
+            CHECK(WorkshopExitMark(Shown{ true, true, "E" }, RouteOf(w), touch).None());   // not in workshop mode
+            w.offBack = true;
+            CHECK(WorkshopExitMark(Shown{ true, true, "E" }, RouteOf(w), touch, &c).glyph == 'D' && c == Control::LeftB);
+            CHECK(WorkshopExitMark(Shown{ true, true, "E" }, RouteOf(w), index).glyph == 'B');
+            CHECK(WorkshopExitMark(Shown{ true, true, "O" }, RouteOf(w), touch).None());   // the pause menu's Start isn't EXIT
+            CHECK(WorkshopExitMark(Shown{ true, false, "E" }, RouteOf(w), touch).None());  // the key E, not the glyph
+        }
         {   // The triggers' pair glyph J (the robot workbench's ROTATE). LT on the left trigger, RT where the laser's trigger clicks:
             // the left half alone, as nothing presses RT.
             Now m = n;

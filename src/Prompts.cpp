@@ -444,6 +444,9 @@ namespace ngvr::prompts
             bool favourite = false;
             if (a_pipboy && a_s.promptsFavouriteStickClick && a_s.quickEnabled && a_s.quickFavouriteWheel)
                 if (Mark fav = FavouriteMark(shown, a_s.quickOpenHand, marks); !fav.None()) { mark = std::move(fav); favourite = true; }
+            // [Prompts] bWorkshopExit: the workshop's EXIT, the pad's View that nothing sends there, is the off hand's upper button held.
+            if (honest && a_s.promptsWorkshopExit)
+                if (Mark exit = WorkshopExitMark(shown, g_route, marks, &meant); !exit.None()) mark = std::move(exit);
             if (a_s.logPrompts) Audit(a_hint, a_holder, a_key, a_menuName, shown, meant, mark, favourite, slot);
             // Hidden while nothing does it here; shown again, as the game has it, once the hint's button is one a control presses.
             const bool primary = std::string_view(a_holder) == kHolders[0] || std::string_view(a_holder) == kBetterKeys[0];

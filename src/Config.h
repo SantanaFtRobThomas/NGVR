@@ -1380,6 +1380,7 @@ namespace ngvr
         bool        logPrompts = false;     // each glyph given, into the log
         std::string promptsController = "auto";   // [Prompts] sController: Touch, Index, Vive, WindowsMR, Frame, or auto: as the headset's runtime names them
         std::string promptsMarks;                 // [Prompts] sMarks: "Control=what, ..." over the controllers' own (PromptsLogic.h ApplyMarks)
+        bool        promptsWorkshopExit = true;   // [Prompts] bWorkshopExit: the workshop's EXIT (View) shows the off hand's upper button, held to leave
         bool        promptsFavouriteStickClick = true;   // [Prompts] bFavouriteStickClick: the Pip-Boy's RB (Favorite) hint is the quick menu's stick click
         bool        promptsTrueHints = true;   // [Prompts] bTrueHints: each hint the control that does it here, or hidden
         bool        promptsNvvrGlyphs = false;   // [Prompts] bNvvrGlyphs: the hints' glyphs as NVVR's images (HintImages.cpp)

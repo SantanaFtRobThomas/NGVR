@@ -210,6 +210,7 @@ namespace ngvr::config
         "Prompts.bFallUiKeys",
         "Prompts.bFallUiHideBox",
         "Prompts.bFavouriteStickClick",
+        "Prompts.bWorkshopExit",
         "Prompts.bTrueHints",
         "Subtitles.bLog",
         "Physics.bLog",

@@ -604,6 +604,24 @@ namespace ngvr::prompts
         return m;
     }
 
+    // [Prompts] bWorkshopExit: the workshop's EXIT is the pad's View (E), which no control sends there, so it kept the game's own glyph (the
+    // user's play test of 29 November: "the exit prompt is showing the xbox menu button. Why?"). With [Workshop] bOffHandBack or bTwoModes
+    // the off hand's upper button, held fLeaveHoldSeconds, leaves (Input.cpp): the route marks it WorkshopBack, and the hint shows it.
+    // None to leave it: not View, or that button isn't the workshop's now. a_control, if given: the control.
+    inline Mark WorkshopExitMark(const Shown& a_shown, const route::Uses& a_pad, const Marks& a_marks, Control* a_control = nullptr)
+    {
+        if (!a_shown.ok || !a_shown.glyph || a_shown.text.size() != 1 || PadOfGlyph(a_shown.text[0]) != "back") return {};
+        for (int slot = 0; slot < 12; ++slot) {
+            if (a_pad[static_cast<std::size_t>(slot)].why != route::Why::WorkshopBack) continue;
+            const Control c = ControlOfSlot(slot, a_pad[static_cast<std::size_t>(slot)].hand);
+            const int i = static_cast<int>(c);
+            if (i < 0 || i >= 12) return {};
+            if (a_control) *a_control = c;
+            return a_marks[i];
+        }
+        return {};
+    }
+
     // Touch's glyphs alone, the grips left: as before sController.
     inline char Wanted(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6], int a_laserHand = 1, const bool* a_moved = nullptr)
     {
