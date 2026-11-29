@@ -180,6 +180,15 @@ int main()
         CHECK(ResumeGun(guns, { result("g9", ""), result("g4", "") }) == 5);
         CHECK(ResumeGun(guns, { result("g4", ""), result("g9", "") }) == 5);                      // a gun gone from the catalog: the one before
         CHECK(ResumeGun(guns, { result("g0", ""), result("g1", ""), result("g2", ""), result("g3", ""), result("g4", ""), result("g5", "") }) == -1);
+        // Melee weapons and explosives are passed over by the key's walk and its resume.
+        guns[3].kind = "melee";
+        guns[4].kind = "explosive";
+        CHECK(ResumeGun(guns, { result("g1", ""), result("g2", "") }) == 5);
+        CHECK(NextGunByName(guns, 2) == 5);
+        CHECK(NextGunByName(guns, 5) == 0);
+        CHECK(NextGunByName(guns, -1) == 0);
+        guns[0].kind = "melee";
+        CHECK(NextGunByName(guns, -1) == 1);
     }
     {   // The panel's lines.
         Shown s;

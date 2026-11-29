@@ -35,6 +35,7 @@
     <div class="row">
       <input id="search" class="grow" placeholder="Search" title="By name, editor ID or plugin|id" autocomplete="off">
       <select id="plugin"><option value="">every plugin</option></select>
+      <select id="kind" title="Guns, melee weapons, or grenades and mines"><option value="">every kind</option><option value="gun">guns</option><option value="melee">melee</option><option value="explosive">explosives</option></select>
     </div>
     <ul id="gunList"></ul>
     <div id="source" class="dim small"></div>
@@ -47,7 +48,7 @@
         <label for="scope">Scope</label><select id="scope" disabled></select>
         <label for="magazine">Magazine</label><select id="magazine" disabled></select>
         <label for="why">What to look at</label><input id="why" placeholder="Shown on the panel in game" autocomplete="off">
-        <label for="cfgAmmo">Rounds</label><input id="cfgAmmo" type="number" min="0" max="100000" value="100" title="Carried ammo topped up to this">
+        <label for="cfgAmmo" id="cfgAmmoLabel">Rounds</label><input id="cfgAmmo" type="number" min="0" max="100000" value="100" title="Carried ammo topped up to this">
       </div>
       <details id="slotsBox" hidden>
         <summary>Other parts <span id="slotsCount" class="dim"></span></summary>

@@ -83,6 +83,7 @@ namespace ngvr::weapontest::logic
     struct Gun
     {
         std::string         key, name, edid;
+        std::string         kind = "gun";        // gun, melee or explosive (a grenade or a mine)
         std::uint32_t       form = 0;
         std::vector<Option> scopes, magazines;   // the stock part first; one "none" when the gun has no such slot
         std::vector<std::string> stock;          // the default template's mods, plugin|id
@@ -160,7 +161,7 @@ namespace ngvr::weapontest::logic
         for (std::size_t i = 0; i < a_guns.size(); ++i) {
             const auto& g = a_guns[i];
             out += i ? ",\n    {" : "\n    {";
-            out += "\"key\": " + Quoted(g.key) + ", \"name\": " + Quoted(g.name) + ", \"edid\": " + Quoted(g.edid) + ", \"combinations\": " +
+            out += "\"key\": " + Quoted(g.key) + ", \"name\": " + Quoted(g.name) + ", \"edid\": " + Quoted(g.edid) + ", \"kind\": " + Quoted(g.kind) + ", \"combinations\": " +
                    std::to_string(Combinations(g)) + ",\n     \"stock\": [";
             for (std::size_t k = 0; k < g.stock.size(); ++k) out += (k ? ", " : "") + Quoted(g.stock[k]);
             out += "],\n     \"scopes\": [";
@@ -399,9 +400,21 @@ namespace ngvr::weapontest::logic
         if (last < 0) return -1;
         for (int k = 1; k < n; ++k) {
             const int i = (last + k) % n;
-            if (std::ranges::none_of(a_results, [&](const Result& a_r) { return a_r.weapon == a_guns[i].key; })) return i;
+            if (a_guns[i].kind == "gun" && std::ranges::none_of(a_results, [&](const Result& a_r) { return a_r.weapon == a_guns[i].key; })) return i;
         }
         return -1;
+    }
+
+    // The weapon key's walk by name: the next gun after a_at, past the melee weapons and explosives (the desktop tool puts those in
+    // hand; the user's play test of 29 November, 8, asked for them there). a_at itself if nothing else is a gun.
+    inline int NextGunByName(const std::vector<Gun>& a_guns, int a_at)
+    {
+        const int n = static_cast<int>(a_guns.size());
+        for (int k = 1; k <= n; ++k) {
+            const int i = ((a_at < 0 ? -1 : a_at) + k + n) % n;
+            if (a_guns[i].kind == "gun") return i;
+        }
+        return a_at < 0 ? 0 : a_at;
     }
 
     inline int PendingCount(const std::vector<Queued>& a_queue, const std::set<std::string>& a_done)

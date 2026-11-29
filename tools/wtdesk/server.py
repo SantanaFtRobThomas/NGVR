@@ -181,13 +181,13 @@ class Desk:
         if isinstance(cat, dict) and isinstance(cat.get('weapons'), list):
             source = 'catalog.json (%s)' % cat.get('made', '?')
             for w in cat['weapons']:
-                guns.append({'key': w.get('key', ''), 'name': w.get('name', ''), 'edid': w.get('edid', ''), 'stock': w.get('stock', []),
+                guns.append({'key': w.get('key', ''), 'name': w.get('name', ''), 'edid': w.get('edid', ''), 'kind': w.get('kind', 'gun'), 'stock': w.get('stock', []),
                              'scopes': w.get('scopes') or [{'key': ''}], 'magazines': w.get('magazines') or [{'key': ''}]})
         elif isinstance(parts, dict) and isinstance(parts.get('guns'), dict):
             # Without the game's catalog the stock part isn't known: "stock" here is the part the game's default template puts on.
             source = 'parts.json (%s); start the weapon test in game once for catalog.json' % parts.get('made', '?')
             for key, w in parts['guns'].items():
-                guns.append({'key': normal_key(key), 'name': w.get('name', ''), 'edid': w.get('edid', ''), 'stock': [],
+                guns.append({'key': normal_key(key), 'name': w.get('name', ''), 'edid': w.get('edid', ''), 'kind': 'gun', 'stock': [],
                              'scopes': [{'key': ''}] + (w.get('scopes') or []), 'magazines': [{'key': ''}] + (w.get('magazines') or [])})
         by_gun = slots.get('guns', {}) if isinstance(slots, dict) and isinstance(slots.get('guns'), dict) else {}
         by_gun = {normal_key(k): v for k, v in by_gun.items()}

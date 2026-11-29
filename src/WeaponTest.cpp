@@ -2,7 +2,8 @@
 // magazine combination for each weapon base", keys to step through scopes and magazines with the gun replaced in hand, the config on
 // screen, OK and NOK keys, a window for what's NOK, all saved to JSON, and a queue Claude can fill as they iterate.
 //
-// The catalog: every gun the player can hold (a playable WEAP with a name and ammo, and with parts.json only those it lists), its default
+// The catalog: every gun the player can hold (a playable WEAP with a name and ammo, and with parts.json only those it lists), and every
+// playable named melee weapon, grenade and mine (the user's play test of 29 November, 8: "Add explosives and melee weapons"), its default
 // template's mods, and for the scope and magazine attach points (sScopeSlot, sMagazineSlot) the stock part first, then every mod
 // parts.json names for it there (tools/magpose/wtparts.py, from the ESMs as range.py builds the test cell's lockers: the workbench's and
 // the templates'), every one kept, not one per name. A slot nothing brings has one choice, none.
@@ -209,6 +210,18 @@ namespace ngvr::weapontest
             return nullptr;
         }
 
+        // What the catalog takes: a gun (it has ammo), a melee weapon (hand to hand to a two-handed axe), or an explosive (a grenade or
+        // a mine, thrown or placed from its own stack).
+        enum class Kind { None, Gun, Melee, Explosive };
+        Kind KindOf(const RE::TESObjectWEAP* a_weapon)
+        {
+            const auto type = a_weapon->weaponData.type.get();
+            if (type == RE::WEAPON_TYPE::kGrenade || type == RE::WEAPON_TYPE::kMine) return Kind::Explosive;
+            if (type <= RE::WEAPON_TYPE::kTwoHandAxe) return Kind::Melee;
+            return a_weapon->weaponData.ammo ? Kind::Gun : Kind::None;
+        }
+        bool Explosive(const L::Gun& a_g) { return a_g.kind == "explosive"; }
+
         RE::BGSKeyword* AttachPointOf(const RE::BGSMod::Attachment::Mod* a_mod)
         {
             return a_mod ? RE::detail::BGSKeywordGetTypedKeywordByIndex(RE::KeywordType::kAttachPoint, a_mod->attachPoint.keywordIndex) : nullptr;
@@ -314,17 +327,21 @@ namespace ngvr::weapontest
                     }
             if (haveParts) REX::INFO("weapon test: parts.json names parts for {} guns: {} found, {} not", parts.size(), resolved, missing);
             for (auto* gun : handler->GetFormArray<RE::TESObjectWEAP>()) {
-                if (!gun || (gun->GetFormFlags() & 0x4) != 0 || !gun->weaponData.ammo) continue;
+                if (!gun || (gun->GetFormFlags() & 0x4) != 0) continue;
+                const auto kind = KindOf(gun);
+                if (kind == Kind::None) continue;
                 const std::string name(RE::TESFullName::GetFullName(*gun));
                 if (name.empty()) continue;
                 const auto key = hands::FormKey(gun);
                 if (key.empty()) continue;
-                // With parts.json, its guns only: range.py's rules leave out the turrets', the vertibird's and the like.
+                // With parts.json, its guns only: range.py's rules leave out the turrets', the vertibird's and the like. It lists no melee
+                // weapons or explosives, which have no scope or magazine to pick.
                 const auto listed = parts.find(key);
-                if (haveParts && listed == parts.end()) continue;
+                if (haveParts && listed == parts.end() && kind == Kind::Gun) continue;
                 L::Gun g;
                 g.key = key;
                 g.name = name;
+                g.kind = kind == Kind::Gun ? "gun" : kind == Kind::Melee ? "melee" : "explosive";
                 const char* e = gun->GetFormEditorID();
                 g.edid = e ? e : "";
                 g.form = gun->GetFormID();
@@ -474,7 +491,13 @@ namespace ngvr::weapontest
         // Every test gun carried taken back; the player's own copies left as they are.
         int TakeBackTestGuns(RE::PlayerCharacter* a_player)
         {
-            std::vector<std::pair<RE::TESBoundObject*, std::uint32_t>> found;
+            // Each test stack whole: an explosive's is a stack of them (wtk0 took one of ten grenades back and left nine).
+            struct Found
+            {
+                RE::TESBoundObject* object;
+                std::uint32_t       index, count;
+            };
+            std::vector<Found> found;
             if (!a_player->inventoryList) return 0;
             {
                 const RE::BSAutoReadLock lock{ a_player->inventoryList->rwLock };
@@ -482,13 +505,13 @@ namespace ngvr::weapontest
                     if (!entry.object || !entry.object->Is(RE::ENUM_FORM_ID::kWEAP)) continue;
                     std::uint32_t index = 0;
                     for (auto* stack = entry.stackData.get(); stack && index < 64; stack = stack->nextStack.get(), ++index)
-                        if (IsTestStack(stack)) found.emplace_back(entry.object, index);
+                        if (IsTestStack(stack)) found.push_back({ entry.object, index, std::max<std::uint32_t>(stack->GetCount(), 1) });
                 }
             }
             // The last stack first, so the ones before it keep their places.
-            std::ranges::sort(found, [](const auto& a, const auto& b) { return a.second > b.second; });
-            for (const auto& [object, index] : found) {
-                RE::TESObjectREFR::RemoveItemData data{ object, 1 };
+            std::ranges::sort(found, [](const Found& a, const Found& b) { return a.index > b.index; });
+            for (const auto& [object, index, count] : found) {
+                RE::TESObjectREFR::RemoveItemData data{ object, static_cast<std::int32_t>(count) };
                 data.stackData.push_back(index);
                 a_player->RemoveItem(data);
             }
@@ -687,7 +710,7 @@ namespace ngvr::weapontest
             const auto& mg = g.magazines[g_mag];
             std::string wrong;
             if (!carried) wrong = "the test gun isn't carried";
-            else if (!carried->equipped || !(held && held.form == gun)) wrong = "the test gun isn't in hand";
+            else if (!carried->equipped || (!Explosive(g) && !(held && held.form == gun))) wrong = Explosive(g) ? "the test explosive isn't equipped" : "the test gun isn't in hand";
             if (!has(sc)) wrong += (wrong.empty() ? "" : "; ") + std::string("no ") + L::Label(sc, g.scopes) + " on it";
             if (!has(mg)) wrong += (wrong.empty() ? "" : "; ") + std::string("no ") + L::Label(mg, g.magazines) + " on it";
             for (auto* const m : Extras(g_queueId))
@@ -767,7 +790,9 @@ namespace ngvr::weapontest
                 REX::INFO("weapon test: the copy's instance data {} holding {}, after the remake {} holding {}", was, wasHolds, now, nowHolds);
             const std::string name = std::string(kPrefix) + g.name;
             list->SetOverrideName(name.c_str());
-            player->AddObjectToContainer(gun, list, 1, nullptr, RE::ITEM_REMOVE_REASON::kNone);
+            // An explosive comes as a stack to throw or place: as many as the desktop tool's ammo asked, else 10, at most 100.
+            const int count = Explosive(g) ? std::clamp(g_topUp > 0 ? g_topUp : 10, 1, 100) : 1;
+            player->AddObjectToContainer(gun, list, count, nullptr, RE::ITEM_REMOVE_REASON::kNone);
             const auto carried = FindTestGun(player, gun);
             if (!carried) { Busy("the new copy isn't in the inventory"); return false; }
             const RE::BGSObjectInstance instance(gun, carried->instance.get());
@@ -794,10 +819,10 @@ namespace ngvr::weapontest
                     player->AddObjectToContainer(ammo, nullptr, given, nullptr, RE::ITEM_REMOVE_REASON::kNone);
                 }
             }
-            REX::INFO("weapon test: built {} {}: {} carried, {} test copies taken back,{}; {} carried now, the new one stack {}, equip "
+            REX::INFO("weapon test: built {} {} ({}{}): {} carried, {} test copies taken back,{}; {} carried now, the new one stack {}, equip "
                       "answered {}, {} rounds given; scope {}, magazine {}",
-                g.key, g.name, before, taken, said.empty() ? std::string(" stock parts") : said, player->GetInventoryObjectCount(gun), carried->stack,
-                answered, given, L::Label(sc, g.scopes), L::Label(mg, g.magazines));
+                g.key, g.name, g.kind, count > 1 ? std::format(", {} of it", count) : std::string(), before, taken, said.empty() ? std::string(" stock parts") : said,
+                player->GetInventoryObjectCount(gun), carried->stack, answered, given, L::Label(sc, g.scopes), L::Label(mg, g.magazines));
             g_readBackAt = std::chrono::duration_cast<std::chrono::milliseconds>((Clock::now() + std::chrono::milliseconds(600)).time_since_epoch()).count();
             g_builtNow = true;
             return true;
@@ -1176,7 +1201,7 @@ namespace ngvr::weapontest
                     } else {
                         if (resumeOn && g_byNameAt >= 0) g_gun = g_byNameAt;
                         else if (g_gun < 0 && TakeFromHand()) {}
-                        g_gun = g_gun < 0 ? 0 : L::Next(g_gun, g_guns.size());
+                        g_gun = L::NextGunByName(g_guns, g_gun);   // guns only: melee weapons and explosives from the desktop tool
                     }
                     g_byNameAt = g_gun;
                     g_scope = g_mag = 0;

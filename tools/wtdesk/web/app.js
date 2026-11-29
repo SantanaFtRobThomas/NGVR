@@ -48,15 +48,16 @@ async function loadCatalog() {
 }
 
 function drawGuns() {
-  const q = $('search').value.trim().toLowerCase(), plugin = $('plugin').value;
+  const q = $('search').value.trim().toLowerCase(), plugin = $('plugin').value, kind = $('kind').value;
   const list = $('gunList');
   list.replaceChildren();
   let n = 0;
   for (const g of catalog.guns) {
     if (plugin && g.plugin !== plugin) continue;
+    if (kind && g.kind !== kind) continue;
     if (q && !(g.name.toLowerCase().includes(q) || g.edid.toLowerCase().includes(q) || g.key.includes(q))) continue;
     const li = el('li', selected && selected.key === g.key ? 'sel' : '');
-    li.append(el('span', '', g.name), el('span', 'plugin', g.plugin));
+    li.append(el('span', '', g.name), el('span', 'plugin', g.kind === 'gun' ? g.plugin : `${g.kind}  ·  ${g.plugin}`));
     li.title = g.key + (g.edid ? '  ' + g.edid : '');
     li.onclick = () => { selected = g; drawGuns(); drawConfig(); };
     list.append(li);
@@ -77,12 +78,27 @@ function fillParts(sel, options, slot) {
   sel.title = options.length < 2 ? `This gun has one ${slot} choice` : '';
 }
 
+// The number box is a gun's rounds and an explosive's count: each kind keeps its own (100 rounds, 10 grenades), so a grenade
+// picked after a gun isn't given as 100.
+let shownKind = 'gun';
+const ammoByKind = {};
+
 function drawConfig() {
   const g = selected;
   $('cfgName').textContent = g ? g.name : 'Pick a gun';
   $('cfgKey').textContent = g ? g.key + (g.edid ? '  ·  ' + g.edid : '') : '';
   if (g) { fillParts($('scope'), g.scopes, 'scope'); fillParts($('magazine'), g.magazines, 'magazine'); }
   else { $('scope').replaceChildren(); $('magazine').replaceChildren(); $('scope').disabled = $('magazine').disabled = true; }
+  // An explosive comes as a stack of this many (10 if 0, at most 100); a melee weapon takes no ammo.
+  const kind = g ? g.kind : 'gun', box = $('cfgAmmo');
+  if (kind !== shownKind) {
+    if (shownKind !== 'melee') ammoByKind[shownKind] = box.value;
+    if (kind !== 'melee') box.value = ammoByKind[kind] ?? (kind === 'explosive' ? 10 : 100);
+    shownKind = kind;
+  }
+  $('cfgAmmoLabel').textContent = kind === 'explosive' ? 'How many' : 'Rounds';
+  box.disabled = kind === 'melee';
+  box.title = kind === 'explosive' ? 'How many to carry (10 if 0, at most 100)' : kind === 'melee' ? 'A melee weapon takes no ammo' : 'Carried ammo topped up to this';
   drawSlots();
   drawButtons();
 }
@@ -306,6 +322,7 @@ if (location.hash === '#slots') $('slotsBox').open = true;
 $('slotsBox').ontoggle = () => { try { localStorage.setItem('wtdesk-slots', $('slotsBox').open ? 'open' : 'shut'); } catch (e) { /* not kept */ } };
 $('search').oninput = drawGuns;
 $('plugin').onchange = drawGuns;
+$('kind').onchange = drawGuns;
 $('addBtn').onclick = () => addConfig(false);
 $('addHandBtn').onclick = () => addConfig(true);
 $('ammoBtn').onclick = () => run('Ammo', () => api('/api/command', { do: 'ammo', ammo: +$('ammoN').value }));
