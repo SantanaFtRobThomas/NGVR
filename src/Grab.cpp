@@ -1665,8 +1665,9 @@ namespace ngvr::grab
                 REX::INFO("grab: hand {} {} the point of its {} nearest the palm {:.1f} units ({:.1f} {:.1f} {:.1f} in the hand) ([Grab] bTakeDrawsIn)", a_side,
                     far > s.grabTakeDrawInLeast && far <= s.grabTakeDrawInMost ? "draws in" : "leaves where it is", held.modelPoints.size(), far, move.x, move.y, move.z);
             }
-            REX::INFO("grab: hand {} {} {:08X}, base {:08X}, body {}, {:.1f} units from the hand, preset {} now {}, {:.2f} kg, filter {:#x} now {:#x}", a_side, a_what.pulled ? "pulls" : "took", a_what.ref->GetFormID(),
-                a_what.ref->GetObjectReference()->GetFormID(), a_what.body, a_what.gap, preset, PresetOf(motion), MassOf(motion), filter, ours);
+            REX::INFO("grab: hand {} {} {:08X}, base {:08X}, body {}, {:.1f} units from the hand, preset {} now {}, {:.2f} kg, filter {:#x} now {:#x}, form flags {:08X}", a_side,
+                a_what.pulled ? "pulls" : "took", a_what.ref->GetFormID(), a_what.ref->GetObjectReference()->GetFormID(), a_what.body, a_what.gap, preset, PresetOf(motion),
+                MassOf(motion), filter, ours, a_what.ref->GetFormFlags());
             if (s.grabLog) {
                 // Every body of what's taken: its collision objects' under its model, and the physics system's own list (hknpPhysicsSystem
                 // +0x20 the body ids, +0x30 the constraints, after the world at +0x18 that BodyIdOf reads). The 28 Nov play: a pipe pistol
@@ -1785,20 +1786,34 @@ namespace ngvr::grab
         }
 
         // [Grab] bSmashGlass: whether a reference smashes, by its base's model (sSmashModels, sSmashNotModels). Not a persistent one
-        // (its record's flag 0x400), which a quest or a script may still want, nor gear: clothes and armour (the eyeglasses' models are
+        // a master made, nor one in a quest's alias, which a quest or a script may still want, nor gear: clothes and armour (the eyeglasses' models are
         // GlassesGO.nif), weapons, ammo (the Thirst Zapper's Nuka-Cola bottles), books (the bottled messages) and keys.
-        bool Smashes(RE::TESObjectREFR* a_ref)
+        // Why not, or empty if it smashes: [Grab] bLog says it when one lands fast enough and stays whole.
+        std::string WhyNoSmash(RE::TESObjectREFR* a_ref)
         {
             const auto& s = GetSettings();
-            if (!a_ref || (a_ref->GetFormFlags() & 0x400) != 0) return false;
+            if (!a_ref) return "no reference";
+            // The game makes every reference a plugin without the master flag made persistent, whatever its record says: NGVR's test
+            // cell's (rfl2: 95 of 95, its plugin's records not persistent) and Weaponsmith Extended 2's in Sanctuary (rfl3: 6 of 6), while
+            // Fallout4.esm's there are 35 of 216 and its loose things 0 of 7. So the flag says something only for a master's reference;
+            // one in a quest's alias never smashes, whoever made it.
+            const auto* const made = a_ref->GetFile(0);
+            const bool masterMade = made && made->flags.any(RE::TESFile::RecordFlag::kMaster);
+            if (!s.grabSmashPersistent && masterMade && (a_ref->GetFormFlags() & 0x400) != 0)
+                return std::format("persistent, from {} (form flags {:08X}; [Grab] bSmashPersistent)", made->GetFilename(), a_ref->GetFormFlags());
+            if (a_ref->extraList && a_ref->extraList->HasType(RE::EXTRA_DATA_TYPE::kAliasInstanceArray)) return "in a quest's alias";
             auto* const base = a_ref->GetObjectReference();
             using F = RE::ENUM_FORM_ID;
             if (const auto type = base ? base->GetFormType() : F::kNONE; type == F::kARMO || type == F::kWEAP || type == F::kAMMO || type == F::kBOOK || type == F::kKEYM)
-                return false;
+                return std::format("worn, a weapon, ammo, a book or a key (form type {})", static_cast<int>(type));
             auto* const model = base ? base->As<RE::TESModel>() : nullptr;
             const char* const path = model ? model->GetModel() : nullptr;
-            return path && SmashesByModel(path, s.grabSmashModels, s.grabSmashNotModels);
+            if (!path) return std::format("its base {:08X} has no model", base ? base->GetFormID() : 0);
+            if (!SmashesByModel(path, s.grabSmashModels, s.grabSmashNotModels)) return std::format("its model '{}' isn't glass by sSmashModels and sSmashNotModels", path);
+            return {};
         }
+
+        bool Smashes(RE::TESObjectREFR* a_ref) { return WhyNoSmash(a_ref).empty(); }
 
         // [Grab] bSmashGlass: the glass sound at a_at (sSmashSound), the pieces there (sSmashPieces, an explosion), and the thing gone:
         // disabled, and one the game made (an FF form, dropped or placed) deleted once it can be, as a script's Delete. On the game's
@@ -2094,7 +2109,11 @@ namespace ngvr::grab
                     // [Grab] bSmashGlass: glass by its model's name that lands this fast smashes, on someone too (after the hurt), not on a
                     // hand (the user's play test of 29 November, Q1: a glass sound, pieces, and the bottle gone). Not damaged by bThrownBreaks
                     // first, which ends the watch.
-                    const bool smash = !quiet && s.grabSmashGlass && !onHand && speed >= s.grabSmashLeastSpeed && Smashes(self.get());
+                    const bool fastGlass = !quiet && s.grabSmashGlass && !onHand && speed >= s.grabSmashLeastSpeed;
+                    const std::string noSmash = fastGlass ? WhyNoSmash(self.get()) : std::string{};
+                    const bool smash = fastGlass && noSmash.empty();
+                    if (fastGlass && !smash && s.grabLog)
+                        REX::INFO("grab: {:08X} landed at {:.2f} m/s and doesn't smash: {} ([Grab] bSmashGlass)", self->GetFormID(), speed, noSmash);
                     // bThrownBreaks: HIGGS's rule. What it lands on is damaged if this is at least as heavy (a static reads as too heavy to
                     // lift), and this always is. What it lands on isn't this: the ray started past it.
                     if (!quiet && s.grabThrownBreaks && !bySomeone && !onHand && speed >= s.grabBreakLeastSpeed) {

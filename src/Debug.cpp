@@ -2,6 +2,8 @@
 #include "MenuRef.h"
 
 #include <charconv>
+#include <map>
+
 #include "Block.h"
 #include "CallSite.h"
 #include "Config.h"
@@ -337,6 +339,41 @@ namespace ngvr
                     REX::INFO("debug: hpwatch {} s", secs);
                     continue;
                 }
+                // "ngvr.refflags": how many of the references within 14 m have form flag 0x400 (persistent), by their base's form type and
+                // by the plugins that made them and win, and the first few loose things (MISC) with their flags; for [Grab] bSmashGlass's
+                // persistence rule (rfl2 to rfl4).
+                if (cmd == "ngvr.refflags") {
+                    auto* const me = RE::PlayerCharacter::GetSingleton();
+                    auto* const tes = RE::TES::GetSingleton();
+                    std::map<std::string, std::pair<int, int>> byType, byFile;
+                    std::string misc;
+                    int miscs = 0;
+                    if (me && tes)
+                        tes->ForEachReferenceInRange(me->data.location, 1400.0f, [&](RE::TESObjectREFR* a_ref) {
+                            auto* const base = a_ref ? a_ref->GetObjectReference() : nullptr;
+                            if (!base) return RE::BSContainer::ForEachResult::kContinue;
+                            auto& c = byType[std::string(base->GetFormTypeString())];
+                            ++((a_ref->GetFormFlags() & 0x400) ? c.first : c.second);
+                            // By the plugin that made it (its first file) and the one whose record wins (its last), with their flags.
+                            const auto* const first = a_ref->GetFile(0);
+                            const auto* const last = a_ref->GetFile(-1);
+                            const auto name = [](const RE::TESFile* a_f) {
+                                return a_f ? std::format("{}{}{}", a_f->GetFilename(), a_f->IsLight() ? " light" : "", a_f->flags.any(RE::TESFile::RecordFlag::kMaster) ? " master" : "")
+                                           : std::string("none");
+                            };
+                            auto& f = byFile[first == last ? name(first) : name(first) + " < " + name(last)];
+                            ++((a_ref->GetFormFlags() & 0x400) ? f.first : f.second);
+                            if (base->GetFormType() == RE::ENUM_FORM_ID::kMISC && miscs++ < 8)
+                                misc += std::format(" {:08X} (base {:08X}) {:08X};", a_ref->GetFormID(), base->GetFormID(), a_ref->GetFormFlags());
+                            return RE::BSContainer::ForEachResult::kContinue;
+                        });
+                    std::string types;
+                    for (const auto& [t, c] : byType) types += std::format(" {} {}/{};", t, c.first, c.first + c.second);
+                    std::string files;
+                    for (const auto& [t, c] : byFile) files += std::format(" {} {}/{};", t, c.first, c.first + c.second);
+                    REX::INFO("debug: refs within 14 m, persistent of all by base type:{} by plugin (made < wins):{} loose things:{}", types, files, misc.empty() ? " none" : misc);
+                    continue;
+                }
                 // "ngvr.prid FormID": the console's prid on the nearest reference of that base form within 20 m, so the console lines
                 // after it (setpos, setangle, getangle) act on something the test built, whose ID the script can't know. "ngvr.prid
                 // actor": the nearest living actor other than the player, such as a leveled raider placed by placeatme.
@@ -348,7 +385,8 @@ namespace ngvr
                     auto* const ref = hex == "actor" || id ? NearestOf(id, distance) : nullptr;
                     auto* const base = ref ? ref->GetObjectReference() : nullptr;
                     REX::INFO("debug: prid {}: {}", hex == "actor" ? std::string("actor") : std::format("{:08X}", id),
-                        ref ? std::format("{:08X} (base {:08X}), {:.0f} units away", ref->GetFormID(), base ? base->GetFormID() : 0, distance) : std::string("none within 20 m"));
+                        ref ? std::format("{:08X} (base {:08X}), {:.0f} units away, form flags {:08X}", ref->GetFormID(), base ? base->GetFormID() : 0, distance, ref->GetFormFlags())
+                            : std::string("none within 20 m"));
                     if (ref) RE::Console::ExecuteCommand(std::format("prid {:08X}", ref->GetFormID()).c_str());
                     continue;
                 }

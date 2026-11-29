@@ -937,6 +937,7 @@ namespace ngvr
             s.grabBreakDamage = std::clamp(r.getFloat("Grab", "fBreakDamage", s.grabBreakDamage), 0.0f, 10000.0f);
             s.grabBreakSelfDamage = std::clamp(r.getFloat("Grab", "fBreakSelfDamage", s.grabBreakSelfDamage), 0.0f, 10000.0f);
             s.grabSmashGlass = r.getBool("Grab", "bSmashGlass", s.grabSmashGlass);
+            s.grabSmashPersistent = r.getBool("Grab", "bSmashPersistent", s.grabSmashPersistent);
             s.grabSmashLeastSpeed = std::clamp(r.getFloat("Grab", "fSmashLeastSpeed", s.grabSmashLeastSpeed), 0.0f, 100.0f);
             s.grabSmashModels = r.getString("Grab", "sSmashModels", s.grabSmashModels);
             s.grabSmashNotModels = r.getString("Grab", "sSmashNotModels", s.grabSmashNotModels);

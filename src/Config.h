@@ -923,6 +923,7 @@ namespace ngvr
         float       grabBreakSelfDamage = 1;      // to itself
         // [Grab] bSmashGlass: a thing let go whose model is glass by name smashes as it lands fast: a sound, pieces, and it's gone.
         bool        grabSmashGlass = true;
+        bool        grabSmashPersistent = false;   // [Grab] bSmashPersistent: a master's persistent reference smashes too
         float       grabSmashLeastSpeed = 5;      // m/s against what it lands on
         std::string grabSmashModels = "Bottle,Beaker,Flask,Glass,Vase,Jar,Pitcher,Jug";
         std::string grabSmashNotModels = "BottleCap,FiberGlass,Component_";
