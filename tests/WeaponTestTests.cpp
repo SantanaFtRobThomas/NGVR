@@ -12,6 +12,7 @@ int main()
 {
     {   // Keys by name.
         CHECK(VirtualKeyOf("Insert") == 0x2D);
+        CHECK(VirtualKeyOf("Pause") == 0x13);   // [WeaponTest] sKeyClose's default
         CHECK(VirtualKeyOf(" page up ") == 0x21);
         CHECK(VirtualKeyOf("PageDown") == 0x22);
         CHECK(VirtualKeyOf("Delete") == 0x2E);
@@ -293,6 +294,17 @@ int main()
         CHECK(merged[1].note == "the game's note");
         CHECK(MergeResults({ a }, {}, added).size() == 1 && added == 0);
         CHECK(MergeResults({}, { a, a }, added).size() == 1 && added == 1);   // an id twice in the file kept once
+        // A verdict the tool wrote with the game shut, as test_wtdesk.py writes it: read, and kept when the game saves its own.
+        std::string why;
+        int skipped = 0;
+        const auto tool = ParseResults(readData("wtdesk-results.json"), why, skipped);
+        CHECK(why.empty() && skipped == 0 && tool.size() == 1);
+        CHECK(tool[0].queue == "desk-1129-144000" && tool[0].verdict == "OK" && tool[0].build == "wtdesk, the game shut");
+        CHECK(tool[0].magazineName == "Standard Magazine" && tool[0].capacity == -1 && tool[0].matched && tool[0].mods.empty());
+        CHECK((tool[0].asked == std::vector<std::string>{ "fallout4.esm|047a8d" }));
+        CHECK(DoneIds(tool).contains("desk-1129-144000"));
+        const auto both = MergeResults({ a }, tool, added);
+        CHECK(added == 1 && both.size() == 2 && both[0].id == tool[0].id && both[1].id == "a");
     }
     std::printf("WeaponTestTests passed\n");
     return 0;

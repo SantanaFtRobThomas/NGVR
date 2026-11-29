@@ -147,11 +147,36 @@ def main():
         check(again['do'] == 'close' and again['serial'] == desk.command['serial'] and again['ping'] >= cmd['ping'], 'a ping keeps the command')
 
         # ---- Verdicts --------------------------------------------------------------------------------------------------------------
+        # A results.json that's there but can't be read is never written over.
+        rpath = os.path.join(folder, 'results.json')
+        for bad in ('[{"id": "r1", "note": "cut off', b'\xff\xfe not text', '{"id": "r1"}'):
+            with open(rpath, 'wb') as f:
+                f.write(bad if isinstance(bad, bytes) else bad.encode())
+            try:
+                desk.verdict(with_mods, '', 'OK', '')
+                check(False, 'a verdict refused over an unreadable results.json: %r' % bad)
+            except ValueError as e:
+                check('nothing written' in str(e), 'why: %s' % e)
+            check(open(rpath, 'rb').read() == (bad if isinstance(bad, bytes) else bad.encode()), 'the unreadable file left as it was')
+            if bad != '{"id": "r1"}':
+                check('results.json can\'t be read' in desk.state()['queueProblem'], 'the page told: %r' % desk.state()['queueProblem'])
+        os.remove(rpath)
         out = desk.verdict(with_mods, '', 'OK', '')   # the game shut: into results.json here, with the mods asked for
-        res = json.load(open(os.path.join(folder, 'results.json')))
+        text = open(rpath, encoding='utf-8').read()
+        res = json.loads(text)
         check(out['via'] == 'file' and len(res) == 1 and res[0]['asked'] == ['fallout4.esm|047a8d'], 'a verdict on mods with the game shut')
+        # As tests/data/wtdesk-results.json, which the game's WeaponTestTests reads: the same text but for the id, time and queue.
+        golden = json.loads(data('wtdesk-results.json'))
+        for k in ('id', 'time', 'queue'):
+            res[0][k] = golden[0][k]
+        check(json.dumps(res, indent=1, ensure_ascii=False) + '\n' == data('wtdesk-results.json'), 'the results file as the game reads it')
+        out = desk.verdict(with_mods, '', 'NOK', 'second')
+        check(len(json.load(open(rpath))) == 2, 'a second verdict added to the first')
+        check(len(json.load(open(rpath + '.before-wtdesk'))) == 1, 'the file kept aside once a run, before the first change')
         desk.remove_config(with_mods)
-        os.remove(os.path.join(folder, 'results.json'))
+        os.remove(rpath)
+        os.remove(rpath + '.before-wtdesk')
+        desk.results_backed_up = False
         desk.files['results'].stamp = None
         out = desk.verdict(ident, '', 'NOK', 'sits low')
         res = json.load(open(os.path.join(folder, 'results.json')))

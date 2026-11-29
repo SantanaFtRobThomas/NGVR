@@ -161,7 +161,8 @@ class Desk:
         self.files = {n: Cached(os.path.join(folder, n + '.json')) for n in ('catalog', 'parts', 'queue', 'results', 'slots')}
         self.command = None        # the last command written: what each ping keeps
         self.page_seen = 0.0       # when a page last asked for the state
-        self.backed_up = False
+        self.backed_up = False     # queue.json kept aside before this run's first change
+        self.results_backed_up = False
         self.made_here = set()     # queue ids this tool added this run
         self.running_at = (0.0, False)
         self.catalog_cache = (None, None)
@@ -325,6 +326,27 @@ class Desk:
             out.append(row)
         return out
 
+    def results_to_write(self):
+        """results.json read afresh to add to: none yet is an empty list, but one that's there and can't be read is never written
+        over, so a verdict can't drop the others."""
+        path = self.path('results.json')
+        try:
+            with open(path, encoding='utf-8') as f:
+                text = f.read()
+        except FileNotFoundError:
+            return []
+        except (OSError, UnicodeDecodeError) as e:
+            raise ValueError('results.json can\'t be read (%s): nothing written; give the verdict in game' % e)
+        if not text.strip():
+            return []
+        try:
+            r = json.loads(text)
+        except ValueError as e:
+            raise ValueError('results.json can\'t be read (%s): nothing written; give the verdict in game' % e)
+        if not isinstance(r, list):
+            raise ValueError('results.json isn\'t a list: nothing written; give the verdict in game')
+        return r
+
     def write_result(self, row, verdict, note):
         """A verdict written into results.json here, as the game writes one (WeaponTestLogic.h ResultJson), with nothing read back.
         Only while the game isn't running: the game holds the file in memory once it has read it."""
@@ -332,7 +354,7 @@ class Desk:
         scope_o = next((o for o in g['scopes'] if o['key'] == row['scope']), g['scopes'][0]) if g else {'key': row['scope']}
         mag_o = next((o for o in g['magazines'] if o['key'] == row['magazine']), g['magazines'][0]) if g else {'key': row['magazine']}
         with self.lock:
-            results = list(self.results())
+            results = self.results_to_write()
             ms = now_ms()
             entry = {'id': 'r%d-%d' % (ms, len(results) + 1), 'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'build': 'wtdesk, the game shut',
                      'queue': row['id'], 'weapon': row['weapon'], 'weaponName': row['name'],
@@ -343,8 +365,9 @@ class Desk:
                 entry['asked'] = list(row['mods'])
             results.append(entry)
             path = self.path('results.json')
-            if os.path.exists(path):
-                shutil.copy2(path, path + '.before-wtdesk')
+            if not self.results_backed_up and os.path.exists(path):
+                shutil.copy2(path, path + '.before-wtdesk')   # this run's first verdict here: the file as it was, kept once
+                self.results_backed_up = True
             write_whole(path, json.dumps(results, indent=1, ensure_ascii=False) + '\n')
             self.files['results'].stamp = None
         return entry['id']
@@ -447,6 +470,9 @@ class Desk:
         answer = None
         if s and last and float(s.get('answered', 0)) == float(last['serial']):
             answer = s.get('answer', '')
+        bad = self.files['results'].error
+        if bad:
+            problem = (problem + '; ' if problem else '') + 'results.json can\'t be read (%s): its verdicts aren\'t shown' % bad
         return {'folder': self.folder, 'catalog': self.catalog()['stamp'], 'queue': queue, 'queueProblem': problem,
                 'features': s.get('features', []) if answering else self.installed_features(),
                 'status': s if answering else None, 'answering': answering, 'gameRunning': self.game_is_running(),

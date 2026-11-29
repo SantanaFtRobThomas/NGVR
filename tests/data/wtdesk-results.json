@@ -1,0 +1,22 @@
+[
+ {
+  "id": "r1795920000500-1",
+  "time": "2026-11-29 14:40:00",
+  "build": "wtdesk, the game shut",
+  "queue": "desk-1129-144000",
+  "weapon": "fallout4.esm|004822",
+  "weaponName": "10mm Pistol",
+  "scope": "",
+  "scopeName": "none",
+  "magazine": "fallout4.esm|04a7d5",
+  "magazineName": "Standard Magazine",
+  "verdict": "OK",
+  "note": "",
+  "capacity": -1,
+  "matched": true,
+  "mods": [],
+  "asked": [
+   "fallout4.esm|047a8d"
+  ]
+ }
+]
