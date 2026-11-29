@@ -1063,6 +1063,8 @@ namespace ngvr::throwing
         std::chrono::steady_clock::time_point g_last{};
         m::Vec3 g_lastHand;
         bool    g_lastValid = false;
+        // [Throw] bFromPlayer: the camera root's place last frame, and its velocity (game units a second) as the last frame had it.
+        m::Vec3 g_lastRoot, g_run;
         std::atomic<int> g_claimSide{ -1 };   // [Throw] bBeforeHolsters: the hand at sBack with a throwable to take, this frame
     }
 
@@ -1224,11 +1226,20 @@ namespace ngvr::throwing
         in.free = !grab::Holding(on);
         hands::Xform hand;
         const bool handOk = hands::WorldHand(on, hand);
+        // [Throw] bFromPlayer: the player's own movement, as the camera root's place the hands are placed from (Grab.cpp's
+        // bKeepUpWithPlayer reads it so), is taken off the hand's, so fStrength and the speeds are the swing's alone, and it's added back
+        // as it is at the launch: a grenade thrown running went at fStrength times the run (the user's play test of 28 November, Q5:
+        // grenades as [Grab] bThrowFromPlayer). A step longer than a run's (a teleport, a load) is none.
+        m::Vec3 rootAt = hand.t;
+        if (auto* const cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot)
+            rootAt = m::Add({ cam->cameraRoot->world.translate.x, cam->cameraRoot->world.translate.y, cam->cameraRoot->world.translate.z }, hands::ViewShift());
         if (handOk && g_lastValid && dt > 1e-4f) {
-            const m::Vec3 v = m::Scale(m::Sub(hand.t, g_lastHand), 1.0f / dt / m::kUnitsPerMetre);
+            const m::Vec3 step = m::Sub(rootAt, g_lastRoot);
+            g_run = s.throwFromPlayer && m::Length(step) < 150.0f ? m::Scale(step, 1.0f / dt) : m::Vec3{};
+            const m::Vec3 v = m::Scale(m::Sub(m::Sub(hand.t, g_lastHand), m::Scale(g_run, dt)), 1.0f / dt / m::kUnitsPerMetre);
             in.velocity = { v.x, v.y, v.z };
         }
-        if (handOk) g_lastHand = hand.t;
+        if (handOk) { g_lastHand = hand.t; g_lastRoot = rootAt; }
         g_lastValid = handOk;
         m::Vec3 heldAt;
         hands::Xform offHand;
@@ -1326,8 +1337,12 @@ namespace ngvr::throwing
             if (!HeldAt(on, from)) from = handOk ? hand.t : g_lastHand;
             Unshow();
             g_heldForm = nullptr;
-            const m::Vec3 v = m::Scale(m::Vec3{ step.velocity.x, step.velocity.y, step.velocity.z }, m::kUnitsPerMetre);
-            FireNow(t, from, v, step.cooked, step.budget, step.cookedOff ? "cooked off in the hand" : m::Length(v) > 0 ? "let go" : "let go slowly: dropped");
+            const m::Vec3 swing = m::Scale(m::Vec3{ step.velocity.x, step.velocity.y, step.velocity.z }, m::kUnitsPerMetre);
+            const m::Vec3 run = s.throwFromPlayer ? g_run : m::Vec3{};
+            const m::Vec3 v = m::Add(swing, run);
+            if (s.throwLog && s.throwFromPlayer)
+                REX::INFO("throw: the swing {:.0f} units a second after fStrength, the run {:.0f} added as it is ([Throw] bFromPlayer)", m::Length(swing), m::Length(run));
+            FireNow(t, from, v, step.cooked, step.budget, step.cookedOff ? "cooked off in the hand" : m::Length(swing) > 0 ? "let go" : "let go slowly: dropped");
         }
         // The grips, each ours from its press to its let-go: the on-hand's if, as it was pressed, it was behind the back with one to take
         // (as Input saw it, last frame's claim) or it took one; the off-hand's if it was within reach of the pin or took it. While a

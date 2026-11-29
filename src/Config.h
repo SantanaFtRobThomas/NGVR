@@ -652,6 +652,7 @@ namespace ngvr
         bool        throwEnabled = false;         // [Throw] bEnabled: the equipped throwable by hand: behind the back, the pin, the swing
         float       throwStrength = 1.0f;         // [Throw] fStrength: the hand's speed times this
         float       throwMinSpeed = 0.5f, throwFullSpeed = 3.0f, throwMaxSpeed = 40.0f;   // [Throw] fMinSpeed, fFullSpeed, fMaxSpeed: metres a second
+        bool        throwFromPlayer = true;       // [Throw] bFromPlayer: fStrength on the hand's speed beside the player's, the run added back as it is
         float       throwPinReachCm = 12.0f;      // [Throw] fPinReachCm: the off-hand's grab takes the pin this near the throwable
         float       throwPinPullCm = 6.0f;        // [Throw] fPinPullCm: and pulls it out this much further off
         std::string throwPinModel;                // [Throw] sPinModel: a model in the off hand once the pin's out (under meshes\); empty, none
