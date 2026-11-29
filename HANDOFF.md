@@ -8433,11 +8433,16 @@ issues from their 15:14 to 15:24 F10s. The next list is `shots/work/playtest-ope
 | 28b 7 and 26, 29 Q1: bottles never smash | `[Grab] bSmashGlass`: by the model's file name, at fSmashLeastSpeed 5 m/s: FXBulletImpactGlass, VertibirdGlassExplosion by PlaceAtMe (2253499, guarded at +0x229), disabled, an FF form deleted; persistent references never | 2bf9b98, 72f2aed (ARMO, WEAP, AMMO, BOOK, KEYM never: the eyeglasses are GlassesGO.nif) | smb3 off: lay 11 m out; smb4: smashed, no bottle, pieces in the 14.0 s still; smb5 DF265 stayed; smb6 GetDisabled 0 then 1; smb7 the repo INI, only bSmashGlass watching: smashed at 6.6 m/s; smb8 the Eyeglasses at 16.6 m/s stayed | measured |
 | 28b 33: X on a build piece did nothing | Nothing: trd2's left X press (L1) reached the game as RShoulder at 16:15:15.5, and the Trading Stand's Bottle Cap entry's TaggedIcon_mc was visible at 16:15:16.0 (Wood's and Steel's stayed hidden); 29b item 6 asks where to look | | trd2 | measured (harness), the user's view inferred |
 | 28b 35: scrap | The list was wrong: right A scraps | | | the user |
-| 28b Q8: a pump reload for the SPAS-12, China Lake and Holorifle | Not built | | | |
+| 28b Q8: a pump reload for the SPAS-12, China Lake and Holorifle | `[Reload] bWorkPump` (on), sPumpWeapons (NGVR-WeaponMods lists the six records), sPumpGateNode WeaponExtra1, sPumpRoundNode WeaponMagazine, fPumpTravelCm 8, sPumpHeldSounds Pump: rounds at the gate, then the off hand draws the forend (WeaponBolt) back and home with both hands on; the game's after-shot pump sounds and casing wait for the stroke; the round the game hid from the shot shows in the hand | 14a5764 | your INI: pmq6, pmq7, pnf2 (rounds in at 7.8 to 8.9 cm, withheld, back 7.2 to 7.3 cm, worked, shots fired); repo INI: pnc1, pnc2, pnf0, pnf1 (back 8.9 cm); forend drawn 5.60 of 5.60 units (pnd0, pnd1); held round 5.1 and 6.0 units from the hand (pne0, pne1); grenade shown 1 ms after the take (pnf1) | measured |
 | 29 desk tests 1 to 12 | dsk1 drove the page's calls in game: build with two other mods ("Also: Suppressor, Long Barrel"), ammo 55, a NOK with a note, again, close | | dsk1 | measured; the user's answers open |
 
 The user's question, how PLANCK is told from unarmed fighting: Melee.cpp's `shoves` is with no weapon drawn (PLANCK's
 disableShoveWhileWeaponsDrawn), and drawn fists take the game's unarmed blows (`fists`).
+
+Seen in the pump's runs, not explained: in 2 of 13 SPAS-12 runs on the user's INI ([Input] bSendActions 1), pmq5 and pmq9,
+NGVR's 'PrimaryAttack' went out at every press and the game's graph never began an attack in the whole run (no initiateStart; the
+trigger not withheld, gun state 0, no menu). Three runs each with bWorkPump 0 and 1 (pmr0, pmt0, pnb0 to pnb3, batch-1784) all
+fired. The pump batches are 1777 to 1790.
 
 ### Answers to the checklist of 23 November, evening (2026-11-23)
 
