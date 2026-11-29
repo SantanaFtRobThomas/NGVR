@@ -3948,9 +3948,9 @@ namespace ngvr::reload
                     }
                 }
             }
-            // bWorkPump: the round in the hand is shown though the game hid it as the gun fired: the China Lake's grenade is culled from the
-            // shot until the game's own reload state ends, half a second after the hand took it (run pne1). Left shown after: the game
-            // shows it itself at that end, whether or not the round goes in.
+            // bWorkPump: the round in the hand is shown though the game has it hidden: 1.2 to 1.3 s after each shot the China Lake's and
+            // Holorifle's graph culls WeaponMagazine for 0.4 s (CullBone, UncullBone), and a round taken then was nothing in the hand (pne1,
+            // pnf1, png1). Left shown after: the game's UncullBone comes at the end anyway, whether or not the round goes in.
             if (s_pump && wanted.magazine == Shown::kHeld && s_round->GetAppCulled()) {
                 s_round->SetAppCulled(false);
                 if (s.reloadLog && !s_pumpShown) REX::INFO("reload: the round in the hand, '{}', hidden since the gun fired: shown ([Reload] bWorkPump)", s_round->name.c_str());
