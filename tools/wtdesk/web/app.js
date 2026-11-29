@@ -82,6 +82,10 @@ function fillParts(sel, options, slot) {
 // picked after a gun isn't given as 100.
 let shownKind = 'gun';
 const ammoByKind = {};
+// What a build sends: a gun's rounds and an explosive's count, each from its own kind's number whatever is picked now, so a queued
+// grenade built by Next while a gun is picked still comes as its count, and a gun after a grenade keeps its rounds.
+const roundsNow = () => shownKind === 'gun' ? +$('cfgAmmo').value : +(ammoByKind.gun ?? 100);
+const countNow = () => Math.min(100, Math.max(1, shownKind === 'explosive' ? +$('cfgAmmo').value || 10 : +(ammoByKind.explosive ?? 10)));
 
 function drawConfig() {
   const g = selected;
@@ -216,7 +220,7 @@ function makeRow(c) {
   const noteCell = el('td', 'notecell'); noteCell.append(r.note);
   const acts = el('td', 'acts'); acts.append(r.hand, r.ok, r.nok, r.remove);
   tr.append(first, second, r.verdict, noteCell, acts);
-  r.hand.onclick = () => run('Put in hand', async () => { await api('/api/command', { do: 'build', id: c.id, ammo: +$('cfgAmmo').value }); say(`build ${c.id}: sent`); });
+  r.hand.onclick = () => run('Put in hand', async () => { await api('/api/command', { do: 'build', id: c.id, ammo: roundsNow(), count: countNow() }); say(`build ${c.id}: sent`); });
   const judge = (v) => run(v, async () => {
     const out = await api('/api/verdict', { id: r.cfg.id, weapon: r.cfg.weapon, verdict: v, note: r.note.value.trim() });
     say(out.via === 'file' ? `${v} written for ${r.cfg.id} (${out.result}); the game is shut` : `${v} ${r.cfg.id}: sent`);
@@ -297,7 +301,7 @@ async function poll() {
 function addConfig(build) {
   if (!selected) return;
   run('Add', async () => {
-    const out = await api('/api/queue', { weapon: selected.key, scope: $('scope').value, magazine: $('magazine').value, mods: pickedMods(), why: $('why').value.trim(), build, ammo: +$('cfgAmmo').value });
+    const out = await api('/api/queue', { weapon: selected.key, scope: $('scope').value, magazine: $('magazine').value, mods: pickedMods(), why: $('why').value.trim(), build, ammo: roundsNow(), count: countNow() });
     say(`${out.id} added to the queue${build ? ' and sent to the game to put in hand' : ''}`);
     if (filter !== 'all' && filter !== 'here' && filter !== 'open') setFilter('open');
     poll();
@@ -326,8 +330,8 @@ $('kind').onchange = drawGuns;
 $('addBtn').onclick = () => addConfig(false);
 $('addHandBtn').onclick = () => addConfig(true);
 $('ammoBtn').onclick = () => run('Ammo', () => api('/api/command', { do: 'ammo', ammo: +$('ammoN').value }));
-$('nextBtn').onclick = () => run('Next', () => api('/api/command', { do: 'next', ammo: +$('cfgAmmo').value }));
-$('againBtn').onclick = () => run('Again', () => api('/api/command', { do: 'again', ammo: +$('cfgAmmo').value }));
+$('nextBtn').onclick = () => run('Next', () => api('/api/command', { do: 'next', ammo: roundsNow(), count: countNow() }));
+$('againBtn').onclick = () => run('Again', () => api('/api/command', { do: 'again', ammo: roundsNow(), count: countNow() }));
 $('closeBtn').onclick = () => run('Put away', () => api('/api/command', { do: 'close' }));
 $('keysOk').onclick = () => keysVerdict('OK');
 $('keysNok').onclick = () => keysVerdict('NOK');

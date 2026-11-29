@@ -252,6 +252,11 @@ int main()
         // Keys made as NGVR's; ammo out of range or missing left at the INI's.
         const auto k = ParseCommand(R"({"do": "build", "weapon": "Fallout4.esm|4822", "ammo": -3})", why);
         CHECK(k && k->weapon == "fallout4.esm|004822" && k->ammo == -1 && k->serial == 0);
+        // An explosive's count apart from the rounds, 1 to 100; out of range left at 10's -1.
+        const auto x = ParseCommand(R"({"do": "next", "ammo": 100, "count": 10})", why);
+        CHECK(x && x->ammo == 100 && x->count == 10);
+        CHECK(ParseCommand(R"({"do": "again", "count": 0})", why)->count == -1);
+        CHECK(ParseCommand(R"({"do": "again", "count": 101})", why)->count == -1);
         CHECK(!ParseCommand("[1]", why) && why == "the command file isn't an object");
         CHECK(!ParseCommand("{\"do\": ", why) && !why.empty());
     }

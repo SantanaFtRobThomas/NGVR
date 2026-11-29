@@ -469,6 +469,7 @@ namespace ngvr::weapontest::logic
         double      ping = 0, serial = 0;
         std::string verb, id, weapon, verdict, note;
         int         ammo = -1;   // -1: the INI's (iAmmo for build, iAmmoKey for ammo)
+        int         count = -1;  // an explosive's stack for build, next and again, 1 to 100; -1: 10
     };
 
     inline std::optional<Command> ParseCommand(std::string_view a_text, std::string& a_why)
@@ -488,6 +489,7 @@ namespace ngvr::weapontest::logic
         c.verdict = json->text("verdict");
         c.note = json->text("note");
         if (const auto n = json->number("ammo"); n && *n >= 0 && *n <= 100000) c.ammo = static_cast<int>(*n);
+        if (const auto n = json->number("count"); n && *n >= 1 && *n <= 100) c.count = static_cast<int>(*n);
         return c;
     }
 

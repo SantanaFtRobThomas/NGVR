@@ -115,6 +115,7 @@ namespace ngvr::weapontest
         bool                g_builtNow = false;   // what's in hand is a copy BuildNow made, not the gun taken from the hand
         bool                g_byTool = false;     // the desktop tool put it in hand: judged there, never OK'd by the next-gun key
         int                 g_topUp = -1;         // the desktop tool's ammo for the next build: carried topped up to this; -1 iAmmo
+        int                 g_count = -1;         // the desktop tool's stack for the next explosive built; -1 10
         std::filesystem::file_time_type g_resultsTime{};   // results.json's time when the game last read or wrote it
 
         // The desktop tool's status (g_statusMutex), and a serial that changes with it, for the thread that writes it.
@@ -790,8 +791,8 @@ namespace ngvr::weapontest
                 REX::INFO("weapon test: the copy's instance data {} holding {}, after the remake {} holding {}", was, wasHolds, now, nowHolds);
             const std::string name = std::string(kPrefix) + g.name;
             list->SetOverrideName(name.c_str());
-            // An explosive comes as a stack to throw or place: as many as the desktop tool's ammo asked, else 10, at most 100.
-            const int count = Explosive(g) ? std::clamp(g_topUp > 0 ? g_topUp : 10, 1, 100) : 1;
+            // An explosive comes as a stack to throw or place: as many as the desktop tool's count asked, else 10, at most 100.
+            const int count = Explosive(g) ? std::clamp(g_count > 0 ? g_count : 10, 1, 100) : 1;
             player->AddObjectToContainer(gun, list, count, nullptr, RE::ITEM_REMOVE_REASON::kNone);
             const auto carried = FindTestGun(player, gun);
             if (!carried) { Busy("the new copy isn't in the inventory"); return false; }
@@ -811,6 +812,7 @@ namespace ngvr::weapontest
             auto* const ammo = wi && wi->ammo ? wi->ammo : gun->weaponData.ammo;
             const int topUp = g_topUp >= 0 ? g_topUp : s.weaponTestAmmo;
             g_topUp = -1;
+            g_count = -1;
             int given = 0;
             if (ammo && topUp > 0) {
                 const int have = static_cast<int>(player->GetInventoryObjectCount(ammo));
@@ -1264,6 +1266,7 @@ namespace ngvr::weapontest
                         g_engaged = true;
                         g_byTool = true;
                         g_topUp = a_c.ammo;
+                        g_count = a_c.count;
                         said = BuildNow() ? "built " + g_queueId : "not built yet: " + g_busy;
                     }
                 } else if (a_c.verb == "verdict") {
@@ -1284,6 +1287,7 @@ namespace ngvr::weapontest
                     else {
                         g_engaged = true;
                         g_topUp = a_c.ammo;
+                        g_count = a_c.count;
                         said = BuildNow() ? "built again" : "not built yet: " + g_busy;
                     }
                 } else {

@@ -50,13 +50,24 @@ def now_ms():
     return int(time.time() * 1000)
 
 
+def explosive_count(body):
+    """An explosive's stack from a request, 1 to 100, or None."""
+    n = body.get('count')
+    if n is None:
+        return None
+    n = int(n)
+    if not 1 <= n <= 100:
+        raise ValueError('count from 1 to 100')
+    return n
+
+
 def command_text(c):
     """The command file's text, as the game's ParseCommand reads it (tests/data/wtdesk-command.json is one): ping, serial and do first,
-    then whichever of id, weapon, verdict, note and ammo the command has."""
+    then whichever of id, weapon, verdict, note, ammo and count (an explosive's stack) the command has."""
     out = {'ping': int(c['ping']), 'serial': int(c['serial']), 'do': c.get('do', '')}
-    for k in ('id', 'weapon', 'verdict', 'note', 'ammo'):
+    for k in ('id', 'weapon', 'verdict', 'note', 'ammo', 'count'):
         if c.get(k) is not None:
-            out[k] = int(c[k]) if k == 'ammo' else c[k]
+            out[k] = int(c[k]) if k in ('ammo', 'count') else c[k]
     return json.dumps(out, ensure_ascii=False)
 
 
@@ -526,7 +537,7 @@ class Handler(BaseHTTPRequestHandler):
                 ident = d.add_config(body.get('weapon', ''), body.get('scope', ''), body.get('magazine', ''), body.get('why', ''), mods)
                 out = {'id': ident}
                 if body.get('build'):
-                    out['serial'] = d.send(**{'do': 'build', 'id': ident, 'ammo': body.get('ammo')})
+                    out['serial'] = d.send(**{'do': 'build', 'id': ident, 'ammo': body.get('ammo'), 'count': explosive_count(body)})
                 return self.reply(200, out)
             if path == '/api/queue/remove':
                 d.remove_config(body.get('id', ''))
@@ -542,7 +553,7 @@ class Handler(BaseHTTPRequestHandler):
                     ammo = int(ammo)
                     if not 0 <= ammo <= 100000:
                         raise ValueError('ammo from 0 to 100000')
-                return self.reply(200, {'serial': d.send(**{'do': verb, 'id': body.get('id') or None, 'ammo': ammo})})
+                return self.reply(200, {'serial': d.send(**{'do': verb, 'id': body.get('id') or None, 'ammo': ammo, 'count': explosive_count(body)})})
             return self.reply(404, {'error': 'not found'})
         except (ValueError, TypeError, OSError) as e:
             return self.reply(400, {'error': str(e)})
