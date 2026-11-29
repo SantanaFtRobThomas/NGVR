@@ -8443,7 +8443,7 @@ the weapon test off unless said. Builds b545 to b566.
 | 19: zoom on a held-grip stick menu | `[GunPalette] bStickMenu` and the Loads patch's AddGunActions | 23fe3f5, 90c858f | lpu1, lps1; lzk9 (off), lzk5 (sIgnore) | measured |
 | 22: ammo without Loads' items | The patch's AddAmmoSwitcher, read from Loads' lists, ChangeGunMod on the equipped copy | 23fe3f5, 90c858f | lps0, lpu2 (repo INI), lzm0, lzm2 | measured |
 | 23: every kind on the PALM wheel | Every kind of the calibre you carry, the one loaded kept; `[Quick] bAmmoNoneCarried` for all | 23fe3f5 | lzm2: two of the 10mm's six | measured |
-| Q1: laser sight on the gun | `[GunPalette] bLaserSwitch` (mods with an off beside the on) and `bLaserSwitchSight` (NGVR's own beam per kind of gun, NGVR-LaserOff.txt) | 6d26b62, d4ac3bc | lzk5 to lzk8, lzk10 (NGVR's beam, file, new session, repo INI); lsr0, lsr1, lzk0 (mods swapped); the Elysium's own beam: lzn1 (on to off), lzn4 and lzn5 (off to on, at night) | measured |
+| Q1: laser sight on the gun | `[GunPalette] bLaserSwitch` (mods with an off beside the on) and `bLaserSwitchSight` (NGVR's own beam per kind of gun, NGVR-LaserOff.txt) | 6d26b62, d4ac3bc, cb33501, 1b407d5, b6f962c | lzk5 to lzk7, lzk10 (NGVR's beam, file, new session); the repo INI: lzk8 (b561), and since 1b407d5 lzk17 (with fThrowDelay:Controls=99; lzk16 without it: no menu); lsr0, lsr1, lzk0 (mods swapped); the Elysium's own beam: lzn1 (on to off), lzn4 and lzn5 (off to on, at night) | measured |
 
 Seen and not fixed:
 - Loads' own Zoom Out item on a fresh 10x Long Scope attached the 2x mod (lzm3, 0B000B2F); the patch steps 10x to 6x (lpu1).
@@ -8481,6 +8481,9 @@ After the review (b563 to b566; batches 1831 to 1841):
   menu off: 5 frags to 4; grt5, on: 5). 1b407d5 [GunPalette] bStickMenuLeavesThrow (on) leaves such a grip to the game while
   fThrowDelay:Controls is under 10 s (grt6 4 after, grt7 at 0 the menu, grt8 the user's 99: the menu). grt0 to grt3 had tgm, which
   keeps grenades, so their counts say nothing. On the user's INI a quick grip press reaches the game as a 0.1 s tap at the let-go.
+  So on NGVR's default INI the stick menu never opens (lzk16), and with it NGVR-LoadsOfAmmo's zoom has no control there: 90c858f
+  dropped the palette buttons it gave, leaving Loads' own crafted zoom items. b6f962c shares the state with the laser file
+  (lzk18: the beam drawn) and looks fThrowDelay:Controls up once. Whether the default should change is 30's Q4.
 
 ### Answers to the play tests of 28 November (b) and 29 November (2026-11-29, lists 28b and 29)
 
