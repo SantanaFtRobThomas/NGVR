@@ -390,6 +390,28 @@ namespace ngvr
                     if (ref) RE::Console::ExecuteCommand(std::format("prid {:08X}", ref->GetFormID()).c_str());
                     continue;
                 }
+                // "ngvr.withref FormID command": the console command with each "{ref}" in it the ID of the nearest reference of that
+                // base form, as ngvr.prid finds it, for a command that names a reference the script can't know: "ngvr.withref 237B66
+                // player.pushactoraway {ref} 3" knocks a settler placed by placeatme over with the game's own command.
+                if (constexpr std::string_view withref = "ngvr.withref "; cmd.starts_with(withref)) {
+                    const std::string args(config::trim(cmd.substr(withref.size())));
+                    const auto space = args.find(' ');
+                    const std::string hex = args.substr(0, space);
+                    std::string line = space == std::string::npos ? std::string() : std::string(config::trim(args.substr(space + 1)));
+                    std::uint32_t id = 0;
+                    std::from_chars(hex.data(), hex.data() + hex.size(), id, 16);
+                    float distance = 0;
+                    auto* const ref = id ? NearestOf(id, distance) : nullptr;
+                    if (!ref || line.empty()) {
+                        REX::INFO("debug: withref {}: {}", hex, ref ? "no command" : "none within 20 m");
+                        continue;
+                    }
+                    const std::string refId = std::format("{:08X}", ref->GetFormID());
+                    for (auto at = line.find("{ref}"); at != std::string::npos; at = line.find("{ref}", at + refId.size())) line.replace(at, 5, refId);
+                    REX::INFO("debug: withref {:08X}: {}", id, line);
+                    RE::Console::ExecuteCommand(line.c_str());
+                    continue;
+                }
                 // "ngvr.rewire FormID": each wire of the nearest reference of that base form (the references in its ExtraPowerLinks)
                 // rebuilt as the game rebuilds a bendable spline, collision included (TESObjectREFR::RebuildBendableSpline, Address
                 // Library 2201119), for tests of what a direct move does to a wire.
