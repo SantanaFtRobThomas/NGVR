@@ -153,7 +153,8 @@ namespace ngvr::ui
     }
 
     // [UI] sSmallPanelMenus: "Menu:x,y,w,h" entries, separated by ';', each a part of the screen as fractions. The first whose menu is the
-    // only one up that needs the panel gives a_part (u0 v0 u1 v1, clamped to the screen) and its name; false if none does.
+    // only one up that needs the panel gives a_part (u0 v0 u1 v1, clamped to the screen) and its name; false if none does. "Menu@Other:..."
+    // only while a menu named Other is up too: the workshop's "Store ...?" is a MessageBoxMenu, as are long notices elsewhere.
     inline bool SmallPanelPart(std::string_view a_list, const std::vector<MenuUp>& a_menus, std::string_view a_worldMenus, bool a_onlyInput, float a_part[4], std::string& a_menu)
     {
         while (!a_list.empty()) {
@@ -163,7 +164,13 @@ namespace ngvr::ui
             while (!entry.empty() && entry.front() == ' ') entry.remove_prefix(1);
             const auto colon = entry.find(':');
             if (colon == std::string_view::npos || colon == 0) continue;
-            const auto name = entry.substr(0, colon);
+            auto name = entry.substr(0, colon);
+            std::string_view with;
+            if (const auto at = name.find('@'); at != std::string_view::npos) {
+                with = name.substr(at + 1);
+                name = name.substr(0, at);
+                if (name.empty() || with.empty()) continue;
+            }
             float f[4]{};
             int n = 0;
             for (auto rest = entry.substr(colon + 1); n < 4 && !rest.empty(); ++n) {
@@ -176,6 +183,7 @@ namespace ngvr::ui
             }
             if (n < 4 || !(f[2] > 0) || !(f[3] > 0)) continue;
             if (!OnlyMenuNeedsPanel(a_menus, name, a_worldMenus, a_onlyInput)) continue;
+            if (!with.empty() && std::ranges::none_of(a_menus, [&](const MenuUp& a_m) { return a_m.name == with; })) continue;
             a_part[0] = std::clamp(f[0], 0.0f, 1.0f);
             a_part[1] = std::clamp(f[1], 0.0f, 1.0f);
             a_part[2] = std::clamp(f[0] + f[2], 0.0f, 1.0f);

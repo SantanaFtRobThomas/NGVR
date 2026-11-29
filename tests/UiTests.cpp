@@ -101,6 +101,14 @@ int main()
         CHECK(ui::SmallPanelPart(list, M{ hud, console }, world, true, part, which) && which == "Console");
         CHECK(!ui::SmallPanelPart("ExamineConfirmMenu:0.3,0.3", M{ hud, confirm }, world, true, part, which));   // too few numbers
         CHECK(!ui::SmallPanelPart("", M{ hud, confirm }, world, true, part, which));
+        // "Menu@Other": the workshop's "Store ...?" box (MessageBoxMenu, wsx1) only while WorkshopMenu is up too.
+        const ui::MenuUp box{ "MessageBoxMenu", 0x8459 }, workshop{ "WorkshopMenu", 0 };
+        const std::string_view boxes = "MessageBoxMenu@WorkshopMenu:0.3,0.35,0.4,0.3";
+        CHECK(ui::SmallPanelPart(boxes, M{ hud, workshop, box }, world, true, part, which) && which == "MessageBoxMenu");
+        CHECK(std::abs(part[1] - 0.35f) < 1e-5f && std::abs(part[3] - 0.65f) < 1e-5f);
+        CHECK(!ui::SmallPanelPart(boxes, M{ hud, box }, world, true, part, which));                // not over the workshop: the whole panel
+        CHECK(!ui::SmallPanelPart("MessageBoxMenu@:0.3,0.35,0.4,0.3", M{ hud, workshop, box }, world, true, part, which));
+        CHECK(!ui::SmallPanelPart("@WorkshopMenu:0.3,0.35,0.4,0.3", M{ hud, workshop, box }, world, true, part, which));
     }
     std::puts("UiTests: ok");
     {   // The panel in the room: upright, ahead, at the head's height, whatever the head's pitch.
