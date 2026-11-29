@@ -256,14 +256,15 @@ namespace ngvr::gunpalette
         g_over = step.over;
         if (step.pressed < 0) return;
         const ButtonNow pressed = g_buttons[static_cast<std::size_t>(step.pressed)];
-        // Not a press while that hand is about something else: its grip held (taking the gun in both hands, a grab), or a magazine or
-        // round in it, or the reload's (bringing one up past the gun); nor one faster than fPokeMostMetresPerSecond. The poke is spent
-        // as a press would be: the fingertip goes back out before it can press.
+        // Not a press while that hand is about something else: its grip held (taking the gun in both hands, a grab, a slide), or a
+        // magazine or round in it (bringing one up past the gun); nor one faster than fPokeMostMetresPerSecond. Not reload::OwnsOffHand,
+        // which is also a hand just at a slide or the pouch, so a poke near the receiver could be lost. The poke is spent as a press
+        // would be: the fingertip goes back out before it can press.
         const bool gripped = (a_frame.hand[PokingHand()].buttons & kGrip) != 0;
-        const bool reloading = reload::OwnsOffHand() || reload::HoldingMagazine() || reload::HoldingRound();
+        const bool reloading = reload::HoldingMagazine() || reload::HoldingRound();
         const bool fast = s.gunPalettePokeMostSpeed > 0 && speed > s.gunPalettePokeMostSpeed;
         if (gripped || reloading || fast) {
-            REX::INFO("gun palette: through '{}', not a press: {}", pressed.label, gripped ? "that hand's grip held" : reloading ? "that hand is the reload's" :
+            REX::INFO("gun palette: through '{}', not a press: {}", pressed.label, gripped ? "that hand's grip held" : reloading ? "a magazine or round in that hand" :
                 std::format("{:.2f} m/s, faster than [GunPalette] fPokeMostMetresPerSecond", speed));
             return;
         }
