@@ -619,6 +619,29 @@ namespace ngvr::grab
         return 3.0f;
     }
 
+    // [Grab] bSmashGlass: whether a thing smashes by its model, the file name (the path's last part) holding one of a_names (comma
+    // separated) and none of a_not, case ignored.
+    inline bool SmashesByModel(std::string_view a_path, std::string_view a_names, std::string_view a_not)
+    {
+        const auto slash = a_path.find_last_of("\\/");
+        const std::string_view file = slash == std::string_view::npos ? a_path : a_path.substr(slash + 1);
+        const auto lower = [](char a_c) { return a_c >= 'A' && a_c <= 'Z' ? static_cast<char>(a_c - 'A' + 'a') : a_c; };
+        const auto any = [&](std::string_view a_list) {
+            while (!a_list.empty()) {
+                const auto comma = a_list.find(',');
+                std::string_view name = a_list.substr(0, comma);
+                a_list = comma == std::string_view::npos ? std::string_view{} : a_list.substr(comma + 1);
+                while (!name.empty() && name.front() == ' ') name.remove_prefix(1);
+                while (!name.empty() && name.back() == ' ') name.remove_suffix(1);
+                if (name.empty()) continue;
+                const auto at = std::search(file.begin(), file.end(), name.begin(), name.end(), [&](char a_x, char a_y) { return lower(a_x) == lower(a_y); });
+                if (at != file.end()) return true;
+            }
+            return false;
+        };
+        return any(a_names) && !any(a_not);
+    }
+
     // [Grab] bStretchLetGo: what a hold on a standing one's part does once the part is pulled a_pulled units from where its animation has
     // it (the user's play test of 28 November, Q7: any part lets go once stretched as far as a foot trips; and of 29 November, Q2: a pull
     // at fStretchYankMetresPerSecond or faster knocks them over along it). Past a_least: Knock with the hand that fast in the room (a_yank

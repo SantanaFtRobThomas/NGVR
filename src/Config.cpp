@@ -929,6 +929,12 @@ namespace ngvr
             s.grabBreakLeastSpeed = std::clamp(r.getFloat("Grab", "fBreakLeastSpeed", s.grabBreakLeastSpeed), 0.0f, 100.0f);
             s.grabBreakDamage = std::clamp(r.getFloat("Grab", "fBreakDamage", s.grabBreakDamage), 0.0f, 10000.0f);
             s.grabBreakSelfDamage = std::clamp(r.getFloat("Grab", "fBreakSelfDamage", s.grabBreakSelfDamage), 0.0f, 10000.0f);
+            s.grabSmashGlass = r.getBool("Grab", "bSmashGlass", s.grabSmashGlass);
+            s.grabSmashLeastSpeed = std::clamp(r.getFloat("Grab", "fSmashLeastSpeed", s.grabSmashLeastSpeed), 0.0f, 100.0f);
+            s.grabSmashModels = r.getString("Grab", "sSmashModels", s.grabSmashModels);
+            s.grabSmashNotModels = r.getString("Grab", "sSmashNotModels", s.grabSmashNotModels);
+            s.grabSmashSound = r.getString("Grab", "sSmashSound", s.grabSmashSound);
+            s.grabSmashPieces = r.getString("Grab", "sSmashPieces", s.grabSmashPieces);
             s.grabThrownHurts = r.getBool("Grab", "bThrownHurts", s.grabThrownHurts);
             s.grabHurtLeastSpeed = std::clamp(r.getFloat("Grab", "fHurtLeastSpeed", s.grabHurtLeastSpeed), 0.0f, 100.0f);
             s.grabHurtLeastKg = std::clamp(r.getFloat("Grab", "fHurtLeastKg", s.grabHurtLeastKg), 0.0f, 10000.0f);

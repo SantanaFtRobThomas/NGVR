@@ -910,6 +910,13 @@ namespace ngvr
         float       grabBreakLeastSpeed = 5;      // m/s against what it lands on
         float       grabBreakDamage = 1;          // to what it lands on
         float       grabBreakSelfDamage = 1;      // to itself
+        // [Grab] bSmashGlass: a thing let go whose model is glass by name smashes as it lands fast: a sound, pieces, and it's gone.
+        bool        grabSmashGlass = true;
+        float       grabSmashLeastSpeed = 5;      // m/s against what it lands on
+        std::string grabSmashModels = "Bottle,Beaker,Flask,Glass,Vase,Jar,Pitcher,Jug";
+        std::string grabSmashNotModels = "BottleCap,FiberGlass,Component_";
+        std::string grabSmashSound = "Fallout4.esm|03285A";        // FXBulletImpactGlass
+        std::string grabSmashPieces = "Fallout4.esm|1C3598";       // VertibirdGlassExplosion: no damage
         bool        grabThrownHurts = true;       // a thing let go landing on someone hurts them where the game's own physics damage wouldn't (PLANCK's)
         float       grabHurtLeastSpeed = 5.7f;    // m/s against them: PLANCK's 400 units a second
         float       grabHurtLeastKg = 0.1f;       // Havok's kilograms: PLANCK's

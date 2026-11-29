@@ -1743,6 +1743,81 @@ namespace ngvr::grab
             }
         }
 
+        // [Grab] bSmashGlass: a form from "plugin|id" (hex), or none.
+        RE::TESForm* FormFrom(const std::string& a_text)
+        {
+            const auto bar = a_text.find('|');
+            if (bar == std::string::npos) return nullptr;
+            auto* const handler = RE::TESDataHandler::GetSingleton();
+            const auto id = static_cast<std::uint32_t>(std::strtoul(a_text.c_str() + bar + 1, nullptr, 16));
+            return handler ? handler->LookupForm(id & 0xFFFFFF, a_text.substr(0, bar)) : nullptr;
+        }
+
+        // [Grab] bSmashGlass: Papyrus's ObjectReference.PlaceAtMe (2253499): (vm, stack, self, form, count, persist, disabled, delete when
+        // able), self as GameScript's RefrOrInventoryObj (the reference first). The VM is for its errors; it makes the reference by
+        // 2254270, called 0x229 in, and gives it back. An explosion's base placed so goes off there, as a script's does.
+        struct SelfRef
+        {
+            RE::TESObjectREFR* ref = nullptr;
+            RE::TESObjectREFR* container = nullptr;
+            std::uint16_t      uniqueID = 0;
+        };
+        RE::TESObjectREFR* PlaceAtMe(RE::TESObjectREFR* a_at, RE::TESForm* a_form)
+        {
+            using Native_t = RE::TESObjectREFR*(RE::BSScript::IVirtualMachine*, std::uint32_t, SelfRef*, RE::TESForm*, std::int32_t, bool, bool, bool);
+            static Native_t* const fn = [] {
+                const bool ok = callsite::CallsTo(2253499, 0x229, 2254270);
+                if (!ok) REX::WARN("grab: ObjectReference.PlaceAtMe isn't as expected, so a smashed bottle leaves no pieces ([Grab] bSmashGlass)");
+                return ok ? reinterpret_cast<Native_t*>(REL::ID{ 2253499 }.address()) : nullptr;
+            }();
+            auto* const game = RE::GameVM::GetSingleton();
+            auto* const vm = game ? game->GetVM().get() : nullptr;
+            if (!fn || !vm || !a_at || !a_form) return nullptr;
+            SelfRef self{ a_at };
+            return fn(vm, 0, &self, a_form, 1, false, false, true);
+        }
+
+        // [Grab] bSmashGlass: whether a reference smashes, by its base's model (sSmashModels, sSmashNotModels). Not a persistent one
+        // (its record's flag 0x400), which a quest or a script may still want.
+        bool Smashes(RE::TESObjectREFR* a_ref)
+        {
+            const auto& s = GetSettings();
+            if (!a_ref || (a_ref->GetFormFlags() & 0x400) != 0) return false;
+            auto* const base = a_ref->GetObjectReference();
+            auto* const model = base ? base->As<RE::TESModel>() : nullptr;
+            const char* const path = model ? model->GetModel() : nullptr;
+            return path && SmashesByModel(path, s.grabSmashModels, s.grabSmashNotModels);
+        }
+
+        // [Grab] bSmashGlass: the glass sound at a_at (sSmashSound), the pieces there (sSmashPieces, an explosion), and the thing gone:
+        // disabled, and one the game made (an FF form, dropped or placed) deleted once it can be, as a script's Delete. On the game's
+        // main thread, from the landing watch.
+        void Smash(RE::TESObjectREFR* a_ref, const m::Vec3& a_at, float a_speed)
+        {
+            const auto& s = GetSettings();
+            bool played = false;
+            auto* const sound = FormFrom(s.grabSmashSound);
+            auto* const descriptor = sound ? sound->As<RE::BGSSoundDescriptorForm>() : nullptr;
+            if (auto* const audio = RE::BSAudioManager::GetSingleton(); descriptor && audio) {
+                RE::BSSoundHandle handle;
+                if (audio->GetSoundHandle(handle, descriptor, 0.0f, 0x10, nullptr)) {
+                    handle.SetPosition(RE::NiPoint3{ a_at.x, a_at.y, a_at.z });
+                    played = handle.Play();
+                }
+            }
+            auto* const pieces = FormFrom(s.grabSmashPieces);
+            auto* const placed = pieces ? PlaceAtMe(a_ref, pieces) : nullptr;
+            if (s.grabLog) {
+                auto* const base = a_ref->GetObjectReference();
+                auto* const model = base ? base->As<RE::TESModel>() : nullptr;
+                REX::INFO("grab: {:08X} ('{}') smashed landing at {:.2f} m/s at ({:.0f} {:.0f} {:.0f}): the sound {} {}, the pieces {} {} ([Grab] bSmashGlass)",
+                    a_ref->GetFormID(), model && model->GetModel() ? model->GetModel() : "", a_speed, a_at.x, a_at.y, a_at.z, s.grabSmashSound,
+                    played ? "playing" : descriptor ? "failed" : "not found", s.grabSmashPieces, placed ? std::format("made {:08X}", placed->GetFormID()) : pieces ? std::string{ "not made" } : std::string{ "not found" });
+            }
+            a_ref->Disable();
+            if ((a_ref->GetFormID() >> 24) == 0xFF) a_ref->SetWantsDelete(true);
+        }
+
         // For the log: a second after the damage, whether the reference is still there and has the same 3D.
         void LookAtDamaged(float a_now)
         {
@@ -1925,7 +2000,7 @@ namespace ngvr::grab
                 // and the watcher read a freed motion (brk1, a crash 1.5 s after the damage).
                 const auto self = l.ref.get();
                 const bool held = g_held[0].body == l.body || g_held[1].body == l.body;
-                if (!(s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts || s.grabThrownPushes) || a_now > l.until || held || !self || self->IsDeleted() || BodyIdOf(a_world, self.get()) != l.body) {
+                if (!(s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts || s.grabThrownPushes || s.grabSmashGlass) || a_now > l.until || held || !self || self->IsDeleted() || BodyIdOf(a_world, self.get()) != l.body) {
                     if (s.grabLog && a_now <= l.until)
                         REX::INFO("grab: body {} no longer watched for landings: {}", l.body, held ? "held again" : !self || self->IsDeleted() ? "its reference gone" : "its reference's body changed");
                     it = g_landing.erase(it);
@@ -2005,15 +2080,23 @@ namespace ngvr::grab
                         if (scale >= kLeastPush && way > 1e-4f)
                             softbody::Struck(them, onSomeone ? hit.body : kNoBody, at, m::Scale(l.v, 1.0f / way), 0, scale);
                     }
+                    // [Grab] bSmashGlass: glass by its model's name that lands this fast smashes, on someone too (after the hurt), not on a
+                    // hand (the user's play test of 29 November, Q1: a glass sound, pieces, and the bottle gone). Not damaged by bThrownBreaks
+                    // first, which ends the watch.
+                    const bool smash = !quiet && s.grabSmashGlass && !onHand && speed >= s.grabSmashLeastSpeed && Smashes(self.get());
                     // bThrownBreaks: HIGGS's rule. What it lands on is damaged if this is at least as heavy (a static reads as too heavy to
                     // lift), and this always is. What it lands on isn't this: the ray started past it.
                     if (!quiet && s.grabThrownBreaks && !bySomeone && !onHand && speed >= s.grabBreakLeastSpeed) {
                         const float hitKg = hit.hit && hit.body != kNoBody ? MassOf(MotionOf(a_world, *BodyOf(a_world, hit.body))) : 1e9f;
                         if (onRef && onRef != self.get() && s.grabBreakDamage > 0 && higgs::DamagesWhatItHits(l.kg, hitKg)) Damage(onRef, s.grabBreakDamage, a_now);
-                        if (s.grabBreakSelfDamage > 0) {
+                        if (s.grabBreakSelfDamage > 0 && !smash) {
                             Damage(self.get(), s.grabBreakSelfDamage, a_now);
                             l.until = 0;   // its destruction may swap its body out: no more watching
                         }
+                    }
+                    if (smash) {
+                        Smash(self.get(), at, speed);
+                        l.until = 0;
                     }
                 }
                 l.v = v;
@@ -2212,7 +2295,7 @@ namespace ngvr::grab
                 g_leaving.push_back({ held.body, held.shape, held.filter, held.ourFilter, a_now + s.grabLeaveSeconds, true });
                 LeaveSiblings(held.siblings, a_now + s.grabLeaveSeconds, true);
                 REX::INFO("grab: hand {} let go of body {}{}, at {:.0f} units a second", a_side, held.body, a_throw ? "" : ", no throw", m::Length(v) / kHavokPerUnit);
-                if (s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts || s.grabThrownPushes) WatchLanding(a_world, held, v, a_now);
+                if (s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts || s.grabThrownPushes || s.grabSmashGlass) WatchLanding(a_world, held, v, a_now);
             }
             held = {};
         }

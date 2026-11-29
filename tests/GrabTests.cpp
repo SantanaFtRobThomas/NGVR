@@ -424,6 +424,24 @@ namespace
         CHECK(Near(ThrowOf({}, 1, 10), math::Vec3{}));
     }
 
+    void Smashes()
+    {
+        const char* names = "Bottle,Beaker,Flask,Glass,Vase,Jar,Pitcher,Jug";
+        const char* not_ = "BottleCap,FiberGlass,Component_";
+        CHECK(SmashesByModel("SetDressing\\Kitchen\\BeerBottle01.nif", names, not_));
+        CHECK(SmashesByModel("Props\\NukaColaBottleEmpty.nif", names, not_));
+        CHECK(SmashesByModel("props/plateSetting/glass.nif", names, not_));
+        CHECK(!SmashesByModel("Props\\BottleCapSingle.nif", names, not_));
+        CHECK(!SmashesByModel("Props\\Component\\Component_Glass.nif", names, not_));
+        CHECK(!SmashesByModel("Props\\Component\\Component_FiberGlass.nif", names, not_));
+        CHECK(!SmashesByModel("Clutter\\Junk\\Toaster.nif", names, not_));
+        // The folder doesn't count: a toaster under a Bottles folder doesn't smash.
+        CHECK(!SmashesByModel("Bottles\\Toaster.nif", names, not_));
+        CHECK(!SmashesByModel("", names, not_));
+        CHECK(!SmashesByModel("BeerBottle01.nif", "", not_));
+        CHECK(SmashesByModel("BeerBottle01.nif", " Bottle , Jar ", ""));
+    }
+
     void PlannerSpeeds()
     {
         const std::array<float, 4> settler{ 0, 70, 280, 420 };
@@ -600,6 +618,7 @@ int main()
     TwoHands();
     Stretched();
     PlannerSpeeds();
+    Smashes();
     Lost();
     Heavy();
     Filters();
