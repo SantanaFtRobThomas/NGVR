@@ -1474,6 +1474,8 @@ namespace ngvr
             s.gunPaletteStickMetres = std::clamp(r.getFloat("GunPalette", "fStickMenuMetres", s.gunPaletteStickMetres), 0.03f, 0.5f);
             floatsInto(r.getString("GunPalette", "sStickMenuMount", "-0.12,0.03,-0.02,-30,-20,0"), s.gunPaletteStickMount, 6);
             s.gunPaletteStickOffHand = config::lower(r.getString("GunPalette", "sStickMenuHand", s.gunPaletteStickOffHand ? "Off" : "Gun")) == "off";
+            s.gunPaletteLaser = r.getBool("GunPalette", "bLaserSwitch", s.gunPaletteLaser);
+            s.gunPaletteLaserSight = r.getBool("GunPalette", "bLaserSwitchSight", s.gunPaletteLaserSight);
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
             s.closeMenus = r.getString("UI", "sCloseMenus", s.closeMenus);
             s.panelOnlyForInput = r.getBool("UI", "bPanelOnlyForInput", s.panelOnlyForInput);

@@ -24,8 +24,8 @@ namespace ngvr::gunpalette
         bool operator==(const GunAction&) const = default;
     };
     using GunActions = std::array<GunAction, 4>;   // up, right, down, left
-    // Where a gun's actions come from: compatibility patches through NGVR's API (AddGunActions), such as NGVR-LoadsOfAmmo.dll's zoom.
-    // Each side of the menu is the first source's that has an action there.
+    // Where a gun's actions come from: compatibility patches through NGVR's API (AddGunActions), such as NGVR-LoadsOfAmmo.dll's zoom, and
+    // NGVR's own laser switch (GunLaser.h). Each side of the menu is the first source's that has an action there.
     // actions fills the gun's (its form id) and says whether it has any; act does one and returns a line for the log. Both on the
     // game's main thread. off: the source is turned off now ([Patches]), asked each time.
     struct ActionSource

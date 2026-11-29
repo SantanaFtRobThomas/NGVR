@@ -17,6 +17,7 @@
 #include "RE/A/AimModel.h"
 #include "RE/E/EquippedWeaponData.h"
 #include "Hands.h"
+#include "GunLaser.h"
 #include "GunPalette.h"
 #include "BodyLogic.h"
 #include "SideLogic.h"
@@ -3159,7 +3160,8 @@ namespace ngvr::hands
 
             bool any = false, hit = false;
             m::Vec3 from{}, to{};
-            if (gun && s.sightEnabled && a_frame.hand[gunSide].tracked && !g_learnGunHidden && !g_laserHidden) {   // no gun drawn while its magazine is placed by hand, or while a laser shows
+            // no gun drawn while its magazine is placed by hand, or while a laser shows; [GunPalette] bLaserSwitchSight: off for this gun
+            if (gun && s.sightEnabled && a_frame.hand[gunSide].tracked && !g_learnGunHidden && !g_laserHidden && laser::OwnSightOn(player)) {
                 const Xform at = ToXform(muzzle->world);   // first-person space
                 const m::Vec3 along = m::Normalized(m::Column(at.r, 1));
                 const m::Vec3 end = m::Add(at.t, m::Scale(along, s.sightRange));

@@ -60,5 +60,25 @@ int main()
         CHECK(StickLean(0, 0.2f, 0.6f) == -1);
         CHECK(StickLean(0, -0.35f, 0.6f) == 2);
     }
+    {
+        // [GunPalette] bLaserSwitch.
+        CHECK(IsLaserName("[Rail Left] Lasersight ANPEQ-15"));
+        CHECK(!IsLaserName("Long Scope"));
+        CHECK(IsOffName("[Laser Sight] OFF") && IsOffName("[Laser Sight] - Off") && IsOffName("[Rail Left] Laser Sight: OFF"));
+        CHECK(!IsOffName("[Laser Sight] ON") && !IsOffName("Offset Laser") && !IsOffName("[Laser Sight] - Top"));
+        const std::vector<LaserMod> ely{ { 1, "[Laser Sight] OFF" }, { 2, "[Laser Sight] ON" } };
+        CHECK(LaserSwitchTo(ely[1], ely) == 1);
+        CHECK(LaserSwitchTo(ely[0], ely) == 2);
+        const std::vector<LaserMod> mk{ { 10, "[Rail Left] Laser Sight: ON - Dot" }, { 11, "[Rail Left] Laser Sight: ON - Beam" }, { 12, "[Rail Left] Laser Sight: OFF" },
+            { 13, "[Rail Left] Laser Sight: ON" }, { 14, "[Rail Upper] Laser Sight: OFF" } };
+        CHECK(LaserSwitchTo(mk[1], mk) == 12);          // off: the left rail's, not the upper's
+        CHECK(LaserSwitchTo(mk[2], mk) == 13);          // on: the plain ON, the shortest
+        CHECK(LaserSwitchTo(mk[2], mk, 11) == 11);      // on: the one it last had
+        CHECK(LaserSwitchTo(mk[2], mk, 14) == 13);      // a remembered off one isn't on
+        const std::vector<LaserMod> fal{ { 20, "[Laser Sight] - Off" }, { 21, "[Laser Sight] - Right" }, { 22, "[Laser Sight] - Top" } };
+        CHECK(LaserSwitchTo(fal[0], fal) == 22);        // the shorter name of two as like
+        CHECK(LaserSwitchTo(fal[2], fal) == 20);
+        CHECK(LaserSwitchTo({ 30, "[Laser Sight] ON" }, { { 30, "[Laser Sight] ON" } }) == 0);   // no off one
+    }
     return 0;
 }

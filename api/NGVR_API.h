@@ -101,8 +101,8 @@ extern "C" {
         bool (*AddAmmoSwitcher)(const char* a_patch, NGVRAmmoOptions_t a_options, NGVRAmmoChoose_t a_choose, void* a_user);
 
         // Actions for the gun stick menu ([GunPalette] bStickMenu): asked for the gun in hand's as it's drawn, and now and then while
-        // it is, and told the one picked. Each side shows the first source's action there, in the order the
-        // patches came. The menu takes the grip only for a gun that has actions. One per patch, a
+        // it is, and told the one picked. Each side shows the first source's action there, NGVR's own (its laser switch, on the right)
+        // first, then the patches' in the order they came. The menu takes the grip only for a gun that has actions. One per patch, a
         // later call replacing it. Returns false for null callbacks or a patch the player turned off.
         bool (*AddGunActions)(const char* a_patch, NGVRGunActions_t a_actions, NGVRGunAct_t a_act, void* a_user);
 

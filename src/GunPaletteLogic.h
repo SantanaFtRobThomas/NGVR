@@ -4,6 +4,7 @@
 #include "QuickLogic.h"
 
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -104,5 +105,59 @@ namespace ngvr::gunpalette
         if (std::sqrt(a_x * a_x + a_y * a_y) < a_threshold * 0.5f) return -1;
         if (std::fabs(a_y) >= std::fabs(a_x)) return a_y > 0 ? 0 : 2;
         return a_x > 0 ? 1 : 3;
+    }
+
+    // ---- [GunPalette] bLaserSwitch: a laser sight's on and off, as weapon mods on one attach point ----
+    // Mods name them so: Weaponsmith Extended 2's Elysium "[Laser Sight] OFF" and "ON", MK18's "[Rail Left] Laser Sight: OFF", "ON",
+    // "ON - Dot" and "ON - Beam", Wana's SA58 "[Laser Sight] - Off", "- Right" and "- Top", and "[Laser Colour] - Off" and its colours.
+    inline char LowerAscii(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
+    inline bool HasWordAt(std::string_view a_text, std::size_t a_at, std::size_t a_len)
+    {
+        const auto letter = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); };
+        return (a_at == 0 || !letter(a_text[a_at - 1])) && (a_at + a_len >= a_text.size() || !letter(a_text[a_at + a_len]));
+    }
+    inline std::size_t FindNoCase(std::string_view a_text, std::string_view a_what, std::size_t a_from = 0)
+    {
+        for (std::size_t i = a_from; i + a_what.size() <= a_text.size(); ++i) {
+            std::size_t k = 0;
+            while (k < a_what.size() && LowerAscii(a_text[i + k]) == a_what[k]) ++k;
+            if (k == a_what.size()) return i;
+        }
+        return std::string_view::npos;
+    }
+    // A laser's mod: "laser" in its name.
+    inline bool IsLaserName(std::string_view a_name) { return FindNoCase(a_name, "laser") != std::string_view::npos; }
+    // The off one: "off" as a word in its name.
+    inline bool IsOffName(std::string_view a_name)
+    {
+        for (auto at = FindNoCase(a_name, "off"); at != std::string_view::npos; at = FindNoCase(a_name, "off", at + 1))
+            if (HasWordAt(a_name, at, 3)) return true;
+        return false;
+    }
+    struct LaserMod
+    {
+        std::uint32_t id = 0;
+        std::string   name;
+    };
+    // The mod to switch a_now to on its attach point, from a_choices there (laser mods; a_now among them or not): off to on, on to off.
+    // To on, a_remembered (the on one it last had) if it's there, else the on one whose name starts most like a_now's, the shortest of
+    // those ("ON" before "ON - Dot"); to off, the off one whose name starts most like a_now's. 0: no such one, so it doesn't switch.
+    inline std::uint32_t LaserSwitchTo(const LaserMod& a_now, const std::vector<LaserMod>& a_choices, std::uint32_t a_remembered = 0)
+    {
+        const bool toOn = IsOffName(a_now.name);
+        if (toOn && a_remembered)
+            for (const auto& c : a_choices)
+                if (c.id == a_remembered && c.id != a_now.id && !IsOffName(c.name)) return c.id;
+        const auto common = [&](std::string_view a_b) {
+            std::size_t n = 0;
+            while (n < a_now.name.size() && n < a_b.size() && LowerAscii(a_now.name[n]) == LowerAscii(a_b[n])) ++n;
+            return n;
+        };
+        const LaserMod* best = nullptr;
+        for (const auto& c : a_choices) {
+            if (c.id == a_now.id || IsOffName(c.name) == toOn) continue;   // to on, an on one; to off, an off one
+            if (!best || common(c.name) > common(best->name) || (common(c.name) == common(best->name) && c.name.size() < best->name.size())) best = &c;
+        }
+        return best ? best->id : 0;
     }
 }

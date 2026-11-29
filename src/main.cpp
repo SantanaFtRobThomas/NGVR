@@ -34,6 +34,7 @@
 #include "Aggression.h"
 #include "HeldWalk.h"
 #include "Grab.h"
+#include "GunLaser.h"
 #include "Reload.h"
 #include "QuickLogic.h"
 #include "Physics.h"
@@ -545,6 +546,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::actions::Install();
     ngvr::panel::InstallHooks();
     ngvr::hands::InstallHooks();
+    ngvr::laser::Install();      // the gun stick menu's laser switch, before the patches give theirs
     ngvr::vats::Install();       // before throwing's: its launch hook is also [VATS] bFireCrit's
     ngvr::throwing::Install();
     ngvr::lamp::Install();

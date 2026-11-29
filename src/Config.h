@@ -1213,6 +1213,8 @@ namespace ngvr
         float       gunPaletteStickMetres = 0.12f;     // [GunPalette] fStickMenuMetres: its width and height
         float       gunPaletteStickMount[6]{ -0.12f, 0.03f, -0.02f, -30.0f, -20.0f, 0.0f };   // [GunPalette] sStickMenuMount: as sMount, its middle
         bool        gunPaletteStickOffHand = false;    // [GunPalette] sStickMenuHand=Off: the off hand's grip and stick, not the gun hand's
+        bool        gunPaletteLaser = true;            // [GunPalette] bLaserSwitch: the stick menu's right switches a laser sight with an off mod
+        bool        gunPaletteLaserSight = true;       // [GunPalette] bLaserSwitchSight: and NGVR's own [Sight], per kind of gun
         bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
         bool        menuTurns = true;      // [UI] bMenuTurns: the menus' layer kept as each menu's turn ends, laid over each other
         float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
