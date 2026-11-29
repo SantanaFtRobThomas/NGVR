@@ -1469,6 +1469,11 @@ namespace ngvr
             s.gunPaletteHideOnTwoHands = r.getBool("GunPalette", "bHideOnTwoHands", s.gunPaletteHideOnTwoHands);
             s.gunPalettePokeMostSpeed = std::clamp(r.getFloat("GunPalette", "fPokeMostMetresPerSecond", s.gunPalettePokeMostSpeed), 0.0f, 20.0f);
             s.gunPaletteLog = r.getBool("GunPalette", "bLog", s.gunPaletteLog);
+            s.gunPaletteStickMenu = r.getBool("GunPalette", "bStickMenu", s.gunPaletteStickMenu);
+            s.gunPaletteStickHoldSeconds = std::clamp(r.getFloat("GunPalette", "fStickMenuHoldSeconds", s.gunPaletteStickHoldSeconds), 0.05f, 3.0f);
+            s.gunPaletteStickMetres = std::clamp(r.getFloat("GunPalette", "fStickMenuMetres", s.gunPaletteStickMetres), 0.03f, 0.5f);
+            floatsInto(r.getString("GunPalette", "sStickMenuMount", "-0.12,0.03,-0.02,-30,-20,0"), s.gunPaletteStickMount, 6);
+            s.gunPaletteStickOffHand = config::lower(r.getString("GunPalette", "sStickMenuHand", s.gunPaletteStickOffHand ? "Off" : "Gun")) == "off";
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
             s.closeMenus = r.getString("UI", "sCloseMenus", s.closeMenus);
             s.panelOnlyForInput = r.getBool("UI", "bPanelOnlyForInput", s.panelOnlyForInput);
@@ -1796,6 +1801,7 @@ namespace ngvr
             s.quickSections = r.getString("Quick", "sSections", s.quickSections);
             s.quickWorkshopSections = r.getString("Quick", "sWorkshopSections", s.quickWorkshopSections);
             s.quickAmmoSwitchers = r.getString("Quick", "sAmmoSwitchers", s.quickAmmoSwitchers);
+            s.quickAmmoNoneCarried = r.getBool("Quick", "bAmmoNoneCarried", s.quickAmmoNoneCarried);
             s.quickAmmoItems = r.getString("Quick", "sAmmoItems", s.quickAmmoItems);
             s.quickDepth = std::clamp(r.getFloat("Quick", "fDepth", s.quickDepth), 0.0f, 2.0f);
             s.quickLift = std::clamp(r.getFloat("Quick", "fLift", s.quickLift), -1.0f, 1.0f);

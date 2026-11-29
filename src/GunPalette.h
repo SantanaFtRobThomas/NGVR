@@ -7,10 +7,43 @@
 #include "MathLogic.h"
 #include "UiLogic.h"
 
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <string>
 #include <string_view>
 
 namespace ngvr::gunpalette
 {
+    // ---- [GunPalette] bStickMenu: hold the gun hand's grip with a gun drawn that has actions, and push the stick to a side ----
+
+    struct GunAction
+    {
+        std::string   label;   // empty: nothing on that side
+        std::uint32_t key = 0;
+        bool operator==(const GunAction&) const = default;
+    };
+    using GunActions = std::array<GunAction, 4>;   // up, right, down, left
+    // Where a gun's actions come from: compatibility patches through NGVR's API (AddGunActions), such as NGVR-LoadsOfAmmo.dll's zoom.
+    // Each side of the menu is the first source's that has an action there.
+    // actions fills the gun's (its form id) and says whether it has any; act does one and returns a line for the log. Both on the
+    // game's main thread. off: the source is turned off now ([Patches]), asked each time.
+    struct ActionSource
+    {
+        std::string                                               id;
+        std::function<bool(std::uint32_t, GunActions&)>           actions;
+        std::function<std::string(std::uint32_t, std::uint32_t)> act;
+        std::function<bool()>                                     off;
+    };
+    void AddActionSource(ActionSource a_source);
+
+    // Input.cpp, each poll. StickMenuHand: the hand whose grip opens it and whose stick picks (sStickMenuHand); StickMenuReady: the
+    // gun drawn now has actions, so that grip waits for fStickMenuHoldSeconds; StickMenu: open while that grip's held past it, with
+    // that hand's stick.
+    int  StickMenuHand();
+    bool StickMenuReady();
+    void StickMenu(bool a_open, float a_x, float a_y);
+
     // On the game's thread each frame, after the gun is posed: which buttons show for the gun drawn now; a_drawn false, none.
     void Watch(bool a_drawn);
 

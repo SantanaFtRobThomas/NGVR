@@ -27,6 +27,34 @@
 #define NGVR_API_VERSION 1u
 
 extern "C" {
+    // An ammo kind an ammo switcher offers for the gun in hand (AddAmmoSwitcher).
+    struct NGVRAmmoOption
+    {
+        std::uint32_t ammo;        // the ammo's form id in the game now (the load order's): NGVR shows its name and how many you carry
+        std::uint32_t key;         // the patch's own, handed back to its choose
+        char          name[64];    // shown instead of the ammo's own name; empty, the ammo's
+        std::uint8_t  current;     // 1: the gun's ammo now, drawn lit
+        std::uint8_t  reserved[3];
+    };
+    // Up to a_max kinds for a_gun (the gun in hand's form id) into a_out; returns how many. 0 or less: this switcher doesn't switch
+    // this gun, and the next one is asked.
+    typedef int (*NGVRAmmoOptions_t)(void* a_user, std::uint32_t a_gun, NGVRAmmoOption* a_out, int a_max);
+    // a_key's kind was chosen for a_gun: switch to it. A short line for the player, shown as the quick menu's other notes are and
+    // logged, may go in a_said (a_saidSize bytes, empty as it comes).
+    typedef void (*NGVRAmmoChoose_t)(void* a_user, std::uint32_t a_gun, std::uint32_t a_key, char* a_said, std::uint32_t a_saidSize);
+
+    // An action for the gun stick menu (AddGunActions): with the gun drawn, hold the gun hand's grip, and push the stick up, right,
+    // down or left for the action on that side.
+    struct NGVRGunAction
+    {
+        char          label[48];   // shown on that side; empty, nothing there
+        std::uint32_t key;         // the patch's own, handed back to its act
+    };
+    // a_gun's actions into a_out[0] to a_out[3], up, right, down and left, which come zeroed; returns false for none.
+    typedef bool (*NGVRGunActions_t)(void* a_user, std::uint32_t a_gun, NGVRGunAction* a_out);
+    // a_key's action was picked for a_gun: do it. A line for NGVR's log may go in a_said (a_saidSize bytes).
+    typedef void (*NGVRGunAct_t)(void* a_user, std::uint32_t a_gun, std::uint32_t a_key, char* a_said, std::uint32_t a_saidSize);
+
     struct NGVRApi
     {
         std::uint32_t version;       // the API version of the NGVR that made it, NGVR_API_VERSION or later
@@ -62,6 +90,36 @@ extern "C" {
         // -1 for a setting that isn't one of the lists, a weapon that isn't plugin|id, or settings not read yet. Added in version 1;
         // check NGVR_API_HAS(api, PlayerListHas) before calling it.
         int (*PlayerListHas)(const char* a_section, const char* a_key, const char* a_weapon);
+
+        // ---- Added in version 1 on 30 November 2026: check NGVR_API_HAS(api, AddAmmoSwitcher) before calling these. ----
+        // NGVR calls the callbacks below on the game's main thread (F4SE's tasks), and the calls after them are for that thread too:
+        // from those callbacks, or a task of the patch's own.
+
+        // An ammo switcher for the quick menu's Ammo section: asked for the gun in hand's kinds as the section opens, and told the one
+        // chosen. A patch's switcher is tried before those [Quick] sAmmoSwitchers names, unless that names the patch, which puts it
+        // there; one per patch, a later call replacing it. Returns false for null callbacks or a patch the player turned off.
+        bool (*AddAmmoSwitcher)(const char* a_patch, NGVRAmmoOptions_t a_options, NGVRAmmoChoose_t a_choose, void* a_user);
+
+        // Actions for the gun stick menu ([GunPalette] bStickMenu): asked for the gun in hand's as it's drawn, and now and then while
+        // it is, and told the one picked. Each side shows the first source's action there, in the order the
+        // patches came. The menu takes the grip only for a gun that has actions. One per patch, a
+        // later call replacing it. Returns false for null callbacks or a patch the player turned off.
+        bool (*AddGunActions)(const char* a_patch, NGVRGunActions_t a_actions, NGVRGunAct_t a_act, void* a_user);
+
+        // The gun in the player's hand: its form id, or 0 with none drawn.
+        std::uint32_t (*GunInHand)();
+        // The ammo the gun in hand fires now, as its mods make it: a form id, or 0.
+        std::uint32_t (*GunAmmoInHand)();
+        // Whether the gun in hand has a_keyword, as its instance has its keywords (its mods' with its own); a_keyword may be a form
+        // list of keywords, any of which will do. 1 or 0, or -1 with no gun drawn or a_keyword no keyword or list.
+        int (*GunHasKeyword)(std::uint32_t a_keyword);
+        // The mods on the equipped copy of the gun in hand: up to a_max form ids into a_out. Returns how many there are, or -1 with
+        // no gun drawn.
+        int (*GunModsInHand)(std::uint32_t* a_out, int a_max);
+        // Attaches the weapon mod a_mod (a form id), or takes it off with a_attach 0, on the equipped copy of the gun in hand however
+        // many copies are carried, and equips that copy again as the game does after its own attach, so its ammo, magazine and scope
+        // follow. A mod on the same attach point is replaced. Returns 1 done, 0 not (with a_said, a_saidSize bytes, saying why).
+        int (*ChangeGunMod)(std::uint32_t a_mod, int a_attach, char* a_said, std::uint32_t a_saidSize);
     };
 
     // NGVR.dll's one export. Returns null when a_version is newer than this NGVR's.

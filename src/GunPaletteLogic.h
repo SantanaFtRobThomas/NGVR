@@ -3,6 +3,7 @@
 // tests/GunPaletteTests.cpp.
 #include "QuickLogic.h"
 
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -73,5 +74,35 @@ namespace ngvr::gunpalette
         MountValues m{ a_m[0], a_m[1], a_m[2], a_m[3], a_m[4], a_m[5] };
         if (a_hand == 0) { m.x = -m.x; m.yaw = -m.yaw; m.roll = -m.roll; }
         return m;
+    }
+
+    // [GunPalette] bStickMenu: a push of the stick to a side, once, as the gun stick menu takes it. 0 up, 1 right, 2 down, 3 left, the
+    // longer axis winning, as the stick goes past a_threshold; -1 otherwise. It must be back under half of a_threshold first: as the
+    // menu opens (a stick pushed as the grip was held, to turn, picks nothing) and between pushes, as Input.cpp's flicks are.
+    struct StickPick
+    {
+        bool centred = false;   // been near the middle since the menu opened or the last push
+        bool pushed = false;    // past a_threshold now
+    };
+    inline int StepStickPick(StickPick& a_p, float a_x, float a_y, float a_threshold)
+    {
+        const float r = std::sqrt(a_x * a_x + a_y * a_y);
+        if (r < a_threshold * 0.5f) {
+            a_p.centred = true;
+            a_p.pushed = false;
+            return -1;
+        }
+        if (r < a_threshold || a_p.pushed || !a_p.centred) return -1;
+        a_p.pushed = true;
+        a_p.centred = false;
+        if (std::fabs(a_y) >= std::fabs(a_x)) return a_y > 0 ? 0 : 2;
+        return a_x > 0 ? 1 : 3;
+    }
+    // The side the stick leans to now, for the menu to light it: as StepStickPick's sides, past half of a_threshold; -1 nearer the middle.
+    inline int StickLean(float a_x, float a_y, float a_threshold)
+    {
+        if (std::sqrt(a_x * a_x + a_y * a_y) < a_threshold * 0.5f) return -1;
+        if (std::fabs(a_y) >= std::fabs(a_x)) return a_y > 0 ? 0 : 2;
+        return a_x > 0 ? 1 : 3;
     }
 }

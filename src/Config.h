@@ -1208,6 +1208,11 @@ namespace ngvr
         bool        gunPaletteHideOnTwoHands = true;   // [GunPalette] bHideOnTwoHands: not while both hands hold the gun
         float       gunPalettePokeMostSpeed = 1.5f;    // [GunPalette] fPokeMostMetresPerSecond: a fingertip faster through it isn't a press; 0, any
         bool        gunPaletteLog = false;             // [GunPalette] bLog
+        bool        gunPaletteStickMenu = true;        // [GunPalette] bStickMenu: a held grip and the stick pick the gun's actions
+        float       gunPaletteStickHoldSeconds = 0.35f;   // [GunPalette] fStickMenuHoldSeconds: that long held first; a shorter press reaches the game
+        float       gunPaletteStickMetres = 0.12f;     // [GunPalette] fStickMenuMetres: its width and height
+        float       gunPaletteStickMount[6]{ -0.12f, 0.03f, -0.02f, -30.0f, -20.0f, 0.0f };   // [GunPalette] sStickMenuMount: as sMount, its middle
+        bool        gunPaletteStickOffHand = false;    // [GunPalette] sStickMenuHand=Off: the off hand's grip and stick, not the gun hand's
         bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
         bool        menuTurns = true;      // [UI] bMenuTurns: the menus' layer kept as each menu's turn ends, laid over each other
         float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
@@ -1472,6 +1477,7 @@ namespace ngvr
         std::string quickSections = "Weapons,Grenades,Aid,Food,Armor,Ammo,Workshop";
         std::string quickWorkshopSections = "Workshop,Nudge";   // the sections when it opens in workshop mode
         std::string quickAmmoSwitchers = "Items";   // ammo switchers tried in turn for the gun in hand; Items does nothing with no sAmmoItems
+        bool        quickAmmoNoneCarried = false;   // [Quick] bAmmoNoneCarried: a patch's kinds of ammo you carry none of shown too
         std::string quickAmmoItems;   // the Items switcher's aid items; NGVR-LoadsOfAmmo.dll gives Loads of Ammo's
         float       quickDepth = 0.35f;    // metres ahead of the opening hand, along the head's heading
         float       quickLift = 0.05f;     // metres above the opening hand

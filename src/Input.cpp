@@ -14,6 +14,7 @@
 #include "Terminal.h"
 #include "Lockpick.h"
 #include "Grab.h"
+#include "GunPalette.h"
 #include "HandHud.h"
 #include "Reload.h"
 #include "Hands.h"
@@ -564,6 +565,8 @@ namespace ngvr
             static route::Use s_menuUse[12]{};
             static bool s_wasHeldMenuGrip[12]{};   // for the log of a menu's grip play would have taken
             bool looksNextHeld = false;   // [Looks] bNextOnLeftGrip: the grip's RT, kept through the triggers' pass below
+            static input::HoldOrTap s_gunMenu;   // [GunPalette] bStickMenu's grip
+            bool gunMenuOpen = false;
             bool gripLT = false, gripRT = false;   // [Input] sGripTriggerMenus: the grips' LT and RT, set after the triggers' passes below
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
@@ -623,6 +626,21 @@ namespace ngvr
                     if (reload::OwnsEjectPress(hand, c.bit, held)) held = false;   // [Reload] bEjectKeepsPress: its eject's
                     if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;   // [Hands] bOffHandCarries: the carry's
                     if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) held = false;   // [Reload] bHammerFlick: the hammer's
+                }
+                // [GunPalette] bStickMenu: on a gun with actions, sStickMenuHand's grip held fStickMenuHoldSeconds opens the gun stick menu,
+                // and a shorter press reaches the game as a tap as it's let go (StepHoldOrTap, as bHoldToEnter's). Only a press play has: one
+                // claimed above (the hammer's, a grab's, a holster's, the carry's) isn't held here. On any other gun the grip is as ever.
+                if (!menu && !menuGrip && c.bit == kGrip && hand == gunpalette::StickMenuHand()) {
+                    const bool applies = actions::InPlay() && gunpalette::StickMenuReady() && !menu::QuickOpen() && !panel::Up();
+                    const bool was = s_gunMenu.down, gated = s_gunMenu.gated && !s_gunMenu.fired;
+                    const auto st = input::StepHoldOrTap(s_gunMenu, held, applies, pollDt, s.gunPaletteStickHoldSeconds, 0.1f);
+                    if (held && !was && s_gunMenu.gated && s.logInputEvents)
+                        REX::INFO("input: control {} pressed on a gun with actions: held back till it's let go or held {:.2f} s ([GunPalette] bStickMenu)", i, s.gunPaletteStickHoldSeconds);
+                    if (!held && was && gated && s.logInputEvents) REX::INFO("input: control {} let go before the hold: a tap of it to the game ([GunPalette] bStickMenu)", i);
+                    held = st.toGame;
+                    gunMenuOpen = s_gunMenu.down && s_gunMenu.fired;
+                } else if (c.bit == kGrip && hand == gunpalette::StickMenuHand()) {
+                    s_gunMenu = { held, false, false, 0, 0 };   // a menu has it: a grip still held after goes to the game, and nothing stale opens it
                 }
                 if (gripWorks && c.bit == kGrip && hand == pointing) held = false;   // [Workshop] bGripMoveStick's
                 if (offBKept && c.bit == kB && hand == off) held = false;   // [Workshop] bOffHandBack's, and bLeaveHoldKeepsButton's
@@ -931,11 +949,20 @@ namespace ngvr
             // included. It goes over only once it's back near the middle (WorkshopLogic.h StickHandOver).
             static bool s_twoOurs[2]{};
             bool twoHas[2]{};
+            // [GunPalette] bStickMenu: its hand's stick is the menu's while it's open, and stays out of play till it's back near the
+            // middle, so a push held as the grip's let go neither turns nor flicks.
+            static bool s_gunMenuStick = false;
+            const int gunMenuHand = gunpalette::StickMenuHand();
+            {
+                const float x = a_f.hand[gunMenuHand].stickX, y = a_f.hand[gunMenuHand].stickY;
+                s_gunMenuStick = gunMenuOpen || (s_gunMenuStick && std::sqrt(x * x + y * y) >= s.flickThreshold * 0.5f);
+                gunpalette::StickMenu(gunMenuOpen, x, y);
+            }
             for (int h = 0; h < 2; ++h) {
                 const bool want = two && (h == twoOff ? route.browse : route.work);
                 const bool kept = workshop::StickHandOver(s_twoOurs[h], want, a_f.hand[h].stickX, a_f.hand[h].stickY, s.flickThreshold * 0.5f);
                 twoHas[h] = two && s_twoOurs[h] && !kept;
-                g_stickTaken[h] = two && (s_twoOurs[h] || kept);
+                g_stickTaken[h] = (two && (s_twoOurs[h] || kept)) || (s_gunMenuStick && h == gunMenuHand);
             }
             const auto move = input::MenuStickWith(a_f, input::StickRole::Move);
             float moveX = AfterDeadzone(move.x), moveY = AfterDeadzone(move.y);

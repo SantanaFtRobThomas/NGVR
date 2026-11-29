@@ -17,6 +17,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <mutex>
@@ -60,6 +61,20 @@ namespace ngvr::gunpalette
         struct TipSample { OnPanelMetres at; std::chrono::steady_clock::time_point when; };
         std::deque<TipSample> g_samples;
 
+        // ---- [GunPalette] bStickMenu's state: under g_mutex but the sources and the ready flag ----
+        std::mutex                g_sourcesMutex;
+        std::vector<ActionSource> g_sources;            // under g_sourcesMutex
+        GunActions                g_actions;            // the gun drawn now's, each side from its g_actionsFrom
+        std::array<std::string, 4> g_actionsFrom;
+        std::uint32_t             g_actionsGun = 0;
+        std::atomic<bool>         g_stickReady{ false };
+        bool                      g_stickOpen = false;  // the grip held past the hold
+        bool                      g_stickShown = false; // up as the stick menu, not the buttons
+        StickPick                 g_pick;
+        int                       g_lean = -1, g_pickFlash = -1;
+        std::chrono::steady_clock::time_point g_pickFlashUntil{};
+        constexpr const char*     kSides[4]{ "up", "right", "down", "left" };
+
         // The gun's hand has it; the other pokes.
         int GunHand() { return std::clamp(GetSettings().gunHand, 0, 1); }
         int PokingHand() { return 1 - GunHand(); }
@@ -74,6 +89,20 @@ namespace ngvr::gunpalette
             const auto m = MountFor(s.gunPaletteMount, gun);
             a_pose = handhud::PieceOn(PosOf(hand.pose), MatOf(hand.pose), handhud::Mount{ m.x, m.y, m.z, m.pitch, m.yaw, m.roll }, s.gunPaletteWidth,
                 s.gunPaletteRowMetres * static_cast<float>(a_count));
+            return true;
+        }
+
+        // The stick menu: a square fStickMenuMetres across at sStickMenuMount, left of the gun hand as the buttons' column is, but out
+        // past the hand (in lps1 sMount's place had the hand over its right side).
+        bool StickPoseFrom(const Frame& a_frame, ui::PanelPose& a_pose)
+        {
+            const auto& s = GetSettings();
+            const int gun = GunHand();
+            const auto& hand = a_frame.hand[gun];
+            if (!hand.tracked || !hand.pose.valid || !(s.gunPaletteStickMetres > 0)) return false;
+            const auto m = MountFor(s.gunPaletteStickMount, gun);
+            a_pose = handhud::PieceOn(PosOf(hand.pose), MatOf(hand.pose), handhud::Mount{ m.x, m.y, m.z, m.pitch, m.yaw, m.roll }, s.gunPaletteStickMetres,
+                s.gunPaletteStickMetres);
             return true;
         }
 
@@ -121,26 +150,6 @@ namespace ngvr::gunpalette
             return static_cast<std::uint32_t>(std::min<std::uint64_t>(count, 0xFFFFFFFFu));
         }
 
-        bool KeywordsHave(const RE::BGSKeywordForm* a_form, const RE::TESForm* a_keyword)
-        {
-            if (!a_form || !a_keyword || !a_form->keywords) return false;
-            for (std::uint32_t i = 0; i < a_form->numKeywords; ++i)
-                if (a_form->keywords[i] == a_keyword) return true;
-            return false;
-        }
-        // The gun's keywords as its instance has them, its mods' with its own (Loads of Ammo's scripts ask WornHasKeyword, which reads
-        // them); without an instance, its form's. a_need: a keyword, or a form list of them, any of which will do.
-        bool GunHas(const equipped::Weapon& a_gun, RE::TESForm* a_need)
-        {
-            const RE::BGSKeywordForm* keywords = a_gun.instance && a_gun.instance->keywords ? a_gun.instance->keywords : static_cast<const RE::BGSKeywordForm*>(a_gun.form);
-            if (auto* list = a_need ? a_need->As<RE::BGSListForm>() : nullptr) {
-                for (auto* form : list->arrayOfForms)
-                    if (KeywordsHave(keywords, form)) return true;
-                return false;
-            }
-            return KeywordsHave(keywords, a_need);
-        }
-
         void Publish(std::vector<ButtonNow>&& a_now, const char* a_why)
         {
             const auto& s = GetSettings();
@@ -173,13 +182,129 @@ namespace ngvr::gunpalette
         }
     }
 
+    namespace
+    {
+        // The gun's actions, on the game's thread: each side from the first source, in the order they came, that has one there. Kept
+        // while the stick menu's open, as the gun's equipped again after an action (its 3D rebuilt) and isn't drawn for a moment.
+        void AskActions(std::uint32_t a_gun)
+        {
+            const auto& s = GetSettings();
+            std::vector<ActionSource> sources;
+            {
+                std::scoped_lock l(g_sourcesMutex);
+                sources = g_sources;
+            }
+            GunActions got{};
+            std::array<std::string, 4> from;
+            for (const auto& src : sources) {
+                if (!a_gun || (src.off && src.off()) || !src.actions) continue;
+                GunActions a{};
+                if (!src.actions(a_gun, a)) continue;
+                for (std::size_t i = 0; i < 4; ++i)
+                    if (got[i].label.empty() && !a[i].label.empty()) {
+                        got[i] = std::move(a[i]);
+                        from[i] = src.id;
+                    }
+            }
+            const bool any = std::ranges::any_of(from, [](const std::string& f) { return !f.empty(); });
+            std::scoped_lock l(g_mutex);
+            if (g_stickOpen && !any) return;
+            const bool changed = got != g_actions || from != g_actionsFrom || a_gun != g_actionsGun;
+            g_actions = std::move(got);
+            g_actionsFrom = from;
+            g_actionsGun = a_gun;
+            g_stickReady = any;
+            if (!changed || !s.gunPaletteLog) return;
+            std::string list;
+            for (std::size_t i = 0; i < 4; ++i)
+                if (!g_actions[i].label.empty()) list += std::format("{}{} '{}' ({})", list.empty() ? "" : ", ", kSides[i], g_actions[i].label, g_actionsFrom[i]);
+            REX::INFO("gun palette: the stick menu for {:08X}: {}", a_gun, any ? list : std::string("no actions"));
+        }
+    }
+
+    void AddActionSource(ActionSource a_source)
+    {
+        std::scoped_lock l(g_sourcesMutex);
+        const auto at = std::find_if(g_sources.begin(), g_sources.end(), [&](const ActionSource& s) { return s.id == a_source.id; });
+        if (at != g_sources.end()) *at = std::move(a_source);
+        else g_sources.push_back(std::move(a_source));
+    }
+
+    int StickMenuHand()
+    {
+        const auto& s = GetSettings();
+        return s.gunPaletteStickOffHand ? 1 - GunHand() : GunHand();
+    }
+
+    bool StickMenuReady() { return GetSettings().gunPaletteStickMenu && g_stickReady; }
+
+    void StickMenu(bool a_open, float a_x, float a_y)
+    {
+        const auto& s = GetSettings();
+        std::uint32_t gun = 0;
+        GunAction picked;
+        std::string from;
+        int side = -1;
+        {
+            std::scoped_lock l(g_mutex);
+            if (a_open != g_stickOpen) {
+                g_stickOpen = a_open;
+                g_pick = {};
+                g_lean = -1;
+                if (s.gunPaletteLog) REX::INFO("gun palette: the stick menu {}", a_open ? "opens: the grip held past fStickMenuHoldSeconds" : "closes");
+            }
+            if (!a_open) return;
+            g_lean = StickLean(a_x, a_y, s.flickThreshold);
+            side = StepStickPick(g_pick, a_x, a_y, s.flickThreshold);
+            if (side < 0) return;
+            picked = g_actions[static_cast<std::size_t>(side)];
+            from = g_actionsFrom[static_cast<std::size_t>(side)];
+            gun = g_actionsGun;
+            if (!picked.label.empty()) {
+                g_pickFlash = side;
+                g_pickFlashUntil = std::chrono::steady_clock::now() + kFlash;
+            }
+        }
+        if (picked.label.empty()) {
+            if (s.gunPaletteLog) REX::INFO("gun palette: the stick menu: pushed {}, where there's nothing", kSides[side]);
+            return;
+        }
+        if (s.workshopPaletteHapticStrength > 0 && s.workshopPaletteHapticSeconds > 0)
+            if (auto* hs = GetHeadset()) hs->Haptic(StickMenuHand(), s.workshopPaletteHapticSeconds, s.workshopPaletteHapticStrength);
+        REX::INFO("gun palette: the stick menu: pushed {}: '{}' ({})", kSides[side], picked.label, from);
+        if (auto* task = F4SE::GetTaskInterface())
+            task->AddTask([gun, picked, from] {
+                ActionSource src;
+                {
+                    std::scoped_lock l(g_sourcesMutex);
+                    const auto at = std::find_if(g_sources.begin(), g_sources.end(), [&](const ActionSource& s) { return s.id == from; });
+                    if (at == g_sources.end()) return;
+                    src = *at;
+                }
+                if (src.off && src.off()) {
+                    REX::INFO("gun palette: '{}' not done: {} is turned off ([Patches])", picked.label, from);
+                    return;
+                }
+                const std::string said = src.act ? src.act(gun, picked.key) : std::string("no act");
+                REX::INFO("gun palette: '{}' for {:08X}: {}", picked.label, gun, said.empty() ? std::string("done") : said);
+            });
+    }
+
     void Watch(bool a_drawn)
     {
         const auto& s = GetSettings();
-        if (!s.gunPalette || !a_drawn) {
-            Publish({}, s.gunPalette ? ": no gun drawn" : "");
-            return;
+        const bool buttons = s.gunPalette && a_drawn, stick = s.gunPaletteStickMenu && a_drawn;
+        if (!stick) {
+            std::scoped_lock l(g_mutex);
+            if (!g_stickOpen) {
+                g_stickReady = false;
+                g_actions = {};
+                g_actionsFrom = {};
+                g_actionsGun = 0;
+            }
         }
+        if (!buttons) Publish({}, s.gunPalette ? ": no gun drawn" : "");
+        if (!buttons && !stick) return;
         static auto s_at = std::chrono::steady_clock::time_point{};
         const auto now = std::chrono::steady_clock::now();
         if (now - s_at < kWatchEvery) {
@@ -191,12 +316,14 @@ namespace ngvr::gunpalette
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* handler = RE::TESDataHandler::GetSingleton();
         const auto gun = player ? equipped::InHand(player) : equipped::Weapon{};
+        if (stick) AskActions(gun ? gun.form->GetFormID() : 0);
+        if (!buttons) return;
         std::vector<ButtonNow> shown;
         if (gun && handler)
             for (const auto& b : ListNow()) {
                 auto* item = handler->LookupForm<RE::AlchemyItem>(b.item.id, b.item.plugin);
                 if (!item || CountOf(player, item) == 0) continue;
-                if (b.needs && !GunHas(gun, handler->LookupForm(b.need.id, b.need.plugin))) continue;
+                if (b.needs && !equipped::Has(gun, handler->LookupForm(b.need.id, b.need.plugin))) continue;
                 shown.push_back({ b.label, item->GetFormID() });
             }
         Publish(std::move(shown), gun ? std::format(" for '{}'", RE::TESFullName::GetFullName(*gun.form, false)).c_str() : ": no gun in the hand");
@@ -213,7 +340,16 @@ namespace ngvr::gunpalette
         // stroke).
         const bool twoHands = s.gunPaletteHideOnTwoHands && hands::WristOnTwoHands(down);
         ui::PanelPose pose;
-        const bool up = s.gunPalette && count > 0 && !a_hidden && !twoHands && !panel::Up() && !workshop::InMode() && PoseFrom(a_frame, count, pose);
+        // [GunPalette] bStickMenu: while it's open it's up at sStickMenuMount in the buttons' stead, and nothing's poked.
+        const bool stick = g_stickOpen && !a_hidden && !panel::Up() && !workshop::InMode() && StickPoseFrom(a_frame, pose);
+        const bool up = stick || (s.gunPalette && count > 0 && !a_hidden && !twoHands && !panel::Up() && !workshop::InMode() && PoseFrom(a_frame, count, pose));
+        if (stick != g_stickShown) {
+            g_stickShown = stick;
+            g_poke = {};
+            g_over = -1;
+            g_samples.clear();
+            if (s.gunPaletteLog) REX::INFO("gun palette: the stick menu {}", stick ? "shown" : "hidden");
+        }
         if (up != g_shown) {
             g_shown = up;
             g_poke = {};
@@ -221,7 +357,7 @@ namespace ngvr::gunpalette
             g_samples.clear();
             if (s.gunPaletteLog) REX::INFO("gun palette: {}{}", up ? "up" : "down", !up && twoHands ? " (both hands on the gun)" : "");
         }
-        if (!up) return;
+        if (!up || stick) return;
         bool finger = false;
         g_tip = palette::FingerTip(a_frame, PokingHand(), finger);
         if (static_cast<int>(finger) != g_tipFrom) {
@@ -283,8 +419,55 @@ namespace ngvr::gunpalette
         return g_shown;
     }
 
+    namespace
+    {
+        // The stick menu: a cross of its four sides round the middle, the one the stick leans to lit.
+        ui::Rect BuildStick(float a_x, float a_y, float a_w, float a_h)
+        {
+            GunActions actions;
+            int lean = -1, flash = -1;
+            {
+                std::scoped_lock l(g_mutex);
+                actions = g_actions;
+                lean = g_lean;
+                flash = std::chrono::steady_clock::now() < g_pickFlashUntil ? g_pickFlash : -1;
+            }
+            const auto& s = GetSettings();
+            const float side = std::min(a_w, a_h), cell = side / 3.0f;
+            const float pad = cell * 0.06f, round = cell * 0.18f;
+            const float size = std::min(ImGui::GetFontSize(), cell * 0.3f);
+            const auto look = quick::Look();
+            ImDrawList* dl = ImGui::GetBackgroundDrawList();
+            if (look.glass) dl->AddRectFilled({ a_x, a_y }, { a_x + side, a_y + side }, look.glass, round + pad);
+            constexpr float kAt[4][2]{ { 1, 0 }, { 2, 1 }, { 1, 2 }, { 0, 1 } };   // up, right, down, left: column, row
+            for (int i = 0; i < 4; ++i) {
+                const auto& a = actions[static_cast<std::size_t>(i)];
+                const ImVec2 lo{ a_x + cell * kAt[i][0] + pad, a_y + cell * kAt[i][1] + pad }, hi{ a_x + cell * (kAt[i][0] + 1) - pad, a_y + cell * (kAt[i][1] + 1) - pad };
+                if (a.label.empty()) {
+                    dl->AddRect(lo, hi, look.edge, round, 0, 1.0f);
+                    continue;
+                }
+                const bool lit = i == flash || i == lean;
+                dl->AddRectFilled(lo, hi, lit ? look.fillHover : look.fill, round);
+                dl->AddRect(lo, hi, look.edge, round, 0, 1.5f);
+                quick::DrawLabel(dl, (lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (hi.x - lo.x) * 0.92f, size, a.label, lit && s.quickHudStyle ? look.textHover : look.text);
+            }
+            // The middle: a ring, with a dot towards the side the stick leans to.
+            const ImVec2 mid{ a_x + side * 0.5f, a_y + side * 0.5f };
+            dl->AddCircle(mid, cell * 0.3f, look.edge, 24, 1.5f);
+            if (lean >= 0) dl->AddCircleFilled({ mid.x + (kAt[lean][0] - 1) * cell * 0.3f, mid.y + (kAt[lean][1] - 1) * cell * 0.3f }, cell * 0.08f, look.edge, 12);
+            return { a_x, a_y, side, side };
+        }
+    }
+
     ui::Rect Build(float a_x, float a_y, float a_w, float a_h)
     {
+        bool stick = false;
+        {
+            std::scoped_lock l(g_mutex);
+            stick = g_stickShown;
+        }
+        if (stick) return BuildStick(a_x, a_y, a_w, a_h);   // which takes the lock itself
         std::vector<std::string> labels;
         int over = -1, flash = -1;
         {
@@ -320,6 +503,7 @@ namespace ngvr::gunpalette
     bool PoseOf(const Frame& a_frame, ui::PanelPose& a_pose)
     {
         std::scoped_lock l(g_mutex);
+        if (g_stickShown) return StickPoseFrom(a_frame, a_pose);
         return g_shown && PoseFrom(a_frame, static_cast<int>(g_buttons.size()), a_pose);
     }
 
@@ -329,6 +513,7 @@ namespace ngvr::gunpalette
         math::Vec3 offset;
         {
             std::scoped_lock l(g_mutex);
+            if (g_stickShown) return false;
             offset = g_tip;
         }
         if (!PoseOf(a_frame, pose) || !TipFrom(a_frame, offset, a_tip)) return false;

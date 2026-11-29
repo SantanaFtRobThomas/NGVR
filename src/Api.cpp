@@ -5,10 +5,18 @@
 #include "Api.h"
 #include "ApiLogic.h"
 #include "Config.h"
+#include "EquippedWeapon.h"
+#include "GunMods.h"
+#include "GunPalette.h"
+#include "Quick.h"
 
 #include "../api/NGVR_API.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
+#include <charconv>
+#include <cstring>
 #include <map>
 #include <mutex>
 
@@ -101,6 +109,131 @@ namespace ngvr::api
             return has;
         }
 
+        // ---- From 30 November 2026: ammo switchers, gun actions, and the gun in hand ----
+
+        // A patch's text into a buffer it gave, cut to fit and ended.
+        void Say(const std::string& a_text, char* a_out, std::uint32_t a_size)
+        {
+            if (!a_out || a_size == 0) return;
+            const std::size_t n = std::min<std::size_t>(a_text.size(), a_size - 1);
+            std::memcpy(a_out, a_text.data(), n);
+            a_out[n] = '\0';
+        }
+        std::string Heard(const char* a_text, std::size_t a_size) { return std::string(a_text, strnlen(a_text, a_size)); }
+
+        bool AddAmmoSwitcher(const char* a_patch, NGVRAmmoOptions_t a_options, NGVRAmmoChoose_t a_choose, void* a_user)
+        {
+            const std::string patch = Text(a_patch);
+            if (patch.empty() || !a_options || !a_choose) {
+                REX::WARN("api: patch '{}' gave an ammo switcher without its callbacks: not taken", patch);
+                return false;
+            }
+            quick::AmmoSwitcher sw;
+            sw.id = patch;
+            sw.patch = true;
+            sw.off = [patch] { return Off(patch); };
+            sw.options = [patch, a_options, a_user](std::uint32_t a_gun, std::vector<quick::Item>& a_out) {
+                std::array<NGVRAmmoOption, 64> got{};
+                const int n = std::min(a_options(a_user, a_gun, got.data(), static_cast<int>(got.size())), static_cast<int>(got.size()));
+                for (int i = 0; i < n; ++i) {
+                    const auto& o = got[static_cast<std::size_t>(i)];
+                    auto* const ammo = RE::TESForm::GetFormByID(o.ammo);
+                    quick::Item item;
+                    item.name = o.name[0] ? Heard(o.name, sizeof o.name) : ammo ? std::string(RE::TESFullName::GetFullName(*ammo, false)) : std::format("{:08X}", o.ammo);
+                    item.detail = o.current ? "in the gun" : "";
+                    item.active = o.current != 0;
+                    item.form = o.ammo;
+                    item.key = std::to_string(o.key);
+                    a_out.push_back(std::move(item));
+                }
+                return n > 0;
+            };
+            sw.choose = [patch, a_choose, a_user](std::uint32_t a_gun, const quick::Item& a_item) {
+                std::uint32_t key = 0;
+                std::from_chars(a_item.key.data(), a_item.key.data() + a_item.key.size(), key);
+                char said[256]{};
+                a_choose(a_user, a_gun, key, said, sizeof said);
+                const std::string line = Heard(said, sizeof said);
+                REX::INFO("api: patch '{}' switched {:08X} to '{}': {}", patch, a_gun, a_item.name, line.empty() ? std::string("said nothing") : line);
+                return line;
+            };
+            quick::AddAmmoSwitcher(std::move(sw));
+            const bool off = Off(patch);
+            REX::INFO("api: patch '{}' gave an ammo switcher{}", patch, off ? "; patches are off or this one is ignored ([Patches]), so it isn't asked" : "");
+            return !off;
+        }
+
+        bool AddGunActions(const char* a_patch, NGVRGunActions_t a_actions, NGVRGunAct_t a_act, void* a_user)
+        {
+            const std::string patch = Text(a_patch);
+            if (patch.empty() || !a_actions || !a_act) {
+                REX::WARN("api: patch '{}' gave gun actions without their callbacks: not taken", patch);
+                return false;
+            }
+            gunpalette::ActionSource src;
+            src.id = patch;
+            src.off = [patch] { return Off(patch); };
+            src.actions = [a_actions, a_user](std::uint32_t a_gun, gunpalette::GunActions& a_out) {
+                NGVRGunAction got[4]{};
+                if (!a_actions(a_user, a_gun, got)) return false;
+                for (std::size_t i = 0; i < 4; ++i) a_out[i] = { Heard(got[i].label, sizeof got[i].label), got[i].key };
+                return true;
+            };
+            src.act = [a_act, a_user](std::uint32_t a_gun, std::uint32_t a_key) {
+                char said[256]{};
+                a_act(a_user, a_gun, a_key, said, sizeof said);
+                return Heard(said, sizeof said);
+            };
+            gunpalette::AddActionSource(std::move(src));
+            const bool off = Off(patch);
+            REX::INFO("api: patch '{}' gave gun actions{}", patch, off ? "; patches are off or this one is ignored ([Patches]), so they aren't asked" : "");
+            return !off;
+        }
+
+        equipped::Weapon GunNow()
+        {
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            return player ? equipped::InHand(player) : equipped::Weapon{};
+        }
+
+        std::uint32_t GunInHand()
+        {
+            const auto gun = GunNow();
+            return gun ? gun.form->GetFormID() : 0;
+        }
+
+        std::uint32_t GunAmmoInHand()
+        {
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            const auto gun = GunNow();
+            const auto* const ammo = player && gun ? player->GetCurrentAmmo(equipped::GunIndex()) : nullptr;
+            return ammo ? ammo->GetFormID() : 0;
+        }
+
+        int GunHasKeyword(std::uint32_t a_keyword)
+        {
+            const auto gun = GunNow();
+            auto* const form = RE::TESForm::GetFormByID(a_keyword);
+            if (!gun || !form || (!form->As<RE::BGSKeyword>() && !form->As<RE::BGSListForm>())) return -1;
+            return equipped::Has(gun, form) ? 1 : 0;
+        }
+
+        int GunModsInHand(std::uint32_t* a_out, int a_max)
+        {
+            if (!GunNow()) return -1;
+            const auto mods = gunmods::ModsInHand();
+            for (int i = 0; a_out && i < a_max && i < static_cast<int>(mods.size()); ++i) a_out[i] = mods[static_cast<std::size_t>(i)];
+            return static_cast<int>(mods.size());
+        }
+
+        int ChangeGunMod(std::uint32_t a_mod, int a_attach, char* a_said, std::uint32_t a_saidSize)
+        {
+            auto* const form = RE::TESForm::GetFormByID(a_mod);
+            const auto result = gunmods::Change(form ? form->As<RE::BGSMod::Attachment::Mod>() : nullptr, a_attach != 0);
+            Say(result.why, a_said, a_saidSize);
+            return result.done ? 1 : 0;
+        }
+
         const NGVRApi g_api{
             NGVR_API_VERSION,
             static_cast<std::uint32_t>(sizeof(NGVRApi)),
@@ -108,6 +241,13 @@ namespace ngvr::api
             &AddToList,
             &SetWeaponValue,
             &PlayerListHas,
+            &AddAmmoSwitcher,
+            &AddGunActions,
+            &GunInHand,
+            &GunAmmoInHand,
+            &GunHasKeyword,
+            &GunModsInHand,
+            &ChangeGunMod,
         };
     }
 

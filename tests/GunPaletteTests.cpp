@@ -43,5 +43,22 @@ int main()
         CHECK(l.x == 0.08f && l.yaw == 20 && l.roll == -5 && l.pitch == -30 && l.y == 0.03f && l.z == -0.02f);
     }
     std::printf("GunPaletteTests passed\n");
+    {   // [GunPalette] bStickMenu's pick: the stick held over as the menu opens picks nothing till it's back near the middle.
+        StickPick p;
+        CHECK(StepStickPick(p, 0, 0.9f, 0.6f) == -1);
+        CHECK(StepStickPick(p, 0, 0.1f, 0.6f) == -1);
+        CHECK(StepStickPick(p, 0, 0.7f, 0.6f) == 0);     // up
+        CHECK(StepStickPick(p, 0, 0.95f, 0.6f) == -1);   // still over: once
+        CHECK(StepStickPick(p, 0, 0.4f, 0.6f) == -1);    // under the threshold but not near the middle: not again yet
+        CHECK(StepStickPick(p, 0, 0.7f, 0.6f) == -1);
+        CHECK(StepStickPick(p, 0.1f, 0.1f, 0.6f) == -1);
+        CHECK(StepStickPick(p, 0.2f, -0.8f, 0.6f) == 2);   // down, the longer axis
+        CHECK(StepStickPick(p, 0, 0, 0.6f) == -1);
+        CHECK(StepStickPick(p, 0.8f, 0.3f, 0.6f) == 1);    // right
+        CHECK(StepStickPick(p, 0, 0, 0.6f) == -1);
+        CHECK(StepStickPick(p, -0.65f, 0, 0.6f) == 3);     // left
+        CHECK(StickLean(0, 0.2f, 0.6f) == -1);
+        CHECK(StickLean(0, -0.35f, 0.6f) == 2);
+    }
     return 0;
 }

@@ -419,15 +419,29 @@ namespace ngvr::quick
                     std::scoped_lock l(g_registryMutex);
                     switchers = g_switchers;
                 }
-                for (const auto& id : SectionsOf(GetSettings().quickAmmoSwitchers, [&] {
-                         std::vector<std::string_view> ids;
-                         for (const auto& s : switchers) ids.emplace_back(s.id);
-                         return ids;
-                     }())) {
+                // The patches' switchers sAmmoSwitchers doesn't name first, in the order they came, then those it names in its order.
+                std::vector<std::string> order;
+                const auto named = SectionsOf(GetSettings().quickAmmoSwitchers, [&] {
+                    std::vector<std::string_view> ids;
+                    for (const auto& s : switchers) ids.emplace_back(s.id);
+                    return ids;
+                }());
+                for (const auto& s : switchers)
+                    if (s.patch && std::find(named.begin(), named.end(), s.id) == named.end()) order.push_back(s.id);
+                for (const auto& id : named) order.emplace_back(id);
+                for (const auto& id : order) {
                     const auto at = std::find_if(switchers.begin(), switchers.end(), [&](const AmmoSwitcher& s) { return s.id == id; });
-                    if (at == switchers.end() || !at->options) continue;
+                    if (at == switchers.end() || !at->options || (at->off && at->off())) continue;
                     std::vector<Item> options;
                     if (at->options(gun->GetFormID(), options)) {
+                        // A patch names its ammo; how many you carry is NGVR's to count, and those you carry none of are left out unless
+                        // bAmmoNoneCarried (the one loaded now stays).
+                        if (at->patch) {
+                            for (auto& item : options)
+                                if (item.form) item.count = CountOf(RE::TESForm::GetFormByID(item.form));
+                            if (!GetSettings().quickAmmoNoneCarried)
+                                std::erase_if(options, [](const Item& i) { return i.form && i.count == 0 && !i.active; });
+                        }
                         g_ammoBy = at->id;
                         a_out = std::move(options);
                         return;

@@ -101,8 +101,9 @@ namespace ngvr::gunmods
         auto* const manager = RE::ActorEquipManager::GetSingleton();
         if (!manager) return { false, said + ": no equip manager to equip it again" };
         const RE::BGSObjectInstance instance(gun, nullptr);
-        // The unequip answers false here (gmz2, gmz3) though the equip after takes: the reload's line then has the new mod's ammo.
-        const bool off = manager->UnequipObject(player, &instance, 1, nullptr, after.index, false, false, true, false, nullptr);
+        // The unequip names no stack (0xFFFFFFFF), as 2254271's does. It answers false here as with the stack named (gmz2 to gmz6), though
+        // the equip after takes: the reload's line then has the new mod's ammo.
+        const bool off = manager->UnequipObject(player, &instance, 1, nullptr, 0xFFFFFFFF, false, false, true, false, nullptr);
         const bool on = manager->EquipObject(player, instance, after.index, 1, nullptr, true, false, true, false, write.equipLocked);
         return { true, std::format("{}; unequipped {}, equipped again {}", said, off ? "yes" : "no", on ? "yes" : "no") };
     }

@@ -48,6 +48,27 @@ namespace ngvr::equipped
         return Find(a_actor, [&](const Weapon& a_w) { return a_w.index.index == index; });
     }
 
+    // Whether it has a_need, a keyword, or a form list of keywords any of which will do, as its instance has its keywords (its mods'
+    // with its own; Loads of Ammo's scripts ask WornHasKeyword, which reads them); without an instance, its form's. [GunPalette]'s
+    // sButtons and NGVR's API (GunHasKeyword).
+    inline bool KeywordsHave(const RE::BGSKeywordForm* a_form, const RE::TESForm* a_keyword)
+    {
+        if (!a_form || !a_keyword || !a_form->keywords) return false;
+        for (std::uint32_t i = 0; i < a_form->numKeywords; ++i)
+            if (a_form->keywords[i] == a_keyword) return true;
+        return false;
+    }
+    inline bool Has(const Weapon& a_gun, RE::TESForm* a_need)
+    {
+        if (!a_gun) return false;
+        const RE::BGSKeywordForm* keywords = a_gun.instance && a_gun.instance->keywords ? a_gun.instance->keywords : static_cast<const RE::BGSKeywordForm*>(a_gun.form);
+        if (auto* list = a_need ? a_need->As<RE::BGSListForm>() : nullptr) {
+            for (auto* form : list->arrayOfForms)
+                if (KeywordsHave(keywords, form)) return true;
+            return false;
+        }
+        return KeywordsHave(keywords, a_need);
+    }
     // Its type, as its instance has it, else its form's.
     inline RE::WEAPON_TYPE TypeOf(const Weapon& a_w)
     {

@@ -48,11 +48,15 @@ namespace ngvr::quick
     // An ammo switcher for the Ammo section. Options, given the gun in hand (its form ID), fills the ammo it can switch the gun to and
     // returns true, or returns false if it doesn't switch this gun; Choose switches it. Both on the game's main thread. The first in
     // [Quick] sAmmoSwitchers order that takes the gun has the section; with none, the section lists the ammo carried and says so.
+    // A compatibility patch's (NGVR's API, AddAmmoSwitcher; its id the patch's name) is tried before those sAmmoSwitchers names, unless
+    // that names it; its off says whether [Patches] turns it off now.
     struct AmmoSwitcher
     {
         std::string id;   // as [Quick] sAmmoSwitchers names it
         std::function<bool(std::uint32_t, std::vector<Item>&)>   options;
         std::function<std::string(std::uint32_t, const Item&)> choose;
+        bool                  patch = false;
+        std::function<bool()> off;
     };
     void AddAmmoSwitcher(AmmoSwitcher a_switcher);
 
