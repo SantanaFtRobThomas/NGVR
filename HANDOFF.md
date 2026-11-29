@@ -8424,6 +8424,42 @@ Diamond City's upper stands 17.78/17.87 against 17.63. The render thread's eyes 
 after the submit grows 1.1 to 1.2 ms (its G-buffer unfoveated, and the copies), so it only breaks even where the render thread is
 the limit. To win it needs about 1 ms less GPU: foveating its double-width G-buffer, fewer copies (inferred).
 
+### Answers to the play test of 29 November (b) (2026-11-30, list 29b)
+
+The user's answers in `shots/work/playtest-open-2026-11-29b.md` (23:49), with a new issue from their 23:30 F10. The next list is
+`shots/work/playtest-open-2026-11-30.md`. Batches 1806 to 1830 in `shots/work/s1112/`, the user's INI (base-user.ini) unless said,
+the weapon test off unless said. Builds b545 to b562.
+
+| Item | What was done | Commit | Proof | Measured or inferred |
+|---|---|---|---|---|
+| New: the workshop tutorial box cut off (F10 23:30) | `[UI] bSmallPanelFits`: a message box's part grows to hold the box as drawn | 0f1c866 | tuf2 | measured |
+| 1: Quest X on a wire says "This person cannot be assigned to a supply line" | Nothing: the game's own. Its workshop input (FUN_140b2c170) on RShoulder with a highlighted ref that is no assignable actor and has no wire data shows GMST sWorkshopNPCCaravanFail (23A668). Quest X is RB in the workshop. | | the decompile | inferred: no flat control run |
+| 3: a one-pixel sliver over the perk boxes | Open: the 23:33:19 F10 has a short green stroke above and left of "Trading Emporium" on the hand card. Asked in 30 whether that's it. | | | |
+| 8: melee weapons and explosives on the desk | The catalog takes them; an explosive is a stack (10); the weapon key's walk passes them | 20bc8fe | wtk2, wtk3 | measured |
+| 9, 11: dragging one along, then walking | fStretchWalkingUnits 600 while the held walk walks them; a fast pull still knocks over past fStretchUnits | 8039263, 3112a7a | hws0 to hws2, stw0, stw1 | measured; retest in 30 |
+| 10: the knocked settler fell through the test cell's floor | Open. kfl0 and kfl1: z -46.9 and -60.4 a second after the knock, back at 0 by two seconds; the 13 s still shows no settler, 16 s has it standing. The game's own death ragdoll stays on that floor (kfd0, z 0.4 to 2.0). Three Sanctuary runs (kfs0 to kfs2) never knocked: the settler walks off before the grab, speedmult 0 too. The knock is KnockExplosion from the player's feet plus NGVR's yank (`SoftBody.cpp` Yank). | | | measured; Sanctuary not reproduced |
+| 12: no smash at 23:39 | Persistence counts only for a master's reference; an alias's never smashes | cf6a1a7 | rfl2 to rfl4, bmc3 | measured |
+| 17: "cannot use multiple copies in inventory" | Mods go on the equipped copy (GunMods.h), now through NGVR's API for the Loads patch | 8d0eb65, 23fe3f5 | gmz0 to gmz6, lps0 | measured |
+| 19: zoom on a held-grip stick menu | `[GunPalette] bStickMenu` and the Loads patch's AddGunActions | 23fe3f5, 90c858f | lpu1, lps1; lzk9 (off), lzk5 (sIgnore) | measured |
+| 22: ammo without Loads' items | The patch's AddAmmoSwitcher, read from Loads' lists, ChangeGunMod on the equipped copy | 23fe3f5, 90c858f | lps0, lpu2 (repo INI), lzm0, lzm2 | measured |
+| 23: every kind on the PALM wheel | Every kind of the calibre you carry, the one loaded kept; `[Quick] bAmmoNoneCarried` for all | 23fe3f5 | lzm2: two of the 10mm's six | measured |
+| Q1: laser sight on the gun | `[GunPalette] bLaserSwitch` (mods with an off beside the on) and `bLaserSwitchSight` (NGVR's own beam per kind of gun, NGVR-LaserOff.txt) | 6d26b62 | lzk5 to lzk8 (NGVR's beam, file, new session, repo INI); lsr0, lsr1, lzk0 (mods swapped) | measured; a mod's own beam never showed (lzn0) |
+
+Seen and not fixed:
+- Loads' own Zoom Out item on a fresh 10x Long Scope attached the 2x mod (lzm3, 0B000B2F); the patch steps 10x to 6x (lpu1).
+- The Elysium AK's `[Laser Sight] ON` (AKM_LaserSight.nif) drew nothing in the stills, attached by the game before the draw
+  (lzn0) or by the stick menu (lzk0), with NGVR's sight off. The re-equip after a mod change is the game's own
+  (2254271 at 0x141181e20: UnequipObject, then EquipObject queued, stack 0); ours names the equipped stack.
+- With `[Sight]` and bLaserSwitchSight on, every gun has an action, so the gun hand's grip (the user's sRightGrip=Melee) is held
+  back to the let-go or 0.35 s on every gun.
+- The user's INI still lists Loads' eight items in `[Quick] sAmmoItems`; the patch's switcher comes first, so the items are only
+  used for a gun without Loads' ammo slot. Their `[Grab]` has bLog twice (lines 1465 and 1503).
+- The FO4VR save (Quicksave0 of 4 November): `strings` finds no laser-sight mod names, only laser guns ("[1l LP] General Atomics
+  AEP-7 Laser Pistol Mk.1 [Fusion]", "[1k LR] ... AER-9 Laser Rifle", "[1j IP] CIT Defender Laser Pistol"), likely LAER's; which
+  are on its quick select isn't read. The FO4VR drive wasn't mounted. In the flat load order laser-sight mods with an off are
+  WE2's, MK18's and Wana's; CombinedArms' and MA37's lasers have no off (a flashlight or nothing on the slot). Asked in 30.
+- The installed NGVR-LoadsOfAmmo.dll (01:45) differs from build/Release's (01:53) in the timestamp only (4 bytes).
+
 ### Answers to the play tests of 28 November (b) and 29 November (2026-11-29, lists 28b and 29)
 
 The user's answers in `shots/work/playtest-open-2026-11-28b.md` (14:07) and `playtest-open-2026-11-29.md` (15:30), with five new

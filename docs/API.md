@@ -19,6 +19,13 @@ call works too: NGVR reads its settings again at once, from memory, keeping any 
 | `AddToList(patch, section, key, entries)` | Adds comma-separated entries to one of NGVR.ini's lists of guns. | Where NGVR.ini (or the default) has an entry for the same gun, the patch's is left out. Most list readers take a gun's first entry, `sCovers` and the per-gun numbers its last; leaving it out makes the player's win under both. |
 | `SetWeaponValue(patch, weapon, key, value)` | A weapon's value in NGVR-Weapons.ini's form. | Used only where that file has no such key for the weapon. Never written into it; the player's adjust mode saves over it. A patch's sBreech gives way to the gun's [Reload] sBreechWeapons entry. |
 | `PlayerListHas(section, key, weapon)` | Whether the player's own list (NGVR.ini's, or the default; no patch's entries) has an entry for a gun: 1, 0, or -1. | Lets a patch follow the player's choice for a game gun its mod's guns are like. Answered as the settings are when asked; a later menu change isn't followed till the game starts again. Check `NGVR_API_HAS(api, PlayerListHas)` first. |
+| `AddAmmoSwitcher(patch, options, choose, user)` | The quick menu's Ammo section for the gun in hand: `options` fills the kinds it offers (`NGVRAmmoOption`: the ammo's form id, the patch's key, a name or none, whether it's loaded now) and `choose` is told the one picked, with room for a line the player sees. | Tried before the switchers [Quick] sAmmoSwitchers names, unless it names the patch. NGVR counts what's carried and, with [Quick] bAmmoNoneCarried=0, leaves out kinds the player has none of. |
+| `AddGunActions(patch, actions, act, user)` | The gun stick menu ([GunPalette] bStickMenu): `actions` fills up to four (up, right, down, left; a label and the patch's key) for the gun in hand, and `act` does the one picked. | Each side is the first source's that has one there: NGVR's own laser switch first, then the patches in the order they came. |
+| `GunInHand()`, `GunAmmoInHand()`, `GunHasKeyword(keyword)`, `GunModsInHand(out, max)` | The gun drawn: its form id, the ammo it fires as its mods make it, whether its instance has a keyword (or one of a form list's), and the mods on its equipped copy. | |
+| `ChangeGunMod(mod, attach, said, size)` | Attaches a weapon mod to (or takes it off) the equipped copy of the gun in hand, however many copies are carried, and equips that copy again as the game's own attach does. | |
+
+The last seven were added to version 1 on 30 November 2026 (23fe3f5): check `NGVR_API_HAS(api, AddAmmoSwitcher)` first. NGVR calls
+the callbacks on the game's main thread (F4SE tasks); the gun calls are for that thread too.
 
 The lists a patch may add to (`src/ApiLogic.h` kListKeys):
 
@@ -36,8 +43,8 @@ The lists a patch may add to (`src/ApiLogic.h` kListKeys):
   in the call as in the INI: an aid item poked on the palette beside the drawn gun, shown while the gun has the keyword, or one of
   the form list's keywords, after `@`. The player's button for the same item wins.
 
-An NGVR from before 935cc17 answers -1 for the last two. `patches/LoadsOfAmmo` gives both, and `patches/WeaponMods` the gun
-lists.
+An NGVR from before 935cc17 answers -1 for the last two. `patches/WeaponMods` gives the gun lists. `patches/LoadsOfAmmo` gave
+the last two until 90c858f (30 November 2026); it now gives an ammo switcher and stick menu actions, with none of Loads' items.
 
 [Reload] sGunSounds isn't one: its entries are split by `|`, which `plugin|id` holds too.
 
