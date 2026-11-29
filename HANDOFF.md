@@ -8412,6 +8412,33 @@ Diamond City's upper stands 17.78/17.87 against 17.63. The render thread's eyes 
 after the submit grows 1.1 to 1.2 ms (its G-buffer unfoveated, and the copies), so it only breaks even where the render thread is
 the limit. To win it needs about 1 ms less GPU: foveating its double-width G-buffer, fewer copies (inferred).
 
+### Answers to the play tests of 28 November (b) and 29 November (2026-11-29, lists 28b and 29)
+
+The user's answers in `shots/work/playtest-open-2026-11-28b.md` (14:07) and `playtest-open-2026-11-29.md` (15:30), with five new
+issues from their 15:14 to 15:24 F10s. The next list is `shots/work/playtest-open-2026-11-29b.md`. Batches 1754 to 1771 in
+`shots/work/s1112/`, the user's INI (base-user.ini) unless said, the weapon test off.
+
+| Item | What was done | Commit | Proof | Measured or inferred |
+|---|---|---|---|---|
+| New: turning the head turned the piece being placed (F10s 15:24) | `[Workshop] sFacing=pointer`: zAngle is the hand's line's heading | ad93696 | hdy2: the piece faced 45, 45, 45 with the head at +40, -40 and back; hdy1/hdy3 (head): 45, 85, 5 | measured |
+| New: the feed's line cut off after X on a wire (F10 15:14:28) | `[HandHud.Notifications] sStageMove` 0,48 by default: the feed's first line was under the stats bar | 1b1cf07 | wsx1 a strip of letters, wsx2 whole | measured |
+| New: B to store brought the whole body UI | `[UI] sSmallPanelMenus` entries `Menu@Other`: `MessageBoxMenu@WorkshopMenu:0.27,0.35,0.46,0.32` (default empty; the user needs the line) | 0cf34ae | wsx2, wsx3: the box alone on the panel | measured |
+| New: EXIT showed the pad's View glyph (F10 15:23) | `[Prompts] bWorkshopExit`: a hint with the View glyph alone shows the control that leaves (Y; B left-handed) | c5485b7 | trd3: the glyph 'E' to NGVR's Y image; trd2: holding the left upper button left | measured |
+| New: the traders' perk boxes cut up on the head HUD (F10s 15:17, 15:23) | Find takes the display list's child where a member has no size: FallUI's PerkPanel0_mc/1_mc are new clips, the members the game's at (0 -1000 0 0); WorkshopItem adds PerkPanel1_mc by default | 9483f75, 28c803a (the bLog lines that found it) | trd7/trd8: no panel among the card's boxes; trd9: both, the row leaving out the second's foot, the card whole | measured |
+| New: a palette for adjustable scopes | Asked which scopes and keys (29b Q1) | | | |
+| 28b item 1: the lock-on diamond | `[QuestMarkers]` sTypes 1,2,3,6 and bEnemyDiamond 1 by default (the user's INI needs 6) | 571cf96 | tlq3 the HUD's own small red diamond; tlq4 NGVR's diamond; tlq5 the chevron | measured |
+| 28b Q5: grenades keep only the run | `[Throw] bFromPlayer`: the camera root's step comes off the hand's speed, back at the launch | d5d95ad | gfr0 33.5 m/s, gfr1 29.0 m/s with the same swing while walking | measured |
+| 28b Q7, 29 Q2: a stretched hold lets go, a fast one knocks over | `[Grab] bStretchLetGo`, fStretchUnits 22, fStretchYankMetresPerSecond 2 | a8d2319 | stg0 held on 120 units off; stg1 let go at 22.1; stg2 2.9 m/s knocked down | measured |
+| 28b 17: the held walk didn't walk (FF001056 at 13:55:20) | `[Grab] bHeldWalkNormalised` (dev, on): the planner gets 1 walk, 2 run, 3 sprint, from the NPC's forward speeds | bfd4903 | hwl5 (units a second) stayed; hwl4 followed | measured |
+| 28b 7 and 26, 29 Q1: bottles never smash | `[Grab] bSmashGlass`: by the model's file name, at fSmashLeastSpeed 5 m/s: FXBulletImpactGlass, VertibirdGlassExplosion by PlaceAtMe (2253499, guarded at +0x229), disabled, an FF form deleted; persistent references never | 2bf9b98 | smb3 off: lay 11 m out; smb4: smashed, no bottle, pieces in the 14.0 s still; smb5 DF265 stayed; smb6 GetDisabled 0 then 1 | measured |
+| 28b 33: X on a build piece did nothing | Nothing: trd2's left X press (L1) reached the game as RShoulder and TaggedIcon came up 1.5 s later; 29b item 6 asks where to look | | trd2 | measured (harness), the user's view inferred |
+| 28b 35: scrap | The list was wrong: right A scraps | | | the user |
+| 28b Q8: a pump reload for the SPAS-12, China Lake and Holorifle | Not built | | | |
+| 29 desk tests 1 to 12 | dsk1 drove the page's calls in game: build with two other mods ("Also: Suppressor, Long Barrel"), ammo 55, a NOK with a note, again, close | | dsk1 | measured; the user's answers open |
+
+The user's question, how PLANCK is told from unarmed fighting: Melee.cpp's `shoves` is with no weapon drawn (PLANCK's
+disableShoveWhileWeaponsDrawn), and drawn fists take the game's unarmed blows (`fists`).
+
 ### Answers to the checklist of 23 November, evening (2026-11-23)
 
 The user answered by the numbers the terminal showed: the report's checklist was written 11, 40 to 46, and markdown numbered it on
