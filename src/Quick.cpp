@@ -459,7 +459,7 @@ namespace ngvr::quick
             return "That ammo switcher has gone";
         }
 
-        // ---- The Items switcher: a mod's own aid items that switch the gun's ammo, Loads of Ammo's by default ----
+        // ---- The Items switcher: a mod's own aid items that switch the gun's ammo, Loads of Ammo's from NGVR-LoadsOfAmmo.dll ----
 
         bool ItemsOptions(std::uint32_t, std::vector<Item>& a_out)
         {

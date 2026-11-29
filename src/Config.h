@@ -1197,7 +1197,7 @@ namespace ngvr
         float       workshopPaletteHapticSeconds = 0.02f, workshopPaletteHapticStrength = 0.5f;   // [Workshop] fPaletteHapticSeconds and fPaletteHapticStrength
         // [GunPalette]: a column of buttons beside the drawn gun, each a mod's aid item, poked with the other hand (GunPalette.cpp)
         bool        gunPalette = true;                 // [GunPalette] bEnabled
-        std::string gunPaletteButtons{ "Zoom in=Loads.esm|B42@Loads.esm|B2B;Zoom out=Loads.esm|B51@Loads.esm|B2B" };   // [GunPalette] sButtons: Label=item[@what the gun needs];...
+        std::string gunPaletteButtons;   // [GunPalette] sButtons: Label=item[@what the gun needs];...
         float       gunPaletteMount[6]{ -0.08f, 0.03f, -0.02f, -30.0f, -20.0f, 0.0f };   // [GunPalette] sMount: on the gun hand, as [HandHud]'s, given for the right
         float       gunPaletteWidth = 0.06f;           // [GunPalette] fWidth: metres across
         float       gunPaletteRowMetres = 0.028f;      // [GunPalette] fRowMetres: each button's height, its share of the gaps included
@@ -1467,8 +1467,8 @@ namespace ngvr
         float       quickOpenHold = 0.0f;  // fOpenHoldSeconds: how long that click is held before it does
         std::string quickSections = "Weapons,Grenades,Aid,Food,Armor,Ammo,Workshop";
         std::string quickWorkshopSections = "Workshop,Nudge";   // the sections when it opens in workshop mode
-        std::string quickAmmoSwitchers = "";   // ammo switchers tried in turn for the gun in hand
-        std::string quickAmmoItems = "Loads.esm|A5A,Loads.esm|A60,Loads.esm|A61,Loads.esm|A62,Loads.esm|A63,Loads.esm|A64,Loads.esm|A65,Loads.esm|A66";   // the Items switcher's aid items
+        std::string quickAmmoSwitchers = "Items";   // ammo switchers tried in turn for the gun in hand; Items does nothing with no sAmmoItems
+        std::string quickAmmoItems;   // the Items switcher's aid items; NGVR-LoadsOfAmmo.dll gives Loads of Ammo's
         float       quickDepth = 0.35f;    // metres ahead of the opening hand, along the head's heading
         float       quickLift = 0.05f;     // metres above the opening hand
         float       quickWidth = 0.5f;     // metres
