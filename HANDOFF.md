@@ -8437,19 +8437,21 @@ the weapon test off unless said. Builds b545 to b562.
 | 3: a one-pixel sliver over the perk boxes | Open: the 23:33:19 F10 has a short green stroke above and left of "Trading Emporium" on the hand card. Asked in 30 whether that's it. | | | |
 | 8: melee weapons and explosives on the desk | The catalog takes them; an explosive is a stack (10); the weapon key's walk passes them | 20bc8fe | wtk2, wtk3 | measured |
 | 9, 11: dragging one along, then walking | fStretchWalkingUnits 600 while the held walk walks them; a fast pull still knocks over past fStretchUnits | 8039263, 3112a7a | hws0 to hws2, stw0, stw1 | measured; retest in 30 |
-| 10: the knocked settler fell through the test cell's floor | Open. kfl0 and kfl1: z -46.9 and -60.4 a second after the knock, back at 0 by two seconds; the 13 s still shows no settler, 16 s has it standing. The game's own death ragdoll stays on that floor (kfd0, z 0.4 to 2.0). Three Sanctuary runs (kfs0 to kfs2) never knocked: the settler walks off before the grab, speedmult 0 too. The knock is KnockExplosion from the player's feet plus NGVR's yank (`SoftBody.cpp` Yank). | | | measured; Sanctuary not reproduced |
+| 10: the knocked settler fell through the test cell's floor | Open. It sinks as it gets up: lying at z 13 to 16, then -45 to -56 for 0.5 to 1 s, then 0 (kfy2, z every 0.25 s); kfy3's stills looking down show it gone from the floor and rising back out of it. The same with NGVR's yank given to no body (kfy0, kfy3, kfy5: the three shares 0) and with the player moved 290 units off before the get-up (kfy4); fYankKnock 10 throws it to z 222 first and the same dip follows (kfy1). A killed settler stays on the floor (kfd0). Not split from the game: a frag explosion (0E574F) at a settler with 5000 health didn't knock it (kfy6, kfy7 with bHarnessOnly), and three Sanctuary runs (kfs0 to kfs2) never knocked (the settler walks off). kfl1's bYank=0 wasn't a control: the stretch let-go's yank is fStretchYankMetresPerSecond's. Earlier "no settler in the 13 s still" was the view: it lay at the player's feet, below the picture. | | kfy0 to kfy7 | measured; a knock by the game alone not made |
 | 12: no smash at 23:39 | Persistence counts only for a master's reference; an alias's never smashes | cf6a1a7 | rfl2 to rfl4, bmc3 | measured |
 | 17: "cannot use multiple copies in inventory" | Mods go on the equipped copy (GunMods.h), now through NGVR's API for the Loads patch | 8d0eb65, 23fe3f5 | gmz0 to gmz6, lps0 | measured |
 | 19: zoom on a held-grip stick menu | `[GunPalette] bStickMenu` and the Loads patch's AddGunActions | 23fe3f5, 90c858f | lpu1, lps1; lzk9 (off), lzk5 (sIgnore) | measured |
 | 22: ammo without Loads' items | The patch's AddAmmoSwitcher, read from Loads' lists, ChangeGunMod on the equipped copy | 23fe3f5, 90c858f | lps0, lpu2 (repo INI), lzm0, lzm2 | measured |
 | 23: every kind on the PALM wheel | Every kind of the calibre you carry, the one loaded kept; `[Quick] bAmmoNoneCarried` for all | 23fe3f5 | lzm2: two of the 10mm's six | measured |
-| Q1: laser sight on the gun | `[GunPalette] bLaserSwitch` (mods with an off beside the on) and `bLaserSwitchSight` (NGVR's own beam per kind of gun, NGVR-LaserOff.txt) | 6d26b62 | lzk5 to lzk8 (NGVR's beam, file, new session, repo INI); lsr0, lsr1, lzk0 (mods swapped) | measured; a mod's own beam never showed (lzn0) |
+| Q1: laser sight on the gun | `[GunPalette] bLaserSwitch` (mods with an off beside the on) and `bLaserSwitchSight` (NGVR's own beam per kind of gun, NGVR-LaserOff.txt) | 6d26b62, d4ac3bc | lzk5 to lzk8, lzk10 (NGVR's beam, file, new session, repo INI); lsr0, lsr1, lzk0 (mods swapped); the Elysium's own beam: lzn1 (on to off), lzn4 and lzn5 (off to on, at night) | measured |
 
 Seen and not fixed:
 - Loads' own Zoom Out item on a fresh 10x Long Scope attached the 2x mod (lzm3, 0B000B2F); the patch steps 10x to 6x (lpu1).
-- The Elysium AK's `[Laser Sight] ON` (AKM_LaserSight.nif) drew nothing in the stills, attached by the game before the draw
-  (lzn0) or by the stick menu (lzk0), with NGVR's sight off. The re-equip after a mod change is the game's own
-  (2254271 at 0x141181e20: UnequipObject, then EquipObject queued, stack 0); ours names the equipped stack.
+- The Elysium AK's `[Laser Sight] ON` does draw: a thin red beam, faint by day (lzn0, seen only in a map of red over green and
+  blue) and clear at night (lzn2 against lzn3 without it). Its node is a BSFadeNode named 'P-LaserSightOFF' with a billboard
+  'LaserSightBeam' and a 'LaserSightDot' 1000 units out, not culled (lzn2's first-person tree). I had read lzn0 as nothing. The
+  re-equip after a mod change is the game's own (2254271 at 0x141181e20: UnequipObject, then EquipObject queued, stack 0); ours
+  names the equipped stack.
 - With `[Sight]` and bLaserSwitchSight on, every gun has an action, so the gun hand's grip (the user's sRightGrip=Melee) is held
   back to the let-go or 0.35 s on every gun.
 - The user's INI still lists Loads' eight items in `[Quick] sAmmoItems`; the patch's switcher comes first, so the items are only
@@ -8458,7 +8460,20 @@ Seen and not fixed:
   AEP-7 Laser Pistol Mk.1 [Fusion]", "[1k LR] ... AER-9 Laser Rifle", "[1j IP] CIT Defender Laser Pistol"), likely LAER's; which
   are on its quick select isn't read. The FO4VR drive wasn't mounted. In the flat load order laser-sight mods with an off are
   WE2's, MK18's and Wana's; CombinedArms' and MA37's lasers have no off (a flashlight or nothing on the slot). Asked in 30.
-- The installed NGVR-LoadsOfAmmo.dll (01:45) differs from build/Release's (01:53) in the timestamp only (4 bytes).
+- The installed NGVR-LoadsOfAmmo.dll (01:45) differs from build/Release's (01:53) in the timestamp only (4 bytes). Reinstalled at
+  02:44 with d4ac3bc's lock.
+
+After the review (b563, b564; batches 1831 to 1836):
+- The patch's choose and the stick menu's act run from F4SE's task queue, on another thread than the options and actions
+  (lzm4: lists read on 372, choose on 540; lzk10: act on 548 and 532). d4ac3bc locks GunLaser's and the patch's first reads and
+  corrects the API's wording. lzm4 repeats lzm0: High Voltage loaded, counts 50 and 30 unchanged.
+- A gun in NGVR-LaserOff.txt kept its beam off with bStickMenu 0 and no way back: now the file is used only with bStickMenu and
+  bLaserSwitchSight on (d4ac3bc; lzk11 beam with the menu off, lzk12 none with it on).
+- The desk sent the number box of the kind shown, so Next while a gun was picked built a queued grenade as 100: 32fa61b sends a
+  gun's rounds and an explosive's count apart (wtx0: grenade 7 of it, then the 10mm with 37 rounds). wtx0's first try had no
+  catalog: the game writes catalog.json only once the weapon test is first used (`ngvr.wt queue` at 8 s does it).
+- On the user's INI the gun hand's grip is sRightGrip=Melee: with every gun having the stick menu, a quick press reaches the game as
+  a 0.1 s tap at the let-go and a held one opens the menu, so a held bash never reaches the game on a gun.
 
 ### Answers to the play tests of 28 November (b) and 29 November (2026-11-29, lists 28b and 29)
 
