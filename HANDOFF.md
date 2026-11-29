@@ -8448,8 +8448,10 @@ presses sent has a drawn gun that never fired, other than a Focused Laser Musket
 scope zoom batches are 1796 to 1798. Weaponsmith Extended 2 wins most of the scope records Loads changes and keeps its keywords (94 of
 105 OMODs, all 26 WEAPs); it drops them on the Pipe Revolver's scopes and a few others, whose zoom then has no buttons.
 3dscopes.esp, in both of the user's load orders, adds 187 Combat Scope mods and puts them in the game's loot and crafting lists
-(its 33 overrides are those lists). They are see-through sights with no zoom data and no Loads keyword: Loads' items change
-nothing on them and the palette stays down (zmf0). The game's own scopes keep Loads' zoom. Zoom in wraps from the scope's most to
+(its 33 overrides are those lists). They set a fixed magnification of their own (property 49: Short 2.5x, Mid 4x, Long and
+Recon Long 8x) with no zoom record, no overlay and no Loads keyword: Loads' items change nothing on them and the palette stays
+down (zmf0). The user's FO4VR F4SE log also loads truescopes_vr.dll, likely a picture-in-picture scope; such mods offer a 2.5x to
+16x magnifier. Which zoom the user meant is asked in 29b Q1; no Combat Scope or NGVR-scope zoom is built. The game's own scopes keep Loads' zoom. Zoom in wraps from the scope's most to
 2x and Zoom out from 2x to the most (zma0, zme0). Pokes are gated (223461d, 9816804, batches 1799 to 1805): no press with the
 poking hand's grip held or a magazine or round in it, nor faster than [GunPalette] fPokeMostMetresPerSecond over 40 ms. A slow
 reach across a button with the grip open still presses. A harness sweep has to start well out from the palette: one 10 cm out
