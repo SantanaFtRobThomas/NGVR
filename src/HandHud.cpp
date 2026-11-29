@@ -109,16 +109,16 @@ namespace ngvr::handhud
             return a_v.GetMember("width", &w) && a_v.GetMember("height", &h) && Num(w) <= 0 && Num(h) <= 0;
         }
 
-        // A step's member, or where that has no size, the display list's child of that name if it has one: FallUI puts its own workshop
-        // perk panels in as PerkPanel0_mc and PerkPanel1_mc, and the members of those names are the game's, off the list, measured at
-        // (0 -1000 0 0), so WorkshopItem never had them and they were left on the overlay (trd8; the user's play test of 29 November,
-        // the trader's "boxes for the perk requirement" cut up on the head HUD).
+        // A step's member, or with [HandHud] bFindDisplayedChild where that has no size, the display list's child of that name if it has
+        // one: FallUI puts its own workshop perk panels in as PerkPanel0_mc and PerkPanel1_mc, and the members of those names are the
+        // game's, off the list, measured at (0 -1000 0 0), so WorkshopItem never had them and they were left on the overlay (trd8; the
+        // user's play test of 29 November, the trader's "boxes for the perk requirement" cut up on the head HUD).
         bool Step(GV& a_at, const std::string& a_step, GV& a_next)
         {
             GV name(a_step.c_str());
             if (a_at.GetMember(a_step.c_str(), &a_next) && a_next.IsObject()) {
                 GV child;
-                if (Sizeless(a_next) && a_at.Invoke("getChildByName", &child, &name, 1) && child.IsObject() && !Sizeless(child)) a_next = child;
+                if (GetSettings().handHudFindDisplayedChild && Sizeless(a_next) && a_at.Invoke("getChildByName", &child, &name, 1) && child.IsObject() && !Sizeless(child)) a_next = child;
                 return true;
             }
             return a_at.Invoke("getChildByName", &a_next, &name, 1) && a_next.IsObject();
@@ -128,7 +128,7 @@ namespace ngvr::handhud
         {
             const bool picks = a_element.find('[') != std::string::npos;
             const std::string path = "root." + a_element;
-            if (!picks && a_movie->GetVariable(&a_out, path.c_str()) && a_out.IsObject() && !Sizeless(a_out)) return true;
+            if (!picks && a_movie->GetVariable(&a_out, path.c_str()) && a_out.IsObject() && !(GetSettings().handHudFindDisplayedChild && Sizeless(a_out))) return true;
             GV at;
             if (!a_movie->GetVariable(&at, "root") || !at.IsObject()) return false;
             std::size_t from = 0;

@@ -1065,6 +1065,7 @@ namespace ngvr
             s.handHudRestLeavesOthers = r.getBool("HandHud", "bRestLeavesOthers", s.handHudRestLeavesOthers);
             s.handHudLeaveOutOthers = r.getBool("HandHud", "bLeaveOutOthers", s.handHudLeaveOutOthers);
             s.handHudReadOnShownChildren = r.getBool("HandHud", "bReadOnShownChildren", s.handHudReadOnShownChildren);
+            s.handHudFindDisplayedChild = r.getBool("HandHud", "bFindDisplayedChild", s.handHudFindDisplayedChild);
             s.handHudPowerArmorNormal = r.getBool("HandHud", "bPowerArmorAsNormal", s.handHudPowerArmorNormal);
             s.handHudPowerArmorShowInPipboy = r.getBool("HandHud", "bPowerArmorShowInPipboy", s.handHudPowerArmorShowInPipboy);
             s.handHudPowerArmorShow = stringList(r.getString("HandHud", "sPowerArmorShow",

@@ -294,6 +294,7 @@ namespace ngvr::config
         "HandHud.bTargetOnPickLine",
         "HandHud.bLeaveOutOthers",
         "HandHud.bReadOnShownChildren",
+        "HandHud.bFindDisplayedChild",
         "Workshop.bLog",
         "Workshop.fLogItemSeconds",
         "Workshop.bLaserTriggerClicks",
