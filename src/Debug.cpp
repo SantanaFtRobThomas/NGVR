@@ -5,6 +5,7 @@
 #include "Block.h"
 #include "CallSite.h"
 #include "Config.h"
+#include "GunMods.h"
 #include "Quick.h"
 #include "ShapeLogic.h"
 #include "WeaponTest.h"
@@ -239,6 +240,26 @@ namespace ngvr
                 // a menu name into rdx and 1, show, into r8d). For menus no console command opens, such as the console itself.
                 // "ngvr.where": [Debug] bWhereOnF10's lines, as F10 logs them (Where.cpp), whatever that setting.
                 if (cmd == "ngvr.where") { where::Log("console"); continue; }
+                // "ngvr.gunmod plugin|id [off]" (or the load order's form id, hex, as sTimedCommands' '|' can't be in it): that weapon mod
+                // attached to (or taken off) the equipped copy of the gun in hand, however many copies are carried (GunMods.h);
+                // "ngvr.gunmods": the gun's stacks and their mods.
+                if (constexpr std::string_view gm = "ngvr.gunmod "; cmd.starts_with(gm)) {
+                    std::string args(config::trim(cmd.substr(gm.size())));
+                    const bool off = args.ends_with(" off");
+                    if (off) args = std::string(config::trim(std::string_view(args).substr(0, args.size() - 4)));
+                    const auto bar = args.find('|');
+                    auto* const handler = RE::TESDataHandler::GetSingleton();
+                    auto* const form = bar == std::string::npos ? RE::TESForm::GetFormByID(static_cast<std::uint32_t>(std::strtoul(args.c_str(), nullptr, 16)))
+                                       : handler ? handler->LookupForm(static_cast<std::uint32_t>(std::strtoul(args.c_str() + bar + 1, nullptr, 16)) & 0xFFFFFF, args.substr(0, bar))
+                                                 : nullptr;
+                    const auto result = gunmods::Change(form ? form->As<RE::BGSMod::Attachment::Mod>() : nullptr, !off);
+                    REX::INFO("debug: gunmod {}{}: {}{}", args, off ? " off" : "", result.done ? "" : "not done: ", result.why);
+                    continue;
+                }
+                if (cmd == "ngvr.gunmods") {
+                    REX::INFO("debug: the gun in hand's stacks: {}", gunmods::StacksInHand());
+                    continue;
+                }
                 // "ngvr.wt ACTION": [WeaponTest]'s keys from a script, on this thread as the keys' work is (WeaponTest.h lists them).
                 if (constexpr std::string_view wt = "ngvr.wt "; cmd.starts_with(wt)) {
                     const std::string args(config::trim(cmd.substr(wt.size())));
