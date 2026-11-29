@@ -631,7 +631,22 @@ namespace ngvr
                 // and a shorter press reaches the game as a tap as it's let go (StepHoldOrTap, as bHoldToEnter's). Only a press play has: one
                 // claimed above (the hammer's, a grab's, a holster's, the carry's) isn't held here. On any other gun the grip is as ever.
                 if (!menu && !menuGrip && c.bit == kGrip && hand == gunpalette::StickMenuHand()) {
-                    const bool applies = actions::InPlay() && gunpalette::StickMenuReady() && !menu::QuickOpen() && !panel::Up();
+                    // [GunPalette] bStickMenuLeavesThrow: a grip that's the game's Melee while its hold throws the equipped grenade (the
+                    // game's fThrowDelay:Controls under 10 s) stays the game's: on the repo's INI the menu took the hold on every gun and
+                    // the grenade never left (grt5: 5 frags carried after a 2.5 s hold; grt4, the menu off: 4).
+                    bool leftToThrow = false;
+                    if (s.gunPaletteStickLeavesThrow && actions::IsMelee(i)) {
+                        auto* const delay = RE::GetINISetting("fThrowDelay:Controls");
+                        leftToThrow = !delay || delay->GetFloat() < 10.0f;
+                        static int s_said = -1;
+                        if (s_said != static_cast<int>(leftToThrow)) {
+                            s_said = static_cast<int>(leftToThrow);
+                            REX::INFO("gun palette: control {} is the game's Melee, and its hold {} (fThrowDelay:Controls {}): the stick menu {} ([GunPalette] bStickMenuLeavesThrow)", i,
+                                leftToThrow ? "throws the equipped grenade" : "throws nothing", delay ? std::format("{:.2f}", delay->GetFloat()) : std::string("not found"),
+                                leftToThrow ? "leaves it to the game" : "takes it");
+                        }
+                    }
+                    const bool applies = actions::InPlay() && gunpalette::StickMenuReady() && !menu::QuickOpen() && !panel::Up() && !leftToThrow;
                     const bool was = s_gunMenu.down, gated = s_gunMenu.gated && !s_gunMenu.fired;
                     const auto st = input::StepHoldOrTap(s_gunMenu, held, applies, pollDt, s.gunPaletteStickHoldSeconds, 0.1f);
                     if (held && !was && s_gunMenu.gated && s.logInputEvents)
