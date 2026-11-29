@@ -1,7 +1,7 @@
 #pragma once
 // Loads.h - what NGVR-LoadsOfAmmo.dll gives NGVR: form ids of Loads of Ammo's (Loads.esm) records and NGVR's own labels and setting
 // names, nothing of the mod itself. The ids are the forms' ids within Loads.esm, read from the plugin and used in the flat game on
-// 29 and 30 November 2026 (batches 1796 to 1807 in NGVR's HANDOFF).
+// 29 November 2026 (batches 1796 to 1810 in NGVR's HANDOFF).
 #include <array>
 
 namespace ngvr_loads

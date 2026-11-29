@@ -1,5 +1,5 @@
 // NGVR-LoadsOfAmmo.dll - NGVR's compatibility patch for Loads of Ammo (Loads.esm), a plugin of its own that tells NGVR about the mod
-// through NGVR's API (api/NGVR_API.h), as NGVR-WeaponMods does for Weaponsmith Extended 2. The user asked on 30 November 2026 for Loads
+// through NGVR's API (api/NGVR_API.h), as NGVR-WeaponMods does for Weaponsmith Extended 2. The user asked on 29 November 2026 for Loads
 // of Ammo to have "zoom change on the palette, and the ammo selector on PALM" as a compatibility patch like Weaponsmith's. It gives:
 // the gun palette's Zoom in and Zoom out buttons ([GunPalette] sButtons), the quick menu's Ammo section its eight ammo items ([Quick]
 // sAmmoItems), and its kinds of the game's energy ammo to [Reload] sNoExtraRoundAmmo where the player's list has the game's. What it

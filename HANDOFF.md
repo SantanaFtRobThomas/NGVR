@@ -3444,7 +3444,7 @@ the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsm
 - **WE2's Gatling** keeps the game's reload: its WeaponMagazine holds a LaserRifleMicrofusionCell shape only, and the drum drawn on its
   side isn't under it (wmn0: that cell taken, the drum stayed on the gun).
 - **The API** (299c020, f91bad8, `docs/API.md`, `api/NGVR_API.h`, `src/Api.cpp`, `src/ApiLogic.h`): `NGVRAPI_GetApi` gives
-  `AddToList` (the lists of guns; from 30 November also `[Quick] sAmmoItems` and `[GunPalette] sButtons`), `SetWeaponValue` (NGVR-Weapons.ini's keys) and `PlayerListHas` (whether the player's own list has
+  `AddToList` (the lists of guns; from 935cc17 also `[Quick] sAmmoItems` and `[GunPalette] sButtons`), `SetWeaponValue` (NGVR-Weapons.ini's keys) and `PlayerListHas` (whether the player's own list has
   a gun). The player's files win: a patch's list entry is left out where NGVR.ini or the default has one for the same gun (most list
   readers take a gun's first entry, sCovers and the numbers its last); a weapon value is read only where the player's file has none
   (Hands.cpp's read sites, `SavedBreech`) and never reaches SaveGrips' maps; a patch's sBreech gives way to sBreechWeapons. The
@@ -3458,7 +3458,7 @@ the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsm
   (6 revolvers, 2 Grenade Launchers, the Pipe). As installed on the user's INI it gives 43 list entries and 9 values (wbb6). On the
   repo's NGVR.ini, whose sCellWeapons and sAmmoModelWeapons are empty, the cells and loads that follow them are left out (wpq1,
   wtl2). It logs to NGVR-WeaponMods.log beside NGVR.log.
-- **NGVR-LoadsOfAmmo.dll** (935cc17, 89de9fe, f101365, `patches/LoadsOfAmmo`, 2026-11-30): the user asked for Loads of Ammo as a
+- **NGVR-LoadsOfAmmo.dll** (935cc17, 89de9fe, f101365, `patches/LoadsOfAmmo`, 2026-11-29): the user asked for Loads of Ammo as a
   compatibility patch like Weaponsmith's, with "zoom change on the palette, and the ammo selector on PALM". The API's lists now
   include `[Quick] sAmmoItems` and `[GunPalette] sButtons` (Label=item[@need], ';' between; the same item is the same entry), and
   NGVR's own defaults have no Loads in them (`sAmmoSwitchers=Items` by default, a no-op with no items). Loads.h gives the two zoom

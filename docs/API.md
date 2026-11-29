@@ -30,13 +30,13 @@ The lists a patch may add to (`src/ApiLogic.h` kListKeys):
 - [Melee] sStabWeapons
 - [Game] sWeaponKeywords: an entry is per gun and keyword, so a patch's `gun+keyword` is left out only where the player has an
   entry for that gun and that keyword. NGVR applies this list once, as the game's data is ready: give it at kPostLoad, not later.
-- [Quick] sAmmoItems (from 30 November 2026): aid items, `plugin|id`, that switch the gun's ammo from the quick menu's Ammo section
+- [Quick] sAmmoItems (from 935cc17, 29 November 2026): aid items, `plugin|id`, that switch the gun's ammo from the quick menu's Ammo section
   when used, as Loads of Ammo's do. The player's entry for the same item wins.
-- [GunPalette] sButtons (from 30 November 2026): `Label=plugin|id` or `Label=plugin|id@plugin|id`, these entries separated by `;`
+- [GunPalette] sButtons (from 935cc17, 29 November 2026): `Label=plugin|id` or `Label=plugin|id@plugin|id`, these entries separated by `;`
   in the call as in the INI: an aid item poked on the palette beside the drawn gun, shown while the gun has the keyword, or one of
   the form list's keywords, after `@`. The player's button for the same item wins.
 
-An NGVR from before 30 November 2026 answers -1 for the last two. `patches/LoadsOfAmmo` gives both, and `patches/WeaponMods` the gun
+An NGVR from before 935cc17 answers -1 for the last two. `patches/LoadsOfAmmo` gives both, and `patches/WeaponMods` the gun
 lists.
 
 [Reload] sGunSounds isn't one: its entries are split by `|`, which `plugin|id` holds too.

@@ -37,7 +37,7 @@ extern "C" {
         // sBreechWeapons, sHammerWeapons, sSingleWeapons, sBoltFedWeapons, sCellWeapons, sCovers, sWellMouths, sCapacities,
         // sMagazineWays, sMagazineWithoutPlug, sGateNearGun, sGateShifts, sNearEnoughWeapons, sCrankWeapons, sAmmoModelWeapons,
         // sGameCountWeapons, sGraphEvents, sNoExtraRoundAmmo; [Scope] sEyepieces; [Hands] sTwoHandGrips; [Melee] sStabWeapons;
-        // [Game] sWeaponKeywords; and, from 30 November 2026, [Quick] sAmmoItems (the aid items that switch the gun's ammo on the
+        // [Game] sWeaponKeywords; and, from 29 November 2026 (935cc17), [Quick] sAmmoItems (the aid items that switch the gun's ammo on the
         // quick menu's Ammo section, as Loads of Ammo's do) and [GunPalette] sButtons (Label=plugin|id or Label=plugin|id@plugin|id,
         // these entries separated by ';': an aid item poked on the palette by the gun, shown while the gun has the keyword or one of the
         // form list's). Where NGVR.ini (or NGVR's default) has an entry for the same gun, the patch's is left out, so the player's
