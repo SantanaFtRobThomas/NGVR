@@ -1114,7 +1114,7 @@ namespace ngvr
                 { "WorkshopStats", kWorkshopStats, "left", "0,0.089,0.047,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
                 { "WorkshopRow", "WorkshopBase_mc.DisplayPathBase_mc,WorkshopBase_mc.RowBrackets_mc,WorkshopBase_mc.SelectionBracket_mc,WorkshopBase_mc.BuiltItemCountText_mc",
                     "left", "0,0.08,0.07,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
-                { "WorkshopItem", "WorkshopBase_mc.ItemNameBase_mc,WorkshopBase_mc.RequirementsBase_mc,WorkshopBase_mc.IconCardBase_mc,WorkshopBase_mc.PerkPanel0_mc",
+                { "WorkshopItem", "WorkshopBase_mc.ItemNameBase_mc,WorkshopBase_mc.RequirementsBase_mc,WorkshopBase_mc.IconCardBase_mc,WorkshopBase_mc.PerkPanel0_mc,WorkshopBase_mc.PerkPanel1_mc",
                     "right", "0,0.08,0.07,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
                 // The game's hints only while its bar shows: FallUI hides it and keeps its own in the workshop's movie, the next piece. Before,
                 // the empty bar's box framed a slice of FallUI's, ") EX" on the wrist (the user's play test, 2026-11-19, item 8; wfu3, wfu2).

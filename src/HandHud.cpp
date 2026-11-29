@@ -102,11 +102,33 @@ namespace ngvr::handhud
         // An element under the movie's root by its dotted path. A display object added at run time, as bFusionCoreMeter's meter, isn't a
         // member of its parent, so each step that isn't one is looked for among the parent's children by name. A step may be
         // "name[path]" (Selected).
+        // Whether a display object has no size: an empty clip, or one off the display list.
+        bool Sizeless(GV& a_v)
+        {
+            GV w, h;
+            return a_v.GetMember("width", &w) && a_v.GetMember("height", &h) && Num(w) <= 0 && Num(h) <= 0;
+        }
+
+        // A step's member, or where that has no size, the display list's child of that name if it has one: FallUI puts its own workshop
+        // perk panels in as PerkPanel0_mc and PerkPanel1_mc, and the members of those names are the game's, off the list, measured at
+        // (0 -1000 0 0), so WorkshopItem never had them and they were left on the overlay (trd8; the user's play test of 29 November,
+        // the trader's "boxes for the perk requirement" cut up on the head HUD).
+        bool Step(GV& a_at, const std::string& a_step, GV& a_next)
+        {
+            GV name(a_step.c_str());
+            if (a_at.GetMember(a_step.c_str(), &a_next) && a_next.IsObject()) {
+                GV child;
+                if (Sizeless(a_next) && a_at.Invoke("getChildByName", &child, &name, 1) && child.IsObject() && !Sizeless(child)) a_next = child;
+                return true;
+            }
+            return a_at.Invoke("getChildByName", &a_next, &name, 1) && a_next.IsObject();
+        }
+
         bool Find(Scaleform::GFx::Movie* a_movie, const std::string& a_element, GV& a_out, bool a_hideOthers = false)
         {
             const bool picks = a_element.find('[') != std::string::npos;
             const std::string path = "root." + a_element;
-            if (!picks && a_movie->GetVariable(&a_out, path.c_str()) && a_out.IsObject()) return true;
+            if (!picks && a_movie->GetVariable(&a_out, path.c_str()) && a_out.IsObject() && !Sizeless(a_out)) return true;
             GV at;
             if (!a_movie->GetVariable(&at, "root") || !at.IsObject()) return false;
             std::size_t from = 0;
@@ -120,9 +142,8 @@ namespace ngvr::handhud
                 const auto bracket = step.find('[');
                 if (bracket != std::string::npos && bracket > 0 && step.back() == ']') {
                     if (!Selected(at, step.substr(0, bracket), step.substr(bracket + 1, step.size() - bracket - 2), next, a_hideOthers)) return false;
-                } else if (!at.GetMember(step.c_str(), &next) || !next.IsObject()) {
-                    GV name(step.c_str());
-                    if (!at.Invoke("getChildByName", &next, &name, 1) || !next.IsObject()) return false;
+                } else if (!Step(at, step, next)) {
+                    return false;
                 }
                 at = next;
                 from = dot + 1;
