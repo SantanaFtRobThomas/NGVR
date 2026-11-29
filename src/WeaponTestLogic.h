@@ -175,13 +175,14 @@ namespace ngvr::weapontest::logic
 
     // ---- Results -----------------------------------------------------------------------------------------------------------------
 
-    // One verdict. mods: the equipped copy's mods as read back from the game; capacity: its magazine as the game has it (-1 unknown).
+    // One verdict. mods: the equipped copy's mods as read back from the game; capacity: its magazine as the game has it (-1 unknown);
+    // asked: the queued config's other mods (Queued::mods), written only when it had some.
     struct Result
     {
         std::string              id, time, build, queue, weapon, weaponName, scope, scopeName, magazine, magazineName, verdict, note;
-        std::vector<std::string> mods;
+        std::vector<std::string> mods, asked;
         int                      capacity = -1;
-        bool                     matched = true;   // the read-back had the scope and magazine asked for
+        bool                     matched = true;   // the read-back had the scope, magazine and other mods asked for
     };
 
     inline std::string KeysJson(const std::vector<std::string>& a_keys)
@@ -198,7 +199,7 @@ namespace ngvr::weapontest::logic
                Quoted(a_r.scope) + ", \"scopeName\": " + Quoted(a_r.scopeName) + ",\n   \"magazine\": " + Quoted(a_r.magazine) +
                ", \"magazineName\": " + Quoted(a_r.magazineName) + ",\n   \"verdict\": " + Quoted(a_r.verdict) + ", \"note\": " + Quoted(a_r.note) +
                ",\n   \"capacity\": " + std::to_string(a_r.capacity) + ", \"matched\": " + (a_r.matched ? "true" : "false") + ", \"mods\": " +
-               KeysJson(a_r.mods) + "}";
+               KeysJson(a_r.mods) + (a_r.asked.empty() ? std::string() : ",\n   \"asked\": " + KeysJson(a_r.asked)) + "}";
     }
 
     inline std::string ResultsJson(const std::vector<Result>& a_all)
@@ -242,9 +243,10 @@ namespace ngvr::weapontest::logic
             r.capacity = static_cast<int>(e.number("capacity").value_or(-1));
             const auto* matched = e.get("matched");
             r.matched = !matched || matched->kind != mcm::Json::Kind::Bool || matched->b;
-            if (const auto* mods = e.get("mods"); mods && mods->kind == mcm::Json::Kind::Array)
-                for (const auto& m : mods->items)
-                    if (m.kind == mcm::Json::Kind::String) r.mods.push_back(m.s);
+            for (auto [name, list] : { std::pair{ "mods", &r.mods }, std::pair{ "asked", &r.asked } })
+                if (const auto* a = e.get(name); a && a->kind == mcm::Json::Kind::Array)
+                    for (const auto& m : a->items)
+                        if (m.kind == mcm::Json::Kind::String) list->push_back(m.s);
             out.push_back(std::move(r));
         }
         return out;
@@ -299,12 +301,14 @@ namespace ngvr::weapontest::logic
         return out + buf;
     }
 
-    // A config to test, written by hand (or by Claude) into the queue file: {"configs": [{"id", "weapon", "scope", "magazine", "why"}]}
-    // or a bare list of them, the forms' keys made as NGVR's (NormalKey). An empty or missing scope or magazine is the stock part. Done
-    // once a result has its id.
+    // A config to test, written by hand (or by Claude, or the desktop tool) into the queue file: {"configs": [{"id", "weapon", "scope",
+    // "magazine", "mods", "why"}]} or a bare list of them, the forms' keys made as NGVR's (NormalKey). An empty or missing scope or
+    // magazine is the stock part. mods: other weapon mods, each put on its own attach point in place of the stock part there (a muzzle,
+    // a barrel, a stock); none left out, the stock gun's. Done once a result has its id.
     struct Queued
     {
         std::string id, weapon, scope, magazine, why;
+        std::vector<std::string> mods;
     };
 
     // The queue file read. Entries without an id or a weapon, and ids seen before, are named in a_problems and left out.
@@ -327,7 +331,12 @@ namespace ngvr::weapontest::logic
                 a_problems.push_back("entry " + std::to_string(n) + " isn't an object");
                 continue;
             }
-            Queued q{ e.text("id"), NormalKey(e.text("weapon")), NormalKey(e.text("scope")), NormalKey(e.text("magazine")), e.text("why") };
+            Queued q{ e.text("id"), NormalKey(e.text("weapon")), NormalKey(e.text("scope")), NormalKey(e.text("magazine")), e.text("why"), {} };
+            if (const auto* mods = e.get("mods"); mods && mods->kind == mcm::Json::Kind::Array)
+                for (const auto& m : mods->items) {
+                    const auto key = m.kind == mcm::Json::Kind::String ? NormalKey(m.s) : std::string();
+                    if (!key.empty() && std::ranges::find(q.mods, key) == q.mods.end()) q.mods.push_back(key);
+                }
             if (q.id.empty() || q.weapon.empty()) {
                 a_problems.push_back("entry " + std::to_string(n) + " has no " + (q.id.empty() ? "id" : "weapon"));
                 continue;
@@ -408,6 +417,7 @@ namespace ngvr::weapontest::logic
         int         gunAt = 0, guns = 0;             // 1-based
         std::string scope, magazine;                 // labels
         int         scopeAt = 0, scopes = 0, magazineAt = 0, magazines = 0;
+        std::string also;                            // the queued config's other mods, by name
         std::string queueId, queueWhy;               // the queue entry it came from, if it did
         int         pending = 0;                     // queue entries not done
         std::string read;                            // what the game's copy has, when it differs: "build differs: ..." ; empty when it matches
@@ -422,6 +432,7 @@ namespace ngvr::weapontest::logic
         out.push_back("Weapon test " + std::to_string(a_s.gunAt) + "/" + std::to_string(a_s.guns) + ": " + a_s.gunName);
         out.push_back("Scope " + std::to_string(a_s.scopeAt) + "/" + std::to_string(a_s.scopes) + ": " + a_s.scope);
         out.push_back("Magazine " + std::to_string(a_s.magazineAt) + "/" + std::to_string(a_s.magazines) + ": " + a_s.magazine);
+        if (!a_s.also.empty()) out.push_back("Also: " + a_s.also);
         if (!a_s.queueId.empty()) out.push_back("Queue " + a_s.queueId + (a_s.queueWhy.empty() ? std::string() : ": " + a_s.queueWhy));
         if (a_s.pending > 0) out.push_back(std::to_string(a_s.pending) + " queued to test");
         if (!a_s.read.empty()) out.push_back(a_s.read);
@@ -490,6 +501,7 @@ namespace ngvr::weapontest::logic
         bool                     engaged = false;         // the panel's up
         int                      pending = 0;             // queued configs not judged
         std::string              queue, weapon, name, scope, scopeName, magazine, magazineName;   // what's in hand; queue: its config
+        std::vector<std::string> asked;                   // its config's other mods
         bool                     byTool = false;          // put in hand by the tool
         bool                     readDone = false;        // read back since it was built
         std::vector<std::string> read;                    // its mods, read back
@@ -501,7 +513,7 @@ namespace ngvr::weapontest::logic
         std::vector<std::string> panel;                   // the panel's lines
     };
 
-    inline constexpr std::string_view kDeskFeatures = R"(["build", "next", "verdict", "ammo", "again", "close"])";
+    inline constexpr std::string_view kDeskFeatures = R"(["build", "next", "verdict", "ammo", "again", "close", "mods"])";
 
     inline std::string Millis(double a_ms) { return std::to_string(static_cast<long long>(a_ms)); }
 
@@ -515,7 +527,7 @@ namespace ngvr::weapontest::logic
                           ",\n  \"magazine\": " + Quoted(a_s.magazine) + ", \"magazineName\": " + Quoted(a_s.magazineName) + ",\n  \"byTool\": " +
                           (a_s.byTool ? "true" : "false") + ", \"readDone\": " + (a_s.readDone ? "true" : "false") + ", \"capacity\": " +
                           std::to_string(a_s.capacity) + ", \"matched\": " + (a_s.matched ? "true" : "false") + ", \"differs\": " + Quoted(a_s.differs) +
-                          ",\n  \"read\": " + KeysJson(a_s.read) + "},\n \"ammo\": {\"name\": " + Quoted(a_s.ammoName) + ", \"carried\": " +
+                          ",\n  \"read\": " + KeysJson(a_s.read) + ", \"asked\": " + KeysJson(a_s.asked) + "},\n \"ammo\": {\"name\": " + Quoted(a_s.ammoName) + ", \"carried\": " +
                           std::to_string(a_s.carried) + "},\n \"panel\": [";
         for (std::size_t i = 0; i < a_s.panel.size(); ++i) out += (i ? ", " : "") + Quoted(a_s.panel[i]);
         return out + "]}\n";

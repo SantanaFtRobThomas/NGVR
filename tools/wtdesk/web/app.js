@@ -83,8 +83,44 @@ function drawConfig() {
   $('cfgKey').textContent = g ? g.key + (g.edid ? '  ·  ' + g.edid : '') : '';
   if (g) { fillParts($('scope'), g.scopes, 'scope'); fillParts($('magazine'), g.magazines, 'magazine'); }
   else { $('scope').replaceChildren(); $('magazine').replaceChildren(); $('scope').disabled = $('magazine').disabled = true; }
+  drawSlots();
   drawButtons();
 }
+
+// The gun's other attach points (slots.json), each with the stock part first: picked, a mod goes into the config's "mods".
+function drawSlots() {
+  const box = $('slots'), g = selected;
+  box.replaceChildren();
+  const slots = g ? g.slots || [] : [];
+  $('slotsBox').hidden = !g;
+  $('slotsCount').textContent = slots.length ? `(${slots.length})` : '';
+  if (g && !slots.length) {
+    box.append(el('div', 'dim small span2', catalog.haveSlots ? 'No other slots listed for this gun.' : 'No slots.json: run tools/magpose/wtparts.py --only-slots for the other slots.'));
+    return;
+  }
+  for (const s of slots) {
+    const lab = el('label', '', s.name);
+    lab.title = s.slot;
+    const sel = el('select');
+    sel.dataset.slot = s.slot;
+    const stock = s.mods.find((m) => m.key === s.stock);
+    const first = el('option', '', stock ? `${stock.label} (stock)` : 'stock');
+    first.value = '';
+    sel.append(first);
+    for (const m of s.mods) {
+      if (m.key === s.stock) continue;
+      const o = el('option', '', m.label);
+      o.value = m.key;
+      o.title = m.key + (m.edid ? '  ' + m.edid : '');
+      sel.append(o);
+    }
+    sel.onchange = drawButtons;
+    box.append(lab, sel);
+  }
+  drawButtons();
+}
+
+function pickedMods() { return [...$('slots').querySelectorAll('select')].map((s) => s.value).filter(Boolean); }
 
 // ---- The game ----------------------------------------------------------------------------------------------------------------
 
@@ -102,6 +138,11 @@ function drawGame() {
   t.replaceChildren();
   if (h && h.weapon) {
     t.append(el('b', '', h.name), ` · ${h.scopeName} · ${h.magazineName}`);
+    const gun = catalog.guns.find((g) => g.key === h.weapon);
+    for (const key of h.asked || []) {
+      const found = gun && (gun.slots || []).flatMap((s) => s.mods.map((m) => [s, m])).find(([, m]) => m.key === key);
+      t.append(` · ${found ? found[1].label : key}`);
+    }
     t.append(el('span', 'dim', h.queue ? `  ·  ${h.queue}` : '  ·  put in hand by the keys'));
     const read = h.readDone ? `magazine holds ${h.capacity}` : 'not read back yet';
     const ammo = s.ammo && s.ammo.carried >= 0 ? `${s.ammo.carried} ${s.ammo.name} carried` : '';
@@ -124,11 +165,15 @@ function drawGame() {
   }
 }
 
+function modsBuilt() { return state && (state.features || []).includes('mods'); }
+
 function drawButtons() {
-  const g = selected;
-  $('addBtn').disabled = !g;
-  $('addHandBtn').disabled = !g || !can('build');
-  $('addHandBtn').title = can('build') ? '' : 'The game isn\'t answering';
+  const g = selected, mods = pickedMods().length > 0, blocked = mods && !modsBuilt();
+  $('addBtn').disabled = !g || blocked;
+  $('addHandBtn').disabled = !g || !can('build') || blocked;
+  $('addHandBtn').title = !can('build') ? 'The game isn\'t answering' : '';
+  $('slotsNote').textContent = blocked ? 'The game\'s NGVR.dll doesn\'t build other mods: install one that does, or leave these at stock.' : '';
+  for (const s of $('slots').querySelectorAll('select')) s.classList.toggle('changed', !!s.value);
 }
 
 // ---- The queue ---------------------------------------------------------------------------------------------------------------
@@ -178,7 +223,7 @@ function updateRow(r, c) {
   r.tr.classList.toggle('inhand', inHand);
   r.id.textContent = c.id;
   r.name.textContent = c.name;
-  r.parts.textContent = `${c.scopeLabel} · ${c.magazineLabel}`;
+  r.parts.textContent = [c.scopeLabel, c.magazineLabel, ...(c.modLabels || [])].join(' · ');
   r.why.textContent = c.problem ? 'Can\'t be built: ' + c.problem : c.why;
   r.why.classList.toggle('bad', !!c.problem);
   const v = lastVerdict(c);
@@ -236,7 +281,7 @@ async function poll() {
 function addConfig(build) {
   if (!selected) return;
   run('Add', async () => {
-    const out = await api('/api/queue', { weapon: selected.key, scope: $('scope').value, magazine: $('magazine').value, why: $('why').value.trim(), build, ammo: +$('cfgAmmo').value });
+    const out = await api('/api/queue', { weapon: selected.key, scope: $('scope').value, magazine: $('magazine').value, mods: pickedMods(), why: $('why').value.trim(), build, ammo: +$('cfgAmmo').value });
     say(`${out.id} added to the queue${build ? ' and sent to the game to put in hand' : ''}`);
     if (filter !== 'all' && filter !== 'here' && filter !== 'open') setFilter('open');
     poll();
@@ -255,6 +300,10 @@ function keysVerdict(v) {
   run(v, async () => { await api('/api/verdict', { id: '', weapon: h.weapon, verdict: v, note: $('keysNote').value.trim() }); $('keysNote').value = ''; say(`${v} ${h.name}: sent`); poll(); });
 }
 
+// The other parts' box stays as it was left (this browser only); #slots in the address opens it.
+try { if (localStorage.getItem('wtdesk-slots') === 'open') $('slotsBox').open = true; } catch (e) { /* no storage: shut */ }
+if (location.hash === '#slots') $('slotsBox').open = true;
+$('slotsBox').ontoggle = () => { try { localStorage.setItem('wtdesk-slots', $('slotsBox').open ? 'open' : 'shut'); } catch (e) { /* not kept */ } };
 $('search').oninput = drawGuns;
 $('plugin').onchange = drawGuns;
 $('addBtn').onclick = () => addConfig(false);

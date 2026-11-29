@@ -11,7 +11,9 @@
 // game's own (the template's mods and instance data, BGSMod::Template::Items::CreateInstanceDataForObjectAndExtra), the scope and
 // magazine swapped in on that list and its instance data made again from them: the template's dropped, then
 // ExtraDataList::CreateInstanceData (the 10mm's Large Magazine holds 24, run wtx8; the template call again, or CreateInstanceData over
-// the template's, kept 12, and the template call with none left none, wtx4 to wtx7), named, given to the player and equipped. The player's own copies are never touched: only a stack with the name is taken back. 0.6 s later the equipped
+// the template's, kept 12, and the template call with none left none, wtx4 to wtx7), named, given to the player and equipped. A queued
+// config's other mods ("mods": a muzzle, a barrel) are swapped in the same way, each on its own attach point. The player's own copies
+// are never touched: only a stack with the name is taken back. 0.6 s later the equipped
 // copy is read back: its mods and magazine size, and whether they're what was asked. The game's own attach to a carried copy
 // (BGSInventoryItem::ModifyModDataFunctor, the console's AttachModToInventoryItem) can't be used from here: CommonLibF4 has only the
 // pre-1.11 vtable ID for it and no body for its WriteDataImpl.
@@ -77,6 +79,7 @@ namespace ngvr::weapontest
         bool                g_listed = false;
         std::vector<L::Gun> g_guns;
         std::map<std::string, int> g_gunByKey;
+        std::map<std::string, RE::BGSMod::Attachment::Mod*> g_modByKey;   // every weapon mod, by plugin|id: a queued config's other mods
         RE::BGSKeyword*     g_scopeSlot = nullptr;
         RE::BGSKeyword*     g_magSlot = nullptr;
         int                 g_gun = -1, g_scope = 0, g_mag = 0;
@@ -263,6 +266,7 @@ namespace ngvr::weapontest
             std::vector<RE::BGSMod::Attachment::Mod*> scopes, mags;
             for (auto* mod : handler->GetFormArray<RE::BGSMod::Attachment::Mod>()) {
                 if (!mod || mod->targetFormType.get() != RE::ENUM_FORM_ID::kWEAP) continue;
+                g_modByKey[hands::FormKey(mod)] = mod;
                 auto* const at = AttachPointOf(mod);
                 if (at && at == g_scopeSlot) scopes.push_back(mod);
                 else if (at && at == g_magSlot) mags.push_back(mod);
@@ -553,6 +557,25 @@ namespace ngvr::weapontest
             return std::nullopt;
         }
 
+        // The queue's config with this id, if it's in the queue file.
+        const L::Queued* QueuedById(const std::string& a_id)
+        {
+            if (a_id.empty()) return nullptr;
+            const auto at = std::ranges::find_if(g_queue, [&](const L::Queued& a_q) { return a_q.id == a_id; });
+            return at == g_queue.end() ? nullptr : &*at;
+        }
+
+        // The other mods (L::Queued::mods) of the queued config a_id, as the game has them; those it hasn't are left out (LoadQueued
+        // passes such a config over).
+        std::vector<RE::BGSMod::Attachment::Mod*> Extras(const std::string& a_id)
+        {
+            std::vector<RE::BGSMod::Attachment::Mod*> out;
+            if (const auto* q = QueuedById(a_id))
+                for (const auto& key : q->mods)
+                    if (const auto m = g_modByKey.find(key); m != g_modByKey.end() && AttachPointOf(m->second)) out.push_back(m->second);
+            return out;
+        }
+
         // ---- Building and showing ----------------------------------------------------------------------------------------------
 
         // The held gun's ammo and how many are carried, for the desktop tool. Main thread.
@@ -591,10 +614,12 @@ namespace ngvr::weapontest
             } else {
                 sh.gunName = "no gun yet";
             }
+            const auto* queued = QueuedById(g_queueId);
             if (!g_queueId.empty()) {
                 sh.queueId = g_queueId;
-                for (const auto& q : g_queue) if (q.id == g_queueId) sh.queueWhy = q.why;
+                if (queued) sh.queueWhy = queued->why;
             }
+            for (auto* const m : Extras(g_queueId)) sh.also += (sh.also.empty() ? "" : ", ") + L::Label(OptionOf(m), {});
             sh.pending = L::PendingCount(g_queue, Settled());
             sh.read = g_read;
             sh.last = g_last;
@@ -610,6 +635,7 @@ namespace ngvr::weapontest
             d.engaged = g_engaged.load();
             d.pending = sh.pending;
             d.queue = g_queueId;
+            d.asked = queued ? queued->mods : std::vector<std::string>{};
             d.byTool = g_byTool;
             d.readDone = g_readDone;
             d.read = g_readDone ? g_readMods : std::vector<std::string>{};
@@ -664,6 +690,9 @@ namespace ngvr::weapontest
             else if (!carried->equipped || !(held && held.form == gun)) wrong = "the test gun isn't in hand";
             if (!has(sc)) wrong += (wrong.empty() ? "" : "; ") + std::string("no ") + L::Label(sc, g.scopes) + " on it";
             if (!has(mg)) wrong += (wrong.empty() ? "" : "; ") + std::string("no ") + L::Label(mg, g.magazines) + " on it";
+            for (auto* const m : Extras(g_queueId))
+                if (std::ranges::find(g_readMods, hands::FormKey(m)) == g_readMods.end())
+                    wrong += (wrong.empty() ? "" : "; ") + std::string("no ") + L::Label(OptionOf(m), {}) + " on it";
             g_readMatched = wrong.empty();
             g_read = wrong.empty() ? std::string() : "BUILD DIFFERS: " + wrong;
             g_readDone = true;
@@ -699,24 +728,28 @@ namespace ngvr::weapontest
             RE::BSTSmartPointer<RE::ExtraDataList> list{ new RE::ExtraDataList() };
             RE::BGSMod::Template::Items::CreateInstanceDataForObjectAndExtra(*gun, *list, nullptr, true);
             auto* const inst = list->GetByType<RE::BGSObjectInstanceExtra>();
+            // The scope, the magazine, then the queued config's other mods, each in place of the stock part on its attach point.
             struct Swap
             {
-                const RE::BGSKeyword* slot;
-                const L::Option*      option;
+                const RE::BGSKeyword*        slot;
+                RE::BGSMod::Attachment::Mod* mod;
+                std::string_view             what;
+                std::string                  label;
             };
-            const Swap swaps[]{ { g_scopeSlot, &sc }, { g_magSlot, &mg } };
+            std::vector<Swap> swaps;
+            if (!sc.key.empty()) swaps.push_back({ g_scopeSlot, RE::TESForm::GetFormByID<RE::BGSMod::Attachment::Mod>(sc.form), "scope", L::Label(sc, g.scopes) });
+            if (!mg.key.empty()) swaps.push_back({ g_magSlot, RE::TESForm::GetFormByID<RE::BGSMod::Attachment::Mod>(mg.form), "magazine", L::Label(mg, g.magazines) });
+            for (auto* const m : Extras(g_queueId)) swaps.push_back({ AttachPointOf(m), m, "mod", L::Label(OptionOf(m), {}) });
             std::string said;
             for (const auto& w : swaps) {
-                if (!w.slot || w.option->key.empty()) continue;
-                auto* const mod = RE::TESForm::GetFormByID<RE::BGSMod::Attachment::Mod>(w.option->form);
+                if (!w.slot || !w.mod) continue;
                 const auto stock = StockOn(inst, w.slot);
-                if (!mod || (stock && stock->mod == mod)) continue;
+                if (stock && stock->mod == w.mod) continue;
                 if (!inst) { said += " (no mods on the new copy to swap into)"; break; }
                 const auto index = static_cast<std::uint8_t>(stock ? stock->index : 0), rank = static_cast<std::uint8_t>(stock ? stock->rank : 1);
                 if (stock) inst->RemoveMod(stock->mod, stock->index);
-                inst->AddMod(*mod, index, rank, true);
-                said += std::format(" {}: {} for {} (index {} rank {})", w.option == &sc ? "scope" : "magazine", L::Label(*w.option, w.option == &sc ? g.scopes : g.magazines),
-                    stock ? hands::FormKey(stock->mod) : std::string("nothing"), index, rank);
+                inst->AddMod(*w.mod, index, rank, true);
+                said += std::format(" {}: {} for {} (index {} rank {})", w.what, w.label, stock ? hands::FormKey(stock->mod) : std::string("nothing"), index, rank);
             }
             // The instance data made again from the mods now on it, then the name.
             const auto capacityOf = [&]() {
@@ -779,9 +812,16 @@ namespace ngvr::weapontest
             const auto at = g_gunByKey.find(q.weapon);
             const int scope = at == g_gunByKey.end() ? -1 : q.scope.empty() ? 0 : L::IndexOf(g_guns[at->second].scopes, q.scope);
             const int mag = at == g_gunByKey.end() ? -1 : q.magazine.empty() ? 0 : L::IndexOf(g_guns[at->second].magazines, q.magazine);
-            if (at == g_gunByKey.end() || scope < 0 || mag < 0) {
+            std::string why = at == g_gunByKey.end() ? "no gun " + q.weapon : scope < 0 ? "no scope " + q.scope : mag < 0 ? "no magazine " + q.magazine : "";
+            for (const auto& key : q.mods) {
+                if (!why.empty()) break;
+                const auto m = g_modByKey.find(key);
+                if (m == g_modByKey.end()) why = "no weapon mod " + key;
+                else if (!AttachPointOf(m->second)) why = "the mod " + key + " goes on no attach point";
+            }
+            if (!why.empty()) {
                 g_queueBad.insert(q.id);
-                Busy(std::format("queue {} passed over: {}", q.id, at == g_gunByKey.end() ? "no gun " + q.weapon : scope < 0 ? "no scope " + q.scope : "no magazine " + q.magazine));
+                Busy(std::format("queue {} passed over: {}", q.id, why));
                 return false;
             }
             g_gun = at->second;
@@ -841,6 +881,7 @@ namespace ngvr::weapontest
             r.verdict = a_verdict;
             r.note = a_note;
             r.mods = g_readMods;
+            if (const auto* q = QueuedById(g_queueId)) r.asked = q->mods;
             r.capacity = g_readCapacity;
             r.matched = g_readMatched;
             a_id = r.id;

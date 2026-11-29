@@ -47,6 +47,16 @@ CATALOG = {'made': '2026-11-29 14:00:00', 'scopeSlot': 'ap_gun_Scope', 'magazine
                 'scopes': [{'key': 'fallout4.esm|0a0a0a', 'name': 'Sights', 'edid': 'a'}, {'key': 'fallout4.esm|0b0b0b', 'name': 'Sights', 'edid': 'b'}],
                 'magazines': [{'key': '', 'name': '', 'edid': ''}]}]}
 QUEUE = {'configs': [{'id': 'q1', 'weapon': 'Fallout4.esm|4822', 'scope': '', 'magazine': '', 'why': 'by hand'}], 'note': 'kept'}
+SLOTS = {'made': '2026-11-29 14:30:00', 'guns': {'Fallout4.esm|004822': {'name': '10mm Pistol', 'slots': [
+    {'slot': 'ap_gun_Muzzle', 'name': 'Muzzle', 'stock': 'fallout4.esm|0c0c0c',
+     'mods': [{'key': 'fallout4.esm|0c0c0c', 'name': 'No Muzzle', 'edid': ''}, {'key': 'Fallout4.esm|47A8D', 'name': 'Suppressor', 'edid': 's'}]},
+    {'slot': 'ap_gun_Barrel', 'name': 'Barrel', 'stock': '',
+     'mods': [{'key': 'fallout4.esm|0d0d0d', 'name': 'Long Barrel', 'edid': ''}]}]}}}
+
+
+def fake_dll(path, features):
+    with open(path, 'wb') as f:
+        f.write(b'MZ\0\0' + b'x' * 100 + json.dumps(features).encode() + b'\0' + b'y' * 50)
 
 
 def main():
@@ -59,6 +69,7 @@ def main():
     check(s['hand']['queue'] == 'desk-1129-140501' and s['hand']['capacity'] == 24 and not s['hand']['matched'], 'the status file\'s hand')
     check(s['hand']['differs'] == 'BUILD DIFFERS: no Reflex "Sight" on it', 'the status file\'s differs')
     check(s['answered'] == s['done'] == 1795920000123 and s['answer'].startswith('NOK recorded'), 'the status file\'s answer')
+    check(s['hand']['asked'] == ['fallout4.esm|047a8d'] and 'mods' in s['features'], 'the status file\'s mods asked')
     check('verdict' in s['features'] and s['ammo']['carried'] == 124 and len(s['panel']) == 2, 'the status file\'s features, ammo, panel')
     check(server.read_status('{"version": 2}') is None and server.read_status('nope') is None, 'other status files refused')
     check(server.normal_key('Fallout4.esm|4822') == 'fallout4.esm|004822' and server.normal_key('x.esp|0x1F') == 'x.esp|00001f', 'keys')
@@ -72,7 +83,9 @@ def main():
         with open(os.path.join(folder, 'queue.json'), 'w') as f:
             json.dump(QUEUE, f)
         running = {'yes': False}
-        desk = server.Desk(folder, running=lambda: running['yes'])
+        dll = os.path.join(folder, 'NGVR.dll')
+        fake_dll(dll, ['build', 'next', 'verdict', 'ammo', 'again', 'close'])
+        desk = server.Desk(folder, running=lambda: running['yes'], dll=dll)
 
         # ---- The queue -------------------------------------------------------------------------------------------------------------
         ident = desk.add_config('fallout4.esm|004822', '', 'Fallout4.esm|18E5A8', 'large magazine')
@@ -90,6 +103,39 @@ def main():
         check(view[ident]['magazineLabel'] == 'Large Magazine' and view[ident]['scopeLabel'] == 'none (stock)', 'the labels: %r' % view[ident])
         check(view['q1']['weapon'] == 'fallout4.esm|004822' and not view['q1']['madeHere'], 'a hand-written config')
 
+        # ---- Other mods: offered from slots.json, queued only when the game's NGVR.dll builds them ------------------------------------
+        check(desk.catalog()['guns'][0]['slots'] == [] and not desk.catalog()['haveSlots'], 'no slots without slots.json')
+        with open(os.path.join(folder, 'slots.json'), 'w') as f:
+            json.dump(SLOTS, f)
+        g = desk.gun('fallout4.esm|004822')
+        check(desk.catalog()['haveSlots'] and [s['name'] for s in g['slots']] == ['Muzzle', 'Barrel'], 'the slots read: %r' % g['slots'])
+        check(g['slots'][0]['mods'][1]['key'] == 'fallout4.esm|047a8d' and g['slots'][0]['mods'][1]['label'] == 'Suppressor', 'a slot\'s mod')
+        try:
+            desk.add_config('fallout4.esm|004822', '', '', '', ['fallout4.esm|047a8d'])
+            check(False, 'other mods refused while the plugin doesn\'t build them')
+        except ValueError as e:
+            check('doesn\'t build other mods' in str(e), 'why: %s' % e)
+        fake_dll(dll, ['build', 'next', 'verdict', 'ammo', 'again', 'close', 'mods'])
+        os.utime(dll, ns=(time.time_ns() + 10 ** 9, time.time_ns() + 10 ** 9))
+        check('mods' in desk.state()['features'], 'the installed plugin\'s features read again as it changes')
+        with_mods = desk.add_config('fallout4.esm|004822', '', '', 'quiet', ['fallout4.esm|0d0d0d', 'fallout4.esm|047A8D'])
+        q = json.load(open(os.path.join(folder, 'queue.json')))
+        check(q['configs'][-1] == {'id': with_mods, 'weapon': 'fallout4.esm|004822', 'scope': '', 'magazine': '',
+                                   'mods': ['fallout4.esm|0d0d0d', 'fallout4.esm|047a8d'], 'why': 'quiet'}, 'a config with mods: %r' % q['configs'][-1])
+        stock_only = desk.add_config('fallout4.esm|004822', '', '', '', ['fallout4.esm|0c0c0c'])
+        check('mods' not in json.load(open(os.path.join(folder, 'queue.json')))['configs'][-1], 'the stock part asked for: no mods')
+        for bad in (['fallout4.esm|0c0c0c', 'fallout4.esm|047a8d'], ['fallout4.esm|999999']):
+            try:
+                desk.add_config('fallout4.esm|004822', '', '', '', bad)
+                check(False, 'refused: %r' % bad)
+            except ValueError:
+                pass
+        row = next(r for r in desk.queue_view() if r['id'] == with_mods)
+        check(row['modLabels'] == ['Barrel: Long Barrel', 'Muzzle: Suppressor'], 'the mods\' labels: %r' % row['modLabels'])
+        desk.remove_config(with_mods)
+        desk.remove_config(stock_only)
+        with_mods = desk.add_config('fallout4.esm|004822', '', '', '', ['fallout4.esm|047a8d'])
+
         # ---- Commands --------------------------------------------------------------------------------------------------------------
         serial = desk.send(**{'do': 'build', 'id': ident, 'ammo': 50})
         cmd = json.load(open(os.path.join(folder, 'command.json')))
@@ -101,7 +147,13 @@ def main():
         check(again['do'] == 'close' and again['serial'] == desk.command['serial'] and again['ping'] >= cmd['ping'], 'a ping keeps the command')
 
         # ---- Verdicts --------------------------------------------------------------------------------------------------------------
-        out = desk.verdict(ident, '', 'NOK', 'sits low')   # the game shut: into results.json here
+        out = desk.verdict(with_mods, '', 'OK', '')   # the game shut: into results.json here, with the mods asked for
+        res = json.load(open(os.path.join(folder, 'results.json')))
+        check(out['via'] == 'file' and len(res) == 1 and res[0]['asked'] == ['fallout4.esm|047a8d'], 'a verdict on mods with the game shut')
+        desk.remove_config(with_mods)
+        os.remove(os.path.join(folder, 'results.json'))
+        desk.files['results'].stamp = None
+        out = desk.verdict(ident, '', 'NOK', 'sits low')
         res = json.load(open(os.path.join(folder, 'results.json')))
         check(out['via'] == 'file' and len(res) == 1, 'a verdict with the game shut')
         r = res[0]

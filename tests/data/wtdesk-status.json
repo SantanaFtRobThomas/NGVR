@@ -1,10 +1,10 @@
-{"version": 1, "features": ["build", "next", "verdict", "ammo", "again", "close"],
+{"version": 1, "features": ["build", "next", "verdict", "ammo", "again", "close", "mods"],
  "time": 1795920001000, "started": 1795919000000, "done": 1795920000123, "answered": 1795920000123, "answer": "NOK recorded as r1795920000200-508",
  "engaged": true, "pending": 3,
  "hand": {"queue": "desk-1129-140501", "weapon": "fallout4.esm|004822", "name": "10mm Pistol",
   "scope": "", "scopeName": "none",
   "magazine": "fallout4.esm|18e5a8", "magazineName": "Large Magazine",
   "byTool": true, "readDone": true, "capacity": 24, "matched": false, "differs": "BUILD DIFFERS: no Reflex \"Sight\" on it",
-  "read": ["fallout4.esm|18e5a8", "fallout4.esm|047a8d"]},
+  "read": ["fallout4.esm|18e5a8", "fallout4.esm|047a8d"], "asked": ["fallout4.esm|047a8d"]},
  "ammo": {"name": "10mm Round", "carried": 124},
  "panel": ["Weapon test 3/242: 10mm Pistol", "Scope 1/5: none"]}

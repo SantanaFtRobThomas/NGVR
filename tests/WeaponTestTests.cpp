@@ -110,6 +110,13 @@ int main()
         CHECK(back[1].matched);
         CHECK(back[1].verdict == "OK");
         CHECK(ResultsJson(back) == text);
+        CHECK(text.find("asked") == std::string::npos);   // written only for a config with other mods
+        Result other = r;
+        other.asked = { "fallout4.esm|047a8d" };
+        const auto otherText = ResultJson(other);
+        CHECK(otherText.ends_with(",\n   \"asked\": [\"fallout4.esm|047a8d\"]}"));
+        const auto otherBack = ParseResults("[" + otherText + "]", why, skipped);
+        CHECK(otherBack.size() == 1 && otherBack[0].asked == other.asked && otherBack[0].mods == r.mods);
         const auto done = DoneIds(back);
         CHECK(done.size() == 1 && done.contains("q1"));
         // A verdict: by queue id for a queued config, by parts for any other.
@@ -133,9 +140,11 @@ int main()
             {"id": "q1", "weapon": "x"},
             {"id": "q3"},
             "text",
-            {"id": "q4", "weapon": "DLCRobot.esm|0001"}]})", why, problems);
+            {"id": "q4", "weapon": "DLCRobot.esm|0001", "mods": ["Fallout4.esm|47A8D", 3, "", "fallout4.esm|047a8d", "DLCRobot.esm|0x0B"]}]})", why, problems);
         CHECK(why.empty());
         CHECK(q.size() == 3);
+        CHECK(q[0].mods.empty());
+        CHECK((q[2].mods == std::vector<std::string>{ "fallout4.esm|047a8d", "dlcrobot.esm|00000b" }));   // made as NGVR's keys, once each
         CHECK(q[0].why == "the short scope's eyepiece");
         CHECK(q[0].weapon == "fallout4.esm|004822" && q[0].scope == "fallout4.esm|00000a");
         CHECK(q[1].scope.empty() && q[1].magazine == "fallout4.esm|00000f");
@@ -198,6 +207,9 @@ int main()
         lines = StatusLines(s);
         CHECK(lines[3] == "Queue q1: eyepiece");
         CHECK(lines[5] == "the game's copy differs: scope Reflex Sight");
+        s.also = "Suppressor, Long Barrel";
+        lines = StatusLines(s);
+        CHECK(lines[3] == "Also: Suppressor, Long Barrel" && lines[4] == "Queue q1: eyepiece");
     }
     // The desktop tool's files: tests/data holds a command as tools/wtdesk writes it and a status as the game writes it; the tool's own
     // test (tools/wtdesk/test_wtdesk.py) writes the first and reads the second, so the two sides are held to the same text.
@@ -250,6 +262,7 @@ int main()
         s.byTool = true;
         s.readDone = true;
         s.read = { "fallout4.esm|18e5a8", "fallout4.esm|047a8d" };
+        s.asked = { "fallout4.esm|047a8d" };
         s.capacity = 24;
         s.matched = false;
         s.differs = "BUILD DIFFERS: no Reflex \"Sight\" on it";

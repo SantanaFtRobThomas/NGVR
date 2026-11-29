@@ -5,6 +5,8 @@ Pick a gun and its scope and magazine, put it in the queue and in your hand with
 note. It works through the weapon test's folder (Data/F4SE/Plugins/NGVR-WeaponTest):
 
   catalog.json  every gun and its parts, written by the game when the test starts (parts.json, from tools/magpose/wtparts.py, if not)
+  slots.json    each gun's other attach points (a muzzle, a barrel) and the mods that fit, from tools/magpose/wtparts.py --only-slots;
+                without it only the scope and magazine are offered
   queue.json    the configs to test; this tool adds to it and takes away what it added, keeping the rest as it is
   results.json  every verdict; written by the game, and by this tool only while the game isn't running
   command.json  this tool's commands to the game ([WeaponTest] bDesktop), rewritten every 2 s while a page is open, so the game knows
@@ -13,7 +15,10 @@ note. It works through the weapon test's folder (Data/F4SE/Plugins/NGVR-WeaponTe
 The game builds and judges: a verdict given here while the game runs goes to the game, for the config in hand, and is saved with what
 the game read back from the gun. With the game shut it's written into results.json here, with nothing read back.
 
-    python3 -I tools/wtdesk/server.py [--folder DIR] [--port 8766] [--open]
+Other mods are offered only when the game's NGVR.dll builds them: the running game says so in status.json, and with the game shut the
+installed NGVR.dll beside the folder is looked in for the list it would send (--dll names another).
+
+    python3 -I tools/wtdesk/server.py [--folder DIR] [--port 8766] [--dll FILE] [--open]
 
 Then open http://127.0.0.1:8766/ (--open does). NGVR_GAME names the game's folder as build.sh reads it.
 """
@@ -147,11 +152,13 @@ def write_whole(path, text):
 
 
 class Desk:
-    def __init__(self, folder, running=game_running):
+    def __init__(self, folder, running=game_running, dll=None):
         self.folder = folder
         self.running = running
+        self.dll = dll or os.path.join(os.path.dirname(folder), 'NGVR.dll')
+        self.dll_features = (None, [])
         self.lock = threading.Lock()
-        self.files = {n: Cached(os.path.join(folder, n + '.json')) for n in ('catalog', 'parts', 'queue', 'results')}
+        self.files = {n: Cached(os.path.join(folder, n + '.json')) for n in ('catalog', 'parts', 'queue', 'results', 'slots')}
         self.command = None        # the last command written: what each ping keeps
         self.page_seen = 0.0       # when a page last asked for the state
         self.backed_up = False
@@ -165,8 +172,8 @@ class Desk:
     # ---- The catalog ---------------------------------------------------------------------------------------------------------
     def catalog(self):
         """Every gun with its stock mods, scopes and magazines (the stock part first), from catalog.json, or parts.json without it."""
-        cat, parts = self.files['catalog'].get(), self.files['parts'].get()
-        stamp = (self.files['catalog'].stamp, self.files['parts'].stamp)
+        cat, parts, slots = self.files['catalog'].get(), self.files['parts'].get(), self.files['slots'].get()
+        stamp = (self.files['catalog'].stamp, self.files['parts'].stamp, self.files['slots'].stamp)
         if self.catalog_cache[0] == stamp:
             return self.catalog_cache[1]
         guns, source = [], ''
@@ -181,14 +188,27 @@ class Desk:
             for key, w in parts['guns'].items():
                 guns.append({'key': normal_key(key), 'name': w.get('name', ''), 'edid': w.get('edid', ''), 'stock': [],
                              'scopes': [{'key': ''}] + (w.get('scopes') or []), 'magazines': [{'key': ''}] + (w.get('magazines') or [])})
+        by_gun = slots.get('guns', {}) if isinstance(slots, dict) and isinstance(slots.get('guns'), dict) else {}
+        by_gun = {normal_key(k): v for k, v in by_gun.items()}
         for g in guns:
             g['plugin'] = g['key'].split('|')[0]
             for slot in ('scopes', 'magazines'):
                 for o in g[slot]:
                     o['key'] = normal_key(o.get('key', ''))
                     o['label'] = label(o, g[slot])
+            g['slots'] = []
+            for s in (by_gun.get(g['key']) or {}).get('slots', []):
+                mods = [dict(m, key=normal_key(m.get('key', ''))) for m in s.get('mods', []) if m.get('key')]
+                if not any(m['key'] != normal_key(s.get('stock', '')) for m in mods):
+                    continue   # the stock part alone: nothing to pick
+                for m in mods:
+                    m['label'] = label(m, mods)
+                g['slots'].append({'slot': s.get('slot', ''), 'name': s.get('name') or s.get('slot', ''), 'stock': normal_key(s.get('stock', '')),
+                                   'mods': mods})
+        if slots:
+            source += '; other slots from slots.json (%s)' % slots.get('made', '?')
         guns.sort(key=lambda g: (g['name'].lower(), g['key']))
-        out = {'source': source, 'guns': guns, 'stamp': '%s/%s' % stamp}
+        out = {'source': source, 'guns': guns, 'stamp': '%s/%s/%s' % stamp, 'haveSlots': bool(by_gun)}
         self.catalog_cache = (stamp, out)
         return out
 
@@ -230,7 +250,7 @@ class Desk:
             ident = '%s-%d' % (base, n)
         return ident
 
-    def add_config(self, weapon, scope, magazine, why):
+    def add_config(self, weapon, scope, magazine, why, mods=()):
         g = self.gun(weapon)
         if g is None:
             raise ValueError('no gun %s in the catalog' % weapon)
@@ -239,10 +259,26 @@ class Desk:
             raise ValueError('%s has no scope %s' % (g['name'], scope))
         if magazine and not any(o['key'] == magazine for o in g['magazines']):
             raise ValueError('%s has no magazine %s' % (g['name'], magazine))
+        keep, used = [], set()
+        for key in (normal_key(m) for m in mods or ()):
+            slot = next((s for s in g['slots'] if any(m['key'] == key for m in s['mods'])), None)
+            if slot is None:
+                raise ValueError('%s has no slot for the mod %s' % (g['name'], key))
+            if slot['slot'] in used:
+                raise ValueError('two mods for %s\'s %s' % (g['name'], slot['name']))
+            used.add(slot['slot'])
+            if key != slot['stock']:
+                keep.append(key)
+        if keep and 'mods' not in self.features():
+            raise ValueError('the game\'s NGVR.dll doesn\'t build other mods: install one that does, or queue the scope and magazine only')
         with self.lock:
             doc = copy.deepcopy(self.queue_doc())
             ident = self.new_id(doc['configs'])
-            doc['configs'].append({'id': ident, 'weapon': g['key'], 'scope': scope, 'magazine': magazine, 'why': why or ''})
+            entry = {'id': ident, 'weapon': g['key'], 'scope': scope, 'magazine': magazine}
+            if keep:
+                entry['mods'] = keep
+            entry['why'] = why or ''
+            doc['configs'].append(entry)
             self.write_queue(doc)
             self.made_here.add(ident)
         return ident
@@ -269,7 +305,12 @@ class Desk:
             g = self.gun(c.get('weapon', ''))
             row = {'id': c.get('id', ''), 'weapon': normal_key(c.get('weapon', '')), 'scope': normal_key(c.get('scope', '')),
                    'magazine': normal_key(c.get('magazine', '')), 'why': c.get('why', ''), 'verdicts': verdicts.get(c.get('id', ''), []),
-                   'madeHere': c.get('id') in self.made_here or str(c.get('id', '')).startswith('desk-')}
+                   'madeHere': c.get('id') in self.made_here or str(c.get('id', '')).startswith('desk-'),
+                   'mods': [normal_key(m) for m in c.get('mods', []) if isinstance(m, str) and m.strip()] if isinstance(c.get('mods'), list) else []}
+            row['modLabels'] = []
+            for key in row['mods']:
+                found = next(((s, m) for s in (g or {}).get('slots', []) for m in s['mods'] if m['key'] == key), None)
+                row['modLabels'].append('%s: %s' % (found[0]['name'], found[1]['label']) if found else key)
             if g is None:
                 row.update(name=row['weapon'], scopeLabel=row['scope'] or 'stock', magazineLabel=row['magazine'] or 'stock',
                            problem='no such gun in the catalog')
@@ -298,6 +339,8 @@ class Desk:
                      'scope': scope_o.get('key', ''), 'scopeName': scope_o.get('label', scope_o.get('key', '')),
                      'magazine': mag_o.get('key', ''), 'magazineName': mag_o.get('label', mag_o.get('key', '')),
                      'verdict': verdict, 'note': note, 'capacity': -1, 'matched': True, 'mods': []}
+            if row.get('mods'):
+                entry['asked'] = list(row['mods'])
             results.append(entry)
             path = self.path('results.json')
             if os.path.exists(path):
@@ -307,6 +350,35 @@ class Desk:
         return entry['id']
 
     # ---- The game ------------------------------------------------------------------------------------------------------------
+    def installed_features(self):
+        """What the installed NGVR.dll's desktop link does, from the list it sends (WeaponTestLogic.h kDeskFeatures), read from the
+        DLL's bytes; [] when it isn't there or has no link."""
+        try:
+            st = os.stat(self.dll)
+        except OSError:
+            return []
+        stamp = (st.st_mtime_ns, st.st_size)
+        if self.dll_features[0] != stamp:
+            found = []
+            try:
+                with open(self.dll, 'rb') as f:
+                    data = f.read()
+                at = data.find(b'["build", "next"')
+                if at >= 0:
+                    end = data.find(b']', at)
+                    found = json.loads(data[at:end + 1].decode('ascii'))
+            except (OSError, ValueError, UnicodeDecodeError):
+                found = []
+            self.dll_features = (stamp, found)
+        return self.dll_features[1]
+
+    def features(self):
+        """What the game's link does: the running game's word for it, else the installed NGVR.dll's."""
+        s = self.status()
+        if self.answering(s):
+            return s.get('features', [])
+        return self.installed_features()
+
     def status(self):
         try:
             with open(self.path('status.json'), encoding='utf-8') as f:
@@ -376,6 +448,7 @@ class Desk:
         if s and last and float(s.get('answered', 0)) == float(last['serial']):
             answer = s.get('answer', '')
         return {'folder': self.folder, 'catalog': self.catalog()['stamp'], 'queue': queue, 'queueProblem': problem,
+                'features': s.get('features', []) if answering else self.installed_features(),
                 'status': s if answering else None, 'answering': answering, 'gameRunning': self.game_is_running(),
                 'statusAge': (time.time() * 1000 - float(s.get('time', 0))) / 1000 if s else None,
                 'last': {'do': last.get('do'), 'id': last.get('id', ''), 'serial': last['serial']} if last else None, 'answer': answer}
@@ -421,7 +494,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('a JSON object, please')
             d = self.desk
             if path == '/api/queue':
-                ident = d.add_config(body.get('weapon', ''), body.get('scope', ''), body.get('magazine', ''), body.get('why', ''))
+                mods = body.get('mods') or []
+                if not isinstance(mods, list) or not all(isinstance(m, str) for m in mods):
+                    raise ValueError('mods: a list of plugin|id')
+                ident = d.add_config(body.get('weapon', ''), body.get('scope', ''), body.get('magazine', ''), body.get('why', ''), mods)
                 out = {'id': ident}
                 if body.get('build'):
                     out['serial'] = d.send(**{'do': 'build', 'id': ident, 'ammo': body.get('ammo')})
@@ -458,11 +534,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--folder', default=DEFAULT_FOLDER, help="the weapon test's folder (Data/F4SE/Plugins/NGVR-WeaponTest)")
     ap.add_argument('--port', type=int, default=8766)
+    ap.add_argument('--dll', help="the installed NGVR.dll, looked in for what its link does (default: beside the folder)")
     ap.add_argument('--open', action='store_true', help='open the page in the browser')
     a = ap.parse_args(argv)
     if not os.path.isdir(a.folder):
         sys.exit('no folder %s: give the weapon test\'s folder with --folder, or the game\'s with NGVR_GAME' % a.folder)
-    desk = Desk(os.path.abspath(a.folder))
+    desk = Desk(os.path.abspath(a.folder), dll=a.dll)
     Handler.desk = desk
     server = ThreadingHTTPServer(('127.0.0.1', a.port), Handler)
     stop = threading.Event()

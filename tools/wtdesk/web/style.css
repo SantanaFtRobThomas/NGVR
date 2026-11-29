@@ -44,6 +44,11 @@ button.nok { color: var(--nok); border-color: var(--nok); }
 #gunList li .plugin { font-size: 12px; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
 .grid { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; margin: 10px 0; }
 .grid select, .grid input:not([type=number]) { width: 100%; }
+.span2 { grid-column: 1 / -1; }
+#slotsBox { margin: 0 0 10px; }
+#slotsBox summary { cursor: pointer; color: var(--dim); }
+#slots { margin: 8px 0 4px; }
+select.changed { border-color: var(--accent); }
 .chips { display: flex; gap: 4px; }
 .chip { font-size: 14px; padding: 3px 10px; border-radius: 999px; }
 .chip.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
