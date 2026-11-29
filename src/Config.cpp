@@ -834,6 +834,7 @@ namespace ngvr
             s.grabHeldWalkMostUnitsPerSecond = std::clamp(r.getFloat("Grab", "fHeldWalkMostUnitsPerSecond", s.grabHeldWalkMostUnitsPerSecond), 0.0f, 10000.0f);
             s.grabHeldWalkSpeedScale = std::clamp(r.getFloat("Grab", "fHeldWalkSpeedScale", s.grabHeldWalkSpeedScale), 0.0f, 100.0f);
             s.grabHeldWalkMotionDriven = r.getBool("Grab", "bHeldWalkMotionDriven", s.grabHeldWalkMotionDriven);
+            s.grabHeldWalkNormalised = r.getBool("Grab", "bHeldWalkNormalised", s.grabHeldWalkNormalised);
             s.grabKnockedPullUnitsPerSecond = std::clamp(r.getFloat("Grab", "fKnockedPullUnitsPerSecond", s.grabKnockedPullUnitsPerSecond), 0.0f, 5000.0f);
             s.grabBodyBreak = std::max(r.getFloat("Grab", "fBodyBreakUnits", s.grabBodyBreak), 1.0f);
             s.grabBreakSeconds = r.getFloat("Grab", "fBreakSeconds", s.grabBreakSeconds);

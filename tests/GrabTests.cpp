@@ -424,6 +424,22 @@ namespace
         CHECK(Near(ThrowOf({}, 1, 10), math::Vec3{}));
     }
 
+    void PlannerSpeeds()
+    {
+        const std::array<float, 4> settler{ 0, 70, 280, 420 };
+        CHECK(PlannerSpeed(0, settler) == 0);
+        CHECK(PlannerSpeed(-5, settler) == 0);
+        CHECK(std::fabs(PlannerSpeed(35, settler) - 0.5f) < 1e-5f);
+        CHECK(std::fabs(PlannerSpeed(70, settler) - 1) < 1e-5f);
+        CHECK(std::fabs(PlannerSpeed(175, settler) - 1.5f) < 1e-5f);
+        CHECK(std::fabs(PlannerSpeed(350, settler) - 2.5f) < 1e-5f);
+        CHECK(PlannerSpeed(1000, settler) == 3);
+        // A movement type with one speed: 1 at it, 3 past it.
+        const std::array<float, 4> noRun{ 0, 70, 70, 70 };
+        CHECK(std::fabs(PlannerSpeed(70, noRun) - 1) < 1e-5f);
+        CHECK(PlannerSpeed(71, noRun) == 3);
+    }
+
     void Stretched()
     {
         CHECK(StretchAction(21.9f, 22, 5, 2) == Stretch::Hold);
@@ -583,6 +599,7 @@ int main()
     Seat();
     TwoHands();
     Stretched();
+    PlannerSpeeds();
     Lost();
     Heavy();
     Filters();

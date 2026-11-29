@@ -823,6 +823,7 @@ namespace ngvr
         float       grabHeldWalkLeastUnitsPerSecond = 45;     // grabbedActorMovementZeroSpeedThreshold
         float       grabHeldWalkMostUnitsPerSecond = 300;     // NGVR's
         bool        grabHeldWalkMotionDriven = true;   // bHeldWalkMotionDriven: switched to motion-driven, as PLANCK does
+        bool        grabHeldWalkNormalised = true;     // bHeldWalkNormalised: the planner's speed against the NPC's walk, run, sprint
         float       grabHeldWalkSpeedScale = 1;               // what the planner's given for a unit a second
         float       grabBodyBreak = 40;           // and let go once the held point's further than this from the palm, for grabBreakSeconds
         float       grabBreakSeconds = 0.4f;      // for this long, and it's dropped

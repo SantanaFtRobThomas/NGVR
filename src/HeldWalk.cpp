@@ -11,8 +11,11 @@
 #include "HeldWalk.h"
 #include "CallSite.h"
 #include "Config.h"
+#include "GrabLogic.h"
 
+#include <array>
 #include <cmath>
+#include <format>
 #include <unordered_map>
 
 namespace ngvr::heldwalk
@@ -31,6 +34,8 @@ namespace ngvr::heldwalk
             bool                walking = false;
             bool                planner = false;   // ours now
             int                 said = 0;
+            std::array<float, 4> speeds{};         // its forward stand, walk, run and sprint, read at the take
+            bool                speedsRead = false;
         };
         std::unordered_map<std::uint32_t, Walker> g_walkers;   // the game's update thread only
 
@@ -58,6 +63,17 @@ namespace ngvr::heldwalk
             static const std::uintptr_t motion = REL::ID{ 630620 }.address();
             auto* const at = reinterpret_cast<std::byte*>(controller);
             return *reinterpret_cast<const std::uintptr_t*>(at + 0x128) == motion ? at + 0x128 : nullptr;
+        }
+
+        // Its forward speeds (stand, walk, run, sprint) as its movement type has them now: IMovementState's DoGetCurrentMaxSpeeds, by
+        // ActorState.
+        bool ForwardSpeeds(RE::Actor* a_actor, std::array<float, 4>& a_out)
+        {
+            RE::Movement::MaxSpeeds speeds{};
+            if (!static_cast<const RE::ActorState*>(a_actor)->DoGetCurrentMaxSpeeds(speeds)) return false;
+            const auto& forward = speeds.speeds[static_cast<int>(RE::Movement::SPEED_DIRECTION::kForward)];
+            for (std::size_t i = 0; i < 4; ++i) a_out[i] = forward[i];
+            return true;
         }
 
         std::uint32_t MovementType(RE::Actor* a_actor)
@@ -183,12 +199,21 @@ namespace ngvr::heldwalk
                 if (s.grabLog) REX::INFO("held walk: {:08X}'s planner taken ([Grab] bHeldWalks); its movement type {} to {}{}", it->first, before, MovementType(actor),
                     !s.grabHeldWalkMotionDriven ? ", not made motion-driven (bHeldWalkMotionDriven 0)" : motion ? std::format(", motion-driven {}", MotionSlot(motion, 4)) : ", its motion interface isn't the one read in 1.11.240");
             }
+            // [Grab] bHeldWalkNormalised: the planner takes its speed as PLANCK gives it, against the NPC's own walk, run and sprint.
+            if (s.grabHeldWalkNormalised && !w.speedsRead) {
+                w.speedsRead = true;
+                const bool read = ForwardSpeeds(actor, w.speeds);
+                if (s.grabLog)
+                    REX::INFO("held walk: {:08X}'s forward speeds {} ([Grab] bHeldWalkNormalised)", it->first,
+                        read ? std::format("stand {:.0f}, walk {:.0f}, run {:.0f}, sprint {:.0f} units a second", w.speeds[0], w.speeds[1], w.speeds[2], w.speeds[3]) : std::string("not given: it stands"));
+            }
+            const float set = (s.grabHeldWalkNormalised ? grab::PlannerSpeed(speed, w.speeds) : speed) * s.grabHeldWalkSpeedScale;
             if (speed > 0) planner->SetTargetDirection(RE::NiPoint3{ 0, 0, std::atan2(pull.x, pull.y) });
-            planner->SetTargetSpeed(speed * s.grabHeldWalkSpeedScale);
+            planner->SetTargetSpeed(set);
             planner->SetTargetAngle(actor->data.angle);
             if (s.grabLog && w.said++ % 30 == 0)
                 REX::INFO("held walk: {:08X} pulled {:.1f} units ({} hand{}) toward heading {:.0f} deg; speed {:.0f} units a second, set {:.2f}; at ({:.0f} {:.0f})", it->first, far, hands,
-                    hands > 1 ? "s" : "", std::atan2(pull.x, pull.y) * 57.29578f, speed, speed * s.grabHeldWalkSpeedScale, root.x, root.y);
+                    hands > 1 ? "s" : "", std::atan2(pull.x, pull.y) * 57.29578f, speed, set, root.x, root.y);
             ++it;
         }
     }

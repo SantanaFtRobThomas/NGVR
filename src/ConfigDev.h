@@ -267,6 +267,7 @@ namespace ngvr::config
         "Grab.bThrowEased",
         "Grab.bYankUndamped",
         "Grab.bHeldWalkMotionDriven",
+        "Grab.bHeldWalkNormalised",
         "Grab.bFlickUndamped",
         "Grab.bPullCatchLetDrops",
         "Grab.bGroupWholeModel",

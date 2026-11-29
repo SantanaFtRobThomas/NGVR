@@ -605,6 +605,20 @@ namespace ngvr::grab
         return a_tooFarFor > a_seconds;
     }
 
+    // [Grab] bHeldWalkNormalised: the held walk's speed as the movement planner takes one. PLANCK gives it Skyrim's
+    // ActorState_NormalizeSpeed of the units a second, not the units; given units the planner never moved them here (hwl5). NGVR's
+    // scale: 0 standing, 1 at the NPC's own walk, 2 at its run, 3 at its sprint, straight between, and 3 past the sprint. a_speeds: its
+    // forward speeds (stand, walk, run, sprint) from its movement type.
+    inline float PlannerSpeed(float a_units, const std::array<float, 4>& a_speeds)
+    {
+        if (!(a_units > a_speeds[0])) return 0.0f;
+        for (int i = 1; i < 4; ++i) {
+            const float lo = a_speeds[static_cast<std::size_t>(i - 1)], hi = a_speeds[static_cast<std::size_t>(i)];
+            if (a_units <= hi) return hi > lo ? static_cast<float>(i - 1) + (a_units - lo) / (hi - lo) : static_cast<float>(i);
+        }
+        return 3.0f;
+    }
+
     // [Grab] bStretchLetGo: what a hold on a standing one's part does once the part is pulled a_pulled units from where its animation has
     // it (the user's play test of 28 November, Q7: any part lets go once stretched as far as a foot trips; and of 29 November, Q2: a pull
     // at fStretchYankMetresPerSecond or faster knocks them over along it). Past a_least: Knock with the hand that fast in the room (a_yank
