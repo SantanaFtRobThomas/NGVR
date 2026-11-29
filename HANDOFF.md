@@ -3511,6 +3511,49 @@ Not patched, and why:
 5. The Crossbow: its WeaponMagazine holds the crank handle only (wcell0).
 6. The Ranger Sequoia: draws nothing in the flat game (0 shapes), so nothing to measure.
 
+### The weapon test's desktop tool (`tools/wtdesk`, `[WeaponTest] bDesktop`, `sKeyClose`; 9d92a03, df1fbc9, 96cbd47, 2026-11-29)
+
+The user asked for "a tool that can run at the same time as the game, which has a graphical interface where I can select a weapon with
+given mods and issue it with ammo to the player", with OK and NOK for each config in the queue, and a way to put the weapon test's
+panel away in game.
+
+- **Run it**: `python3 -I tools/wtdesk/server.py`, then http://127.0.0.1:8766/ (`--open` opens it, `--folder` another weapon test
+  folder, `--port`, `--dll`). The default folder is NGVR_GAME's, as build.sh reads it. Stdlib only.
+- **The page**: guns from catalog.json (parts.json without it), searchable and by plugin; scope, magazine and, from slots.json, each
+  other attach point with the stock part first; "what to look at" (the panel's why) and rounds. "Add to queue" writes a `desk-MMDD-HHMMSS`
+  config into queue.json (the file's first change each run kept as queue.json.before-wtdesk; other configs and keys left as they are).
+  "Add and put in hand" also sends a build. Each queue row has Put in hand, OK, NOK with a note, and × for the tool's own. Filters:
+  not judged, NOK, made here, all. The bar on top shows what's in hand, the read-back and ammo carried, with Give ammo, Next not judged,
+  Build again and Put panel away. A gun the keys put in hand is judged in the yellow bar, by its gun with no queue id.
+- **The link**: the tool writes command.json `{"ping", "serial", "do", "id", "weapon", "verdict", "note", "ammo"}` (ms since 1970) and
+  rewrites it every 2 s while a page has asked in the last 10 s. The game's `DeskLoop` thread reads it four times a second with Win32
+  calls (a CRT stream lock held at exit would stop the runtime's flush) and hands each new command to the main thread. A command runs
+  once (serial above the last done) and only if asked after the game started. status.json is written only while the ping is under 6 s
+  old: on a change, else every 2 s, with the ammo counted again on the main thread. Verbs: build, next, verdict, ammo, again, close.
+- **Who writes what**: the game builds and judges. A verdict from the page goes to the game only for the config and gun in hand, and is
+  refused while a build waits. With the game shut (no answer and no Fallout4.exe) the tool writes the verdict into results.json itself,
+  with capacity -1 and no mods read. Running but not answering, it refuses: give it in game. The game merges results.json before each
+  save if it changed since its last read or write (`MergeResults`). A gun the tool put in hand (`g_byTool`) is left out of `g_seen`, so
+  the next-gun key's sNextMarksOk never OKs it: that key OK'd 32 PTRS-41 configs at 13:12:45 on 2026-11-29.
+- **Other mods** (96cbd47): a queued config's `"mods": ["plugin|id"]` each go on their own attach point in place of the stock part
+  there, as the scope and magazine do. `g_modByKey` holds every weapon mod; a config naming one the game hasn't, or one with no attach
+  point, is passed over. The read-back checks them; results gain `asked`, only when there are some; the panel shows "Also:". The
+  tool offers other mods only when the game's link lists "mods": from the running game's status.json, or with it shut from the
+  installed NGVR.dll's bytes (the `kDeskFeatures` literal). slots.json comes from `tools/magpose/wtparts.py --only-slots` (242 guns,
+  2056 slots, 16591 mods; 1957 slots offered once those with only the stock part are dropped). It's in the user's folder since 14:30.
+- **Put away**: `[WeaponTest] sKeyClose=Pause`, or the page's button: the panel hides, a build waiting for play is dropped, nothing is
+  judged. Any test key brings it back.
+- **Tests**: tests/data/wtdesk-command.json and wtdesk-status.json are the shared texts. WeaponTestTests reads the command and must
+  write the status byte for byte; `tools/wtdesk/test_wtdesk.py` must write the command byte for byte and read the status. The Python
+  test runs on a temporary folder: queue edits, the slots, the DLL feature read, verdicts shut, answering and running, and the HTTP API.
+
+| What | Result | Measured or inferred |
+|---|---|---|
+| WeaponTestTests, test_wtdesk.py, all 67 ctest tests | pass | measured |
+| The page on a scratch copy of the user's folder, headless Chromium | 242 guns, 38 configs with their verdicts, the slots of the 10mm (Colt N99 in their load order) | measured |
+| The installed NGVR.dll's features read from its bytes | `[..., "close", "mods"]` after 96cbd47 | measured |
+| Anything in game: the link, a build from the page, a verdict, ammo, the Pause key, other mods on a gun | not run: the user was playing | inferred |
+
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
 The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance, `fPullTimeA + fPullTimeB * e^(-fPullTimeC * metres)` (Hand::SetPulledDuration, constants 0.715619, -0.415619, 0.656256), instead of flying at `fPullMostUnitsPerSecond`: the top speed is the distance over that time, and an arc (`iPullMode=2`) is flown in it. Havok's metres are the distance, and the formula is in `src/HiggsLogic.h` (GPL-3.0-only, tested). With `bLog`, "grab: hand N pulls body B from D units, to take T s at up to S a second".
