@@ -1457,6 +1457,13 @@ namespace ngvr
             s.workshopPaletteTipDot = std::clamp(r.getFloat("Workshop", "fPaletteTipDotMetres", s.workshopPaletteTipDot), 0.0f, 0.05f);
             s.workshopPaletteHapticSeconds = std::clamp(r.getFloat("Workshop", "fPaletteHapticSeconds", s.workshopPaletteHapticSeconds), 0.0f, 0.5f);
             s.workshopPaletteHapticStrength = std::clamp(r.getFloat("Workshop", "fPaletteHapticStrength", s.workshopPaletteHapticStrength), 0.0f, 1.0f);
+            s.gunPalette = r.getBool("GunPalette", "bEnabled", s.gunPalette);
+            s.gunPaletteButtons = r.getString("GunPalette", "sButtons", s.gunPaletteButtons);
+            floatsInto(r.getString("GunPalette", "sMount", "-0.08,0.03,-0.02,-30,-20,0"), s.gunPaletteMount, 6);
+            s.gunPaletteWidth = std::clamp(r.getFloat("GunPalette", "fWidth", s.gunPaletteWidth), 0.02f, 0.5f);
+            s.gunPaletteRowMetres = std::clamp(r.getFloat("GunPalette", "fRowMetres", s.gunPaletteRowMetres), 0.01f, 0.2f);
+            s.gunPaletteHideOnTwoHands = r.getBool("GunPalette", "bHideOnTwoHands", s.gunPaletteHideOnTwoHands);
+            s.gunPaletteLog = r.getBool("GunPalette", "bLog", s.gunPaletteLog);
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
             s.closeMenus = r.getString("UI", "sCloseMenus", s.closeMenus);
             s.panelOnlyForInput = r.getBool("UI", "bPanelOnlyForInput", s.panelOnlyForInput);

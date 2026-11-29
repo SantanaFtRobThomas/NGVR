@@ -13,6 +13,7 @@
 #include "GlyphLogic.h"
 #include "NudgeBox.h"
 #include "Palette.h"
+#include "GunPalette.h"
 #include "Panel.h"
 #include "GameFont.h"
 #include "Quick.h"
@@ -52,6 +53,7 @@ namespace ngvr::menu
         ID3D11Texture2D*        g_tex = nullptr;
         ID3D11RenderTargetView* g_rtv = nullptr;
         int                     g_w = 0, g_h = 0;           // the menu's part of the picture, from its top left
+        constexpr int           kGunStrip = 240;            // [GunPalette]: a strip this wide right of the palette's
         constexpr int           kPaletteStrip = 320;        // [Workshop] bPalette's part: a strip this wide to the right of the menu's
         int                     g_texW = 0;                 // the picture's width, the two together
         int                     g_texH = 0;                 // its height: the menu's, and [PerfMeter]'s band under it
@@ -63,6 +65,8 @@ namespace ngvr::menu
         ui::Rect                g_paletteRect;
         bool                    g_nudgeDrawn = false;    // [Workshop] bNudgeBox: the picture has the box at the strip's foot, at g_nudgeRect
         ui::Rect                g_nudgeRect;
+        bool                    g_gunDrawn = false;      // [GunPalette]: the picture has it in its own strip, at g_gunRect
+        ui::Rect                g_gunRect;
         ID3D11ShaderResourceView* g_glyphs = nullptr;    // GlyphLogic.h's atlas, for ImGui's AddImage; null if it couldn't be made
         bool                    g_subtitleDrawn = false;  // [Subtitles] bOwn: the picture has the line at g_subtitleRect, faded to g_subtitleAlpha
         ui::Rect                g_subtitleRect;
@@ -146,7 +150,7 @@ namespace ngvr::menu
             const auto& s = GetSettings();
             g_w = s.menuPixelsWide;
             g_h = s.menuPixelsHigh;
-            g_texW = g_w + kPaletteStrip;
+            g_texW = g_w + kPaletteStrip + kGunStrip;
             g_texH = g_h + kMeterBand;
             D3D11_TEXTURE2D_DESC d{};
             d.Width = static_cast<UINT>(g_texW); d.Height = static_cast<UINT>(g_texH); d.MipLevels = 1; d.ArraySize = 1;
@@ -1150,6 +1154,13 @@ namespace ngvr::menu
             g_nudgeRect = a_rect;
         }
 
+        void GunDrawn(bool a_drawn, ui::Rect a_rect = {})
+        {
+            std::scoped_lock l(g_paletteMutex);
+            g_gunDrawn = a_drawn;
+            g_gunRect = a_rect;
+        }
+
         // The strip beside the menu, inside an ImGui frame: [Workshop] bPalette from its top, [Workshop] bNudgeBox at its foot, the
         // palette kept above the box.
         void BuildStrip(bool a_palette, bool a_box)
@@ -1160,6 +1171,10 @@ namespace ngvr::menu
             const auto boxRect = a_box ? nudgebox::Build(static_cast<float>(g_w), h - boxH, strip, boxH, reinterpret_cast<std::uint64_t>(g_glyphs)) : ui::Rect{};
             PaletteDrawn(a_palette, paletteRect);
             NudgeDrawn(a_box && boxRect.w > 0, boxRect);
+            // [GunPalette] in its own strip, right of that one: it's up with the gun drawn, when the workshop's pieces aren't.
+            const bool gun = gunpalette::Shown();
+            const auto gunRect = gun ? gunpalette::Build(static_cast<float>(g_w + kPaletteStrip), 0, static_cast<float>(kGunStrip), h) : ui::Rect{};
+            GunDrawn(gun && gunRect.w > 0, gunRect);
         }
 
         void SubtitleDrawn(bool a_drawn, ui::Rect a_rect = {}, float a_alpha = 0)
@@ -1700,7 +1715,8 @@ namespace ngvr::menu
         // [Workshop] bPalette first: it's up with or without a menu, but not while the settings menu has the whole picture.
         palette::Update(a_frame, g_open && !g_quick);
         nudgebox::Update(g_open && !g_quick);
-        const bool paletteUp = palette::Shown(), boxUp = nudgebox::Shown();
+        gunpalette::Update(a_frame, g_open);   // [GunPalette]: not with NGVR's menu or the quick menu open
+        const bool paletteUp = palette::Shown(), boxUp = nudgebox::Shown(), gunUp = gunpalette::Shown();
         if (!g_open) {
             subtitles::Line line;
             const bool subtitle = subtitles::Current(line);
@@ -1717,7 +1733,7 @@ namespace ngvr::menu
             perfmeter::Shown meterNow;
             const bool meter = perfmeter::Current(meterNow, paletteUp || panel::Up());
             bool others = false;   // the picture still has a palette or nudge box that's now gone: drawn again, without them
-            { std::scoped_lock l(g_paletteMutex); others = g_paletteDrawn || g_nudgeDrawn; }
+            { std::scoped_lock l(g_paletteMutex); others = g_paletteDrawn || g_nudgeDrawn || g_gunDrawn; }
             // Drawn already: each of the line and the prompt as it was drawn, or gone and not drawn.
             const bool lineSame = subtitle ? g_subtitleDrawn && line.serial == g_subtitleSerial : !g_subtitleDrawn;
             const bool offSame = off ? g_offDrawn && offLine.serial == g_offSerial : !g_offDrawn;
@@ -1725,17 +1741,17 @@ namespace ngvr::menu
             const bool labelSame = label ? g_labelDrawn && labelLine.serial == g_labelSerial : !g_labelDrawn;
             const bool testSame = test ? g_testDrawn && testLines.serial == g_testSerial : !g_testDrawn;
             const bool meterSame = meter ? g_meterDrawn && meterNow.serial == g_meterSerial : !g_meterDrawn;
-            if ((subtitle || off || game || label || test || meter) && !paletteUp && !boxUp && !others && lineSame && offSame && gameSame && labelSame && testSame && meterSame) return;
+            if ((subtitle || off || game || label || test || meter) && !paletteUp && !boxUp && !gunUp && !others && lineSame && offSame && gameSame && labelSame && testSame && meterSame) return;
             g_subtitleSerial = subtitle ? line.serial : 0;
             g_offSerial = off ? offLine.serial : 0;
             g_gameSerial = game ? gameLine.serial : 0;
             g_labelSerial = label ? labelLine.serial : 0;
             g_testSerial = test ? testLines.serial : 0;
             g_meterSerial = meter ? meterNow.serial : 0;
-            if ((paletteUp || boxUp || subtitle || off || game || label || test || meter) && Start(a_device, a_ctx))
+            if ((paletteUp || boxUp || gunUp || subtitle || off || game || label || test || meter) && Start(a_device, a_ctx))
                 PaletteFrame(a_ctx, paletteUp, boxUp, subtitle ? &line : nullptr, off ? &offLine : nullptr, game ? &gameLine : nullptr, label ? &labelLine : nullptr,
                     test ? &testLines : nullptr, meter ? &meterNow : nullptr);
-            else { PaletteDrawn(false); NudgeDrawn(false); SubtitleDrawn(false); OffDrawn(false); GameDrawn(false); LabelDrawn(false); TestDrawn(false); MeterDrawn(false); }
+            else { PaletteDrawn(false); NudgeDrawn(false); GunDrawn(false); SubtitleDrawn(false); OffDrawn(false); GameDrawn(false); LabelDrawn(false); TestDrawn(false); MeterDrawn(false); }
             return;
         }
         SubtitleDrawn(false);
@@ -1884,6 +1900,7 @@ namespace ngvr::menu
         g_drawn = true;
         PaletteDrawn(false);
         NudgeDrawn(false);
+        GunDrawn(false);
         if (g_open && g_help != g_helpLogged) {
             g_helpLogged = g_help;
             if (!g_help.empty()) REX::INFO("menu: help: {}", g_help.substr(0, 200));
@@ -2087,32 +2104,40 @@ namespace ngvr::menu
     {
         auto* hs = GetHeadset();
         if (!g_ready || !a_eye || !hs || !a_frame.head.valid) return;
-        ui::Rect rect;
+        bool workshopDrawn = false, gunDrawn = false;
+        ui::Rect workshopRect, gunRect;
         {
             std::scoped_lock l(g_paletteMutex);
-            if (!g_paletteDrawn) return;
-            rect = g_paletteRect;
+            workshopDrawn = g_paletteDrawn;
+            workshopRect = g_paletteRect;
+            gunDrawn = g_gunDrawn;
+            gunRect = g_gunRect;
         }
-        ui::PanelPose pose;
-        if (!(rect.w > 0 && rect.h > 0) || !palette::PoseOf(a_frame, pose)) return;
         const auto& s = GetSettings();
         const auto& e = hs->Eye(a_eyeIndex);
         const auto headPos = PosOf(a_frame.head);
         const auto headRot = MatOf(a_frame.head);
-        math::Vec3 corners[4];
-        float clip[4][4];
-        ui::PanelCorners(pose, corners);
-        panel::EyeClip(corners, headPos, headRot, e, clip);
-        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
-        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
-        // The fingertip as a dot while it's near, so you can see where a poke will land.
-        math::Vec3 tip;
-        if (!(s.workshopPaletteTipDot > 0) || !palette::TipShown(a_frame, tip)) return;
-        ui::PanelPose dot = pose;
-        dot.centre = tip;
-        dot.width = dot.height = s.workshopPaletteTipDot;
-        ui::PanelCorners(dot, corners);
-        panel::EyeClip(corners, headPos, headRot, e, clip);
-        blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
+        // [Workshop] bPalette's on the off hand, [GunPalette]'s on the gun hand, each from its part of the picture.
+        const auto one = [&](const ui::Rect& a_rect, bool (*a_poseOf)(const Frame&, ui::PanelPose&), bool (*a_tipShown)(const Frame&, math::Vec3&)) {
+            ui::PanelPose pose;
+            if (!(a_rect.w > 0 && a_rect.h > 0) || !a_poseOf(a_frame, pose)) return;
+            math::Vec3 corners[4];
+            float clip[4][4];
+            ui::PanelCorners(pose, corners);
+            panel::EyeClip(corners, headPos, headRot, e, clip);
+            const float src[4]{ a_rect.x, a_rect.y, a_rect.w, a_rect.h };
+            blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
+            // The fingertip as a dot while it's near, so you can see where a poke will land.
+            math::Vec3 tip;
+            if (!(s.workshopPaletteTipDot > 0) || !a_tipShown(a_frame, tip)) return;
+            ui::PanelPose dot = pose;
+            dot.centre = tip;
+            dot.width = dot.height = s.workshopPaletteTipDot;
+            ui::PanelCorners(dot, corners);
+            panel::EyeClip(corners, headPos, headRot, e, clip);
+            blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
+        };
+        if (workshopDrawn) one(workshopRect, &palette::PoseOf, &palette::TipShown);
+        if (gunDrawn) one(gunRect, &gunpalette::PoseOf, &gunpalette::TipShown);
     }
 }

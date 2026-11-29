@@ -17,6 +17,7 @@
 #include "Debug.h"
 #include "Menu.h"
 #include "Palette.h"
+#include "GunPalette.h"
 #include "Panel.h"
 #include "Terminal.h"
 
@@ -129,6 +130,7 @@ namespace ngvr
                     // RP<label>[@<depth>]: the poking hand's controller is tracked and placed so its fingertip ([Workshop] sPaletteTip) is depth
                     // metres (0.03 if not given; below 0 is behind) in front of the middle of [Workshop] bPalette's button with that label or
                     // switch key, _ for each space, pointing straight in. The poking hand is [Laser] iHand's, whichever of L and R is written.
+                    // With no such button there, [GunPalette]'s with that label, poked by the hand off the gun, from the gun hand.
                     // From the off hand as it is by then in the entries, so an LA or RA for it goes first.
                     auto spec = what.substr(2);
                     float depth = 0.03f;
@@ -141,7 +143,7 @@ namespace ngvr
                     int i = 1;
                     math::Vec3 pos;
                     math::Mat3 rot;
-                    if (palette::PokePose(a_f, label, depth, i, pos, rot)) {
+                    if (palette::PokePose(a_f, label, depth, i, pos, rot) || gunpalette::PokePose(a_f, label, depth, i, pos, rot)) {
                         auto& h = a_f.hand[i];
                         h.tracked = true;
                         h.pose.valid = true;

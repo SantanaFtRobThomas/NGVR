@@ -1195,6 +1195,14 @@ namespace ngvr
         float       workshopPaletteRelease = 0.015f;    // [Workshop] fPaletteReleaseMetres: how far back out a poke goes before it can press again
         float       workshopPaletteTipDot = 0.006f;     // [Workshop] fPaletteTipDotMetres: the fingertip's dot near the palette; 0, none
         float       workshopPaletteHapticSeconds = 0.02f, workshopPaletteHapticStrength = 0.5f;   // [Workshop] fPaletteHapticSeconds and fPaletteHapticStrength
+        // [GunPalette]: a column of buttons beside the drawn gun, each a mod's aid item, poked with the other hand (GunPalette.cpp)
+        bool        gunPalette = true;                 // [GunPalette] bEnabled
+        std::string gunPaletteButtons{ "Zoom in=Loads.esm|B42@Loads.esm|B2B;Zoom out=Loads.esm|B51@Loads.esm|B2B" };   // [GunPalette] sButtons: Label=item[@what the gun needs];...
+        float       gunPaletteMount[6]{ -0.08f, 0.03f, -0.02f, -30.0f, -20.0f, 0.0f };   // [GunPalette] sMount: on the gun hand, as [HandHud]'s, given for the right
+        float       gunPaletteWidth = 0.06f;           // [GunPalette] fWidth: metres across
+        float       gunPaletteRowMetres = 0.028f;      // [GunPalette] fRowMetres: each button's height, its share of the gaps included
+        bool        gunPaletteHideOnTwoHands = true;   // [GunPalette] bHideOnTwoHands: not while both hands hold the gun
+        bool        gunPaletteLog = false;             // [GunPalette] bLog
         bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
         bool        menuTurns = true;      // [UI] bMenuTurns: the menus' layer kept as each menu's turn ends, laid over each other
         float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width

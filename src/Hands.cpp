@@ -17,6 +17,7 @@
 #include "RE/A/AimModel.h"
 #include "RE/E/EquippedWeaponData.h"
 #include "Hands.h"
+#include "GunPalette.h"
 #include "BodyLogic.h"
 #include "SideLogic.h"
 #include "HeldPoseLogic.h"
@@ -3088,6 +3089,7 @@ namespace ngvr::hands
         // and its render went on costing the GPU (0.30 ms a frame in the harness, smo0).
         const bool gunUnseen = s.scopeSkipHiddenGun && weaponNode && weaponNode->GetAppCulled();
         scope::Update(gun && !g_laserHidden && !gunUnseen ? held : nullptr, weaponNode);
+        gunpalette::Watch(gun && !g_laserHidden && !gunUnseen);   // [GunPalette]: its buttons for this gun, while the scope would draw
         if (gun && weaponNode && !s.cullNodes.empty()) CullNamed(weaponNode, s.cullNodes, 0);
         if (held && !s.weaponParticlesLocal.empty() && reload::OnKeys(s.weaponParticlesLocal, s_heldKey)) {
             // Each new model at once, then every 30th frame for a blade or other part attached a moment after.

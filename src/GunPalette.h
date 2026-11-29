@@ -1,0 +1,35 @@
+#pragma once
+// GunPalette.h - [GunPalette]: a column of buttons beside the drawn gun, each a mod's own aid item, such as Loads of Ammo's
+// [Scope - Zoom In]. Poking one with the other hand's fingertip uses the item, as choosing it in the Pip-Boy would, and the mod's script
+// does the rest. A button shows while you carry its item and the gun has what it needs. Menu.cpp draws it into a strip of its picture
+// as it does [Workshop] bPalette; this file has which buttons, where, and what a poke does.
+#include "Headset.h"
+#include "MathLogic.h"
+#include "UiLogic.h"
+
+#include <string_view>
+
+namespace ngvr::gunpalette
+{
+    // On the game's thread each frame, after the gun is posed: which buttons show for the gun drawn now; a_drawn false, none.
+    void Watch(bool a_drawn);
+
+    // On the render thread, each frame before the menu's picture: whether it's up, and the fingertip's pokes. a_hidden: NGVR's menu is
+    // open.
+    void Update(const Frame& a_frame, bool a_hidden);
+    bool Shown();
+
+    // Draws it into ImGui's background draw list, inside an ImGui frame, as big as fits in a_w by a_h pixels from a_x, a_y keeping its
+    // shape; returns where it went.
+    ui::Rect Build(float a_x, float a_y, float a_w, float a_h);
+
+    // Where it is for a_frame's hands; false when it isn't up or the gun hand isn't tracked.
+    bool PoseOf(const Frame& a_frame, ui::PanelPose& a_pose);
+    // The poking fingertip in the room, while it's near the palette, for a dot to show where it is.
+    bool TipShown(const Frame& a_frame, math::Vec3& a_tip);
+
+    // [Debug] sFakeInput's RP entries, when [Workshop] bPalette has no button of that label: where the poking hand's controller goes for
+    // its fingertip to be a_depth metres in front of the middle of this palette's button with that label, pointing straight in. From
+    // a_frame's gun hand, so that hand must be placed first. False with no such button shown, or the hand untracked.
+    bool PokePose(const Frame& a_frame, std::string_view a_label, float a_depth, int& a_hand, math::Vec3& a_pos, math::Mat3& a_rot);
+}

@@ -25,6 +25,10 @@ namespace ngvr::palette
     // The poking fingertip in the room, while it's near the palette, for a dot to show where it is.
     bool TipShown(const Frame& a_frame, math::Vec3& a_tip);
 
+    // The poking fingertip in a_hand's controller's axes this frame: the drawn forefinger's tip with sPaletteTip=finger (a_finger true),
+    // else sPaletteTip's offset. [GunPalette]'s too.
+    math::Vec3 FingerTip(const Frame& a_frame, int a_hand, bool& a_finger);
+
     // [Debug] sFakeInput's RP entries: where the poking hand's controller goes, and how it's turned, for its fingertip to be a_depth metres
     // in front of the middle of the button with this label (or switch key), pointing straight in. From a_frame's off hand, so that hand
     // must be placed first. False with no such button, or the hand untracked. a_hand: the poking hand.

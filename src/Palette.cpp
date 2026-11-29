@@ -226,6 +226,8 @@ namespace ngvr::palette
         return at.depth > -0.03f && at.depth < 2 * kHover && at.u > -0.3f && at.u < 1.3f && at.v > -0.2f && at.v < 1.2f;
     }
 
+    math::Vec3 FingerTip(const Frame& a_frame, int a_hand, bool& a_finger) { return TipNow(a_frame, a_hand, a_finger); }
+
     bool PokePose(const Frame& a_frame, std::string_view a_label, float a_depth, int& a_hand, math::Vec3& a_pos, math::Mat3& a_rot)
     {
         const auto keys = workshop::PaletteButtons(GetSettings().workshopPaletteButtons);
