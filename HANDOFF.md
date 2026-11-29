@@ -3444,7 +3444,7 @@ the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsm
 - **WE2's Gatling** keeps the game's reload: its WeaponMagazine holds a LaserRifleMicrofusionCell shape only, and the drum drawn on its
   side isn't under it (wmn0: that cell taken, the drum stayed on the gun).
 - **The API** (299c020, f91bad8, `docs/API.md`, `api/NGVR_API.h`, `src/Api.cpp`, `src/ApiLogic.h`): `NGVRAPI_GetApi` gives
-  `AddToList` (the 22 lists of guns), `SetWeaponValue` (NGVR-Weapons.ini's keys) and `PlayerListHas` (whether the player's own list has
+  `AddToList` (the lists of guns; from 30 November also `[Quick] sAmmoItems` and `[GunPalette] sButtons`), `SetWeaponValue` (NGVR-Weapons.ini's keys) and `PlayerListHas` (whether the player's own list has
   a gun). The player's files win: a patch's list entry is left out where NGVR.ini or the default has one for the same gun (most list
   readers take a gun's first entry, sCovers and the numbers its last); a weapon value is read only where the player's file has none
   (Hands.cpp's read sites, `SavedBreech`) and never reaches SaveGrips' maps; a patch's sBreech gives way to sBreechWeapons. The
@@ -3458,6 +3458,18 @@ the patch will use. Then, as a separate DLL, do the patch". FO4VR has no Armorsm
   (6 revolvers, 2 Grenade Launchers, the Pipe). As installed on the user's INI it gives 43 list entries and 9 values (wbb6). On the
   repo's NGVR.ini, whose sCellWeapons and sAmmoModelWeapons are empty, the cells and loads that follow them are left out (wpq1,
   wtl2). It logs to NGVR-WeaponMods.log beside NGVR.log.
+- **NGVR-LoadsOfAmmo.dll** (935cc17, 89de9fe, f101365, `patches/LoadsOfAmmo`, 2026-11-30): the user asked for Loads of Ammo as a
+  compatibility patch like Weaponsmith's, with "zoom change on the palette, and the ammo selector on PALM". The API's lists now
+  include `[Quick] sAmmoItems` and `[GunPalette] sButtons` (Label=item[@need], ';' between; the same item is the same entry), and
+  NGVR's own defaults have no Loads in them (`sAmmoSwitchers=Items` by default, a no-op with no items). Loads.h gives the two zoom
+  buttons, the eight ammo items, and its 20 kinds of the game's energy ammo to sNoExtraRoundAmmo where the player's list has the
+  game's. Built by `build.sh`, not installed by `--install`: copy `build/Release/NGVR-LoadsOfAmmo.dll` by hand. Its log is
+  NGVR-LoadsOfAmmo.log. Runs: batches 1806 to 1810 (qla0-2, lpa0-4, lpb2-3, lpq0-1; lpa0 and lpa1 had a stale base-user.ini with the
+  old default sButtons, and lpb0/lpb1 were older runs' names, so neither counts). The quick menu's Items switcher ran with Loads' real
+  items for the first time: Next Type took the Laser Gun from the fusion cell to the High Voltage cell (qla2, lpa2). It can't switch
+  a gun NewCalibers has rechambered (its 10mm fires a .475 Wildey, the Combat Rifle 5.45x39, the Hunting Rifle 8mm or others by roll):
+  Loads' script re-equips it and the ammo stays (qla0, qla1). All 101 Loads ammo records have a model, and its ballistic kinds a
+  casing, so the held round and the thrown casing need nothing from the patch.
 - **The weapon test's files** in the user's Plugins/NGVR-WeaponTest: parts.json was made again with the mods (242 guns, 185 new) and
   queue.json has 34 configs for the patched guns (1129wm-01 to 34; 21 is the Glock, left to the game) after the user's own;
   parts.json.before-wmods and queue.json.before-wmods are the old ones.
