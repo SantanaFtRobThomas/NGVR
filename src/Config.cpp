@@ -817,6 +817,7 @@ namespace ngvr
             s.grabStretchLetGo = r.getBool("Grab", "bStretchLetGo", s.grabStretchLetGo);
             s.grabStretchUnits = std::clamp(r.getFloat("Grab", "fStretchUnits", s.grabStretchUnits), 1.0f, 500.0f);
             s.grabStretchYankMetresPerSecond = std::clamp(r.getFloat("Grab", "fStretchYankMetresPerSecond", s.grabStretchYankMetresPerSecond), 0.0f, 20.0f);
+            s.grabStretchWalkingUnits = std::clamp(r.getFloat("Grab", "fStretchWalkingUnits", s.grabStretchWalkingUnits), 1.0f, 5000.0f);
             s.grabLivingActionPoints = std::clamp(r.getFloat("Grab", "fLivingActionPoints", s.grabLivingActionPoints), 0.0f, 100.0f);
             s.grabLivingHostileActionPoints = std::clamp(r.getFloat("Grab", "fLivingHostileActionPoints", s.grabLivingHostileActionPoints), 0.0f, 100.0f);
             s.grabAggression = r.getBool("Grab", "bAggression", s.grabAggression);

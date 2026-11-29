@@ -137,6 +137,13 @@ namespace ngvr::heldwalk
         w.held[a_side] = true;
     }
 
+    bool Walking(RE::Actor* a_actor)
+    {
+        if (!a_actor) return false;
+        const auto it = g_walkers.find(a_actor->GetFormID());
+        return it != g_walkers.end() && it->second.planner && it->second.walking;
+    }
+
     void LetGo(RE::Actor* a_actor, int a_side)
     {
         if (!a_actor || a_side < 0 || a_side > 1) return;

@@ -9,6 +9,10 @@ namespace ngvr::heldwalk
     // Each frame a hand holds a part of a living, standing a_actor, on the game's update thread: the palm, game units.
     void Held(RE::Actor* a_actor, int a_side, const math::Vec3& a_palm);
 
+    // Whether the held walk is walking a_actor now: its planner taken and pulled past fHeldWalkStartUnits. [Grab] bStretchLetGo
+    // gives it fStretchWalkingUnits then. The game's update thread.
+    bool Walking(RE::Actor* a_actor);
+
     // The hand let go of a_actor.
     void LetGo(RE::Actor* a_actor, int a_side);
 

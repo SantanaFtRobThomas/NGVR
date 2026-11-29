@@ -808,6 +808,7 @@ namespace ngvr
         bool        grabStretchLetGo = true;
         float       grabStretchUnits = 22;
         float       grabStretchYankMetresPerSecond = 2;
+        float       grabStretchWalkingUnits = 600;   // [Grab] fStretchWalkingUnits: bStretchLetGo's, while the held walk walks them
         float       grabLivingActionPoints = 0;        // [Grab] fLivingActionPoints: a second, holding a living one (PLANCK's stamina 3); 0 none
         float       grabLivingHostileActionPoints = 0; // [Grab] fLivingHostileActionPoints: a hostile one (PLANCK's 10)
         // [Grab] bAggression: PLANCK's aggression without lines. Seconds held add up (a shove fAggressionShoveSeconds, a knock-down
