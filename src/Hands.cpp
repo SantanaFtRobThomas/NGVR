@@ -209,6 +209,7 @@ namespace ngvr::hands
         std::atomic<bool> g_leftGripOnGun{ false };
         std::atomic<bool> g_twoHandsOn{ false };      // WristOnTwoHands
         std::atomic<float> g_wristDown{ 0.0f };
+        std::atomic<float> g_palmBack{ 0.0f };        // PalmBackOnTwoHands
         std::atomic<bool> g_adjusting{ false };
         Targets g_targets;                         // render thread only
 
@@ -2384,12 +2385,16 @@ namespace ngvr::hands
             // axes (x right, y along the barrel, z up) the off palm rises as the wrist turns down. From where it was as they took hold,
             // since the palm needn't be on the barrel's line.
             static bool s_wasOn = false;
-            static float s_wristAt = 0;
+            static float s_wristAt = 0, s_reachAt = 0;
             if (s_two.on && !s_carry.on) {
                 const m::Vec3 d = Apply(Inverse(gunNow), palm);
                 const float wrist = std::atan2(d.z, d.y) * 57.29578f;
-                if (!s_wasOn) s_wristAt = wrist;
+                // [Reload] bWorkPump: and the off palm come back towards the gun hand since they took hold, the forend drawn back. Its
+                // distance, not its place along the barrel, so the wrist's turn doesn't count.
+                const float reach = m::Length(d);
+                if (!s_wasOn) { s_wristAt = wrist; s_reachAt = reach; }
                 g_wristDown = wrist - s_wristAt;
+                g_palmBack = s_reachAt - reach;
             }
             s_wasOn = s_two.on;
             if (s.logShots) {
@@ -3443,6 +3448,11 @@ namespace ngvr::hands
     bool WristOnTwoHands(float& a_downDegrees)
     {
         a_downDegrees = g_twoHandsOn ? g_wristDown.load() : 0.0f;
+        return g_twoHandsOn;
+    }
+    bool PalmBackOnTwoHands(float& a_backUnits)
+    {
+        a_backUnits = g_twoHandsOn ? g_palmBack.load() : 0.0f;
         return g_twoHandsOn;
     }
     Xform GunInHand(int a_side) { return Inverse(HandOnGun(a_side)); }

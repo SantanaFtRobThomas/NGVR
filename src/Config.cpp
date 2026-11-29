@@ -622,6 +622,12 @@ namespace ngvr
             s.reloadBoltHoldsShot = r.getBool("Reload", "bBoltHoldsShot", s.reloadBoltHoldsShot);
             s.reloadBoltHeldSeconds = std::clamp(r.getFloat("Reload", "fBoltHeldSeconds", s.reloadBoltHeldSeconds), 0.5f, 10.0f);
             s.reloadBoltHeldSounds = r.getString("Reload", "sBoltHeldSounds", s.reloadBoltHeldSounds);
+            s.reloadWorkPump = r.getBool("Reload", "bWorkPump", s.reloadWorkPump);
+            s.reloadPumpWeapons = r.getString("Reload", "sPumpWeapons", s.reloadPumpWeapons);
+            s.reloadPumpGateNode = r.getString("Reload", "sPumpGateNode", s.reloadPumpGateNode);
+            s.reloadPumpRoundNode = r.getString("Reload", "sPumpRoundNode", s.reloadPumpRoundNode);
+            s.reloadPumpTravelCm = std::clamp(r.getFloat("Reload", "fPumpTravelCm", s.reloadPumpTravelCm), 2.0f, 30.0f);
+            s.reloadPumpHeldSounds = r.getString("Reload", "sPumpHeldSounds", s.reloadPumpHeldSounds);
             s.reloadInsertCm = r.getFloat("Reload", "fInsertCm", s.reloadInsertCm);
             s.reloadPalm = r.getFloat("Reload", "fPalmUnits", s.reloadPalm);
             s.reloadHeldLiftCm = r.getFloat("Reload", "fHeldLiftCm", s.reloadHeldLiftCm);

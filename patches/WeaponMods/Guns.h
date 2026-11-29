@@ -47,6 +47,16 @@ namespace ngvr_weaponmods
         { "Reload", "sMagazineWithoutPlug", "combinedarmsnv.esp|01c5ea", "Steyr AUG (cheat chest)" },
         { "Reload", "sMagazineWithoutPlug", "combinedarmsnv.esp|01c614", "Desert Eagle (leveled list)" },
         { "Reload", "sMagazineWithoutPlug", "combinedarmsnv.esp|01c5e5", "Desert Eagle (cheat chest)" },
+        // [Reload] sPumpWeapons (bWorkPump): pump guns, a round at a time at WeaponExtra1 (the SPAS-12's feed, the China Lake's latch) and
+        // the forend on WeaponBolt, which their own pump draws straight back after each shot, 5.87 units on the SPAS-12 and 6.68 on the
+        // other two (batch-1777 pmp0, batch-1778 pmp3 and pmp4). The SPAS-12's four records: Combined Arms' own, its Vault 81 one, its
+        // leveled lists' and its cheat chest's.
+        { "Reload", "sPumpWeapons", "combinedarmsnv.esp|083528", "SPAS-12" },
+        { "Reload", "sPumpWeapons", "combinedarmsnv.esp|01e4b0", "SPAS-12 (Vault 81)" },
+        { "Reload", "sPumpWeapons", "combinedarmsnv.esp|01c618", "SPAS-12 (leveled list)" },
+        { "Reload", "sPumpWeapons", "combinedarmsnv.esp|01c5e9", "SPAS-12 (cheat chest)" },
+        { "Reload", "sPumpWeapons", "chinalakeandholorifle.esp|000f99", "China Lake" },
+        { "Reload", "sPumpWeapons", "chinalakeandholorifle.esp|003d39", "Holorifle" },
     };
 
     // Entries given only where the player's own list has the game's gun these are like (NGVRApi::PlayerListHas), so the patch follows

@@ -140,6 +140,9 @@ namespace ngvr::reload
             // [Reload] sBoltFedWeapons: a bolt action loaded a round at a time through its open bolt: the gate (sBoltFedGateNode), the round
             // and the bolt, no lever. gate and round as above.
             bool          boltFed = false;
+            // [Reload] bWorkPump: a gun on sPumpWeapons: single, its gate (sPumpGateNode) and round (sPumpRoundNode) as above, no lever,
+            // and leverGrab the middle of its bolt node, which carries the forend.
+            bool          pump = false;
             // [Reload] bBreeches: a gun opened to load, a revolver's crane: the opener (sBreechOpenerNode) on the gun, the middle of the load
             // on it (the shapes sBreechLoadShapes names) on the opener's frame, and how long the load is along the barrel's line.
             bool          breech = false;
@@ -782,7 +785,13 @@ namespace ngvr::reload
         bool          g_ammoModel = false; // sAmmoModelWeapons: single rounds of the ammo's model, ready as each goes in
         bool          g_nearGun = false;   // sGateNearGun: its round goes in within fGateCm of anywhere on the gun
         bool          g_ammoWhole = false; // sAmmoModelWeapons' "all": the one in the hand is as many as there's room for
-        std::uint32_t g_ammoInserts = 0;   // bShowGunRound: rounds in by hand on a sAmmoModelWeapons gun so far, for PoseParts
+        std::uint32_t g_ammoInserts = 0;   // bShowGunRound, bWorkPump: rounds in by hand on a sAmmoModelWeapons or pump gun so far, for PoseParts
+        bool          g_pump = false;      // [Reload] bWorkPump: a pump gun, its forend drawn back by the off hand after every shot
+        // bWorkPump: the pump gun in the hand, for the graph's thread, and its pump sounds' names (sPumpHeldSounds) as its own graph plays them,
+        // the first heard first: back, then forward. Under g_pumpMutex.
+        std::atomic<bool> g_pumpGunNow{ false };
+        std::mutex        g_pumpMutex;
+        std::vector<std::string> g_pumpSounds;
         bool          g_boltFed = false;   // sBoltFedWeapons: ...through its open bolt, which bWorkBolt works, not a lever
         // bBreeches: this gun opens to load (sBreechWeapons), how, and where it is.
         bool          g_breech = false;
@@ -991,6 +1000,9 @@ namespace ngvr::reload
             g_ammoModel = false;
             g_nearGun = false;
             g_boltFed = false;
+            g_pump = false;
+            g_pumpGunNow = false;
+            { std::scoped_lock l(g_pumpMutex); g_pumpSounds.clear(); }
             g_breech = false;
             g_breechState = {};
             g_flick = {};
@@ -1056,7 +1068,9 @@ namespace ngvr::reload
             // sAmmoModelWeapons: single rounds with no lever, listed there rather than on sSingleWeapons.
             g_ammoModel = s.reloadSingleRounds && a_parts.ammoModel && !a_parts.complete && !g_boltFed;
             g_ammoWhole = g_ammoModel && a_parts.ammoWhole;
-            g_single = (s.reloadSingleRounds && a_parts.single && !a_parts.complete && (listed || g_ammoModel)) || g_boltFed;
+            // bWorkPump: a pump gun's parts were found only with it on and the gun on sPumpWeapons; bSingleRounds needn't be on.
+            g_pump = a_parts.pump && !a_parts.complete;
+            g_single = (s.reloadSingleRounds && a_parts.single && !a_parts.complete && (listed || g_ammoModel)) || g_boltFed || g_pump;
             // A learned sBreech, or sBreechWeapons: opened to load, by how its opener turns.
             Opening opening;
             BreechRecord record;
@@ -1065,11 +1079,13 @@ namespace ngvr::reload
             const bool breechListed = learned || OpeningOf(s.reloadBreechWeapons, key, opening);
             g_breech = s.reloadBreeches && a_parts.breech && !a_parts.complete && breechListed;
             g_opening = opening;
-            if (g_breech) g_single = g_boltFed = g_ammoModel = false;
+            if (g_breech) g_single = g_boltFed = g_ammoModel = g_pump = false;
             // sCrankWeapons: charged by its crank, with nothing to load.
             g_crank = a_parts.crank && !a_parts.complete && !g_single && !g_breech;
             g_manual = s.reloadEnabled && (a_parts.complete || g_single || g_breech || g_crank) && g_capacity > 0 && g_ammo && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form, key);
-            if (!g_manual) g_single = g_boltFed = g_breech = g_ammoModel = g_crank = false;
+            if (!g_manual) g_single = g_boltFed = g_breech = g_ammoModel = g_crank = g_pump = false;
+            g_pumpGunNow = g_pump;
+            if (g_pump) REX::INFO("reload: '{}': a pump gun: loaded a round at a time at its gate, and pumped by the off hand after every shot ([Reload] bWorkPump)", key);
             if (g_crank) REX::INFO("reload: '{}': charged by turning its crank (sCrankWeapons), a whole turn a shot, up to {}", key, g_capacity);
             if (!g_manual) g_ammoWhole = false;
             if (g_ammoModel) REX::INFO("reload: '{}': loaded {} with its ammo's model (sAmmoModelWeapons), ready as it goes in", key,
@@ -1117,7 +1133,7 @@ namespace ngvr::reload
             if (s.reloadLog && hammerListed && g_breech)
                 REX::INFO("reload: '{}': {}", key, g_hammerGun ? "its hammer falls with each shot and is cocked by hand" : "on sHammerWeapons, but no hammer was found (sHammerNode)");
             g_block = g_manual;
-            if (s.reloadLog && a_parts.single && !a_parts.ammoModel) REX::INFO("reload: '{}' has a gate, a lever, a bolt and a round{}", key, g_single ? ": single rounds"
+            if (s.reloadLog && a_parts.single && !a_parts.ammoModel && !a_parts.pump) REX::INFO("reload: '{}' has a gate, a lever, a bolt and a round{}", key, g_single ? ": single rounds"
                 : !s.reloadSingleRounds ? ", and bSingleRounds is off" : !listed ? ", but isn't on sSingleWeapons" : ", but isn't loaded by hand (see the next line)");
             if (s.reloadLog && a_parts.boltFed) REX::INFO("reload: '{}' has a gate, a bolt and a round{}", key, g_boltFed ? ": single rounds through the open bolt"
                 : !s.reloadSingleRounds ? ", and bSingleRounds is off" : !s.reloadWorkBolt ? ", and bWorkBolt is off" : !boltListed ? ", but isn't on sBoltFedWeapons" : ", but isn't loaded by hand (see the next line)");
@@ -1367,6 +1383,12 @@ namespace ngvr::reload
             return true;
         };
         if (g_hammerGunNow.load(std::memory_order_relaxed) && is("weaponFire")) g_hammerFireAt = NowMs();   // fHammerThumbStillSeconds
+        // bWorkPump: the pump gun's own pump sounds by name, whenever its graph plays them (drawn, it pumps too), for the hand's stroke.
+        const bool pumpGun = g_pumpGunNow.load(std::memory_order_relaxed);
+        if (pumpGun && is("SoundPlay") && NameHasAny(a_payload, GetSettings().reloadPumpHeldSounds)) {
+            std::scoped_lock l(g_pumpMutex);
+            if (g_pumpSounds.size() < 2 && std::find(g_pumpSounds.begin(), g_pumpSounds.end(), a_payload) == g_pumpSounds.end()) g_pumpSounds.emplace_back(a_payload);
+        }
         if (!g_holdShot.load(std::memory_order_relaxed)) return false;
         if (is("weaponFire")) {
             g_shotAt = NowNs();
@@ -1379,8 +1401,8 @@ namespace ngvr::reload
             return false;
         }
         const auto& s = GetSettings();
-        const bool held = is("EjectShellCasing") || (is("SoundPlay") && NameHasAny(a_payload, s.reloadBoltHeldSounds));
-        if (held && s.reloadLog) REX::INFO("reload: the game's '{}' ('{}') after the shot held back ([Reload] bBoltHoldsShot)", a_tag, a_payload);
+        const bool held = is("EjectShellCasing") || (is("SoundPlay") && NameHasAny(a_payload, pumpGun ? s.reloadPumpHeldSounds : s.reloadBoltHeldSounds));
+        if (held && s.reloadLog) REX::INFO("reload: the game's '{}' ('{}') after the shot held back ([Reload] {})", a_tag, a_payload, pumpGun ? "bWorkPump" : "bBoltHoldsShot");
         return held;
     }
 
@@ -1472,7 +1494,7 @@ namespace ngvr::reload
         auto* const player = RE::PlayerCharacter::GetSingleton();
         auto* const ui = RE::UI::GetSingleton();
         g_ejectLive = false;
-        g_holdShot = g_bolting && s.reloadBoltHoldsShot;
+        g_holdShot = (g_bolting && s.reloadBoltHoldsShot) || g_pump;   // bWorkPump: a pump gun's own after-shot pump waits for the hand too
         // [Reload] fHammerThumbStillSeconds: the gun's own WeaponFire, for the thumb. NGVR's count can miss the shot that lets the hammer
         // fall (the user's weapon test of 27 November: the Pipe Revolver read 0 loaded for its first three shots), and the game's fire
         // animation then thumbed the hammer back with no hand doing it.
@@ -1628,9 +1650,11 @@ namespace ngvr::reload
         }
         const bool leverGun = g_single && !g_boltFed && !g_ammoModel;   // the lever stands for the slide; a bolt-fed gun's bolt is worked as a bolt action's
         const float toBolt = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), leverGun ? hands::Apply(gunFrame, parts.leverGrab) : boltWorld.t));
-        const float travel = leverGun ? parts.leverReach * m::Rad(s.reloadLeverDegrees) : s.reloadSlideTravelCm * kUnitsPerCm;
+        // bWorkPump: the forend's travel, which the off hand draws back with it.
+        const float pumpTravel = s.reloadPumpTravelCm * kUnitsPerCm;
+        const float travel = g_pump ? pumpTravel : leverGun ? parts.leverReach * m::Rad(s.reloadLeverDegrees) : s.reloadSlideTravelCm * kUnitsPerCm;
         const m::Vec3 handInGun = hands::Apply(hands::Inverse(gunFrame), hands::Apply(left, { s.reloadPalm, 0, 0 }));
-        const float handOnGun = leverGun ? handInGun.z : handInGun.y;
+        const float handOnGun = leverGun && !g_pump ? handInGun.z : handInGun.y;
 
         // The left controller from the headset, in centimetres.
         m::Mat3 hmd;
@@ -2115,8 +2139,8 @@ namespace ngvr::reload
         in.single = g_single;
         in.cell = g_cell || g_ammoModel;   // sAmmoModelWeapons: no chamber, lever or bolt between a round and the count
         in.whole = g_ammoWhole;
-        // [Reload] bWorkLever: each shot leaves the lever to be worked, by the wrist, not the left hand.
-        const bool cocking = leverGun && s.reloadWorkLever;
+        // [Reload] bWorkLever: each shot leaves the lever to be worked, by the wrist, not the left hand. bWorkPump: the pump, by the off hand.
+        const bool cocking = leverGun && (g_pump || s.reloadWorkLever);
         const bool bolting = g_bolting;   // bWorkBolt
         in.cocking = cocking || bolting;
         in.emptyCounts = s.reloadEmptyTubeCounts;
@@ -2273,6 +2297,7 @@ namespace ngvr::reload
             ++g_boltShots;
             g_spentCase = s.reloadBoltHoldsShot;   // bBoltHoldsShot: its case waits in the chamber for the hand
         }
+        if (shot && g_pump) g_spentCase = true;   // bWorkPump: the shell's thrown out as the hand draws the forend back
         if (step.setCount >= 0) {
             player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(step.setCount));
             g_said = step.setCount;
@@ -2364,10 +2389,10 @@ namespace ngvr::reload
             g_fall.active = false;
             Play(g_sounds.magIn);
             Pulse(0, 1.0f);
-            if (g_ammoModel) ++g_ammoInserts;
+            if (g_ammoModel || g_pump) ++g_ammoInserts;
             if (g_ammoModel) REX::INFO("reload: {} in through the gate, {:.1f} cm from it{}: count {}, ready (capacity {}, carried {})", g_ammoWhole ? "the load" : "a round", toWell / kUnitsPerCm,
                 nearGun ? std::format(", {:.1f} from the gun's box (sGateNearGun)", toNear / kUnitsPerCm) : std::string(), player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
-            else if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, chambered {}, {} waiting for the {} (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.chambered, g_gun.waiting, g_boltFed ? "bolt" : "lever", g_capacity, carriedNow());
+            else if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, chambered {}, {} waiting for the {} (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.chambered, g_gun.waiting, g_boltFed ? "bolt" : g_pump ? "pump" : "lever", g_capacity, carriedNow());
             else if (g_cell) REX::INFO("reload: seated {:.1f} cm from the well: count {}, a cell with no slide (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
             else REX::INFO("reload: seated {:.1f} cm from the well: count {}, {} waiting for the slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_gun.waiting, g_capacity, carriedNow());
             if (!g_single && !g_ammoModel) TellGunGraph(g_graphEvents);   // [Reload] sGraphEvents
@@ -2437,11 +2462,35 @@ namespace ngvr::reload
 
         // [Reload] bWorkLever, the user's NVVR design: both hands on the gun, the gun hand's wrist turned down fLeverWristDegrees and back up
         // works the lever, after each shot and to bring up rounds fed into an empty gun. Until it's worked the trigger doesn't reach the game.
-        float wrist = 0;
-        const bool twoHands = cocking && hands::WristOnTwoHands(wrist);
+        // [Reload] bWorkPump: the same stroke from the off hand drawn back fPumpTravelCm towards the gun hand and pushed home.
+        float wrist = 0, pumpBack = 0;
+        const bool twoHands = cocking && (g_pump ? hands::PalmBackOnTwoHands(pumpBack) : hands::WristOnTwoHands(wrist));
+        // The pump gun's own sounds (sPumpHeldSounds) as its graph has played them: back, then forward, by name as the graph's SoundPlay
+        // names them (BSAudioManager::GetSoundHandleByName; the forms keep no editor ids to look up). Until it has, sGunSounds' or sSounds'.
+        const auto pumpSound = [&](std::size_t a_which, std::uint32_t a_otherwise) {
+            std::string name;
+            { std::scoped_lock l(g_pumpMutex); if (a_which < g_pumpSounds.size()) name = g_pumpSounds[a_which]; }
+            bool played = false;
+            if (auto* const audio = RE::BSAudioManager::GetSingleton(); audio && !name.empty()) {
+                RE::BSSoundHandle handle;
+                audio->GetSoundHandleByName(handle, name.c_str(), 0.0f, 0x10, nullptr);
+                played = handle.IsValid() && handle.Play();
+            }
+            if (!played) Play(a_otherwise);
+            if (s.reloadLog) REX::INFO("reload: the pump's sound: {}", played ? std::format("'{}', the gun's own, playing", name)
+                : name.empty() ? std::string("its own not heard yet: sSounds' or sGunSounds'") : std::format("'{}' didn't play: sSounds' or sGunSounds'", name));
+        };
         if (cocking) {
-            const LeverStep lever = StepLever(g_lever, twoHands, s.reloadLeverWristDegrees > 0 ? wrist / s.reloadLeverWristDegrees : 0);
-            if (lever.reachedBack) {
+            const LeverStep lever = StepLever(g_lever, twoHands, g_pump ? PumpShare(pumpBack, pumpTravel) : s.reloadLeverWristDegrees > 0 ? wrist / s.reloadLeverWristDegrees : 0);
+            if (lever.reachedBack && g_pump) {
+                pumpSound(0, g_sounds.boltOpen);
+                Pulse(0, 0.7f);
+                REX::INFO("reload: pump back, the off hand drawn {:.1f} cm", pumpBack / kUnitsPerCm);
+                if (g_spentCase) {   // the shot's case, held back from the game's own pump
+                    g_spentCase = false;
+                    EjectCasing(player);
+                }
+            } else if (lever.reachedBack) {
                 Play(g_sounds.boltOpen);
                 Pulse(1, 0.7f);
                 REX::INFO("reload: lever down, the wrist turned {:.0f} degrees", wrist);
@@ -2454,9 +2503,10 @@ namespace ngvr::reload
                     g_said = c.setCount;
                 }
                 if (c.removeRounds > 0) TakeRounds(player, c.removeRounds);
-                Play(g_sounds.boltClose);
-                Pulse(1, 1.0f);
-                REX::INFO("reload: lever worked{}: count {} to {}, chambered {}, carried {}", c.thrown ? (s.reloadLoseDropped ? ", the chambered round thrown out and lost" : ", the chambered round thrown out") : "",
+                if (g_pump) pumpSound(1, g_sounds.boltClose);
+                else Play(g_sounds.boltClose);
+                Pulse(g_pump ? 0 : 1, 1.0f);
+                REX::INFO("reload: {} worked{}: count {} to {}, chambered {}, carried {}", g_pump ? "pump" : "lever", c.thrown ? (s.reloadLoseDropped ? ", the chambered round thrown out and lost" : ", the chambered round thrown out") : "",
                     before, player->GetCurrentAmmoCount(index), g_gun.chambered, carriedNow());
             }
         } else g_lever = {};
@@ -2545,7 +2595,7 @@ namespace ngvr::reload
             const bool pulled = (input::PlayButtons(s.controlHand[0], frame.hand[s.controlHand[0]].buttons) & kTrigger) != 0;   // not a menu's click
             if (withhold && s_withheldWas && pulled && !s_was) {   // not the press that fired the shot that left it to be worked
                 if (const auto gun = EquippedGun(player); gun.instance) Play(gun.instance->attackFailSound);
-                if (s.reloadLog) REX::INFO("reload: the trigger before the {}'s worked{}", bolting ? "bolt" : "lever", boltOpen ? ", the bolt open" : "");
+                if (s.reloadLog) REX::INFO("reload: the trigger before the {}'s worked{}", bolting ? "bolt" : g_pump ? "pump" : "lever", boltOpen ? ", the bolt open" : "");
             }
             s_was = pulled;
             s_withheldWas = withhold;
@@ -2574,6 +2624,11 @@ namespace ngvr::reload
             out.lever = cocking ? g_lever.share : travel > 0 ? std::clamp(g_slide.pull / travel, 0.0f, 1.0f) : 0;
             out.pull = out.lever * s.reloadSlideTravelCm * kUnitsPerCm;
             out.stroke = cocking ? g_lever.share : 0.0f;
+        }
+        if (g_pump) {
+            // bWorkPump: the forend (the bolt node) back as far as the hand's drawn it, and no lever, nor the gun hand going with it.
+            out.pull = g_lever.share * pumpTravel;
+            out.lever = out.stroke = 0;
         }
         if (g_gun.phase == Phase::Held) out.magazine = Shown::kHeld;
         else if (g_single) {
@@ -2624,7 +2679,9 @@ namespace ngvr::reload
                 g_logClock = 0;
                 REX::INFO("reload: phase {} count {} chambered {} locked {} waiting {} pull {:.2f}; left {:.0f} right {:.0f} forward {:.0f} up, shoulder {}; well {:.1f} cm, slide {:.1f} cm; button {} grip {} target {} owns {}; blocked {}",
                     static_cast<int>(g_gun.phase), count, g_gun.chambered, g_gun.locked, g_gun.waiting, g_slide.pull, fromRight, fromForward, fromUp, atShoulder, toWell / kUnitsPerCm, toBolt / kUnitsPerCm, button, grip, target, g_owns.load(), g_blocked.load());
-                if (leverGun)
+                if (g_pump)
+                    REX::INFO("reload:   two hands {} the off hand drawn back {:.1f} cm, pump {:.2f}{}; trigger withheld {}", twoHands, pumpBack / kUnitsPerCm, g_lever.share, g_lever.back ? " (back)" : "", withhold);
+                else if (leverGun)
                     REX::INFO("reload:   two hands {} wrist {:.0f} degrees, lever {:.2f}{}; trigger withheld {}", twoHands, wrist, g_lever.share, g_lever.back ? " (down)" : "", withhold);
                 if (g_single && g_gun.phase == Phase::Held) {
                     // The held round's place on the gun, against the gate's: for a test's left hand to bring it there.
@@ -2635,10 +2692,12 @@ namespace ngvr::reload
                 static int s_fakeSaid = 0;
                 hands::FromHead toGate, toBoltHere, toHandle;
                 const m::Vec3 palmAt = hands::Apply(left, { s.reloadPalm, 0, 0 });
+                // A pump gun's forend (bWorkPump) for its bolt: the bolt node's middle.
+                const m::Vec3 boltHere = g_pump ? hands::Apply(gunFrame, parts.leverGrab) : boltWorld.t;
                 if ((g_single || bolting) && ++s_fakeSaid % 4 == 1 && hands::GameMoveFromHead(m::Sub(gateWorld, palmAt), toGate)
-                    && hands::GameMoveFromHead(m::Sub(boltWorld.t, palmAt), toBoltHere))
-                    REX::INFO("reload:   for the left controller: the gate at {:.1f} right, {:.1f} up, {:.1f} forward of the head; the bolt at {:.1f}, {:.1f}, {:.1f}{}",
-                        fromRight + toGate.right, fromUp + toGate.up, fromForward + toGate.forward, fromRight + toBoltHere.right, fromUp + toBoltHere.up, fromForward + toBoltHere.forward,
+                    && hands::GameMoveFromHead(m::Sub(boltHere, palmAt), toBoltHere))
+                    REX::INFO("reload:   for the left controller: the gate at {:.1f} right, {:.1f} up, {:.1f} forward of the head; the {} at {:.1f}, {:.1f}, {:.1f}{}",
+                        fromRight + toGate.right, fromUp + toGate.up, fromForward + toGate.forward, g_pump ? "forend" : "bolt", fromRight + toBoltHere.right, fromUp + toBoltHere.up, fromForward + toBoltHere.forward,
                         bolting && parts.boltHandleKnown && s.reloadBoltGrabAtHandle && hands::GameMoveFromHead(m::Sub(boltGrabWorld, palmAt), toHandle)
                             ? std::format("; its handle at {:.1f}, {:.1f}, {:.1f}", fromRight + toHandle.right, fromUp + toHandle.up, fromForward + toHandle.forward) : std::string());
                 // A held magazine: where the left controller would have it seated, and lined up on the well's line its whole length below
@@ -2698,7 +2757,7 @@ namespace ngvr::reload
         static int s_frames = 0;
         static bool s_magazineMoved = false, s_boltMoved = false;
         // bSingleRounds
-        static bool s_single = false, s_leverMoved = false;
+        static bool s_single = false, s_leverMoved = false, s_pump = false, s_pumpShown = false;
         static bool s_ammoModel = false;   // sAmmoModelWeapons: s_round is the ammo's model, shown only in the hand or falling
         static RE::NiAVObject* s_gate = nullptr;   // and the gun's gate, shown again after a round goes in (bShowGunRound)
         static RE::NiAVObject* s_boltGate = nullptr;   // sBoltFedWeapons: the gate, kept at its rest through the game's bolt cycle (bBoltHoldsShot)
@@ -2759,7 +2818,7 @@ namespace ngvr::reload
             s_magazine = s_bolt = nullptr;
             s_round = s_lever = nullptr;
             s_roundShapes.clear();
-            s_single = s_leverMoved = s_ammoModel = false;
+            s_single = s_leverMoved = s_ammoModel = s_pump = s_pumpShown = false;
             s_gate = s_boltGate = nullptr;
             s_insertsKnown = false;
             s_breech = s_breechMoved = false;
@@ -3153,8 +3212,50 @@ namespace ngvr::reload
                     }
                 }
             }
+            // [Reload] bWorkPump: a gun on sPumpWeapons, its gate (sPumpGateNode), the round its own reload shows (sPumpRoundNode) and its bolt,
+            // which carries the forend: the SPAS-12's Pump_Mesh and the China Lake's and Holorifle's pump are on WeaponBolt, which the game's
+            // own pump draws 5.87 and 6.68 units straight back (pmp0, pmp3, pmp4). No lever: the off hand draws the forend.
+            if (!parts.complete && !parts.breech && s.reloadWorkPump && !ammoListed && OnKeys(s.reloadPumpWeapons, key)) {
+                const RE::BSFixedString gateName{ s.reloadPumpGateNode.c_str() }, roundName{ s.reloadPumpRoundNode.c_str() };
+                auto* const gate = a_held->GetObjectByName(gateName);
+                auto* const round = a_held->GetObjectByName(roundName);
+                if (s.reloadLog) REX::INFO("reload: '{}': a pump gun: gate {}, round {}, forend (its bolt) {}", a_held->name.c_str(), gate != nullptr, round != nullptr, bolt != nullptr);
+                if (gate && round && bolt) {
+                    parts.single = parts.pump = s_single = s_pump = true;
+                    s_bolt = bolt;
+                    s_boltRest = bolt->local;
+                    s_boltOnGun = parts.bolt = chainOf(bolt);
+                    s_round = round;
+                    s_roundRest = round->local;
+                    s_roundOnGun = parts.round = chainOf(round);
+                    // The round in the hand by its shapes' middle, as a bolt-fed gun's: the SPAS-12's shell is under WeaponMagazineChild1, 18
+                    // units back from WeaponMagazine's origin; the China Lake's grenade and the Holorifle's cell are straight under it.
+                    s_roundShapes.clear();
+                    CollectShapes(round, round, s_roundShapes);
+                    shape::Box all;
+                    for (const auto& r : s_roundShapes) {
+                        shape::Box box;
+                        MeasureMagazine(r.node, r.node, box);
+                        if (box.Empty()) continue;
+                        for (int c = 0; c < 8; ++c) {
+                            const m::Vec3 corner{ c & 1 ? box.hi.x : box.lo.x, c & 2 ? box.hi.y : box.lo.y, c & 4 ? box.hi.z : box.lo.z };
+                            all.Add(hands::Apply(r.chain, corner));
+                        }
+                    }
+                    const m::Vec3 middle = all.Empty() ? m::Vec3{} : m::Scale(m::Add(all.lo, all.hi), 0.5f);
+                    for (auto& r : s_roundShapes) r.chain.t = m::Sub(r.chain.t, middle);
+                    parts.gate = MiddleOnGun(gate, chainOf(gate));
+                    parts.leverGrab = MiddleOnGun(bolt, parts.bolt);   // the forend's middle
+                    if (s.reloadLog) {
+                        const m::Vec3 size = all.Empty() ? m::Vec3{} : m::Sub(all.hi, all.lo);
+                        REX::INFO("reload:   the gate on the gun at ({:.1f} {:.1f} {:.1f}), the forend's middle at ({:.1f} {:.1f} {:.1f}); the round {} shapes, ({:.1f} {:.1f} {:.1f}) across, held by its middle ({:.2f} {:.2f} {:.2f}) on '{}'",
+                            parts.gate.x, parts.gate.y, parts.gate.z, parts.leverGrab.x, parts.leverGrab.y, parts.leverGrab.z, s_roundShapes.size(), size.x, size.y, size.z,
+                            middle.x, middle.y, middle.z, round->name.c_str());
+                    }
+                }
+            }
             // sAmmoModelWeapons wins over a lever gun's parts too: the Salvaged Assaultron Head has nodes by those names (run cse3).
-            if (!parts.complete && !parts.breech && s.reloadSingleRounds && !ammoListed) {
+            if (!parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && !ammoListed) {
                 // A gun loaded a round at a time: its gate, its lever and the round its own reload shows, by name, and its bolt.
                 const RE::BSFixedString gateName{ s.reloadGateNode.c_str() }, leverName{ s.reloadLeverNode.c_str() }, roundName{ s.reloadRoundNode.c_str() };
                 auto* const gate = a_held->GetObjectByName(gateName);
@@ -3846,6 +3947,19 @@ namespace ngvr::reload
                     }
                 }
             }
+            // bWorkPump: the round in the hand is shown though the game hid it as the gun fired: the China Lake's grenade is culled from the
+            // shot until the game's own reload state ends, half a second after the hand took it (run pne1). Hidden again if it leaves the
+            // hand without going in.
+            static std::uint32_t s_insertsThen = 0;
+            if (s_pump && wanted.magazine == Shown::kHeld && s_round->GetAppCulled()) {
+                s_round->SetAppCulled(false);
+                if (!s_pumpShown) s_insertsThen = wanted.inserts;
+                s_pumpShown = true;
+                if (s.reloadLog) REX::INFO("reload: the round in the hand, '{}', hidden since the gun fired: shown ([Reload] bWorkPump)", s_round->name.c_str());
+            } else if (s_pumpShown && wanted.magazine != Shown::kHeld) {
+                s_pumpShown = false;
+                if (s_pump && wanted.inserts == s_insertsThen) s_round->SetAppCulled(true);
+            }
             if (wanted.magazine == Shown::kInPlace || wanted.magazine == Shown::kHidden) {
                 if (s_magazineMoved) {
                     s_magazineMoved = false;
@@ -3893,19 +4007,20 @@ namespace ngvr::reload
                     r.node->UpdateDownwardPass(data, 0);
                 }
             }
-            // sBoltFedWeapons: no lever; the bolt as a bolt action's.
-            if (!s_lever) {
+            // sBoltFedWeapons: no lever; the bolt as a bolt action's. A pump gun (bWorkPump) has none either: its bolt, the forend, comes
+            // straight back as the lever gun's does.
+            if (!s_lever && !s_pump) {
                 DrawBolt(wanted, gun, data);
                 return;
             }
             // The lever turned down about its origin, the rear going down; the bolt back with it.
-            if (wanted.lever > 0 || wanted.byHand) {
+            if (s_lever && (wanted.lever > 0 || wanted.byHand)) {
                 s_leverMoved = true;
                 Xform lever = hands::ToXform(s_leverRest);
                 lever.r = m::Mul(lever.r, m::RotX(m::Rad(s.reloadLeverDegrees) * wanted.lever));
                 hands::FromXform(lever, s_lever->local);
                 s_lever->UpdateDownwardPass(data, 0);
-            } else if (s_leverMoved) {
+            } else if (s_lever && s_leverMoved) {
                 s_leverMoved = false;
                 s_lever->local = s_leverRest;
                 s_lever->UpdateDownwardPass(data, 0);
@@ -3922,6 +4037,28 @@ namespace ngvr::reload
                 target.t.y -= wanted.pull;
                 hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_bolt->parent->world)), hands::Compose(gun, target)), s_bolt->local);
                 s_bolt->UpdateDownwardPass(data, 0);
+            }
+            // bLog: a pump gun as drawn, twice a second: its forend's place on the gun against its rest, and the round in the hand and what
+            // above it is hidden (the game culls WeaponMagazine as it fires).
+            if (s_pump && s.reloadLog) {
+                static auto s_at = std::chrono::steady_clock::time_point{};
+                if (const auto now = std::chrono::steady_clock::now(); now - s_at >= std::chrono::milliseconds(500)) {
+                    s_at = now;
+                    const Xform onGun = hands::Compose(hands::Inverse(gun), hands::ToXform(s_bolt->world));
+                    std::string hidden;
+                    for (RE::NiAVObject* n = s_round; n && n != a_weaponNode->parent; n = n->parent)
+                        if (n->GetAppCulled()) hidden += std::format(" '{}'", n->name.c_str());
+                    // The round's middle as drawn: its first shape's box, in that shape's frame, carried by the shape's world.
+                    RE::NiAVObject* const shown = s_roundShapes.empty() ? s_round : s_roundShapes.front().node;
+                    shape::Box box;
+                    MeasureMagazine(shown, shown, box);
+                    const m::Vec3 middle = hands::Apply(hands::ToXform(shown->world), box.Empty() ? m::Vec3{} : box.Centre());
+                    REX::INFO("reload: the pump gun as drawn: its forend {:.2f} units back of its rest (wanted {:.2f}); the round {}; hidden from the round up:{}",
+                        s_boltOnGun.t.y - onGun.t.y, wanted.pull,
+                        wanted.magazine == Shown::kHeld ? std::format("held, its first shape's middle {:.1f} units from the left hand", m::Length(m::Sub(middle, a_leftHand.t)))
+                                                        : std::string("in place"),
+                        hidden.empty() ? std::string(" none") : hidden);
+                }
             }
             return;
         }

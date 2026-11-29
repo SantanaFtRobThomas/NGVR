@@ -325,6 +325,9 @@ inline LeverStep StepLever(Lever& a, bool a_held, float a_share, float a_full = 
     if (a.back && a_share <= a_home) { a.back = false; out.worked = true; }
     return out;
 }
+// [Reload] bWorkPump: a pump gun's stroke is the lever's, its share how far the off hand has come back towards the gun hand since both
+// took hold, of the forend's travel. Pushed past where it took hold is home (StepLever clamps it to 0).
+inline float PumpShare(float a_backUnits, float a_travelUnits) { return a_travelUnits > 0 ? a_backUnits / a_travelUnits : 0.0f; }
 // The lever worked: rounds fed into an empty gun come up; after a shot the next round is chambered; with a round already chambered, that
 // round is thrown out and the next fed (with bLoseDropped it's lost from the inventory). Writes the count through setCount.
 struct Cocking { int setCount = -1, removeRounds = 0; bool chambered = false, thrown = false; };

@@ -538,6 +538,16 @@ namespace ngvr
         bool        reloadBoltHoldsShot = true;   // bWorkBolt: the game's bolt cycle after a shot keeps its sounds and casing for the hand
         float       reloadBoltHeldSeconds = 4;    // how long after the shot that cycle is held
         std::string reloadBoltHeldSounds = "Reload,Bolt";   // parts of the names of its SoundPlay events held
+        // [Reload] bWorkPump: the guns on sPumpWeapons are loaded a round at a time at their gate (sPumpGateNode, the round sPumpRoundNode)
+        // and worked after every shot by the off hand drawing the forend (the gun's bolt node, which carries it) back fPumpTravelCm along
+        // the barrel and pushing it home, both hands on the gun. The game's own pump after a shot (its sounds holding sPumpHeldSounds) waits
+        // for the hand.
+        bool        reloadWorkPump = true;
+        std::string reloadPumpWeapons;                 // plugin|id; the game has no pump gun, so mods' come from NGVR-WeaponMods
+        std::string reloadPumpGateNode = "WeaponExtra1";   // where a round goes in: the SPAS-12's feed, the China Lake's latch
+        std::string reloadPumpRoundNode = "WeaponMagazine";   // the round its own reload shows, all its shapes: a shell, a grenade, a cell
+        float       reloadPumpTravelCm = 8;            // how far the forend comes back, the hand with it
+        std::string reloadPumpHeldSounds = "Pump";     // parts of the names of the after-shot SoundPlay events held, and played as the hand pumps
         float       reloadInsertCm = 11;          // how near the well a magazine seats
         float       reloadPalm = 6;               // units along the hand from the wrist
         float       reloadHeldLiftCm = 0;         // the magazine above the palm

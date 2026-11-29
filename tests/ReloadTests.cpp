@@ -739,6 +739,16 @@ int main() {
         CHECK(StepLever(l, false, 1).worked && l.share == 0);
         CHECK(!StepLever(l, false, 1).worked && !StepLever(l, true, std::nanf("")).reachedBack);
     }
+    {   // [Reload] bWorkPump: the off hand back 7.6 of a forend's 8 cm is the full stroke; pushed home past where it took hold, it's worked.
+        // Back 4 cm and home again isn't; nor is the hand going forward first. No travel: no stroke.
+        Lever l;
+        const float travel = 8 * 1.4287f;
+        CHECK(!StepLever(l, true, PumpShare(-3, travel)).reachedBack && l.share == 0);
+        CHECK(!StepLever(l, true, PumpShare(4 * 1.4287f, travel)).reachedBack && !StepLever(l, true, PumpShare(0, travel)).worked);
+        CHECK(StepLever(l, true, PumpShare(7.6f * 1.4287f, travel)).reachedBack);
+        CHECK(StepLever(l, true, PumpShare(-1, travel)).worked && !l.back && l.share == 0);
+        CHECK(PumpShare(5, 0) == 0);
+    }
     const auto lever = [&](int count, bool lose) { Frame f = single(count, lose); f.cocking = true; return f; };
     {   // Each shot leaves it to be worked: the trigger's withheld, a round goes into the tube in the count, and the lever chambers it.
         Gun g; Frame f = lever(5, true);

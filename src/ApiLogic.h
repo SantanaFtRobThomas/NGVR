@@ -26,7 +26,7 @@ namespace ngvr::api
     {
         std::string_view section, key;
     };
-    inline constexpr std::array<ListKey, 22> kListKeys{ {
+    inline constexpr std::array<ListKey, 23> kListKeys{ {
         { "Melee", "sStabWeapons" },
         { "Reload", "sNoExtraRoundAmmo" },
         { "Reload", "sCellWeapons" },
@@ -38,6 +38,7 @@ namespace ngvr::api
         { "Reload", "sAmmoModelWeapons" },
         { "Reload", "sSingleWeapons" },
         { "Reload", "sBoltFedWeapons" },
+        { "Reload", "sPumpWeapons" },
         { "Reload", "sBreechWeapons" },
         { "Reload", "sNearEnoughWeapons" },
         { "Reload", "sHammerWeapons" },

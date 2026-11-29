@@ -19,6 +19,7 @@ int main()
         CHECK(FindListKey("reload", "SBREECHWEAPONS") != nullptr);
         CHECK(FindListKey(" Reload ", "sMagazineWithoutPlug") != nullptr);
         CHECK(FindListKey("Reload", "sGunSounds") == nullptr);   // split by '|': not one
+        CHECK(FindListKey("Reload", "sPumpWeapons") != nullptr);
         CHECK(FindListKey("Reload", "bLog") == nullptr);
         CHECK(FindListKey("Scope", "sBreechWeapons") == nullptr);
     }
