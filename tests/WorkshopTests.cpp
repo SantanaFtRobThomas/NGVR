@@ -194,6 +194,16 @@ int main()
         CHECK(std::fabs(std::atan2(capped.z, std::hypot(capped.x, capped.y)) - 1.4f) < 1e-5f);
         CHECK(LiftedLine(along, 0, 1.4f).z == along.z && LiftedLine({ 0, 0, -1 }, 0.3f, 1.4f).z == -1);
     }
+    {   // sFacing=pointer: the line's heading, clockwise from +y as the engine's, 0 to 2 pi, whatever its length or pitch.
+        const auto near = [](std::optional<float> a, float b) { return a && std::fabs(*a - b) < 1e-5f; };
+        CHECK(near(HeadingOfLine({ 0, 1, 0 }), 0));
+        CHECK(near(HeadingOfLine({ 3, 0, -1 }), ngvr::math::kPi / 2));
+        CHECK(near(HeadingOfLine({ 0, -0.2f, 0.1f }), ngvr::math::kPi));
+        CHECK(near(HeadingOfLine({ -1, 0, 0 }), 1.5f * ngvr::math::kPi));
+        CHECK(near(HeadingOfLine({ 0.5f, 0.5f, -0.7f }), ngvr::math::kPi / 4));
+        CHECK(!HeadingOfLine({ 0.01f, 0, -1 }) && !HeadingOfLine({ 0, 0, 0 }));   // straight down, and no line: none
+        CHECK(near(HeadingOfLine({ 0.06f, 0, -1 }), ngvr::math::kPi / 2));      // 3.4 degrees off straight down still has one
+    }
     {   // bTwoModes: the menu wanted is Spawn; something held without it is Carry; else General.
         CHECK(TwoModeOf(true, false) == TwoMode::Spawn && TwoModeOf(true, true) == TwoMode::Spawn);
         CHECK(TwoModeOf(false, true) == TwoMode::Carry && TwoModeOf(false, false) == TwoMode::General);

@@ -359,6 +359,18 @@ namespace ngvr::workshop
         return { a_along.x * across, a_along.y * across, std::sin(pitch) * length };
     }
 
+    // [Workshop] sFacing=pointer: the heading of the line a_along, as the engine has headings (radians clockwise from +y, 0 to 2 pi), for
+    // the placement's facing; none when the line's within about 3 degrees of straight up or down, which has no heading to speak of.
+    inline std::optional<float> HeadingOfLine(const math::Vec3& a_along)
+    {
+        const float level = std::hypot(a_along.x, a_along.y);
+        const float length = std::hypot(level, a_along.z);
+        if (length < 1e-4f || level < 0.05f * length) return std::nullopt;
+        float heading = std::atan2(a_along.x, a_along.y);
+        if (heading < 0) heading += 2.0f * math::kPi;
+        return heading;
+    }
+
     // The lift that raises the point a_hold along a line a_pitchDown radians below level, starting a_height above what's held, to a_margin
     // above it: 0 if it's that high already.
     inline float LiftToHold(float a_height, float a_hold, float a_pitchDown, float a_margin)

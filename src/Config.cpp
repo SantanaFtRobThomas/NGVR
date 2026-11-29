@@ -1315,6 +1315,11 @@ namespace ngvr
                 s.workshopPointerHand = pointer == "right" ? 1 : pointer == "left" ? 0 : -1;
                 if (s.workshopPointerHand < 0 && pointer != "head") REX::WARN("config: [Workshop] sPointer={} isn't right, left or head: head", pointer);
             }
+            {
+                const auto facing = config::lower(r.getString("Workshop", "sFacing", s.workshopFacingPointer ? "pointer" : "head"));
+                if (facing != "pointer" && facing != "head") REX::WARN("config: [Workshop] sFacing={} isn't pointer or head: pointer", facing);
+                s.workshopFacingPointer = facing != "head";
+            }
             s.workshopSmoothSeconds = std::clamp(r.getFloat("Workshop", "fSmoothSeconds", s.workshopSmoothSeconds), 0.0f, 1.0f);
             s.workshopSmoothResetUnits = std::max(r.getFloat("Workshop", "fSmoothResetUnits", s.workshopSmoothResetUnits), 0.0f);
             s.workshopTriggerAccepts = r.getBool("Workshop", "bTriggerAccepts", s.workshopTriggerAccepts);

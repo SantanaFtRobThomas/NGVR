@@ -276,6 +276,15 @@ namespace ngvr::workshop
             }
             a_context.lookPos = { from.x, from.y, from.z };
             a_context.lookDir = { along.x, along.y, along.z };
+            // [Workshop] sFacing=pointer: the facing the solver turns what's held by (zAngle, the actor's heading, which follows the
+            // headset) becomes the line's heading, as the look's is in the flat game: turning the head turned the Cat Cage held (the user's
+            // play test of 2026-11-29, F10s 15:24:20 to 15:24:22). Straight down keeps the last line's.
+            if (GetSettings().workshopFacingPointer) {
+                std::scoped_lock l(g_smoothMutex);
+                static float s_facing = a_context.zAngle;
+                if (const auto heading = HeadingOfLine(along)) s_facing = *heading;
+                a_context.zAngle = s_facing;
+            }
             ++g_pointed;
         }
 
