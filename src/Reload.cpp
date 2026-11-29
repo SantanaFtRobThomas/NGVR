@@ -785,7 +785,7 @@ namespace ngvr::reload
         bool          g_ammoModel = false; // sAmmoModelWeapons: single rounds of the ammo's model, ready as each goes in
         bool          g_nearGun = false;   // sGateNearGun: its round goes in within fGateCm of anywhere on the gun
         bool          g_ammoWhole = false; // sAmmoModelWeapons' "all": the one in the hand is as many as there's room for
-        std::uint32_t g_ammoInserts = 0;   // bShowGunRound, bWorkPump: rounds in by hand on a sAmmoModelWeapons or pump gun so far, for PoseParts
+        std::uint32_t g_ammoInserts = 0;   // bShowGunRound: rounds in by hand on a sAmmoModelWeapons gun so far, for PoseParts
         bool          g_pump = false;      // [Reload] bWorkPump: a pump gun, its forend drawn back by the off hand after every shot
         // bWorkPump: the pump gun in the hand, for the graph's thread, and its pump sounds' names (sPumpHeldSounds) as its own graph plays them,
         // the first heard first: back, then forward. Under g_pumpMutex.
@@ -1068,8 +1068,9 @@ namespace ngvr::reload
             // sAmmoModelWeapons: single rounds with no lever, listed there rather than on sSingleWeapons.
             g_ammoModel = s.reloadSingleRounds && a_parts.ammoModel && !a_parts.complete && !g_boltFed;
             g_ammoWhole = g_ammoModel && a_parts.ammoWhole;
-            // bWorkPump: a pump gun's parts were found only with it on and the gun on sPumpWeapons; bSingleRounds needn't be on.
-            g_pump = a_parts.pump && !a_parts.complete;
+            // bWorkPump: a pump gun's parts were found only with it on and the gun on sPumpWeapons; bSingleRounds needn't be on. The
+            // stroke is two hands' ([Hands] bTwoHand): without them the gun keeps the game's reload, else it'd fire once and only click.
+            g_pump = a_parts.pump && !a_parts.complete && s.twoHand;
             g_single = (s.reloadSingleRounds && a_parts.single && !a_parts.complete && (listed || g_ammoModel)) || g_boltFed || g_pump;
             // A learned sBreech, or sBreechWeapons: opened to load, by how its opener turns.
             Opening opening;
@@ -2389,7 +2390,7 @@ namespace ngvr::reload
             g_fall.active = false;
             Play(g_sounds.magIn);
             Pulse(0, 1.0f);
-            if (g_ammoModel || g_pump) ++g_ammoInserts;
+            if (g_ammoModel) ++g_ammoInserts;
             if (g_ammoModel) REX::INFO("reload: {} in through the gate, {:.1f} cm from it{}: count {}, ready (capacity {}, carried {})", g_ammoWhole ? "the load" : "a round", toWell / kUnitsPerCm,
                 nearGun ? std::format(", {:.1f} from the gun's box (sGateNearGun)", toNear / kUnitsPerCm) : std::string(), player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
             else if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, chambered {}, {} waiting for the {} (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.chambered, g_gun.waiting, g_boltFed ? "bolt" : g_pump ? "pump" : "lever", g_capacity, carriedNow());
@@ -3215,7 +3216,7 @@ namespace ngvr::reload
             // [Reload] bWorkPump: a gun on sPumpWeapons, its gate (sPumpGateNode), the round its own reload shows (sPumpRoundNode) and its bolt,
             // which carries the forend: the SPAS-12's Pump_Mesh and the China Lake's and Holorifle's pump are on WeaponBolt, which the game's
             // own pump draws 5.87 and 6.68 units straight back (pmp0, pmp3, pmp4). No lever: the off hand draws the forend.
-            if (!parts.complete && !parts.breech && s.reloadWorkPump && !ammoListed && OnKeys(s.reloadPumpWeapons, key)) {
+            if (!parts.complete && !parts.breech && s.reloadWorkPump && s.twoHand && !ammoListed && OnKeys(s.reloadPumpWeapons, key)) {
                 const RE::BSFixedString gateName{ s.reloadPumpGateNode.c_str() }, roundName{ s.reloadPumpRoundNode.c_str() };
                 auto* const gate = a_held->GetObjectByName(gateName);
                 auto* const round = a_held->GetObjectByName(roundName);
@@ -3948,18 +3949,13 @@ namespace ngvr::reload
                 }
             }
             // bWorkPump: the round in the hand is shown though the game hid it as the gun fired: the China Lake's grenade is culled from the
-            // shot until the game's own reload state ends, half a second after the hand took it (run pne1). Hidden again if it leaves the
-            // hand without going in.
-            static std::uint32_t s_insertsThen = 0;
+            // shot until the game's own reload state ends, half a second after the hand took it (run pne1). Left shown after: the game
+            // shows it itself at that end, whether or not the round goes in.
             if (s_pump && wanted.magazine == Shown::kHeld && s_round->GetAppCulled()) {
                 s_round->SetAppCulled(false);
-                if (!s_pumpShown) s_insertsThen = wanted.inserts;
+                if (s.reloadLog && !s_pumpShown) REX::INFO("reload: the round in the hand, '{}', hidden since the gun fired: shown ([Reload] bWorkPump)", s_round->name.c_str());
                 s_pumpShown = true;
-                if (s.reloadLog) REX::INFO("reload: the round in the hand, '{}', hidden since the gun fired: shown ([Reload] bWorkPump)", s_round->name.c_str());
-            } else if (s_pumpShown && wanted.magazine != Shown::kHeld) {
-                s_pumpShown = false;
-                if (s_pump && wanted.inserts == s_insertsThen) s_round->SetAppCulled(true);
-            }
+            } else if (wanted.magazine != Shown::kHeld) s_pumpShown = false;
             if (wanted.magazine == Shown::kInPlace || wanted.magazine == Shown::kHidden) {
                 if (s_magazineMoved) {
                     s_magazineMoved = false;
