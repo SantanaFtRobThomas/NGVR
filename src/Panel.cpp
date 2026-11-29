@@ -25,7 +25,9 @@
 
 #include "Scaleform/G/GFx_Viewport.h"
 
+#include <chrono>
 #include <deque>
+#include <mutex>
 #include <d3d11.h>
 #undef ERROR
 
@@ -33,6 +35,25 @@ namespace ngvr::panel
 {
     namespace
     {
+        // ---- [UI] bSmallPanelFits: what of a menu shows, from the UI thread ------------------------------------------------
+        struct MenuShown
+        {
+            std::string menu;
+            float part[4]{};
+            std::chrono::steady_clock::time_point at{};
+        };
+        std::mutex g_menuShowsMutex;
+        MenuShown  g_menuShows;
+
+        // Read in the last half second: the UI thread notes it each frame the menu's up.
+        bool MenuShows(std::string_view a_menu, float a_out[4])
+        {
+            std::scoped_lock l(g_menuShowsMutex);
+            if (g_menuShows.menu != a_menu || std::chrono::steady_clock::now() - g_menuShows.at > std::chrono::milliseconds(500)) return false;
+            std::copy(std::begin(g_menuShows.part), std::end(g_menuShows.part), a_out);
+            return true;
+        }
+
         // ---- Mouse events through the window -------------------------------------------------------------------------
         // The game takes the cursor's position from WM_MOUSEMOVE's lParam (re/text.asm 0x140c3aa16 -> 0x141675590, the mouse
         // device's +0x7c/+0x80) and the buttons and wheel from WM_INPUT by GetRawInputData (0x140c3a945 -> 0x1416754d0, which
@@ -953,11 +974,15 @@ namespace ngvr::panel
                 part = { f[0], f[1], std::min(1.0f, f[0] + f[2]), std::min(1.0f, f[1] + f[3]) };
                 which = "the console's part alone ([UI] bConsoleSmallPanel)";
             }
-            // [UI] sSmallPanelMenus: the same for other menus, each with its part of the screen.
+            // [UI] sSmallPanelMenus: the same for other menus, each with its part of the screen. bSmallPanelFits: grown to hold what of
+            // the menu shows as last read, with fSmallPanelFitMargin round it.
             if (float p[4]; which.empty() && a_up && !g_screen.tex && !s.smallPanelMenus.empty() &&
                 ui::SmallPanelPart(s.smallPanelMenus, MenusUp(), s.worldMenus, s.panelOnlyForInput, p, which)) {
                 part = { p[0], p[1], p[2], p[3] };
-                which = std::format("{}'s part alone ([UI] sSmallPanelMenus)", which);
+                float shows[4];
+                const bool grown = s.smallPanelFits && MenuShows(which, shows) && ui::GrowPart(p, shows, s.smallPanelFitMargin);
+                if (grown) part = { p[0], p[1], p[2], p[3] };
+                which = std::format("{}'s part alone ([UI] sSmallPanelMenus{})", which, grown ? std::format(", grown to hold what of it shows, u {:.2f}..{:.2f} v {:.2f}..{:.2f}: bSmallPanelFits", shows[0], shows[2], shows[1], shows[3]) : "");
             }
             const bool cropped = part.u0 != 0 || part.v0 != 0 || part.u1 != 1 || part.v1 != 1;
             static std::string s_said;
@@ -1460,6 +1485,14 @@ namespace ngvr::panel
     }
 
     bool InPowerArmor() { return g_inArmor; }
+
+    void NoteMenuShows(std::string_view a_menu, const float a_part[4])
+    {
+        std::scoped_lock l(g_menuShowsMutex);
+        g_menuShows.menu = a_menu;
+        std::copy(a_part, a_part + 4, g_menuShows.part);
+        g_menuShows.at = std::chrono::steady_clock::now();
+    }
 
     const float* HudShows() { return GetSettings().powerArmorColour && InPowerArmor() ? PowerArmorColour() : HudColour(); }
 

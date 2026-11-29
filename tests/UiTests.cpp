@@ -388,5 +388,24 @@ int main()
         CHECK(ui::GrowToDegrees(0.0f, 3.0f, 16.0f) == 1.0f);
         CHECK(ui::GrowToDegrees(0.4f, 0.0f, 16.0f) == 1.0f);
     }
+    {
+        // [UI] bSmallPanelFits: the user's MessageBoxMenu@WorkshopMenu part, u 0.27..0.73 v 0.35..0.67, and the workshop tutorial's box
+        // measured at u 0.29..0.71 v 0.20..0.82 (tuf2): it grows up and down to hold the box with the margin, and keeps its sides.
+        float part[4]{ 0.27f, 0.35f, 0.73f, 0.67f };
+        const float shows[4]{ 0.29f, 0.20f, 0.71f, 0.82f };
+        CHECK(ui::GrowPart(part, shows, 0.01f));
+        CHECK(Near(part[0], 0.27f) && Near(part[1], 0.19f) && Near(part[2], 0.73f) && Near(part[3], 0.83f));
+        // Already holding it: unchanged.
+        CHECK(!ui::GrowPart(part, shows, 0.01f));
+        // Never past the screen's edges.
+        float edge[4]{ 0.1f, 0.1f, 0.9f, 0.9f };
+        const float wide[4]{ 0.0f, 0.05f, 1.0f, 0.95f };
+        CHECK(ui::GrowPart(edge, wide, 0.02f));
+        CHECK(edge[0] == 0.0f && edge[2] == 1.0f && Near(edge[1], 0.03f) && Near(edge[3], 0.97f));
+        // Nothing measured (an empty box) changes nothing.
+        float same[4]{ 0.3f, 0.3f, 0.7f, 0.7f };
+        const float none[4]{ 0, 0, 0, 0 };
+        CHECK(!ui::GrowPart(same, none, 0.01f) && same[0] == 0.3f && same[3] == 0.7f);
+    }
     return 0;
 }

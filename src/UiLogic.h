@@ -194,6 +194,17 @@ namespace ngvr::ui
         return false;
     }
 
+    // [UI] bSmallPanelFits: a_part (u0 v0 u1 v1) grown to hold a_shows with a_margin round it, clamped to the screen; whether it grew.
+    inline bool GrowPart(float a_part[4], const float a_shows[4], float a_margin)
+    {
+        if (!(a_shows[2] > a_shows[0]) || !(a_shows[3] > a_shows[1])) return false;
+        const float want[4]{ std::clamp(std::min(a_part[0], a_shows[0] - a_margin), 0.0f, 1.0f), std::clamp(std::min(a_part[1], a_shows[1] - a_margin), 0.0f, 1.0f),
+            std::clamp(std::max(a_part[2], a_shows[2] + a_margin), 0.0f, 1.0f), std::clamp(std::max(a_part[3], a_shows[3] + a_margin), 0.0f, 1.0f) };
+        const bool grew = want[0] < a_part[0] || want[1] < a_part[1] || want[2] > a_part[2] || want[3] > a_part[3];
+        std::copy(std::begin(want), std::end(want), a_part);
+        return grew;
+    }
+
     // ---- The panel in the room ---------------------------------------------------------------------------------------
     // Tracking space: x right, y up, -z forward, metres. Seen from its front, right and up are the panel's own axes.
     struct PanelPose

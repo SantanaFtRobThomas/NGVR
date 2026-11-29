@@ -1222,6 +1222,8 @@ namespace ngvr
             s.consoleAnyShade = r.getBool("UI", "bConsoleAnyShade", s.consoleAnyShade);
             s.consoleSmallPanel = r.getBool("UI", "bConsoleSmallPanel", s.consoleSmallPanel);
             s.smallPanelMenus = r.getString("UI", "sSmallPanelMenus", s.smallPanelMenus);
+            s.smallPanelFits = r.getBool("UI", "bSmallPanelFits", s.smallPanelFits);
+            s.smallPanelFitMargin = std::clamp(r.getFloat("UI", "fSmallPanelFitMargin", s.smallPanelFitMargin), 0.0f, 0.2f);
             floatsInto(r.getString("Scope", "sNightVisionLook", "0,2.5,1.1,0.8,0.3,1,0.3"), s.scopeNightVisionLook, 7);
             s.freshLayers = r.getBool("UI", "bFreshLayers", s.freshLayers);
             s.menuTurns = r.getBool("UI", "bMenuTurns", s.menuTurns);

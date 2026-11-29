@@ -8,6 +8,8 @@
 // the runtime's name for them by default) with sMarks over it: a pad glyph, or a word in the hint's own font where the pad has none.
 #include "Prompts.h"
 #include "Forever.h"
+#include "Panel.h"
+#include "Scaleform/G/GFx_Viewport.h"
 #include "MenuRef.h"
 #include "Actions.h"
 #include "Input.h"
@@ -831,6 +833,49 @@ namespace ngvr::prompts
             }
         }
 
+        // [UI] bSmallPanelFits: the box round what of a display object shows, in a_space's units: its children's that show, four levels
+        // down, as getBounds counts hidden ones too. A part that covers the whole visible stage (a dimmed backdrop) is gone into instead.
+        bool ShowsOf(GV& a_v, GV& a_space, const double (&a_stage)[4], double (&a_box)[4], int a_depth = 0)
+        {
+            GV visible, alpha;
+            a_v.GetMember("visible", &visible);
+            a_v.GetMember("alpha", &alpha);
+            if ((visible.IsBoolean() && !visible.GetBoolean()) || (!alpha.IsUndefined() && Num(alpha) <= 0.01)) return false;
+            double b[4];
+            if (!Bounds(a_v, a_space, b) || !(b[2] > 0) || !(b[3] > 0)) return false;
+            const bool covers = b[2] >= 0.9 * a_stage[2] && b[3] >= 0.9 * a_stage[3];
+            const int n = a_depth < 4 ? ChildCount(a_v) : 0;
+            if (n <= 0) {
+                if (covers) return false;
+                a_box[0] = b[0], a_box[1] = b[1], a_box[2] = b[0] + b[2], a_box[3] = b[1] + b[3];
+                return true;
+            }
+            bool any = false;
+            for (int i = 0; i < n && i < 64; ++i) {
+                GV child;
+                double c[4];
+                if (!ChildAt(a_v, i, child) || !ShowsOf(child, a_space, a_stage, c, a_depth + 1)) continue;
+                if (!any) std::copy(std::begin(c), std::end(c), a_box);
+                else a_box[0] = std::min(a_box[0], c[0]), a_box[1] = std::min(a_box[1], c[1]), a_box[2] = std::max(a_box[2], c[2]), a_box[3] = std::max(a_box[3], c[3]);
+                any = true;
+            }
+            return any;
+        }
+
+        void NoteShows(Scaleform::GFx::Movie* a_movie, GV& a_root, const std::string& a_name)
+        {
+            Scaleform::GFx::Viewport vp;
+            a_movie->GetViewport(&vp);
+            const auto vis = a_movie->GetVisibleFrameRect();
+            const double stage[4]{ vis.x1, vis.y1, vis.x2 - vis.x1, vis.y2 - vis.y1 };
+            double box[4];
+            if (!(stage[2] > 0) || !(stage[3] > 0) || vp.bufferWidth <= 0 || vp.bufferHeight <= 0 || !ShowsOf(a_root, a_root, stage, box)) return;
+            const double sx = vp.width / stage[2], sy = vp.height / stage[3];
+            const float part[4]{ static_cast<float>((vp.left + (box[0] - stage[0]) * sx) / vp.bufferWidth), static_cast<float>((vp.top + (box[1] - stage[1]) * sy) / vp.bufferHeight),
+                static_cast<float>((vp.left + (box[2] - stage[0]) * sx) / vp.bufferWidth), static_cast<float>((vp.top + (box[3] - stage[1]) * sy) / vp.bufferHeight) };
+            panel::NoteMenuShows(a_name, part);
+        }
+
         void Tick()
         {
             const auto& s = GetSettings();
@@ -895,6 +940,7 @@ namespace ngvr::prompts
                 if (name == "LooksMenu") { FixLooks(root, s); looks = true; }
                 if (name == "PromptMenu") FixPromptMessage(root, s);
                 if (name == "MessageBoxMenu") FixLockBox(root, s);
+                if (s.smallPanelFits && name == "MessageBoxMenu") NoteShows(movie, root, name);
                 kept[name] = std::move(hints);
             }
             g_menus = std::move(kept);

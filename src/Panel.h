@@ -53,6 +53,10 @@ namespace ngvr::panel
     // The colour the HUD's own elements show in now: in power armor with [UI] bPowerArmorColour, the power armor's (its HUD and its
     // Pip-Boy were amber, runs pac1 and pac2); otherwise HudColour.
     const float* HudShows();
+    // [UI] bSmallPanelFits: what of a_menu shows, as fractions of the screen (u0 v0 u1 v1), from the UI thread as it's read, so
+    // sSmallPanelMenus' part for it can grow to hold it (the workshop's tutorial box was cut at the top, the user's play test of 29
+    // November). Any thread.
+    void NoteMenuShows(std::string_view a_menu, const float a_part[4]);
     // The power armor's colour, the Pip-Boy settings fPAEffectColorR, G and B, which the game's HUD takes in power armor; 0 to 1, alpha 1.
     const float* PowerArmorColour();
     // On the UI thread: the player is in power armor. Its HUD menu alone doesn't say: the game leaves PowerArmorHUDMenu open after
