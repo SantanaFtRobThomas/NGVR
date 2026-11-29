@@ -92,8 +92,9 @@ extern "C" {
         int (*PlayerListHas)(const char* a_section, const char* a_key, const char* a_weapon);
 
         // ---- Added in version 1 on 30 November 2026: check NGVR_API_HAS(api, AddAmmoSwitcher) before calling these. ----
-        // NGVR calls the callbacks below on the game's main thread (F4SE's tasks), and the calls after them are for that thread too:
-        // from those callbacks, or a task of the patch's own.
+        // NGVR asks the options and actions callbacks on the game's main thread, and calls choose and act from F4SE's task queue
+        // (AddTask), as NGVR's own inventory changes are made; its tasks ran on another thread than the main one in NGVR's logs. The calls after them are for those
+        // two: from the callbacks, or a task of the patch's own. A patch's data shared between them is its own to guard.
 
         // An ammo switcher for the quick menu's Ammo section: asked for the gun in hand's kinds as the section opens, and told the one
         // chosen. A patch's switcher is tried before those [Quick] sAmmoSwitchers names, unless that names the patch, which puts it

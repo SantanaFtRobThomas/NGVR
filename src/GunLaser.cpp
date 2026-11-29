@@ -28,7 +28,7 @@ namespace ngvr::laser
         using gunpalette::LaserMod;
 
         // Every weapon mod with "laser" in its name, by its attach point; only the points with an off one and an on one are switches.
-        // Read once, the first time it's asked, on the game's thread.
+        // Read once, the first time it's asked.
         std::map<const RE::BGSKeyword*, std::vector<LaserMod>> g_byPoint;
         bool g_read = false;
         // The on mod each gun's slot had when it was switched off, to go back to: (gun form, attach point) to mod.
@@ -86,8 +86,12 @@ namespace ngvr::laser
             return a_mod ? RE::detail::BGSKeywordGetTypedKeywordByIndex(RE::KeywordType::kAttachPoint, a_mod->attachPoint.keywordIndex) : nullptr;
         }
 
+        // Asked from the game's main thread (the actions) and F4SE's task threads (the act): the first read is behind a lock, and
+        // g_byPoint isn't changed after it.
+        std::mutex g_readMutex;
         void Read()
         {
+            std::scoped_lock lock(g_readMutex);
             if (g_read) return;
             auto* const handler = RE::TESDataHandler::GetSingleton();
             if (!handler) return;
@@ -166,7 +170,9 @@ namespace ngvr::laser
                 if (IsOffName(s.now.name) != toOn) continue;
                 const auto key = std::pair{ a_gun, s.point };
                 const auto remembered = g_wasOn.contains(key) ? g_wasOn[key] : 0;
-                const auto to = gunpalette::LaserSwitchTo(s.now, g_byPoint[s.point], remembered);
+                const auto point = g_byPoint.find(s.point);
+                if (point == g_byPoint.end()) continue;
+                const auto to = gunpalette::LaserSwitchTo(s.now, point->second, remembered);
                 auto* const mod = RE::TESForm::GetFormByID<Mod>(to);
                 if (!mod) {
                     said += std::format("{}'{}': nothing to switch to", said.empty() ? "" : "; ", s.now.name);
@@ -182,7 +188,9 @@ namespace ngvr::laser
 
     bool OwnSightOn(RE::PlayerCharacter* a_player)
     {
-        if (!g_anyOwnOff || !GetSettings().gunPaletteLaserSight) return true;
+        // With the stick menu or its sight switch off there's no way to turn a gun's beam back on: none is kept off then.
+        const auto& s = GetSettings();
+        if (!g_anyOwnOff || !s.gunPaletteLaserSight || !s.gunPaletteStickMenu) return true;
         static std::uint32_t s_gun = 0, s_serial = 0;
         static bool s_on = true;
         const auto* gun = equipped::InHand(a_player).form;

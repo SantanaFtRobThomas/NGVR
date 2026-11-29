@@ -20,6 +20,7 @@
 #include <array>
 #include <cstring>
 #include <format>
+#include <mutex>
 #include <set>
 #include <string>
 #include <vector>
@@ -44,7 +45,7 @@ namespace
 
     using Mod = RE::BGSMod::Attachment::Mod;
 
-    // Loads' lists as the game has them, read once on the game's thread the first time NGVR asks.
+    // Loads' lists as the game has them, read once the first time NGVR asks.
     struct Calibre
     {
         std::vector<std::size_t> kinds;   // indexes into Lists' ammo, mods and keywords
@@ -83,8 +84,13 @@ namespace
         return out;
     }
 
+    // NGVR asks for the options and actions on the game's main thread and hands the choose and the act to F4SE's tasks, which run on
+    // the game's worker threads: the first read is behind a lock, and the lists aren't changed after it.
+    std::mutex g_readMutex;
+
     const Lists& Read()
     {
+        std::scoped_lock lock(g_readMutex);
         auto& l = g_lists;
         if (l.read) return l;
         l.read = true;

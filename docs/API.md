@@ -24,8 +24,9 @@ call works too: NGVR reads its settings again at once, from memory, keeping any 
 | `GunInHand()`, `GunAmmoInHand()`, `GunHasKeyword(keyword)`, `GunModsInHand(out, max)` | The gun drawn: its form id, the ammo it fires as its mods make it, whether its instance has a keyword (or one of a form list's), and the mods on its equipped copy. | |
 | `ChangeGunMod(mod, attach, said, size)` | Attaches a weapon mod to (or takes it off) the equipped copy of the gun in hand, however many copies are carried, and equips that copy again as the game's own attach does. | |
 
-The last seven were added to version 1 on 30 November 2026 (23fe3f5): check `NGVR_API_HAS(api, AddAmmoSwitcher)` first. NGVR calls
-the callbacks on the game's main thread (F4SE tasks); the gun calls are for that thread too.
+The last seven were added to version 1 on 30 November 2026 (23fe3f5): check `NGVR_API_HAS(api, AddAmmoSwitcher)` first. NGVR asks
+the options and actions on the game's main thread and calls choose and act from F4SE's task queue, which ran on another thread in
+NGVR's logs; the gun calls are for those two. Data a patch shares between them is its own to guard.
 
 The lists a patch may add to (`src/ApiLogic.h` kListKeys):
 
