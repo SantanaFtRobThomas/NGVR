@@ -1778,12 +1778,16 @@ namespace ngvr::grab
         }
 
         // [Grab] bSmashGlass: whether a reference smashes, by its base's model (sSmashModels, sSmashNotModels). Not a persistent one
-        // (its record's flag 0x400), which a quest or a script may still want.
+        // (its record's flag 0x400), which a quest or a script may still want, nor gear: clothes and armour (the eyeglasses' models are
+        // GlassesGO.nif), weapons, ammo (the Thirst Zapper's Nuka-Cola bottles), books (the bottled messages) and keys.
         bool Smashes(RE::TESObjectREFR* a_ref)
         {
             const auto& s = GetSettings();
             if (!a_ref || (a_ref->GetFormFlags() & 0x400) != 0) return false;
             auto* const base = a_ref->GetObjectReference();
+            using F = RE::ENUM_FORM_ID;
+            if (const auto type = base ? base->GetFormType() : F::kNONE; type == F::kARMO || type == F::kWEAP || type == F::kAMMO || type == F::kBOOK || type == F::kKEYM)
+                return false;
             auto* const model = base ? base->As<RE::TESModel>() : nullptr;
             const char* const path = model ? model->GetModel() : nullptr;
             return path && SmashesByModel(path, s.grabSmashModels, s.grabSmashNotModels);
