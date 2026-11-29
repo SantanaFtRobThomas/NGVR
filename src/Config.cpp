@@ -1162,7 +1162,10 @@ namespace ngvr
                 piece.cutsWhenCovered = r.getBool(section, "bCutsWhenCovered", name == "Notifications" || piece.rest);
                 // The level-up prompt's panel sits inside the notifications' box: a long notice ran under it, its end cut with the prompt
                 // (the user's play test of 26 November, item 1; lvR1). Moved down the stage, below that box and above the subtitles.
-                floatsInto(r.getString(section, "sStageMove", name == "Prompt" ? "0,400" : "0,0"), piece.stageMove, 2);
+                // The feed's first line sits at the top of the stage, under the workshop's stats bar (0 to 73): its piece and the bar's
+                // each left the other's boxes out, and a line in workshop mode came out as a strip of letters (the user's play test of 29
+                // November, F10 15:14:28; wsx1: the feed's box (69 36 442 53)). 48 units down clears the bar.
+                floatsInto(r.getString(section, "sStageMove", name == "Prompt" ? "0,400" : name == "Notifications" ? "0,48" : "0,0"), piece.stageMove, 2);
                 // FallUI draws the prompt's text a second time, as its shadow, in a sprite of its own beside the panel. It stayed where
                 // the panel had been when sStageMove moved it, on the overlay, fixed to the headset (the play test of 27 November; lvG1);
                 // moved with the panel, its sprite went but what it draws didn't (lvG2). So it's hidden while the panel's moved.
