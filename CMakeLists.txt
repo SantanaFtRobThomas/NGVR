@@ -82,6 +82,14 @@ target_compile_options(NGVR-WeaponMods PRIVATE /W4 /WX)
 target_compile_definitions(NGVR-WeaponMods PRIVATE NGVR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NGVR_VERSION_MINOR=${PROJECT_VERSION_MINOR} NGVR_VERSION_PATCH=${PROJECT_VERSION_PATCH} NGVR_VERSION_STRING="${PROJECT_VERSION}")
 set_target_properties(NGVR-WeaponMods PROPERTIES PREFIX "" OUTPUT_NAME NGVR-WeaponMods)
 
+# ---- NGVR-LoadsOfAmmo.dll: the compatibility patch for Loads of Ammo, through NGVR's API ----
+add_library(NGVR-LoadsOfAmmo SHARED patches/LoadsOfAmmo/main.cpp)
+target_include_directories(NGVR-LoadsOfAmmo PRIVATE api)
+target_link_libraries(NGVR-LoadsOfAmmo PRIVATE commonlibf4)
+target_compile_options(NGVR-LoadsOfAmmo PRIVATE /W4 /WX)
+target_compile_definitions(NGVR-LoadsOfAmmo PRIVATE NGVR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NGVR_VERSION_MINOR=${PROJECT_VERSION_MINOR} NGVR_VERSION_PATCH=${PROJECT_VERSION_PATCH} NGVR_VERSION_STRING="${PROJECT_VERSION}")
+set_target_properties(NGVR-LoadsOfAmmo PROPERTIES PREFIX "" OUTPUT_NAME NGVR-LoadsOfAmmo)
+
 # ---- Tests: pure logic headers, Windows executables run under Wine by ctest ----
 enable_testing()
 file(GLOB NGVR_TESTS CONFIGURE_DEPENDS tests/*Tests.cpp)
