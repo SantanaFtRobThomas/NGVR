@@ -616,6 +616,36 @@ namespace ngvr::weapontest
             return out;
         }
 
+        // A built copy whose ammo changes after it's built, as the game equips it: the new kind topped up as the build topped up its own,
+        // within 20 s. The user's weapon test of 30 November, 18:22: the Remington read .308 as it was built and New Calibers' 0C000808
+        // eight seconds later, none of it carried: "I can't load this gun". Main thread.
+        struct BuiltAmmo
+        {
+            std::uint32_t     gun = 0;
+            RE::TESAmmo*      ammo = nullptr;
+            int               topUp = 0;
+            Clock::time_point until{};
+        };
+        BuiltAmmo g_builtAmmo;
+        void TopUpChangedAmmo(RE::PlayerCharacter* a_player)
+        {
+            if (!g_builtAmmo.gun) return;
+            if (Clock::now() > g_builtAmmo.until) {
+                g_builtAmmo = {};
+                return;
+            }
+            const auto held = equipped::First(a_player);
+            if (!held || held.form->GetFormID() != g_builtAmmo.gun) return;
+            auto* const now = held.instance && held.instance->ammo ? held.instance->ammo : held.form->weaponData.ammo;
+            if (!now || now == g_builtAmmo.ammo) return;
+            const int have = static_cast<int>(a_player->GetInventoryObjectCount(now));
+            const int given = std::max(g_builtAmmo.topUp - have, 0);
+            if (given > 0) a_player->AddObjectToContainer(now, nullptr, given, nullptr, RE::ITEM_REMOVE_REASON::kNone);
+            REX::INFO("weapon test: the built copy of {:08X} now fires {:08X}, not {:08X} as it was built: {} given ({} carried)", g_builtAmmo.gun, now->GetFormID(),
+                g_builtAmmo.ammo ? g_builtAmmo.ammo->GetFormID() : 0, given, have);
+            g_builtAmmo.ammo = now;
+        }
+
         // The held gun's ammo and how many are carried, and the other kinds it can be given, for the desktop tool. Main thread.
         void CountAmmo()
         {
@@ -623,6 +653,7 @@ namespace ngvr::weapontest
             int carried = -1;
             std::vector<L::DeskAmmoKind> kinds;
             if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
+                TopUpChangedAmmo(player);
                 const auto all = AmmoKinds(player);
                 for (std::size_t i = 0; i < all.size(); ++i) {
                     const int n = static_cast<int>(player->GetInventoryObjectCount(all[i]));
@@ -834,6 +865,7 @@ namespace ngvr::weapontest
                     player->AddObjectToContainer(ammo, nullptr, given, nullptr, RE::ITEM_REMOVE_REASON::kNone);
                 }
             }
+            g_builtAmmo = { gun->GetFormID(), ammo, std::max(topUp, 0), Clock::now() + std::chrono::seconds(20) };
             // And whatever an earlier copy held as it was put away isn't this one's ([Reload] bKeepCount): it comes as the game loads it.
             reload::ForgetKept(gun->GetFormID());
             const bool wasDrawn = player->GetWeaponMagicDrawn();
