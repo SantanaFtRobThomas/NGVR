@@ -16,6 +16,7 @@
 #include "Aggression.h"
 #include "PlayerSize.h"
 #include "HeldWalk.h"
+#include "GetUp.h"
 #include "Physics.h"
 #include "CallSite.h"
 #include "TreeGuard.h"
@@ -879,6 +880,7 @@ namespace ngvr
             slowwork::Run("softbody::Update", [] { softbody::Update(); });
             slowwork::Run("aggression::Update", [] { aggression::Update(); });
             slowwork::Run("heldwalk::Update", [] { heldwalk::Update(); });
+            slowwork::Run("getup::Update", [] { getup::Update(); });
             slowwork::Run("playersize::Update", [] { playersize::Update(); });
             slowwork::Run("workshop::Update", [] { workshop::Update(); });
             slowwork::Run("questmarkers::Update", [] { questmarkers::Update(); });

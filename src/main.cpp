@@ -33,6 +33,7 @@
 #include "SoftBody.h"
 #include "Aggression.h"
 #include "HeldWalk.h"
+#include "GetUp.h"
 #include "Grab.h"
 #include "GunLaser.h"
 #include "Reload.h"
@@ -481,6 +482,7 @@ namespace
             ngvr::softbody::OnLoadStarting();
             ngvr::aggression::OnLoadStarting();
             ngvr::heldwalk::OnLoadStarting();
+            ngvr::getup::OnLoadStarting();
             break;
         case F4SE::MessagingInterface::kPostLoadGame:
             REX::INFO("message: PostLoadGame");

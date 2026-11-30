@@ -408,6 +408,7 @@ namespace ngvr
         float       touchReachUnits = 30.0f;         // fTouchReachUnits: that near one of its ragdoll's bodies
         float       touchSeconds = 1.0f;             // fTouchSeconds: and solid this long after
         float       touchStiffness = 0.6f;           // fTouchStiffness: how hard it's pulled back to its animation meanwhile, 1 as animated
+        bool        getUpOnGround = true;      // [Melee] bGetUpOnGround
         bool        meleeLog = false;
         bool        physicsLog = false;
         float       physicsPlayerRadius = 0;             // [Physics] fPlayerRadiusUnits: the player's controller's reach, 0 = the game's
