@@ -1190,6 +1190,27 @@ int main() {
             CHECK(std::fabs(d - 30) < 0.01f);
         }
     }
+    {   // A queued mod (QueueGunMod): at once for the game's own reload, at empty for a gun loaded a round at a time, with the magazine
+        // out and in no hand for a magazine gun; and the gun kept through it as it was, with its magazine out and its round chambered.
+        CHECK(ModWaitsFor(false, true) == ModWaits::Now && ModWaitsFor(false, false) == ModWaits::Now);
+        CHECK(ModWaitsFor(true, true) == ModWaits::Empty && ModWaitsFor(true, false) == ModWaits::MagazineOut);
+        CHECK(QueuedModCanBeMade(ModWaits::Now, Phase::In, false, 12));
+        CHECK(!QueuedModCanBeMade(ModWaits::Empty, Phase::In, false, 1) && QueuedModCanBeMade(ModWaits::Empty, Phase::In, false, 0));
+        CHECK(!QueuedModCanBeMade(ModWaits::MagazineOut, Phase::In, false, 0));
+        CHECK(!QueuedModCanBeMade(ModWaits::MagazineOut, Phase::Held, false, 1));    // the magazine in the hand
+        CHECK(!QueuedModCanBeMade(ModWaits::MagazineOut, Phase::Loose, false, 1));   // freed, held by the eject button
+        CHECK(!QueuedModCanBeMade(ModWaits::MagazineOut, Phase::Out, true, 1));      // still sliding out of the well
+        CHECK(QueuedModCanBeMade(ModWaits::MagazineOut, Phase::Out, false, 1));
+        Gun g; Frame f = base(7);
+        Update(g, f);
+        f.eject = true;
+        Update(g, f);
+        f = base(1);   // the game's count, set by the eject
+        Update(g, f);
+        CHECK(g.phase == Phase::Out && g.chambered && g.last == 1);
+        Gun back;
+        CHECK(Restore(back, Keep(g), 12, 30) == 1 && back.phase == Phase::Out && back.chambered && !back.locked);
+    }
     std::puts("logic tests passed");
     return 0;
 }

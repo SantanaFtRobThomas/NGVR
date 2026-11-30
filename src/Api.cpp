@@ -9,6 +9,7 @@
 #include "GunMods.h"
 #include "GunPalette.h"
 #include "Quick.h"
+#include "Reload.h"
 
 #include "../api/NGVR_API.h"
 
@@ -234,6 +235,38 @@ namespace ngvr::api
             return result.done ? 1 : 0;
         }
 
+        int QueueGunMod(std::uint32_t a_mod, int a_attach, char* a_said, std::uint32_t a_saidSize)
+        {
+            const auto& s = GetSettings();
+            const auto gun = GunNow();
+            if (!gun) {
+                Say("no gun drawn", a_said, a_saidSize);
+                return 0;
+            }
+            auto* const form = a_mod ? RE::TESForm::GetFormByID(a_mod) : nullptr;
+            auto* const mod = form ? form->As<RE::BGSMod::Attachment::Mod>() : nullptr;
+            if (a_mod && !mod) {
+                Say(std::format("{:08X} isn't a weapon mod", a_mod), a_said, a_saidSize);
+                return 0;
+            }
+            // With the hand reload off, or [Reload] bQueuedModsWait=0, made now, as ChangeGunMod makes it.
+            if (mod && (!s.reloadEnabled || !s.reloadQueuedModsWait)) {
+                const auto result = gunmods::Change(mod, a_attach != 0);
+                Say(result.why, a_said, a_saidSize);
+                return result.done ? 2 : 0;
+            }
+            std::string said;
+            const int done = reload::QueueGunMod(gun.form->GetFormID(), a_mod, a_attach != 0, said);
+            Say(said, a_said, a_saidSize);
+            return done;
+        }
+
+        std::uint32_t QueuedGunMod()
+        {
+            const auto gun = GunNow();
+            return gun ? reload::QueuedGunMod(gun.form->GetFormID()) : 0;
+        }
+
         const NGVRApi g_api{
             NGVR_API_VERSION,
             static_cast<std::uint32_t>(sizeof(NGVRApi)),
@@ -248,6 +281,8 @@ namespace ngvr::api
             &GunHasKeyword,
             &GunModsInHand,
             &ChangeGunMod,
+            &QueueGunMod,
+            &QueuedGunMod,
         };
     }
 

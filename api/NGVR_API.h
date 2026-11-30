@@ -124,6 +124,18 @@ extern "C" {
         // many copies are carried, and equips that copy again as the game does after its own attach, so its ammo, magazine and scope
         // follow. A mod on the same attach point is replaced. Returns 1 done, 0 not (with a_said, a_saidSize bytes, saying why).
         int (*ChangeGunMod)(std::uint32_t a_mod, int a_attach, char* a_said, std::uint32_t a_saidSize);
+
+        // ---- Added in version 1 on 30 November 2026, evening: check NGVR_API_HAS(api, QueueGunMod) before calling these. ----
+        // As ChangeGunMod, but made as the gun in hand's load allows, so the rounds in it fire as the kind they are ([Reload]
+        // bQueuedModsWait): on a magazine gun once its magazine's out of it and in neither hand (stowed or dropped), so the next
+        // magazine drawn is of the new kind; on a gun loaded a round at a time (a gate, a breech, a crank) once it's empty; on a gun the
+        // game reloads itself, or with NGVR's hand reload or that setting off, at once. The gun keeps its load through the change's
+        // re-equip: a magazine gun stays with its magazine out and its round chambered if it had one (a gun holds one kind, so that
+        // round is the new kind then, the old one back in the inventory). One change waits per kind of gun, a later call replacing it;
+        // a_mod 0 takes it back. Returns 2 made now, 1 queued or taken back (a_said, a_saidSize bytes, says when it'll be made), 0 not.
+        int (*QueueGunMod)(std::uint32_t a_mod, int a_attach, char* a_said, std::uint32_t a_saidSize);
+        // The mod queued for the gun in hand (QueueGunMod) and not yet made: its form id, or 0.
+        std::uint32_t (*QueuedGunMod)();
     };
 
     // NGVR.dll's one export. Returns null when a_version is newer than this NGVR's.

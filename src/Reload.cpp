@@ -15,6 +15,7 @@
 #include "Camera.h"
 #include "EquippedWeapon.h"
 #include "Config.h"
+#include "GunMods.h"
 #include "Throw.h"
 #include "Grab.h"
 #include "Hands.h"
@@ -948,32 +949,192 @@ namespace ngvr::reload
             g_wanted = a_wanted;
         }
 
-        void KeepGun()
+        // What the gun in hand holds now, as it's kept as it's put away: false for a gun the game reloads itself, or one not yet known.
+        bool KeptNow(KeptGun& a_out)
         {
-            if (!GetSettings().reloadKeepCount || !g_manual || !g_serial) return;
+            if (!g_manual || !g_serial) return false;
+            KeptGun kept;
+            kept.ammo = g_ammo;
             if (g_crank) {
-                if (g_crankFor != g_serial) return;
-                KeptGun kept;
+                if (g_crankFor != g_serial) return false;
                 kept.kept.count = g_crankLast;
-                kept.ammo = g_ammo;
-                g_kept[g_form] = kept;
-                if (GetSettings().reloadLog) REX::INFO("reload: kept as it's put away: {} charged", kept.kept.count);
-                return;
-            }
-            if (g_breech) {
-                if (g_breechFor != g_serial) return;
-                KeptGun kept;
+            } else if (g_breech) {
+                if (g_breechFor != g_serial) return false;
                 kept.kept.count = g_breechLast;
-                kept.ammo = g_ammo;
                 kept.breechPhase = g_breechState.phase == BreechPhase::Closed ? BreechPhase::Closed : BreechPhase::Open;
                 kept.loadIn = g_loadIn;
                 kept.ejectPending = g_ejectPending;
                 kept.loadedAtClose = g_loadedAtClose;
-                g_kept[g_form] = kept;
-                if (GetSettings().reloadLog)
-                    REX::INFO("reload: kept as it's put away: {}, {} loaded, the load {}, closed with {}", kept.breechPhase == BreechPhase::Open ? "open" : "shut", kept.kept.count,
-                        kept.ejectPending ? "about to fall" : kept.loadIn ? "in" : "out", kept.loadedAtClose);
-            } else if (g_gun.weapon == g_serial) g_kept[g_form] = { Keep(g_gun), g_ammo };
+            } else if (g_gun.weapon == g_serial) kept.kept = Keep(g_gun);
+            else return false;
+            a_out = kept;
+            return true;
+        }
+
+        void KeepGun()
+        {
+            KeptGun kept;
+            if (!GetSettings().reloadKeepCount || !KeptNow(kept)) return;
+            g_kept[g_form] = kept;
+            if (!GetSettings().reloadLog) return;
+            if (g_crank) REX::INFO("reload: kept as it's put away: {} charged", kept.kept.count);
+            else if (g_breech)
+                REX::INFO("reload: kept as it's put away: {}, {} loaded, the load {}, closed with {}", kept.breechPhase == BreechPhase::Open ? "open" : "shut", kept.kept.count,
+                    kept.ejectPending ? "about to fall" : kept.loadIn ? "in" : "out", kept.loadedAtClose);
+        }
+
+        // The API's QueueGunMod (Loads of Ammo's ammo kinds): a weapon mod waiting for its gun's load, one per kind of gun; and the one
+        // sent to be made, with what the gun held, put back as the re-equip that makes it brings the gun back (the user's play test of
+        // 30 November, 8: "eject and stow the magazine, the next one drawn holds the new ammo"). Made at once, a mod change re-equips the
+        // gun and the game loads it full of the new kind, the magazine back in (b47p1: the 10mm's count 0 to 12 as it came back).
+        struct QueuedMod
+        {
+            std::uint32_t mod = 0;
+            bool          attach = true;
+        };
+        // A magazine dropped from the gun as the change is made: still drawn falling or lying where it fell, through the re-equip.
+        struct KeptFall
+        {
+            Fall          fall;
+            m::Mat3       turn, landFrom, landTo;
+            float         floor = 0;
+            std::uint32_t layer = 0;
+        };
+        struct SentMod
+        {
+            std::uint32_t form = 0, mod = 0;
+            bool          haveKept = false, failed = false;
+            KeptGun       kept;
+            KeptFall      fall;
+            float         age = 0;
+        };
+        std::mutex                                   g_queueMutex;
+        std::unordered_map<std::uint32_t, QueuedMod> g_queuedMods;   // by the gun's form; under g_queueMutex
+        SentMod                                      g_sentMod;      // under g_queueMutex
+        float                                        g_queueReadyFor = 0;   // the game thread's: how long the gun's been as its mod waits for
+        float                                        g_unmeasuredFor = 0;   // the game thread's: a gun drawn whose parts aren't measured
+        std::atomic<std::uint32_t>                   g_modWaitsGun{ 0 };    // the gun in hand's form and what its queued mod would wait for, for QueueGunMod's line
+        std::atomic<std::uint8_t>                    g_modWaitsNow{ 0 };
+        constexpr float                              kQueuedModStill = 0.4f;   // seconds the gun's been as its mod waits for before it's made
+        constexpr float                              kQueuedModSentSeconds = 3.0f;
+
+        const char* ModWaitsSaid(ModWaits a_waits)
+        {
+            switch (a_waits) {
+            case ModWaits::Empty: return "once it's empty";
+            case ModWaits::MagazineOut: return "once its magazine's out and stowed or dropped";
+            default: return "now";
+            }
+        }
+
+        // The game thread's: a_mod sent to be made on a_form, the gun in hand, from F4SE's task queue as NGVR's other mod changes are.
+        void SendQueuedMod(std::uint32_t a_form, QueuedMod a_mod, const KeptGun* a_kept, const char* a_why)
+        {
+            {
+                std::scoped_lock l(g_queueMutex);
+                g_queuedMods.erase(a_form);
+                if (a_kept) g_sentMod = { a_form, a_mod.mod, true, false, *a_kept, { g_fall, g_fallTurn, g_landFrom, g_landTo, g_dropFloor, g_dropLayer }, 0 };   // its load put back as it comes again (TakeSentKept)
+            }
+            if (GetSettings().reloadLog)
+                REX::INFO("reload: the queued mod {:08X} for {:08X} sent to be made: {}{}", a_mod.mod, a_form, a_why,
+                    a_kept ? std::format("; the gun kept as it is: {} loaded, magazine {}, chambered {}", a_kept->kept.count, a_kept->kept.phase == Phase::In ? "in" : "out",
+                                 a_kept->kept.chambered)
+                           : std::string());
+            auto* const task = F4SE::GetTaskInterface();
+            if (!task) {
+                std::scoped_lock l(g_queueMutex);
+                g_sentMod.failed = true;
+                return;
+            }
+            task->AddTask([a_form, a_mod] {
+                auto* const form = RE::TESForm::GetFormByID(a_mod.mod);
+                const auto result = gunmods::Change(form ? form->As<RE::BGSMod::Attachment::Mod>() : nullptr, a_mod.attach);
+                REX::INFO("reload: the queued mod {:08X} for {:08X} {}: {}", a_mod.mod, a_form, result.done ? "made" : "not made", result.why);
+                if (!result.done) {
+                    std::scoped_lock l(g_queueMutex);
+                    if (g_sentMod.form == a_form) g_sentMod.failed = true;
+                }
+            });
+        }
+
+        // The game thread's, each frame with a gun out and measured: a queued mod for it made once the gun's as it waits for.
+        void UpdateQueuedMod(RE::PlayerCharacter* a_player, float a_dt)
+        {
+            const auto& s = GetSettings();
+            const ModWaits waits = s.reloadQueuedModsWait ? ModWaitsFor(g_manual, g_crank || g_breech || g_single) : ModWaits::Now;
+            g_modWaitsNow = static_cast<std::uint8_t>(waits);
+            g_modWaitsGun = g_form;
+            QueuedMod queued;
+            {
+                std::scoped_lock l(g_queueMutex);
+                if (g_sentMod.form) {
+                    g_queueReadyFor = 0;
+                    return;
+                }
+                const auto found = g_form ? g_queuedMods.find(g_form) : g_queuedMods.end();
+                if (found == g_queuedMods.end()) {
+                    g_queueReadyFor = 0;
+                    return;
+                }
+                queued = found->second;
+            }
+            const int count = static_cast<int>(a_player->GetCurrentAmmoCount(EquipIndex()));
+            const bool magazineGun = !g_crank && !g_breech && g_gun.weapon == g_serial;
+            const bool can = QueuedModCanBeMade(waits, magazineGun ? g_gun.phase : Phase::In, g_fall.active && !g_fall.free, count);
+            g_queueReadyFor = can ? g_queueReadyFor + a_dt : 0;
+            if (!can || (waits != ModWaits::Now && g_queueReadyFor < kQueuedModStill)) return;
+            g_queueReadyFor = 0;
+            KeptGun kept;
+            const bool keep = waits != ModWaits::Now && KeptNow(kept);
+            SendQueuedMod(g_form, queued, keep ? &kept : nullptr, waits == ModWaits::Now ? "the game reloads this gun itself" :
+                                                             waits == ModWaits::Empty ? "it's empty" : "its magazine's out of it and of the hands");
+        }
+
+        // Each frame: a sent mod's wait for its gun to come back, given up after a while or as the change fails.
+        void AgeSentMod(float a_dt)
+        {
+            std::scoped_lock l(g_queueMutex);
+            if (!g_sentMod.form) return;
+            g_sentMod.age += a_dt;
+            if (!g_sentMod.failed && g_sentMod.age <= kQueuedModSentSeconds) return;
+            REX::INFO("reload: the queued mod {:08X} for {:08X} {}: the gun's load is as the game leaves it", g_sentMod.mod, g_sentMod.form,
+                g_sentMod.failed ? "wasn't made" : "made, but the gun never came back as a new one");
+            g_sentMod = {};
+        }
+
+        // A queued mod for a gun drawn whose parts aren't measured (so NGVR doesn't know how it loads): made after a while, as for a gun the
+        // game reloads itself.
+        void UnmeasuredQueuedMod(RE::PlayerCharacter* a_player, float a_dt)
+        {
+            g_unmeasuredFor += a_dt;
+            if (g_unmeasuredFor < 2.0f) return;
+            const auto gun = equipped::InHand(a_player);
+            if (!gun) return;
+            const std::uint32_t form = gun.form->GetFormID();
+            QueuedMod queued;
+            {
+                std::scoped_lock l(g_queueMutex);
+                const auto found = g_sentMod.form ? g_queuedMods.end() : g_queuedMods.find(form);
+                if (found == g_queuedMods.end()) return;
+                queued = found->second;
+            }
+            g_unmeasuredFor = 0;
+            SendQueuedMod(form, queued, nullptr, "the gun's parts aren't measured");
+        }
+
+        // A gun back as a new one, drawn after its queued mod was made: what it held then, to put back whatever its ammo now.
+        bool TakeSentKept(std::uint32_t a_form, KeptGun& a_out, KeptFall* a_fall = nullptr)
+        {
+            std::scoped_lock l(g_queueMutex);
+            if (!g_sentMod.form || g_sentMod.form != a_form) return false;
+            const bool have = g_sentMod.haveKept && !g_sentMod.failed;
+            if (have) a_out = g_sentMod.kept;
+            if (have && a_fall) {
+                *a_fall = g_sentMod.fall;
+                a_fall->fall.age += g_sentMod.age;   // the time it took to come back: a dropped magazine still goes after fDropSeconds
+            }
+            g_sentMod = {};
+            return have;
         }
 
         void Forget()
@@ -1345,6 +1506,11 @@ namespace ngvr::reload
 
     void OnLoadStarting()
     {
+        {
+            std::scoped_lock l(g_queueMutex);
+            g_queuedMods.clear();   // a queued change is the game's of before the load
+            g_sentMod = {};
+        }
         g_loading = true;
         g_block = false;
         g_owns = false;
@@ -1353,6 +1519,28 @@ namespace ngvr::reload
 
     namespace { std::atomic<std::uint32_t> g_forgetKept{ 0 }; }
     void ForgetKept(std::uint32_t a_form) { g_forgetKept = a_form; }
+
+    int QueueGunMod(std::uint32_t a_gun, std::uint32_t a_mod, bool a_attach, std::string& a_said)
+    {
+        std::scoped_lock l(g_queueMutex);
+        if (!a_mod) {
+            const bool had = g_queuedMods.erase(a_gun) > 0;
+            a_said = had ? "the change queued for the gun taken back" : "no change was queued for the gun";
+            REX::INFO("reload: {:08X}: {}", a_gun, a_said);
+            return had ? 1 : 0;
+        }
+        g_queuedMods[a_gun] = { a_mod, a_attach };
+        a_said = std::format("made {}", g_modWaitsGun.load() == a_gun ? ModWaitsSaid(static_cast<ModWaits>(g_modWaitsNow.load())) : "as the gun's load allows");
+        REX::INFO("reload: {:08X} queued for {:08X} ({}): {} ([Reload] bQueuedModsWait)", a_mod, a_gun, a_attach ? "on" : "off", a_said);
+        return 1;
+    }
+
+    std::uint32_t QueuedGunMod(std::uint32_t a_gun)
+    {
+        std::scoped_lock l(g_queueMutex);
+        const auto found = g_queuedMods.find(a_gun);
+        return found != g_queuedMods.end() ? found->second.mod : 0;
+    }
 
     void OnLoadDone()
     {
@@ -1508,6 +1696,7 @@ namespace ngvr::reload
         g_hammerGunNow = g_hammerGun;
         if ((s.logGraphEvents || g_holdShot || g_thumbHoldsFire || (g_hammerGun && (s.reloadLog || s.reloadHammerFallsOnFire))) && player) aimblock::HookGraphEvents();   // [Debug] bLogGraphEvents; [Reload] bBoltHoldsShot
         static const RE::BSFixedString& s_loadingMenu = Forever<RE::BSFixedString>("LoadingMenu");
+        AgeSentMod(dt);
         if (!s.reloadEnabled || !player || !ui || g_loading || menus::IsOpen(ui, s_loadingMenu) || !hands::GunOut()) {
             if (g_serial) Forget();
             return;
@@ -1522,9 +1711,12 @@ namespace ngvr::reload
         { std::scoped_lock l(g_mutex); parts = g_parts; }
         if (!parts.measured) {
             if (g_serial) Forget();
+            UnmeasuredQueuedMod(player, dt);
             return;
         }
+        g_unmeasuredFor = 0;
         if (parts.serial != g_serial) Discover(player, parts);
+        UpdateQueuedMod(player, dt);
         if (!g_manual) {
             g_block = false;
             g_owns = false;
@@ -1688,13 +1880,15 @@ namespace ngvr::reload
                 g_crankLast = g_said = count;
                 g_zeroed = 0;
                 s_graphCharge = -1;
-                if (s.reloadKeepCount)
-                    if (const auto found = g_kept.find(g_form); found != g_kept.end() && found->second.ammo == g_ammo) {
-                        const int gave = count;
-                        setCount(std::min(Fill(found->second.kept.count, carriedNow()), g_capacity));
-                        g_crankSettle = kSettleSeconds;
-                        REX::INFO("reload: drawn again: {} charged, and the game gave it {}", count, gave);
-                    }
+                KeptGun sent;
+                const bool wasSent = TakeSentKept(g_form, sent);   // after its queued mod (QueueGunMod), whatever its ammo now
+                const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(g_form);
+                if (const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() && found->second.ammo == g_ammo ? &found->second : nullptr) {
+                    const int gave = count;
+                    setCount(std::min(Fill(keptFrom->kept.count, carriedNow()), g_capacity));
+                    g_crankSettle = kSettleSeconds;
+                    REX::INFO("reload: {}: {} charged, and the game gave it {}", wasSent ? "back after its queued mod" : "drawn again", count, gave);
+                }
             } else if (g_crankSettle > 0) {
                 g_crankSettle -= dt;
                 if (count > g_crankLast) {
@@ -1796,20 +1990,21 @@ namespace ngvr::reload
                 g_breechLast = count;
                 g_zeroed = 0;
                 int keptClose = -1;
-                if (s.reloadKeepCount) {
-                    if (const auto found = g_kept.find(g_form); found != g_kept.end() && found->second.ammo == g_ammo) {
-                        const int gave = count;
-                        setCount(std::min(Fill(found->second.kept.count, carriedNow()), g_capacity));
-                        g_breechSettle = kSettleSeconds;
-                        // As it was put away: open, its load out or about to fall, the cases still in their chambers.
-                        g_breechState.phase = found->second.breechPhase;
-                        g_breechShare = g_breechState.phase == BreechPhase::Closed ? 0.0f : 1.0f;
-                        g_loadIn = found->second.loadIn;
-                        g_ejectPending = found->second.ejectPending;
-                        keptClose = found->second.loadedAtClose;
-                        REX::INFO("reload: drawn again: {} loaded, and the game gave it {}; {}, the load {}, closed with {}", count, gave, g_breechState.phase == BreechPhase::Open ? "open" : "shut",
-                            g_ejectPending ? "about to fall" : g_loadIn ? "in" : "out", keptClose);
-                    }
+                KeptGun sent;
+                const bool wasSent = TakeSentKept(g_form, sent);   // after its queued mod (QueueGunMod), whatever its ammo now
+                const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(g_form);
+                if (const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() && found->second.ammo == g_ammo ? &found->second : nullptr) {
+                    const int gave = count;
+                    setCount(std::min(Fill(keptFrom->kept.count, carriedNow()), g_capacity));
+                    g_breechSettle = kSettleSeconds;
+                    // As it was put away: open, its load out or about to fall, the cases still in their chambers.
+                    g_breechState.phase = keptFrom->breechPhase;
+                    g_breechShare = g_breechState.phase == BreechPhase::Closed ? 0.0f : 1.0f;
+                    g_loadIn = keptFrom->loadIn;
+                    g_ejectPending = keptFrom->ejectPending;
+                    keptClose = keptFrom->loadedAtClose;
+                    REX::INFO("reload: {}: {} loaded, and the game gave it {}; {}, the load {}, closed with {}", wasSent ? "back after its queued mod" : "drawn again", count, gave,
+                        g_breechState.phase == BreechPhase::Open ? "open" : "shut", g_ejectPending ? "about to fall" : g_loadIn ? "in" : "out", keptClose);
                 }
                 g_loadedAtClose = keptClose >= 0 ? std::clamp(keptClose, 0, g_capacity) : count;
                 g_fallChambers = 0xFF;
@@ -2328,13 +2523,31 @@ namespace ngvr::reload
             REX::INFO("reload: the game's reload for the seated core: count {} given back, {} after (it said {}); carried {} to {}", kept, after, reloaded,
                 carriedBefore, g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0);
         }
-        if (newGun && s.reloadKeepCount) {
-            if (const auto found = g_kept.find(g_form); found != g_kept.end() && found->second.ammo == g_ammo) {
-                const int restored = Restore(g_gun, found->second.kept, g_capacity, static_cast<int>(player->GetInventoryObjectCount(g_ammo)));
+        if (newGun) {
+            // As it was before its queued mod was made (QueueGunMod), whatever its ammo now; else as it was put away, in the same ammo.
+            KeptGun sent;
+            KeptFall fell;
+            const bool wasSent = TakeSentKept(g_form, sent, &fell);
+            if (wasSent && fell.fall.active) {   // the magazine it dropped, still falling or lying where it fell
+                g_fall = fell.fall;
+                g_fallTurn = fell.turn;
+                g_landFrom = fell.landFrom;
+                g_landTo = fell.landTo;
+                g_dropFloor = fell.floor;
+                g_dropLayer = fell.layer;
+            }
+            const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(g_form);
+            const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() && found->second.ammo == g_ammo ? &found->second : nullptr;
+            if (keptFrom) {
+                const int restored = Restore(g_gun, keptFrom->kept, g_capacity, static_cast<int>(player->GetInventoryObjectCount(g_ammo)));
                 player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(restored));
                 g_said = restored;
                 g_settle = kSettleSeconds;
-                REX::INFO("reload: drawn again: {} loaded, and the game gave it {}. Magazine {}, {} waiting", restored, count, g_gun.phase == Phase::In ? "in" : "out", g_gun.waiting);
+                if (wasSent)
+                    REX::INFO("reload: back after its queued mod: {} loaded of {:08X} (it was {:08X}), and the game gave it {}. Magazine {}, chambered {}, {} waiting", restored,
+                        g_ammo ? g_ammo->GetFormID() : 0, sent.ammo ? sent.ammo->GetFormID() : 0, count, g_gun.phase == Phase::In ? "in" : "out", g_gun.chambered, g_gun.waiting);
+                else
+                    REX::INFO("reload: drawn again: {} loaded, and the game gave it {}. Magazine {}, {} waiting", restored, count, g_gun.phase == Phase::In ? "in" : "out", g_gun.waiting);
             }
         }
 

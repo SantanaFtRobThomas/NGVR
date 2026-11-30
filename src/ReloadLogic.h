@@ -289,6 +289,25 @@ inline int Restore(Gun& g, const Kept& k, int capacity, int carried) {
     return count;
 }
 
+// A weapon mod queued for the gun's load (NGVR's API, QueueGunMod; Loads of Ammo's ammo kinds): when it's made. A gun the game reloads
+// itself, at once; a gun loaded a round at a time (a gate, a breech, a crank, a bolt fed by hand), once it's empty, so the rounds left
+// in it fire as the kind they were; a magazine gun, once its magazine is out of it and in neither hand (stowed or dropped), so the next
+// magazine drawn is of the new kind.
+enum class ModWaits : std::uint8_t { Now, Empty, MagazineOut };
+inline ModWaits ModWaitsFor(bool a_byHand, bool a_oneAtATime) {
+    return !a_byHand ? ModWaits::Now : a_oneAtATime ? ModWaits::Empty : ModWaits::MagazineOut;
+}
+// Whether the gun's as its queued mod waits for: a_phase the magazine's, a_falling a dropped magazine still sliding out of the well
+// (once it's clear of the gun it may fall on), a_count the game's count of the gun.
+inline bool QueuedModCanBeMade(ModWaits a_waits, Phase a_phase, bool a_falling, int a_count) {
+    switch (a_waits) {
+    case ModWaits::Now: return true;
+    case ModWaits::Empty: return a_count <= 0;
+    case ModWaits::MagazineOut: return a_phase == Phase::Out && !a_falling;
+    }
+    return false;
+}
+
 // The slide let go after being drawn back. Brings up the waiting magazine's first round, if there is one.
 inline int Racked(Gun& g) {
     g.locked = false;

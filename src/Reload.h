@@ -69,6 +69,15 @@ namespace ngvr::reload
     // so it comes as the game loads it. The next Update forgets it. Any thread.
     void ForgetKept(std::uint32_t a_form);
 
+    // NGVR's API, QueueGunMod: a_mod (a weapon mod's form id) to be attached to (a_attach) or taken off the gun of form a_gun, as its
+    // load allows ([Reload] bQueuedModsWait): at once for a gun the game reloads itself, once it's empty for one loaded a round at a
+    // time, once its magazine's out of it and in neither hand for a magazine gun; what the gun held is put back as the change's
+    // re-equip brings it back. One per kind of gun, a later call replacing it; a_mod 0 takes it back. a_said says when it'll be made.
+    // Returns 1 queued (or taken back), 0 not. Any thread; the change itself is made from F4SE's task queue.
+    int QueueGunMod(std::uint32_t a_gun, std::uint32_t a_mod, bool a_attach, std::string& a_said);
+    // The mod queued for the gun of form a_gun, or 0. Any thread.
+    std::uint32_t QueuedGunMod(std::uint32_t a_gun);
+
     // Nothing is held across a load, and what guns held is the save's to say.
     void OnLoadStarting();
     void OnLoadDone();

@@ -7,8 +7,10 @@
 #include "Block.h"
 #include "CallSite.h"
 #include "Config.h"
+#include "EquippedWeapon.h"
 #include "GunMods.h"
 #include "Quick.h"
+#include "Reload.h"
 #include "ShapeLogic.h"
 #include "WeaponTest.h"
 #include "Where.h"
@@ -256,6 +258,19 @@ namespace ngvr
                                                  : nullptr;
                     const auto result = gunmods::Change(form ? form->As<RE::BGSMod::Attachment::Mod>() : nullptr, !off);
                     REX::INFO("debug: gunmod {}{}: {}{}", args, off ? " off" : "", result.done ? "" : "not done: ", result.why);
+                    continue;
+                }
+                // "ngvr.queuemod HEX [off]": that weapon mod queued for the gun in hand as NGVR's API's QueueGunMod queues it ([Reload]
+                // bQueuedModsWait); "ngvr.queuemod 0" takes it back.
+                if (constexpr std::string_view qm = "ngvr.queuemod "; cmd.starts_with(qm)) {
+                    std::string args(config::trim(cmd.substr(qm.size())));
+                    const bool off = args.ends_with(" off");
+                    if (off) args = std::string(config::trim(std::string_view(args).substr(0, args.size() - 4)));
+                    auto* const player = RE::PlayerCharacter::GetSingleton();
+                    const auto gun = player ? equipped::InHand(player) : equipped::Weapon{};
+                    std::string said = "no gun drawn";
+                    if (gun) reload::QueueGunMod(gun.form->GetFormID(), static_cast<std::uint32_t>(std::strtoul(args.c_str(), nullptr, 16)), !off, said);
+                    REX::INFO("debug: queuemod {}{}: {}", args, off ? " off" : "", said);
                     continue;
                 }
                 if (cmd == "ngvr.gunmods") {

@@ -520,6 +520,7 @@ namespace ngvr
             s.reloadSkipWeapons = r.getString("Reload", "sSkipWeapons", s.reloadSkipWeapons);
             s.reloadEject = r.getString("Reload", "sEject", s.reloadEject);
             s.reloadKeepCount = r.getBool("Reload", "bKeepCount", s.reloadKeepCount);
+            s.reloadQueuedModsWait = r.getBool("Reload", "bQueuedModsWait", s.reloadQueuedModsWait);
             s.reloadExtraRound = r.getBool("Reload", "bExtraRoundInChamber", s.reloadExtraRound);
             s.reloadNoExtraRoundAmmo = r.getString("Reload", "sNoExtraRoundAmmo", s.reloadNoExtraRoundAmmo);
             s.reloadDryFire = r.getBool("Reload", "bDryFire", s.reloadDryFire);

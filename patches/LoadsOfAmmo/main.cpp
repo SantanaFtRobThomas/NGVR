@@ -3,7 +3,8 @@
 // of Ammo's ammo kinds on the quick menu (PALM) and its zoom on the gun, with none of Loads' own items carried, as Fallout 4 VR's
 // patch did (their play test of 29 November, 19, 22 and 23). It gives NGVR:
 //   an ammo switcher for the quick menu's Ammo section: every kind of the gun's calibre, by Loads' own lists, switched by attaching
-//   that kind's mod on the gun's equipped copy (NGVR's ChangeGunMod, however many copies are carried);
+//   that kind's mod on the gun's equipped copy (NGVR's ChangeGunMod, however many copies are carried), queued with an NGVR that has
+//   QueueGunMod till the gun's load allows ([Reload] bQueuedModsWait): the next magazine, or once the rounds in it are fired;
 //   the gun stick menu's zoom: with a scope Loads steps, up zooms in a step and down out, by its zoom mods;
 //   its kinds of the game's energy ammo to [Reload] sNoExtraRoundAmmo where the player's list has the game's.
 // It reads Loads' lists by form id (Loads.h) as the game has them, so a newer Loads with more kinds needs nothing here.
@@ -214,6 +215,8 @@ namespace
         }
         const auto& cal = l.calibres[static_cast<std::size_t>(c)];
         const auto now = NowOf(cal, mods);
+        // The kind queued to come once the gun's load allows (NGVR's QueueGunMod) says so.
+        const std::uint32_t next = NGVR_API_HAS(g_ngvr, QueuedGunMod) ? g_ngvr->QueuedGunMod() : 0;
         int n = 0;
         for (const auto i : cal.kinds) {
             if (n >= a_max) break;
@@ -222,6 +225,13 @@ namespace
             o.ammo = l.ammo[i]->GetFormID();
             o.key = static_cast<std::uint32_t>(i);
             o.current = i == now ? 1 : 0;
+            if (next && l.mods[i]->GetFormID() == next) {
+                const std::string name = std::format("{} (next)", RE::TESFullName::GetFullName(*l.ammo[i], false));
+                const std::size_t len = std::min(name.size(), sizeof o.name - 1);
+                std::memcpy(o.name, name.data(), len);
+                o.name[len] = '\0';
+                REX::INFO("{:08X}: '{}' offered, its mod {:08X} queued", a_gun, o.name, next);
+            }
         }
         return n;
     }
@@ -240,6 +250,18 @@ namespace
         if (!l.ok || a_key >= l.ammo.size()) return Say("That ammo isn't Loads of Ammo's", a_said, a_saidSize);
         const auto name = std::string(RE::TESFullName::GetFullName(*l.ammo[a_key], false));
         char why[256]{};
+        // With an NGVR that queues it (QueueGunMod), the kind comes as the gun's load allows: the next magazine, or once the rounds in
+        // it are fired (the user's play test of 30 November, 8); the gun's kind now, chosen again, takes back what was queued.
+        if (NGVR_API_HAS(g_ngvr, QueueGunMod)) {
+            const auto mods = ModsOnGun();
+            const int c = CalibreOf(g_ngvr->GunAmmoInHand(), mods);
+            const bool current = c >= 0 && NowOf(l.calibres[static_cast<std::size_t>(c)], mods) == a_key;
+            const int done = g_ngvr->QueueGunMod(current ? 0 : l.mods[a_key]->GetFormID(), 1, why, sizeof why);
+            REX::INFO("{:08X}: {} ({:08X}) {} {:08X}: {}: {}", a_gun, name, l.ammo[a_key]->GetFormID(), current ? "kept: the queued kind taken back instead of" : "queued with",
+                l.mods[a_key]->GetFormID(), done == 2 ? "done now" : done == 1 ? "queued" : "not done", why);
+            Say(current ? name : done == 2 ? name : done == 1 ? std::format("{} next, {}", name, why) : std::format("{}: not switched", name), a_said, a_saidSize);
+            return;
+        }
         const int done = g_ngvr->ChangeGunMod(l.mods[a_key]->GetFormID(), 1, why, sizeof why);
         REX::INFO("{:08X}: {} ({:08X}) loaded with {:08X}: {}: {}", a_gun, name, l.ammo[a_key]->GetFormID(), l.mods[a_key]->GetFormID(), done ? "done" : "not done", why);
         Say(done ? name : std::format("{}: not switched", name), a_said, a_saidSize);

@@ -437,6 +437,7 @@ namespace ngvr
         std::string reloadSkipWeapons = "E5881";  // left to the game's reload whatever else says
         std::string reloadEject = "RightA";       // the button that drops the magazine, with nothing to activate
         bool        reloadKeepCount = true;       // a gun comes back as it was put away
+        bool        reloadQueuedModsWait = true;  // [Reload] bQueuedModsWait: a patch's queued change (Loads of Ammo's ammo kind) waits for the gun's load
         bool        reloadExtraRound = true;      // a chambered round takes no place in the magazine
         std::string reloadNoExtraRoundAmmo = "fallout4.esm|0c1897,fallout4.esm|01dbb7,fallout4.esm|18abdf,fallout4.esm|1025aa,fallout4.esm|0df279,fallout4.esm|18abe2,fallout4.esm|075fe4";   // sNoExtraRoundAmmo: plugin|id, guns firing these get no extra round in the chamber (energy weapons)
         bool        reloadDryFire = true;         // the trigger on an empty gun clicks
