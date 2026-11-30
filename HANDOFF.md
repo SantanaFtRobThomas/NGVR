@@ -8424,6 +8424,52 @@ Diamond City's upper stands 17.78/17.87 against 17.63. The render thread's eyes 
 after the submit grows 1.1 to 1.2 ms (its G-buffer unfoveated, and the copies), so it only breaks even where the render thread is
 the limit. To win it needs about 1 ms less GPU: foveating its double-width G-buffer, fewer copies (inferred).
 
+### Answers to the play test of 30 November (2026-11-30, list 30)
+
+The user's answers in `shots/work/playtest-open-2026-11-30.md` (16:40), with two new issues. The next list is
+`shots/work/playtest-open-2026-11-30b.md`, which also carries every item of the lists of 16 to 30 November that has no answer (the
+sweep: `shots/work/s1112/sweep-unanswered-2026-11-30.md`). Batches 1842 to 1854 in `shots/work/s1112/`, the user's INI
+(base-user.ini) unless said, the weapon test off unless said.
+
+| Item | What was done | Commit | Proof | Measured or inferred |
+|---|---|---|---|---|
+| 4: "gun bashing shouldn't be on the grip at all" | `[Melee] bGunGripBash` 0 by default: a gun's bash only as it's swung | fbd377a | b43s1: "the bash is kept from the game" | measured |
+| New: the stick menu against the hammer's thumb | Up the laser and torch, left zoom out, right zoom in; down free, the hammer's thumb on a hammer gun | 674816d | b43s2 (the Python: down cocked, up the laser off); b46z1 left 10x to 6x; b48z2 left then right, 6x and back to 10x | measured |
+| 6: NGVR's beam or the Elysium's own | `[GunPalette] bModLaserHidesOwn`: NGVR's beam not drawn on a gun with a laser mod of its own | 674816d | b45e1: off, on, off by its mods; NGVR-LaserOff.txt empty after | measured; the look on the headset not |
+| Q2: the RPK's laser attachment | `[GunPalette] sLaserBeamNodes`: a laser attachment with no off mod (Combined Arms NV's 1mW Laser Sight, 0F001748) switched by culling its beam and dot nodes, kept in NGVR-LaserOff.txt | e1129f2 | b45r1 stills: drawn, gone, back, gone at 12.6, 13.6, 14.6, 17.6 s; b45r0 control (list empty); b45e1 | measured |
+| 7: the desk's other ammo kinds | The desk's ammo list gives any of the gun's kinds (`ammoForm`) | 72022e2 | b43w1: the 10mm's 6 kinds, 20 AP given | measured |
+| Weapon test 18:22, the Remington: "I can't load this gun" | Topped up before the equip (72022e2), and again if the built copy's ammo changes within 20 s (2aa02a2) | 72022e2, 2aa02a2 | b48w2: built stock, New Calibers' .30-06 (0C00081D) from the start, 40 carried, a shot 5 to 4. The user's 1F66B then 0C000808 isn't reproduced | measured; the change after the build not reproduced |
+| 8: the queued ammo kind | `[Reload] bQueuedModsWait` (on); the API's `QueueGunMod`/`QueuedGunMod`; NGVR-LoadsOfAmmo queues the kind chosen, "(next)", the kind now takes it back. Made from the task queue once the magazine's out of the gun and the hands (stowed, or dropped and clear of the well), or a round-at-a-time gun's empty, 0.4 s still; the load, a breech's state, a crank's charge and a dropped magazine's fall are put back after the re-equip | d767001 | b47p1 (the probe: made at once, the 10mm 0 to 12, magazine in); b49q1/q2 (both INIs), b49q3 (the Double-Barrel, at empty), b50r1 (made 0.55 s after the drop, "1 loaded of 0B000802, magazine out, chambered true", AP 29 kept, Tracer 40 to 39 at the chambered shot), b50r2 (the Laser Gun through the quick menu and the patch), b50r3 (bQueuedModsWait 0: at once) | measured; the stow over the shoulder not driven |
+| 14: shards 5x too big | `[Grab] fSmashPiecesScale` 0.2, and the pieces' drawn scale logged | 5942aeb, eccc323 | b46g1: the pieces' 3D 0.18, bound 31.9 units; b46g0 (1): 0.92, 159.6 | measured |
+| New: "make the hunting rifle's arm fix generic" | Nothing: 4b748a2's `[Hands] fTwoHandAnimationTurn` (the Lever Action's wrist, 27 November) already applies to every gun held by the animation's hold | | b48h01 to b48h12 (batch-1547's pose): the hold turned 59 to 83 degrees from the controller on 12 rifles, each taking 50% | measured in one pose; which gun still bends is asked in 30b |
+| 10, disputed ("surely every knockdown ... doesn't make NPCs fall into the floor") | Nothing: the game does it with NGVR's features off. See below | | kfx6, kfx7 (window stills); kfx1 to kfx5 heights only | measured in the test cell; Sanctuary by height only (kfs4) |
+
+The knock with NGVR's features off ([General] bHarnessOnly=1, batches 1851 to 1854): a settler 145 units ahead, knocked by the
+game's own `player.pushactoraway` (the call explosions and the console use), the game's window captured from the nested desktop
+(tools/shot.sh) every 0.24 s from the knock, the player looking 20 degrees down. kfx6 (magnitude 3): it falls, lies at z 13, then
+z -47 for 0.5 s; w06 to w08 (32.26 to 32.74 s) show the floor empty where it lay, w09 and w10 its back coming up out of the
+floor, w13 on its feet (`shots/work/s1112/kfx6-sheet.png`). kfx7 (magnitude 10): thrown, lies at z 13 for 1.2 s, z -46 to -51,
+gone from the floor in w12 to w14, rising out of it from w15 (`kfx7-sheet.png`). So the dip is the game's get-up, not NGVR's.
+1851 to 1853 took no stills: their watcher matched "withref" in the startup config line (sTimedCommands) and shot before the
+window. Not proven: that every knockdown kind (a power attack's stagger to the ground, a Fat Man) does it, or how it looks in a
+worldspace (Sanctuary's kfs4 dips 50 units by height). The list asks whether NGVR should hide it.
+
+The queued switch's rules, as shipped: a gun holds one kind, so a round chambered as the switch is made becomes the new kind (the
+old one is back in the inventory by FO4's count; b50r1). Holding the old round until it's fired would need the switch at the
+shoulder take, mid-reload. A dropped magazine is made after 0.4 s clear of the well, not after `fDropSeconds`: b49q1 (waiting for
+the fall to end) made it only at 13.8 s, after the chambered round had been fired, and a quick reload would have missed it.
+
+Seen and not fixed:
+- A 10mm with New Calibers' .40 S&W receiver (0C00A79A) and Loads' 10mm AP mod pinned by the harness fires AP, but the patch
+  reads the receiver's calibre keyword first, so the quick menu listed .40 S&W's kinds (b49q5: slot 1, the gun's "current", so the
+  choose took nothing back). A harness artifact of the pin; b50r2 used the Laser Gun.
+- The user's own desk server (pid 80934, started 29 November 15:03 with `--open`) runs the server.py of before 72022e2, which
+  drops the ammo kind. Restarting it was refused to me; the list asks the user.
+- b50r1's stills were deleted by the next run's cleanup before they were converted. The magazine's fall through the switch is in
+  the log only: "landed after 0.787 s" after "back after its queued mod".
+- The stow over the shoulder wasn't driven: pull4's old recipe re-seated the magazine at the take. The queue waits for the same
+  phase (Out) after a stow as after a drop.
+
 ### Answers to the play test of 29 November (b) (2026-11-30, list 29b)
 
 The user's answers in `shots/work/playtest-open-2026-11-29b.md` (23:49), with a new issue from their 23:30 F10. The next list is
