@@ -1510,6 +1510,7 @@ namespace ngvr
             s.dxvkCachedResources = config::lower(r.getString("Game", "sDxvkCachedResources", s.dxvkCachedResources));
             s.autoAimScreenPercent = r.getFloat("Game", "fAutoAimScreenPercent", s.autoAimScreenPercent);
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
+            s.furnitureKeepPlace = r.getBool("Camera", "bKeepPlaceInFurniture", s.furnitureKeepPlace);
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
             s.unwrittenRootKeepsHeading = r.getBool("Camera", "bUnwrittenRootKeepsHeading", s.unwrittenRootKeepsHeading);
             s.headingFromPlayer = r.getBool("Camera", "bHeadingFromPlayer", s.headingFromPlayer);

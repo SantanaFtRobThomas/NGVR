@@ -1288,6 +1288,7 @@ namespace ngvr
         bool        fixQuitHang = true;         // [Game] bFixQuitHang: what NGVR holds of the game (Forever.h) isn't let go at the DLL's unload
         float       autoAimScreenPercent = 25.0f;   // [Game] fAutoAimScreenPercent: the auto-aim's window (the game's 7, FO4VR's 25); 0 = the game's own
         bool        positionalTracking = true;   // moving the head sideways moves the view
+        bool        furnitureKeepPlace = true;   // [Camera] bKeepPlaceInFurniture: the view stays where you stood in any furniture but power armor (Camera.cpp)
         bool        headingFollowsHead = true;   // the player's heading turns with the head
         bool        unwrittenRootKeepsHeading = true;   // [Camera] an update where the game didn't turn the root keeps NGVR's heading
         bool        headingFromPlayer = true;           // [Camera] bHeadingFromPlayer: in first person, the player's heading, not the root's animated one
@@ -1466,7 +1467,7 @@ namespace ngvr
         float       subtitlesLagMin = 2.5f, subtitlesLagMax = 45.0f, subtitlesLagAccel = 20.0f, subtitlesLagSpeed = 45.0f;   // [Subtitles] fLag*: FO4VR's
         bool        pipboyYIsPadY = true;   // [Input] bPipboyYIsPadY: in the Pip-Boy the Quest's Y (the left hand's upper button) is the pad's Y
         bool        heldIntoMenuLetGo = true;   // [Input] bHeldIntoMenuLetGo: a press held from play into a menu is let go there till released
-        std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu,PromptMenu";
+        std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu,PromptMenu,GenericMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size
         std::vector<int> windowSizeTargets{ 16, 17, 18, 63 };  // render targets kept at the window's size (the UI's); not 15, the highlight's mask
         // [Menu] NGVR's own menu in the headset, its settings while the game runs

@@ -260,7 +260,9 @@ namespace ngvr
 
         // The furniture the player's in whose place NGVR keeps, from the way in to the end of the way out: 1 a terminal ([Terminal]
         // bKeepPlace), 2 a workbench other than the power armor station ([UI] bBenchKeepPlace: TESFurniture's bench type, set for every
-        // bench, none for a chair or a bed). 0 for none.
+        // bench, none for a chair or a bed), 3 any other furniture but a power armor frame (its keyword FurnitureTypePowerArmor, 0x3430B,
+        // as ArmorSpeed reads it) or the power armor station ([Camera] bKeepPlaceInFurniture): Vault 118's door console, whose Pip-Boy plug
+        // animation moved the view 12 units into it (the user's play test of 30 November, F10 22:17:30), a chair, a bed. 0 for none.
         int KeptFurniture(RE::PlayerCharacter* a_player)
         {
             if (a_player->DoGetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal) return 0;
@@ -271,12 +273,27 @@ namespace ngvr
             if (base->GetFormType() == RE::ENUM_FORM_ID::kTERM) return 1;
             if (base->GetFormType() != RE::ENUM_FORM_ID::kFURN) return 0;
             const auto type = static_cast<RE::TESFurniture*>(base)->wbData.type.get();
-            return type != RE::WorkbenchData::Type::kNone && type != RE::WorkbenchData::Type::kPowerArmor ? 2 : 0;
+            if (type == RE::WorkbenchData::Type::kPowerArmor) return 0;
+            if (type != RE::WorkbenchData::Type::kNone) return 2;
+            constexpr RE::TESFormID kFurnitureTypePowerArmor = 0x3430B;
+            auto* const keywords = base->As<RE::BGSKeywordForm>();
+            return keywords && keywords->HasKeywordID(kFurnitureTypePowerArmor) ? 0 : 3;
         }
         int g_termKind = 1;   // the kept furniture's, for the logs
 
-        const char* KeptKey(int a_kind) { return a_kind == 2 ? "[UI] bBenchKeepPlace" : "[Terminal] bKeepPlace"; }
-        const char* KeptName(int a_kind) { return a_kind == 2 ? "bench" : "terminal"; }
+        bool Keeps(int a_kind)
+        {
+            const auto& s = GetSettings();
+            return a_kind == 1 ? s.terminalKeepPlace : a_kind == 2 ? s.benchKeepPlace : a_kind == 3 && s.furnitureKeepPlace;
+        }
+        const char* KeptKey(int a_kind) { return a_kind == 2 ? "[UI] bBenchKeepPlace" : a_kind == 3 ? "[Camera] bKeepPlaceInFurniture" : "[Terminal] bKeepPlace"; }
+        const char* KeptName(int a_kind) { return a_kind == 2 ? "bench" : a_kind == 3 ? "furniture" : "terminal"; }
+        // [Camera] bKeepPlaceInFurniture: furniture that carries the player off (a vertibird's seat) lets the view go once it has moved them
+        // this far from where it sat them, and isn't kept again till they're out of it.
+        constexpr float kFurnitureRideUnits = 50.0f;
+        RE::NiPoint3 g_seatedAt{};
+        bool g_seatedSeen = false;
+        bool g_rideLetGo = false;
 
         // [Terminal] bKeepPlace and [UI] bBenchKeepPlace, once an update before the view's placed. A bench puts the player at its spot on the
         // way in as a terminal does, and its way out stands them up and moves them after about half a second with the controls locked
@@ -287,6 +304,7 @@ namespace ngvr
             const auto& at = a_player->data.location;
             const int kind = KeptFurniture(a_player);
             const bool in = kind != 0;
+            if (!in) g_rideLetGo = false;
             if (!in && !g_termOn) {
                 // [Debug] bLogCameraAtKeep: the player moved, out of any kept furniture: how the game has them then, so a way in that moves
                 // them before the keep is seen (tkk3: from 29 units away the player slid to the terminal before it). 40 lines a keep.
@@ -345,7 +363,7 @@ namespace ngvr
                         std::sqrt(rx * rx + ry * ry));
                 };
                 if (in) {
-                    if (!(kind == 1 ? s.terminalKeepPlace : s.benchKeepPlace)) { release("the walk was to furniture not kept"); return; }
+                    if (!Keeps(kind) || g_rideLetGo) { release("the walk was to furniture not kept"); return; }
                     g_termPending = false;
                     g_termKind = kind;
                     REX::INFO("camera: {}: the view kept at ({:.1f} {:.1f} {:.1f}) heading {:.1f}, from before the game's walk, as the {}'s way in moved the "
@@ -367,7 +385,7 @@ namespace ngvr
                 return;
             }
             if (in && !g_termOn) {
-                if (!(kind == 1 ? s.terminalKeepPlace : s.benchKeepPlace) || !g_freeSeen || a_player->parentCell != g_free.cell) return;
+                if (!Keeps(kind) || g_rideLetGo || !g_freeSeen || a_player->parentCell != g_free.cell) return;
                 g_term = g_free;
                 g_termKind = kind;
                 g_termOn = true;
@@ -379,6 +397,20 @@ namespace ngvr
             }
             const float dx = at.x - g_term.view.x, dy = at.y - g_term.view.y, dz = at.z - g_term.view.z;
             const float off = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (!in) g_seatedSeen = false;
+            if (in && g_termOn && g_termKind == 3 && !g_termRestoring) {
+                if (!g_seatedSeen) { g_seatedAt = at; g_seatedSeen = true; }
+                const float rx = at.x - g_seatedAt.x, ry = at.y - g_seatedAt.y, rz = at.z - g_seatedAt.z;
+                if (const float ride = std::sqrt(rx * rx + ry * ry + rz * rz); ride > kFurnitureRideUnits) {
+                    g_termOn = false;
+                    g_rideLetGo = true;
+                    g_seatedSeen = false;
+                    g_keepEndedMs = NowMs();
+                    REX::INFO("camera: {}: the furniture carried the player {:.0f} units from where it sat them, a ride: the view the game's till they're out of it",
+                        KeptKey(3), ride);
+                }
+                return;
+            }
             if (!in && !g_termRestoring) {
                 // Out of it: put the player back where the view is, facing as they faced, by the console's setpos and setangle (as the
                 // harness places the player in every run), on the game's thread after this update. Not from another cell or from further
