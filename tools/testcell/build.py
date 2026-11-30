@@ -51,6 +51,7 @@ The arena    The yard's east end (x 3200 to 6000, y -1760 to -800) has the cell'
                   Outside the cell: `bat ngvr-sanctuary` (coc SanctuaryExt), `bat ngvr-settler-here` (the farmer settler 237B66 where the player
                   stands) and `bat ngvr-localleader` (Local Leader 1, 4D88D, and a workshop settler, WorkshopNPC 20593: the farmer has no
                   WorkshopNPCScript. Added to a workshop by `cqf WorkshopParent "WorkshopParentScript.AddActorToWorkshopPUBLIC" REF 250FE`, sjr2).
+                  `bat ngvr-rain`: fw 1CA7E4 (CommonwealthRain) rains at once (pud6); setweather did not for the user (30b 21).
 
 The plugin is light (ESL-flagged), its own form ids 0x800 up. Masters: Fallout4.esm, and DLCRobot.esm for the robot workbench (left out
 with --no-dlc or when it's missing).
