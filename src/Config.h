@@ -973,6 +973,7 @@ namespace ngvr
         float       twoHandWristSideMost = 180.0f; // [Hands] fTwoHandWristSideMostDegrees: nor to either side (180 = no limit, each)
         std::string twoHandGrips = "fallout4.esm|01f669:-20.7 1.8 0.7";   // [Hands] sTwoHandGrips: plugin|id:x y z, a weapon's own place for the off hand, on its node
         bool        twoHandGripKeptInReload = true; // [Hands] bTwoHandGripKeptInReload: and not taken while the game reloads: the hold before it's kept
+        float       twoHandHoldAfterShotSeconds = 2.5f; // [Hands] fTwoHandHoldAfterShotSeconds: nor after a shot till the animation's hand is back (0 = off)
         float       gunHoldMost = 0;       // [Hands] fGunHoldMostUnits: the animation's hold of the gun farther from the hand than this is passed over for the last near one; 0 off
         float       gunHoldEaseSeconds = 0.2f;   // [Hands] fGunHoldEaseSeconds: the hand goes back over to the animation's hold in this time once it's near again
         float       recoilPitchDegrees = 4.0f, recoilBack = 1.0f, recoilReturnSeconds = 0.07f;   // the gun's kick for a weapon of the reference size

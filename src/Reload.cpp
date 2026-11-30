@@ -71,6 +71,7 @@ namespace ngvr::reload
         // gun's is (Update). g_shotAt: the steady clock (ns) of its last shot's weaponFire graph event, g_shotDone its cycle's reloadEnd (the
         // thread the graph's events come on). g_spentCase: a shot's case still in the chamber, thrown as the hand draws the bolt back.
         std::atomic<bool> g_holdShot{ false }, g_shotDone{ false };
+        std::atomic<bool> g_handWorksAction{ false };   // bWorkBolt's bolt action or bWorkPump's pump gun in the hands (Update)
         std::atomic<std::int64_t> g_shotAt{ 0 };
         bool g_spentCase = false;
         std::int64_t NowNs() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -1580,6 +1581,8 @@ namespace ngvr::reload
     }
     bool WithholdsTrigger() { return g_withholdTrigger; }
 
+    bool HandWorksAction() { return g_handWorksAction.load(std::memory_order_relaxed); }
+
     bool HoldsGraphEvent(std::string_view a_tag, std::string_view a_payload)
     {
         const auto is = [&](std::string_view a_name) {
@@ -1703,6 +1706,7 @@ namespace ngvr::reload
         auto* const ui = RE::UI::GetSingleton();
         g_ejectLive = false;
         g_holdShot = (g_bolting && s.reloadBoltHoldsShot) || g_pump;   // bWorkPump: a pump gun's own after-shot pump waits for the hand too
+        g_handWorksAction = g_bolting || g_pump;
         // [Reload] fHammerThumbStillSeconds: the gun's own WeaponFire, for the thumb. NGVR's count can miss the shot that lets the hammer
         // fall (the user's weapon test of 27 November: the Pipe Revolver read 0 loaded for its first three shots), and the game's fire
         // animation then thumbed the hammer back with no hand doing it.

@@ -987,6 +987,7 @@ namespace ngvr::hands
             aim->fireConeSize = std::clamp(aim->fireConeSize, d.aimModelMinConeDegrees, d.aimModelMaxConeDegrees);
         }
         std::atomic<float> g_kickToAdd{ 0.0f };   // from the game's thread to the render thread
+        std::atomic<std::uint32_t> g_gunFired{ 0 };   // the player's shots, counted as GunFired sees them; read on the render thread
         std::atomic<float> g_kickScale{ 1.0f };   // [Hands] bRecoilProfiles: the last shot's, for the kick as it's drawn
 
         // Which family a gun is for its recoil, from its keywords as its mods leave them: the instance's when it has its own, else the
@@ -1374,6 +1375,7 @@ namespace ngvr::hands
         void GunFired(const RE::ProjectileLaunchData* a_data)
         {
             const auto& s = GetSettings();
+            g_gunFired.fetch_add(1);
             float degrees = s.recoilReference;
             const char* from = "fRecoilReferenceDegrees";
             auto* instance = a_data->fromWeapon.instanceData ? static_cast<RE::TESObjectWEAP::InstanceData*>(a_data->fromWeapon.instanceData.get()) : nullptr;
@@ -2333,8 +2335,35 @@ namespace ngvr::hands
             if (s_placed) REX::INFO("hands: {} has its own place for the off hand, ({:.1f} {:.1f} {:.1f}) on it ([Hands] sTwoHandGrips)", s_heldKey, s_place.x, s_place.y, s_place.z);
         }
         const bool placed = gun && s_placed;
+        // [Hands] fTwoHandHoldAfterShotSeconds: after a shot from a gun whose action the hand works (bWorkBolt, bWorkPump), the hold stays
+        // where it was until the animation's left hand has left it and come back within kHoldBackUnits, or that long has passed. Another
+        // gun's hand rides its action as before. The game's own action after a shot takes its left hand off the fore-end: the
+        // Remington Model 700's bolt cycle brought it 8 units back to the bolt and up past the face, and the drawn hand went with it, the
+        // forearm filling the view (rbs1, batch-1874; the user, 30 November: "the remington has started the 'work the bolt' animation").
+        constexpr float kHoldBackUnits = 2.0f;
+        static std::uint32_t s_firedSeen = 0;
+        static std::chrono::steady_clock::time_point s_holdAfterShotUntil{};
+        static bool s_holdLeft = false;   // the animation's left hand has gone from the kept hold since the shot
+        if (const std::uint32_t fired = g_gunFired.load(); fired != s_firedSeen) {
+            s_firedSeen = fired;
+            if (s.twoHandHoldAfterShotSeconds > 0 && s_hold.ok && reload::HandWorksAction()) {
+                s_holdAfterShotUntil = nowKick + std::chrono::milliseconds(static_cast<int>(s.twoHandHoldAfterShotSeconds * 1000));
+                s_holdLeft = false;
+                if (s.logGrip) REX::INFO("hands: a shot: the left hand's hold on the gun kept at ({:.1f} {:.1f} {:.1f}) for up to {:.1f} s ([Hands] fTwoHandHoldAfterShotSeconds)",
+                    s_hold.inWeapon.t.x, s_hold.inWeapon.t.y, s_hold.inWeapon.t.z, s.twoHandHoldAfterShotSeconds);
+            }
+        }
+        bool afterShot = false;
+        if (nowKick < s_holdAfterShotUntil && s_hold.ok) {
+            const bool there = g_support.ok && m::Length(m::Sub(g_support.inWeapon.t, s_hold.inWeapon.t)) <= kHoldBackUnits;
+            if (!there) s_holdLeft = true;
+            if (there && s_holdLeft) {
+                s_holdAfterShotUntil = {};
+                if (s.logGrip) REX::INFO("hands: the animation's left hand back at the kept hold after the shot");
+            } else afterShot = true;
+        }
         if (placed) s_hold = {};
-        else if (gun && g_support.ok && !keepHold && OnTheGun(g_support.inWeapon, barrel, s.twoHandAnimationGripMost)) s_hold = g_support;
+        else if (gun && g_support.ok && !keepHold && !afterShot && OnTheGun(g_support.inWeapon, barrel, s.twoHandAnimationGripMost)) s_hold = g_support;
         if (static bool s_reloadSaid = false; gameReloading != s_reloadSaid && (s.logShots || s.logGrip)) {
             s_reloadSaid = gameReloading;
             if (gameReloading)
