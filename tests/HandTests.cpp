@@ -347,20 +347,32 @@ int main()
         // sTwoHandGrips: a weapon's own place, beside the main hand and off the barrel's line, takes hold there, not where the palm is.
         {
             TwoHand fixed;
-            const m::Vec3 place{ -20.7f, 1.8f, 0.7f };
+            const GripPlace place{ { -20.7f, 1.8f, 0.7f }, { -20.7f, 1.8f, 0.7f } };
             StepTwoHand(fixed, true, gun, 40, { -18, 4, 0 }, 0.01f, s);
             CHECK(!fixed.on);   // no place given: off the line and no box
             fixed = {};
             StepTwoHand(fixed, true, gun, 40, { -18, 4, 0 }, 0.01f, s, nullptr, &place);
             CHECK(fixed.on);
-            CHECK(Near(fixed.held, place));
+            CHECK(fixed.atPlace);
+            CHECK(Near(fixed.held, place.a));
             fixed = {};
             StepTwoHand(fixed, true, gun, 40, { -20.7f, 14, 0.7f }, 0.01f, s, nullptr, &place);   // 12.2 from it, past reach
             CHECK(!fixed.on);
             fixed = {};
             StepTwoHand(fixed, true, gun, 40, { 2, 20, 0 }, 0.01f, s, nullptr, &place);           // the barrel's line still takes hold
             CHECK(fixed.on);
+            CHECK(!fixed.atPlace);
             CHECK(Near(fixed.held, m::Vec3{ 0, 20, 0 }));
+            // A stretch, the Minigun's handle: a palm 10 forward along it and 8 up, 12.2 from its back end, takes hold where it's nearest.
+            const GripPlace handle{ { -20.7f, 1.8f, 0.7f }, { -20.7f, 11.8f, 0.7f } };
+            fixed = {};
+            StepTwoHand(fixed, true, gun, 40, { -20.7f, 11.0f, 8.7f }, 0.01f, s, nullptr, &handle);
+            CHECK(fixed.on);
+            CHECK(fixed.atPlace);
+            CHECK(Near(fixed.held, m::Vec3{ -20.7f, 11.0f, 0.7f }));
+            fixed = {};
+            StepTwoHand(fixed, true, gun, 40, { -20.7f, 30.0f, 0.7f }, 0.01f, s, nullptr, &handle);   // 18.2 past its front end
+            CHECK(!fixed.on);
         }
         // Hands too far apart let go, and so does the grip.
         StepTwoHand(two, true, gun, 40, { 0, 100, 0 }, 0.01f, s);

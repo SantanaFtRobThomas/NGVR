@@ -103,7 +103,7 @@ namespace ngvr_weaponmods
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|08acb3:P-Mag", "Assault Phaser" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|0909f0:Minigun_AmmoDrum:0.06 -0.86 0.51", "Rockwell CZ53-V" }, "Reload", "sCellWeapons", "fallout4.esm|01f669", "the Minigun" },
         { { "Reload", "sNearEnoughWeapons", "weaponsmith extended 2.esp|0909f0", "Rockwell CZ53-V" }, "Reload", "sNearEnoughWeapons", "fallout4.esm|01f669", "the Minigun" },
-        { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0909f0:-20.7 1.8 0.7", "Rockwell CZ53-V" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
+        { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0909f0:-20.7 1.8 0.7 -20.7 11.8 0.7", "Rockwell CZ53-V" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
         { { "Melee", "sStabWeapons", "weaponsmith extended 2.esp|088ddf", "Super Mutant Shishkebab" }, "Melee", "sStabWeapons", "fallout4.esm|0fa2fb", "the Shishkebab" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08b047:WeaponMagazineChild3:all", "Atomic Annie" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|0ddb7c", "the Gamma Gun" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|087bd5:WeaponMagazineChild1", "Kids Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },

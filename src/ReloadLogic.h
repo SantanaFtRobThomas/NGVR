@@ -875,9 +875,10 @@ inline bool MagazineWayOf(std::string_view list, std::string_view key, math::Vec
     }
     return false;
 }
-// A point on a weapon, "plugin|id:x y z", comma-separated, in units on its node's frame ([Hands] sTwoHandGrips). False, a_at left, for
-// a weapon not listed or a point that isn't three numbers.
-inline bool PointOf(std::string_view list, std::string_view key, math::Vec3& a_at) {
+// A place on a weapon, "plugin|id:x y z" or "plugin|id:x y z x y z", comma-separated, in units on its node's frame ([Hands]
+// sTwoHandGrips): a point, or a stretch between two (a_b is a_a for a point). False, both left, for a weapon not listed or a place
+// that isn't three or six numbers.
+inline bool PlaceOf(std::string_view list, std::string_view key, math::Vec3& a_a, math::Vec3& a_b) {
     while (!list.empty()) {
         const auto comma = list.find(',');
         const std::string_view entry = list.substr(0, comma);
@@ -889,17 +890,22 @@ inline bool PointOf(std::string_view list, std::string_view key, math::Vec3& a_a
         if (text.size() > 63) return false;
         char buf[64]{};
         for (std::size_t i = 0; i < text.size(); ++i) buf[i] = text[i];
-        float v[3]{};
+        float v[6]{};
         const char* p = buf;
+        int read = 0;
         for (float& c : v) {
+            while (*p == ' ' || *p == '\t') ++p;
+            if (*p == 0) break;
             char* end = nullptr;
             c = std::strtof(p, &end);
             if (end == p) return false;
             p = end;
+            ++read;
         }
         while (*p == ' ' || *p == '\t') ++p;
-        if (*p != 0) return false;
-        a_at = { v[0], v[1], v[2] };
+        if (*p != 0 || (read != 3 && read != 6)) return false;
+        a_a = { v[0], v[1], v[2] };
+        a_b = read == 6 ? math::Vec3{ v[3], v[4], v[5] } : a_a;
         return true;
     }
     return false;

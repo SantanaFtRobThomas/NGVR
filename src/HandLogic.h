@@ -392,7 +392,21 @@ namespace ngvr::hands
         bool  gripWas = false;
         float weight = 0;        // 0 one hand, 1 two, on the way between while it swings
         Vec3  held{};            // the point on the barrel, in the gun's axes: x right, y along the barrel, z up
+        bool  atPlace = false;   // taken at the weapon's own place ([Hands] sTwoHandGrips)
     };
+
+    // [Hands] sTwoHandGrips: a weapon's own place for the off hand, a point (a == b) or a stretch from a to b, on the gun's frame.
+    struct GripPlace { Vec3 a{}, b{}; };
+    // The nearest point of the place to a_local (on the gun's frame), and how far it is.
+    struct PlacePoint { float away; Vec3 on; };
+    inline PlacePoint OnPlace(const GripPlace& a_place, const Vec3& a_local)
+    {
+        const Vec3 ab = Sub(a_place.b, a_place.a);
+        const float length2 = Dot(ab, ab);
+        const float t = length2 > 1e-6f ? std::clamp(Dot(Sub(a_local, a_place.a), ab) / length2, 0.0f, 1.0f) : 0.0f;
+        const Vec3 on = Add(a_place.a, Scale(ab, t));
+        return { Length(Sub(a_local, on)), on };
+    }
 
     // How far a point is from the barrel, and how far along it the closest place is. a_length is the barrel's.
     struct BarrelPoint { float away, along; };
@@ -408,27 +422,31 @@ namespace ngvr::hands
     // at least boxLeast along the barrel, takes hold where it is on the gun: the gun doesn't turn as the hand closes on it. The Junk Jet's
     // sides are 20 units from its barrel, out of the line's reach (the user's weapon test, 2026-11-22: "twohand grip detection is flaky").
     // a_place: [Hands] sTwoHandGrips, this weapon's own place for the off hand on the gun's frame, or null. A press in reach of it takes hold
-    // there, before the barrel's line or the box: the Minigun's left rear grip is beside the gun hand, off both.
+    // there, at its nearest point, before the barrel's line or the box: the Minigun's left rear grip is beside the gun hand, off both.
     inline void StepTwoHand(TwoHand& a_two, bool a_grip, const Xform& a_gun, float a_length, const Vec3& a_palm, float a_dt, const TwoHandSettings& a_s,
-        const HeldBounds* a_box = nullptr, const Vec3* a_place = nullptr)
+        const HeldBounds* a_box = nullptr, const GripPlace* a_place = nullptr)
     {
         const bool pressed = a_grip && !a_two.gripWas;
         a_two.gripWas = a_grip;
         const BarrelPoint point = OnBarrel(a_gun, a_length, a_palm);
+        const PlacePoint placePoint = a_place ? OnPlace(*a_place, Mul(Transpose(a_gun.r), Sub(a_palm, a_gun.t))) : PlacePoint{ 0, {} };
         if (a_two.on) {
             if (a_s.toggle ? pressed : !a_grip) a_two.on = false;
             else if (Length(Sub(a_palm, a_gun.t)) > a_s.letGo) a_two.on = false;
-        } else if (pressed && a_place && Length(Sub(a_palm, Add(a_gun.t, Mul(a_gun.r, *a_place)))) <= a_s.reach) {
+        } else if (pressed && a_place && placePoint.away <= a_s.reach) {
             a_two.on = true;
-            a_two.held = *a_place;
+            a_two.held = placePoint.on;
+            a_two.atPlace = true;
         } else if (pressed && point.away <= a_s.reach && point.along > 0) {
             a_two.on = true;
             a_two.held = { 0, point.along, 0 };
+            a_two.atPlace = false;
         } else if (pressed && a_box && OffBox(a_gun, *a_box, a_palm) <= a_s.reach) {
             const Vec3 local = Mul(Transpose(a_gun.r), Sub(a_palm, a_gun.t));
             if (local.y >= a_s.boxLeast) {
                 a_two.on = true;
                 a_two.held = local;
+                a_two.atPlace = false;
             }
         }
         const float step = a_s.seconds > 1e-4f ? a_dt / a_s.seconds : 1.0f;

@@ -66,7 +66,7 @@ int main()
     }
     {   // Joined: the player's entry for a gun wins whichever way the list's reader takes a gun listed twice.
         using namespace ngvr::reload;
-        // First match (GateShiftOf, as CellOf, MagazineWayOf, PointOf, GraphEventsOf, OpeningOf, AmmoModelOf, EyepieceOf).
+        // First match (GateShiftOf, as CellOf, MagazineWayOf, PlaceOf, GraphEventsOf, OpeningOf, AmmoModelOf, EyepieceOf).
         const auto shifts = Joined("reload.sgateshifts", { "fallout4.esm|0fd11b:1/1/1", "mod.esp|000801:2/2/2" }, "fallout4.esm|0fd11b:0/-12/9");
         CHECK(shifts == "mod.esp|000801:2/2/2,fallout4.esm|0fd11b:0/-12/9");
         ngvr::math::Vec3 shift{};

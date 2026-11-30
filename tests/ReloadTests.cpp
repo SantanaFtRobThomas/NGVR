@@ -465,18 +465,22 @@ int main() {
         CHECK(!MagazineWayOf("", "fallout4.esm|00463f", down));
         CHECK((down.x == 0 && down.y == 0 && down.z == -1));
     }
-    {   // PointOf, [Hands] sTwoHandGrips: the Minigun's left rear grip.
-        ngvr::math::Vec3 at{ 9, 9, 9 };
-        CHECK(PointOf("fallout4.esm|01f669:-20.7 1.8 0.7", "Fallout4.esm|01F669", at));
+    {   // PlaceOf, [Hands] sTwoHandGrips: the Minigun's left rear handle, a point or a stretch.
+        ngvr::math::Vec3 at{ 9, 9, 9 }, to{ 9, 9, 9 };
+        CHECK(PlaceOf("fallout4.esm|01f669:-20.7 1.8 0.7", "Fallout4.esm|01F669", at, to));
         CHECK((std::fabs(at.x + 20.7f) < 1e-4f && std::fabs(at.y - 1.8f) < 1e-4f && std::fabs(at.z - 0.7f) < 1e-4f));
-        CHECK(PointOf("fallout4.esm|00463f:1 2 3, fallout4.esm|01f669 : 4 5 6 ", "fallout4.esm|01f669", at));
-        CHECK((at.x == 4 && at.y == 5 && at.z == 6));
-        at = { 9, 9, 9 };
-        CHECK(!PointOf("fallout4.esm|01f669:-20.7 1.8", "fallout4.esm|01f669", at));      // two numbers
-        CHECK(!PointOf("fallout4.esm|01f669:1 2 3 4", "fallout4.esm|01f669", at));       // four
-        CHECK(!PointOf("fallout4.esm|01f669:1 2 3", "fallout4.esm|00463f", at));         // not listed
-        CHECK(!PointOf("", "fallout4.esm|01f669", at));
-        CHECK((at.x == 9 && at.y == 9 && at.z == 9));
+        CHECK((to.x == at.x && to.y == at.y && to.z == at.z));   // a point: both ends the same
+        CHECK(PlaceOf("fallout4.esm|00463f:1 2 3, fallout4.esm|01f669 : 4 5 6 ", "fallout4.esm|01f669", at, to));
+        CHECK((at.x == 4 && at.y == 5 && at.z == 6 && to.x == 4 && to.y == 5 && to.z == 6));
+        CHECK(PlaceOf("fallout4.esm|01f669:-20.7 1.8 0.7 -20.7 11.8 0.7", "fallout4.esm|01f669", at, to));
+        CHECK((std::fabs(at.y - 1.8f) < 1e-4f && std::fabs(to.y - 11.8f) < 1e-4f && std::fabs(to.x + 20.7f) < 1e-4f));
+        at = to = { 9, 9, 9 };
+        CHECK(!PlaceOf("fallout4.esm|01f669:-20.7 1.8", "fallout4.esm|01f669", at, to));      // two numbers
+        CHECK(!PlaceOf("fallout4.esm|01f669:1 2 3 4", "fallout4.esm|01f669", at, to));       // four
+        CHECK(!PlaceOf("fallout4.esm|01f669:1 2 3 4 5 6 7", "fallout4.esm|01f669", at, to)); // seven
+        CHECK(!PlaceOf("fallout4.esm|01f669:1 2 3", "fallout4.esm|00463f", at, to));         // not listed
+        CHECK(!PlaceOf("", "fallout4.esm|01f669", at, to));
+        CHECK((at.x == 9 && at.y == 9 && at.z == 9 && to.x == 9));
     }
     {   // sGraphEvents: the Acid Soaker's graph told it's reloaded, its events in order.
         std::vector<std::string> events{ "kept" };

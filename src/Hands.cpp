@@ -2328,11 +2328,12 @@ namespace ngvr::hands
         // animation holds its top handle 30 units along, and the user wanted the rear grip (the weapon test of 27 November).
         static std::string s_placeKey = "-";
         static bool s_placed = false;
-        static m::Vec3 s_place{};
+        static GripPlace s_place{};
         if (s_heldKey != s_placeKey) {
             s_placeKey = s_heldKey;
-            s_placed = !s_heldKey.empty() && reload::PointOf(s.twoHandGrips, s_heldKey, s_place);
-            if (s_placed) REX::INFO("hands: {} has its own place for the off hand, ({:.1f} {:.1f} {:.1f}) on it ([Hands] sTwoHandGrips)", s_heldKey, s_place.x, s_place.y, s_place.z);
+            s_placed = !s_heldKey.empty() && reload::PlaceOf(s.twoHandGrips, s_heldKey, s_place.a, s_place.b);
+            if (s_placed) REX::INFO("hands: {} has its own place for the off hand, ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) on it ([Hands] sTwoHandGrips)", s_heldKey,
+                s_place.a.x, s_place.a.y, s_place.a.z, s_place.b.x, s_place.b.y, s_place.b.z);
         }
         const bool placed = gun && s_placed;
         // [Hands] fTwoHandHoldAfterShotSeconds: after a shot from a gun whose action the hand works (bWorkBolt, bWorkPump), the hold stays
@@ -2384,11 +2385,17 @@ namespace ngvr::hands
             HeldBounds box;
             const bool boxed = s.twoHandReachBox && HeldBox(box.lo, box.hi);
             const bool wasOn = s_two.on;
-            StepTwoHand(s_two, (input::PlayButtons(offSide, a_frame.hand[offSide].buttons) & kGrip) != 0 && !reload::OwnsOffHand() && !throwing::Active(), gunNow, barrel, palm, kickDt, s.twoHandSettings,
-                boxed ? &box : nullptr, placed ? &s_place : nullptr);
-            if (s_two.on && !wasOn && placed && m::Length(m::Sub(s_two.held, s_place)) < 1e-3f)
-                REX::INFO("hands: two hands on at the weapon's own place ([Hands] sTwoHandGrips): ({:.1f} {:.1f} {:.1f}) on it, the palm {:.1f} units from it",
-                    s_place.x, s_place.y, s_place.z, m::Length(m::Sub(palm, Apply(gunNow, s_place))));
+            const bool offGrip = (input::PlayButtons(offSide, a_frame.hand[offSide].buttons) & kGrip) != 0 && !reload::OwnsOffHand() && !throwing::Active();
+            const bool offPressed = offGrip && !s_two.gripWas && !wasOn;
+            StepTwoHand(s_two, offGrip, gunNow, barrel, palm, kickDt, s.twoHandSettings, boxed ? &box : nullptr, placed ? &s_place : nullptr);
+            // A weapon with its own place: every press says how far the palm was from it, taken or not, as the play log had no way to say why
+            // the Minigun's rear grip wasn't taken (the user's play test of 30 November, answer 46).
+            if (placed && offPressed) {
+                const m::Vec3 palmOnGun = m::Mul(m::Transpose(gunNow.r), m::Sub(palm, gunNow.t));   // as StepTwoHand has it
+                const PlacePoint at = OnPlace(s_place, palmOnGun);
+                REX::INFO("hands: the off hand's grip pressed {:.1f} units from the weapon's own place, at ({:.1f} {:.1f} {:.1f}) on it (reach {:.1f}): {}", at.away,
+                    palmOnGun.x, palmOnGun.y, palmOnGun.z, s.twoHandSettings.reach, !s_two.on ? "not taken" : s_two.atPlace ? std::format("taken there, at ({:.1f} {:.1f} {:.1f})", s_two.held.x, s_two.held.y, s_two.held.z) : "taken elsewhere on the gun");
+            }
             leftOnGun = s_two.on || OnBarrel(gunNow, barrel, palm).away <= s.twoHandSettings.reach || (boxed && OffBox(gunNow, box, palm) <= s.twoHandSettings.reach);
             if (s_two.on && !wasOn && s.logShots && (s_two.held.x != 0 || s_two.held.z != 0))
                 REX::INFO("hands: two hands on by the box round the gun ([Hands] bTwoHandReachBox): held at ({:.1f} {:.1f} {:.1f}) on it, the box ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f})",
