@@ -929,6 +929,7 @@ namespace ngvr
         std::string grabSmashNotModels = "BottleCap,FiberGlass,Component_";
         std::string grabSmashSound = "Fallout4.esm|03285A";        // FXBulletImpactGlass
         std::string grabSmashPieces = "Fallout4.esm|1C3598";       // VertibirdGlassExplosion: no damage
+        float       grabSmashPiecesScale = 0.2f;   // [Grab] fSmashPiecesScale: the pieces' size, of the explosion's own
         bool        grabThrownHurts = true;       // a thing let go landing on someone hurts them where the game's own physics damage wouldn't (PLANCK's)
         float       grabHurtLeastSpeed = 5.7f;    // m/s against them: PLANCK's 400 units a second
         float       grabHurtLeastKg = 0.1f;       // Havok's kilograms: PLANCK's

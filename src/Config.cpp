@@ -943,6 +943,7 @@ namespace ngvr
             s.grabSmashNotModels = r.getString("Grab", "sSmashNotModels", s.grabSmashNotModels);
             s.grabSmashSound = r.getString("Grab", "sSmashSound", s.grabSmashSound);
             s.grabSmashPieces = r.getString("Grab", "sSmashPieces", s.grabSmashPieces);
+            s.grabSmashPiecesScale = std::clamp(r.getFloat("Grab", "fSmashPiecesScale", s.grabSmashPiecesScale), 0.01f, 5.0f);
             s.grabThrownHurts = r.getBool("Grab", "bThrownHurts", s.grabThrownHurts);
             s.grabHurtLeastSpeed = std::clamp(r.getFloat("Grab", "fHurtLeastSpeed", s.grabHurtLeastSpeed), 0.0f, 100.0f);
             s.grabHurtLeastKg = std::clamp(r.getFloat("Grab", "fHurtLeastKg", s.grabHurtLeastKg), 0.0f, 10000.0f);

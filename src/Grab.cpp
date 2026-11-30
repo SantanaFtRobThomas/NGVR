@@ -1833,12 +1833,21 @@ namespace ngvr::grab
             }
             auto* const pieces = FormFrom(s.grabSmashPieces);
             auto* const placed = pieces ? PlaceAtMe(a_ref, pieces) : nullptr;
+            // [Grab] fSmashPiecesScale: VertibirdGlassExplosion's pieces are a vertibird's windows, about five times a bottle's (the user's
+            // play test of 30 November, 14). Its reference made smaller before its 3D comes, the explosion's own scale with it.
+            float scaled = 1.0f;
+            if (placed && std::fabs(s.grabSmashPiecesScale - 1.0f) > 1e-3f) {
+                placed->SetScale(s.grabSmashPiecesScale);
+                if (auto* const blast = RE::fallout_cast<RE::Explosion*>(placed)) blast->scale = s.grabSmashPiecesScale;
+                scaled = s.grabSmashPiecesScale;
+            }
             if (s.grabLog) {
                 auto* const base = a_ref->GetObjectReference();
                 auto* const model = base ? base->As<RE::TESModel>() : nullptr;
-                REX::INFO("grab: {:08X} ('{}') smashed landing at {:.2f} m/s at ({:.0f} {:.0f} {:.0f}): the sound {} {}, the pieces {} {} ([Grab] bSmashGlass)",
+                REX::INFO("grab: {:08X} ('{}') smashed landing at {:.2f} m/s at ({:.0f} {:.0f} {:.0f}): the sound {} {}, the pieces {} {} at {:.2f} of their size ([Grab] bSmashGlass)",
                     a_ref->GetFormID(), model && model->GetModel() ? model->GetModel() : "", a_speed, a_at.x, a_at.y, a_at.z, s.grabSmashSound,
-                    played ? "playing" : descriptor ? "failed" : "not found", s.grabSmashPieces, placed ? std::format("made {:08X}", placed->GetFormID()) : pieces ? std::string{ "not made" } : std::string{ "not found" });
+                    played ? "playing" : descriptor ? "failed" : "not found", s.grabSmashPieces, placed ? std::format("made {:08X}", placed->GetFormID()) : pieces ? std::string{ "not made" } : std::string{ "not found" },
+                    scaled);
             }
             a_ref->Disable();
             if ((a_ref->GetFormID() >> 24) == 0xFF) a_ref->SetWantsDelete(true);
