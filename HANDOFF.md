@@ -8424,6 +8424,48 @@ Diamond City's upper stands 17.78/17.87 against 17.63. The render thread's eyes 
 after the submit grows 1.1 to 1.2 ms (its G-buffer unfoveated, and the copies), so it only breaks even where the render thread is
 the limit. To win it needs about 1 ms less GPU: foveating its double-width G-buffer, fewer copies (inferred).
 
+### Answers to the play test of 30 November (b) (2026-12-01, list 30b)
+
+The user's answers in `shots/work/playtest-open-2026-11-30b.md` (22:41), with six new issues: "Answered many, but not all. Work
+overnight, and do not stop until there is nothing else you can do." Play log `logs/play/NGVR-20261130-215529.log` (and
+`-215307`, which crashed at 21:55). The next list is `shots/work/playtest-open-2026-11-30c.md`. Batches 1861 to 1925 in
+`shots/work/s1112/`, the user's INI (base-user.ini) unless said, the weapon test off.
+
+| Item | What was done | Commit | Proof | Measured or inferred |
+|---|---|---|---|---|
+| Q1, 2, 8: the Remington's arm bent back | The game's bolt cycle after each shot took the two-hand hold to the bolt and up past the face. `[Hands] fTwoHandHoldAfterShotSeconds` 2.5 keeps the left hand on the fore-end through it. tgm skips the bolt animation, so test without it | 148bd23 | rbs1/rbs2 (bent, with and without a scope), rbs5-7 (kept) | measured |
+| 3: the stick menu opens too soon | `fStickMenuHoldSeconds` 0.35 to 0.6. Stick-menu harness recipes need an R4 hold over 0.6 s | da4f0f6 | the setting | inferred |
+| 4, 5: a mod laser's beam follows the head | `[GunPalette] bModLaserAlongGun`: billboard mode 1 beams set to mode 6 and turned from their parent each frame | fea6bb4 | stills with a fattened beam, night | measured |
+| 9: hit marks, N99 explosive and tracer ammo | The marks are the game's HitIndicator_mc, left on the headset overlay by `[HandHud.Rest] sLeaveOnOverlay` (2383ceb): asked. WE2's 357SIGProjectile_Exp has an explosion but not PROJ flag 0x2 (vanilla 5mm the same); its tracer names the incendiary projectile. Mod data | none | ESM read | measured |
+| 14: two N99s refill on every swap | Kept counts keyed by form, ammo and capacity. The game itself refills on every swap (bKeepCount=0). `ngvr.equipother` verb added | 074125d | nkc1 (batch-1886), nkc2 | measured |
+| 19, 29: settlers in Sanctuary | Bat files `ngvr-sanctuary`, `ngvr-settler-here`, `ngvr-localleader` (WorkshopNPC 20593, which has WorkshopNPCScript; the farmer 237B66 failed AddActorToWorkshopPUBLIC). The held walk's EvaluatePackage check looked for the jump at 0x13; it's at 0x16 | c1d83f5, f071438 | sjr1/sjr2, hwm2 | measured |
+| 20, 32, Q10: a knocked settler sinks through the floor | `[Melee] bGetUpOnGround`: knock states 1 to 5 drop the root 56 under (the controller's centre put at the ragdoll), it climbs in 6. Lift plus UpdateDownwardPass in states 5, 6 and 8 | 3f69b55 | kgs5 (batch-1890), kgu7/kgu8 | measured |
+| 21: no rain | `bat ngvr-rain` (fw 1CA7E4, CommonwealthRain) | e08422b | the bat | inferred |
+| 22: Vault 118 frame rate | GPU-bound there; asked to try sPreset=E | none | the play log | measured |
+| 45: the Prototype Railway Rifle plays the game's reload | A learned sBreech was taken before sAmmoModelWeapons, in Discover and in the parts finder. A gun on sAmmoModelWeapons now leaves it aside. The user's own sAmmoModelWeapons needs `fallout4.esm|221235:WeaponMagazineChild5` | c3dd130 | prt1-prt3 (batches 1895-1897) | measured |
+| 46: the Minigun's handle is at the back | `sTwoHandGrips` takes a stretch, two points: the left rear handle from 1.8 to 11.8 units. The press logs the distance from it | 0401d40 | mgg1/mgg2 | measured |
+| Q5: ship the 16-gun sCellWeapons | Done | dba8584 | none | inferred |
+| Q9: ReBAR | Steps for the Gigabyte B550M Vision D-P in the list. BAR1 is 256 MiB | none | nvidia-smi | measured |
+| New: Vault 118's door moves the camera, brings up the HUD | `[Camera] bKeepPlaceInFurniture`: any furniture but power armor keeps the view where the player stood; a ride over 50 units lets go. GenericMenu on sWorldMenus. The Pip-Boy's cable is asked | 5e32763 | vkf0/vkf1 (batch-1899) | measured |
+| New: the Minigun's glow on the hands | See below | ff190d4 | mgf17 (on), mgf19 (off) | measured |
+| New: Vault 118's stage lights show line cones in the foveated zone | The forward stage foveated: the footlight beams are forward effects. v18a (as played) has the lines, v18b (foveation off) and v18e (`[Debug] iFoveatedStages=7`, forward at full rate) don't. Forward foveation saved nothing measurable: Sanctuary 5.29 to 5.37 ms of GPU a frame against 5.33 to 5.39, Vault 118 6.89 to 6.91 against 6.89 to 6.94 (fvs1-4, fvv1-4, batch-1918, stages rotated). `[Stereo] bFoveatedForward` (0) leaves it at full rate | 2b5fd4e | v18a (lines) against v18f (none) | measured |
+| New: "Texture pop-in?" in Vault 118 (22:19 F10s) | Not reproduced: pop1 moved to the walkway at the 22:19:35 spot 3 s after the load, stills every 0.5 s; the grating sharp in the first still after the move (flip05). Asked for an F10 as it happens | none | pop1 (batch-1919) | measured |
+| New: the right eye smears with the workshop open (22:30 F10s) | In workshop mode the game clears kMain between the world and image space in its own pass, the right eye's, so DLSS read that eye's depth at 1.0 everywhere. wsm11 (off): left eye's depth 29.6% at 1.0, right eye's 100%. `[DLSS] bWorkshopDepth` (1) gives DLSS each eye's depth copied at the world's end (`KeepEyeDepth`, made anyway with `[Workshop] bPointerBeamDepth`) | 02f613f | wsm11 against wsm12; walking, the right eye's sharpness 0.68 of the left's off (wsm13), 0.96 on (wsm14) | measured |
+| New: at sunset the area goes into shadow as the head goes up (22:27 F10s) | Reproduced (ssh1: the roofs lose their sunlight with the head 28 up; walls and far hills don't, so not exposure). Not NGVR's: the same with bSunShadowsOnce=0 (ssh2), setini fDirShadowDistance 10000 (ssh3), the fit's camera levelled in a temp build (ssh4, 3 levels of 255 from ssh1, noise), iDirShadowSplits 3 in the prefs for the run (ssh5, put back and compared). The flat game (bHarnessOnly, fov 100) does it at the same spot: roofs sunlit 5 down, grey 20 up (shfc1, batch-1921). Asked whether to dig into the game's sun shadows | none | ssh1-5, shfc1 | measured |
+
+**The Minigun's overheat glow.** The glow is ADDN 1CB0D4 MPSlightGunLgOverheat, a NiPointLight (GunLgOverheatMPSLight.nif, LIGH
+1CB0D3) on AddOnNode159 30.9 units down MinigunBarrel.nif, its dimmer animated 1 to 100 and radius 16 to 24. The barrel's own heat
+is its material's glow map (MiniGun_barrel_g.dds). Found in turn:
+1. Dimming the first-person copy's light to 0 changed nothing; dimming the body's (Get3D(false)) took the glow away (mgf5).
+2. Moving the body light's world, or setting its local, didn't move the glow (mgf4, mgf6, mgf7, mgf12).
+3. At radius 5 the glow stayed on the gun hand wherever the light was put (mgf9).
+4. A write watch on BSLight+0x90 (mgf13): the renderer copies NiLight+0xA0 (its world translate) there at 0x1421c0098, inside
+   each eye's render (NGVR's HookedRenderPreUI). A watch on the NiLight's world (mgf14, mgf15): the game's update chain
+   (0x1416c8d41) writes it after hands::Update, many times a frame, at the game's first-person grip.
+5. So hands::Update keeps the place, paired by node names from the body's weapon node to the first-person copy on the drawn
+   weapon, and `hands::NoteBeamsAtEye`, which runs just before each eye's render, writes it. mgf16/mgf17: the barrels glow, the
+   hand and the gun's back are dark; mgf19 (off): the arm and hand orange.
+
 ### Answers to the play test of 30 November (2026-11-30, list 30)
 
 The user's answers in `shots/work/playtest-open-2026-11-30.md` (16:40), with two new issues. The next list is
