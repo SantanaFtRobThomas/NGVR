@@ -28,7 +28,9 @@
 #include <algorithm>
 #include <atomic>
 #include <memory>
+#include <map>
 #include <mutex>
+#include <tuple>
 #include <vector>
 
 namespace ngvr::reload
@@ -751,7 +753,11 @@ namespace ngvr::reload
             bool         loadIn = true, ejectPending = false;
             int          loadedAtClose = -1;
         };
-        std::unordered_map<std::uint32_t, KeptGun> g_kept;
+        // Kept per kind of gun, its ammo and its capacity: two copies of one gun built differently (the user's two Colt N99s, 30 November,
+        // 14: a 12-round .40 S&W and a 24-round .357 SIG) each keep their own. Keyed by the gun alone, each put away took the other's place,
+        // and the game filled the one drawn (22 to 24, 3 to 24).
+        using KeptKey = std::tuple<std::uint32_t, std::uint32_t, int>;
+        std::map<KeptKey, KeptGun> g_kept;
         Gun           g_gun;
         Tap           g_tap;
         Hold          g_hold;
@@ -768,6 +774,7 @@ namespace ngvr::reload
         std::vector<std::string> g_graphEvents;   // [Reload] sGraphEvents: this gun's, told to its own graph after a seat by hand
         RE::TESAmmo*  g_ammo = nullptr;
         int           g_capacity = 0;
+        KeptKey KeptKeyNow() { return { g_form, g_ammo ? g_ammo->GetFormID() : 0u, g_capacity }; }
         bool          g_manual = false;
         bool          g_single = false;    // bSingleRounds: this gun is loaded a round at a time
         // [Reload] bCoverOnEject: this one-round gun's cover (sCovers) is opened and shut by the eject button, and is open now.
@@ -976,7 +983,7 @@ namespace ngvr::reload
         {
             KeptGun kept;
             if (!GetSettings().reloadKeepCount || !KeptNow(kept)) return;
-            g_kept[g_form] = kept;
+            g_kept[KeptKeyNow()] = kept;
             if (!GetSettings().reloadLog) return;
             if (g_crank) REX::INFO("reload: kept as it's put away: {} charged", kept.kept.count);
             else if (g_breech)
@@ -1695,7 +1702,7 @@ namespace ngvr::reload
     void Update()
     {
         const auto& s = GetSettings();
-        if (const auto forget = g_forgetKept.exchange(0); forget && g_kept.erase(forget) && s.reloadLog)
+        if (const auto forget = g_forgetKept.exchange(0); forget && std::erase_if(g_kept, [&](const auto& a_e) { return std::get<0>(a_e.first) == forget; }) && s.reloadLog)
             REX::INFO("reload: {:08X}'s kept count forgotten: a new copy was made", forget);
         static auto s_last = std::chrono::steady_clock::now();
         const auto now = std::chrono::steady_clock::now();
@@ -1900,7 +1907,7 @@ namespace ngvr::reload
                 s_graphCharge = -1;
                 KeptGun sent;
                 const bool wasSent = TakeSentKept(g_form, sent);   // after its queued mod (QueueGunMod), whatever its ammo now
-                const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(g_form);
+                const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(KeptKeyNow());
                 if (const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() && found->second.ammo == g_ammo ? &found->second : nullptr) {
                     const int gave = count;
                     setCount(std::min(Fill(keptFrom->kept.count, carriedNow()), g_capacity));
@@ -2010,7 +2017,7 @@ namespace ngvr::reload
                 int keptClose = -1;
                 KeptGun sent;
                 const bool wasSent = TakeSentKept(g_form, sent);   // after its queued mod (QueueGunMod), whatever its ammo now
-                const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(g_form);
+                const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(KeptKeyNow());
                 if (const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() && found->second.ammo == g_ammo ? &found->second : nullptr) {
                     const int gave = count;
                     setCount(std::min(Fill(keptFrom->kept.count, carriedNow()), g_capacity));
@@ -2561,7 +2568,7 @@ namespace ngvr::reload
                 g_dropFloor = fell.floor;
                 g_dropLayer = fell.layer;
             }
-            const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(g_form);
+            const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(KeptKeyNow());
             const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() && found->second.ammo == g_ammo ? &found->second : nullptr;
             if (keptFrom) {
                 const int restored = Restore(g_gun, keptFrom->kept, g_capacity, static_cast<int>(player->GetInventoryObjectCount(g_ammo)));

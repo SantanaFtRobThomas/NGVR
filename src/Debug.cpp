@@ -277,6 +277,42 @@ namespace ngvr
                     REX::INFO("debug: the gun in hand's stacks: {}", gunmods::StacksInHand());
                     continue;
                 }
+                // "ngvr.equipother": another carried stack of the gun in hand's base form equipped, as the quick menu equips a stack: two
+                // copies of one gun built differently swapped (the user's two Colt N99s, 30 November, 14).
+                if (cmd == "ngvr.equipother") {
+                    auto* const player = RE::PlayerCharacter::GetSingleton();
+                    auto* const manager = RE::ActorEquipManager::GetSingleton();
+                    const auto gun = player ? equipped::InHand(player) : equipped::Weapon{};
+                    std::string said = "no gun drawn";
+                    if (gun && manager && player->inventoryList) {
+                        said = "no other stack";
+                        RE::TESBoundObject* object = nullptr;
+                        RE::BSTSmartPointer<RE::TBO_InstanceData> instance;
+                        std::uint32_t index = 0, chosen = 0;
+                        {
+                            const RE::BSAutoReadLock lock{ player->inventoryList->rwLock };
+                            for (auto& entry : player->inventoryList->data) {
+                                if (entry.object != gun.form) continue;
+                                for (auto* stack = entry.stackData.get(); stack && index < 16; stack = stack->nextStack.get(), ++index) {
+                                    if (!stack->GetCount() || stack->IsEquipped()) continue;
+                                    object = entry.object;
+                                    chosen = index;
+                                    if (stack->extra)
+                                        if (const auto* extra = stack->extra->GetByType<RE::ExtraInstanceData>()) instance = extra->data;
+                                    break;
+                                }
+                                break;
+                            }
+                        }
+                        if (object) {
+                            const RE::BGSObjectInstance what(object, instance.get());
+                            const bool answered = manager->EquipObject(player, what, chosen, 1, nullptr, false, false, true, true, false);
+                            said = std::format("stack {} equipped (answered {})", chosen, answered);
+                        }
+                    }
+                    REX::INFO("debug: equipother: {}", said);
+                    continue;
+                }
                 // "ngvr.wt ACTION": [WeaponTest]'s keys from a script, on this thread as the keys' work is (WeaponTest.h lists them).
                 if (constexpr std::string_view wt = "ngvr.wt "; cmd.starts_with(wt)) {
                     const std::string args(config::trim(cmd.substr(wt.size())));
