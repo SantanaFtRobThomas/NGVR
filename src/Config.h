@@ -1224,6 +1224,7 @@ namespace ngvr
         bool        gunPaletteLaserSight = true;       // [GunPalette] bLaserSwitchSight: and NGVR's own [Sight], per kind of gun
         bool        gunPaletteModLaserHidesOwn = true; // [GunPalette] bModLaserHidesOwn: no NGVR beam on a gun with a laser of its own
         std::string gunPaletteBeamNodes = "LaserSightBeam,LaserSightDot,LaserBeam,LaserDot,LaserSpot,=Beam";   // [GunPalette] sLaserBeamNodes
+        bool        gunPaletteModLaserAlongGun = true;   // [GunPalette] bModLaserAlongGun: a gun's own beam the game turns to the eye kept on the gun's line
         bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
         bool        menuTurns = true;      // [UI] bMenuTurns: the menus' layer kept as each menu's turn ends, laid over each other
         float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width

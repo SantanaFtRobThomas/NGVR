@@ -5,6 +5,7 @@
 #include "GunMods.h"
 #include "GunPalette.h"
 #include "GunPaletteLogic.h"
+#include "BoneTree.h"
 #include "Hands.h"
 
 #include <algorithm>
@@ -267,9 +268,65 @@ namespace ngvr::laser
         }
     }
 
+    namespace
+    {
+        // [GunPalette] bModLaserAlongGun: a billboard named by sLaserBeamNodes under a_object, which the game would turn to face the eye
+        // (modes 0 to 5, 0x1416dbc80), set to mode 6, past the game's switch: its world turn is then its parent's times its own, the
+        // gun's line. The beams seen (the Elysium's 'LaserSightBeam', WE2's P99 'Beam') are mode 1 over a tube 0.07 units across, the
+        // same from any side, so nothing need turn it to the eye. The game's UpdateWorldData for a billboard (0x1416dbae0) moves it and
+        // leaves its turn, which only a cull sets, so the turn the game gave it held
+        // while the gun moves: Beams sets it from the parent each frame. Collects them (g_alongBoards) and counts those set.
+        std::vector<RE::NiPointer<RE::NiAVObject>> g_alongBoards;   // the gun in hand's, as last walked (the hands' thread)
+
+        void LaserAlongGun(RE::NiAVObject* a_object, std::string_view a_list, int a_depth, int& a_found, int& a_set, std::string& a_said)
+        {
+            if (!a_object || a_depth > 40) return;
+            if (const auto* rtti = a_object->GetRTTI(); rtti && std::string_view(rtti->GetName()) == "NiBillboardNode" && IsBeamNode(a_object->name.c_str(), a_list)) {
+                ++a_found;
+                if (g_alongBoards.size() < 8) g_alongBoards.emplace_back(a_object);
+                auto& mode = static_cast<RE::NiBillboardNode*>(a_object)->flags.flags;
+                if ((mode & 7) <= 5) {
+                    if (a_said.size() < 200) a_said += std::format("{}'{}' (mode {})", a_said.empty() ? "" : ", ", a_object->name.c_str(), mode & 7);
+                    mode = static_cast<std::uint16_t>((mode & ~7) | 6);
+                    ++a_set;
+                }
+            }
+            if (auto* const node = a_object->IsNode())
+                for (auto& child : node->children) LaserAlongGun(child.get(), a_list, a_depth + 1, a_found, a_set, a_said);
+        }
+    }
+
     void Beams(RE::NiAVObject* a_weapon, std::uint32_t a_gun)
     {
         const auto& s = GetSettings();
+        // bModLaserAlongGun: walked twice a second and as the gun changes (a mod attached builds the model again, its beam turned to the
+        // eye); turned each frame.
+        if (s.gunPaletteModLaserAlongGun && a_weapon && a_gun && !s.gunPaletteBeamNodes.empty()) {
+            static std::uint32_t s_alongGun = 0;
+            static auto s_alongAt = std::chrono::steady_clock::time_point{};
+            if (const auto now = std::chrono::steady_clock::now(); a_gun != s_alongGun || now - s_alongAt > std::chrono::milliseconds(500)) {
+                s_alongGun = a_gun;
+                s_alongAt = now;
+                g_alongBoards.clear();
+                int found = 0, set = 0;
+                std::string said;
+                LaserAlongGun(a_weapon, s.gunPaletteBeamNodes, 0, found, set, said);
+                if (set) REX::INFO("laser: {:08X}: its own beam {} turned to the eye by the game, left on the gun's line ([GunPalette] bModLaserAlongGun)", a_gun, said);
+            }
+            // The billboard's world turn from its parent's and its own, and what's under it moved with it. Mode 6 alone left the beam
+            // pointing at the view's middle as before (lzve, batch-1885); with this it runs along the barrel (lzvc against lzvd,
+            // batch-1884, the beam drawn 30 times as thick to be seen).
+            for (auto& b : g_alongBoards) {
+                if (!b || !b->parent) continue;
+                hands::FromXform(hands::Compose(hands::ToXform(b->parent->world), hands::ToXform(b->local)), b->world);
+                RE::NiUpdateData data;
+                if (auto* const node = b->IsNode())
+                    for (auto& c : node->children)
+                        if (c) c->UpdateDownwardPass(data, 0);
+            }
+        } else if (!g_alongBoards.empty()) {
+            g_alongBoards.clear();
+        }
         static std::vector<RE::NiPointer<RE::NiAVObject>> s_ours;   // the nodes culled here, to show again
         static std::uint32_t s_gun = 0, s_serial = 0;
         static bool s_off = false;
