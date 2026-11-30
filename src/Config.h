@@ -338,7 +338,7 @@ namespace ngvr
         bool        meleeTriggerPowerAttack = false;   // [Melee] bTriggerPowerAttack: a blow with its hand's trigger held is a power attack
         float       meleePowerAttackTrigger = 0.5f;    // [Melee] fPowerAttackTrigger: how far the trigger is pulled for it, 0 to 1
         std::string meleePowerAttackEvent = "meleeattackPowerStart";   // [Melee] sPowerAttackEvent (dev): which of the race's power attacks
-        bool        meleeGunGripBash = true;      // [Melee] bGunGripBash: with a gun out, the bash button still bashes in the game
+        bool        meleeGunGripBash = false;     // [Melee] bGunGripBash: with a gun out, the bash button still bashes in the game
         bool        meleeAwayGripBash = false;    // [Melee] bAwayGripBash: with no weapon out, the bash button still reaches the game (and draws it)
         bool        meleeBash = true;             // [Melee] bBashSwings: the bash button still bashes, and punches, in the game
         bool        meleeLogBlock = false;        // [Melee] bLogBlock: log the action the game's aim and block step asks for, and its answer

@@ -634,8 +634,9 @@ namespace ngvr
                     // [GunPalette] bStickMenuLeavesThrow: a grip that's the game's Melee while its hold throws the equipped grenade (the
                     // game's fThrowDelay:Controls under 10 s) stays the game's: on the repo's INI the menu took the hold on every gun and
                     // the grenade never left (grt5: 5 frags carried after a 2.5 s hold; grt4, the menu off: 4).
+                    // Only while the Melee reaches the game: [Melee] bGunGripBash=0 (noBash) keeps it, and the throw with it, from the game.
                     bool leftToThrow = false;
-                    if (s.gunPaletteStickLeavesThrow && actions::IsMelee(i)) {
+                    if (s.gunPaletteStickLeavesThrow && actions::IsMelee(i) && !noBash) {
                         static RE::Setting* const delay = RE::GetINISetting("fThrowDelay:Controls");   // looked up once: the look-up walks the list
                         leftToThrow = !delay || delay->GetFloat() < 10.0f;
                         static int s_said = -1;
