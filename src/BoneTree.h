@@ -2,6 +2,7 @@
 // BoneTree.h - a skeleton's flat bone table, and an arm laid on it. Both the first-person and the third-person model have one.
 #include "ArmLogic.h"
 #include "HandLogic.h"
+#include "WristLogic.h"
 #include <chrono>
 
 namespace ngvr::hands
@@ -57,6 +58,10 @@ namespace ngvr::hands
     // the hand by the two lengths' ratio, so this forearm stretches no more than that one does.
     // a_ik, when given and [Hands] bFrikArms is on, solves the shoulder and elbow FRIK's way (ArmLogic.h) instead of by the hint: the
     // collarbone turns so the shoulder reaches after the hand. Not with a fold or a given elbow.
+    // a_wrist: once the elbow's solved, a hand bent past it from the forearm turned about the wrist, the least way, until it isn't (a hand
+    // free to turn on what it's on: the off hand on a gun, [Hands] fTwoHandWristBackMostDegrees and the others). The wrist stays where
+    // a_hand has it. The default limits nothing.
     void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body, bool a_fold = false,
-        const m::Vec3* a_shoulder = nullptr, const m::Vec3* a_elbow = nullptr, ArmIk* a_ik = nullptr, float a_elbowForearm = 0);
+        const m::Vec3* a_shoulder = nullptr, const m::Vec3* a_elbow = nullptr, ArmIk* a_ik = nullptr, float a_elbowForearm = 0,
+        const arm::wrist::Limit& a_wrist = {});
 }

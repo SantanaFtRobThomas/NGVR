@@ -2773,7 +2773,12 @@ namespace ngvr::hands
                 } else s_onBolt = false;
             }
             static ArmIk s_ik[2];   // [Hands] bFrikArms, this place's own
-            PoseArm(tree, arm, i, handAt, body, fold, nullptr, nullptr, &s_ik[i]);
+            // [Hands] fTwoHandWrist*MostDegrees: the off hand on the gun turned about the wrist to within them, as much as it's on the gun.
+            const float w = std::clamp(onGun, 0.0f, 1.0f);
+            const auto within = [w](float a_most) { return 180.0f + (a_most - 180.0f) * w; };
+            const arm::wrist::Limit wrist{ within(s.twoHandWristBackMost), within(s.twoHandWristInMost), within(s.twoHandWristSideMost) };
+            PoseArm(tree, arm, i, handAt, body, fold, nullptr, nullptr, &s_ik[i], 0, wrist);
+            g_targets.wrist[i] = wrist;   // and again as the forearm's laid along the body's (LayArmsOnBody)
             // What's in the right hand has the fingers the animation gave it; left-handed, the fingers come from the controllers.
             if (s.fingers && !(gunHand && held && !s.leftHanded && !freeHand)) PoseFingers(tree, bones, i, hand, kickDt);
             // [Reload] bHammerThumbStill: while a hammer's down by hand, the gun hand's thumb as it was before the shot. The game's fire
@@ -3388,7 +3393,8 @@ namespace ngvr::hands
             const auto& arm = bones.arm[i];
             if (!a_has[i] || !g_targets.tracked[i] || arm.upper < 0) continue;
             was[i] = m::Length(m::Sub(WorldOf(tree, arm.fore1).t, a_elbow[i]));
-            PoseArm(tree, arm, i, g_targets.hand[i], g_armBody, g_armFold, &a_shoulder[i], &a_elbow[i], nullptr, a_forearm[i]);   // the same hand, so what it holds stays put
+            PoseArm(tree, arm, i, g_targets.hand[i], g_armBody, g_armFold, &a_shoulder[i], &a_elbow[i], nullptr, a_forearm[i],
+                g_targets.wrist[i]);   // the same hand, so what it holds stays put
             if (i == 0) g_leftHandWrote = LocalOf(tree, arm.hand);
             any = true;
         }

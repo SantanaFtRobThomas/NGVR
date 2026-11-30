@@ -95,6 +95,42 @@ namespace ngvr::arm::wrist
         return best;
     }
 
+    // [Hands] fTwoHandWristBackMostDegrees, fTwoHandWristInMostDegrees, fTwoHandWristSideMostDegrees: how far a hand may bend from its
+    // forearm's line each way, in the hand's own axes. Its length is its x, and its palm faces its -y on both hands: the fingers close
+    // that way (HandPoseData.h's closed index finger, as grab::PalmNormal reads it). Back is towards the back of the hand, in towards the
+    // palm, and the sides along its z. 180 = no limit that way.
+    struct Limit
+    {
+        float backDegrees = 180, inDegrees = 180, sideDegrees = 180;
+    };
+
+    // How a hand's bent from its forearm, in degrees: back + (towards the back of the hand) or - (in, towards the palm), and to its +z
+    // side or its -z. a_local is the forearm's way, from the elbow to the wrist, in the hand's axes: a hand bent back has it towards -y.
+    struct Bent
+    {
+        float back = 0, side = 0;
+    };
+    inline Bent BentOf(const Vec3& a_local)
+    {
+        return { math::Deg(std::atan2(-a_local.y, a_local.x)), math::Deg(std::atan2(-a_local.z, a_local.x)) };
+    }
+
+    // The turn, in the hand's axes, that brings a hand bent past a_limit back to it the least way: the forearm's way in the hand's axes,
+    // a_local, onto the nearest way within the limit, into a_turn. False, and a_turn untouched, if it is within it. A hand's new axes are
+    // its old times a_turn's transpose.
+    inline bool LimitTurn(const Vec3& a_local, const Limit& a_limit, Mat3& a_turn, Bent* a_was = nullptr)
+    {
+        const Vec3 f = math::Normalized(a_local);
+        const Bent b = BentOf(f);
+        if (a_was) *a_was = b;
+        const float back = std::clamp(b.back, -a_limit.inDegrees, a_limit.backDegrees);
+        const float side = std::clamp(b.side, -a_limit.sideDegrees, a_limit.sideDegrees);
+        if (back == b.back && side == b.side) return false;
+        const float tb = std::tan(math::Rad(std::clamp(back, -89.0f, 89.0f))), ts = std::tan(math::Rad(std::clamp(side, -89.0f, 89.0f)));
+        a_turn = math::TurnFromTo(f, math::Vec3{ 1, -tb, -ts });
+        return true;
+    }
+
     // The turn a_from moved a_fraction of the way to a_to, the short way round.
     inline float Toward(float a_from, float a_to, float a_fraction)
     {

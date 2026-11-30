@@ -118,9 +118,10 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
         PutLocal(a_tree, a_arm.upper, a_arm.upperAtRest);
     }
 
-    void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body, bool a_fold,
-        const m::Vec3* a_shoulder, const m::Vec3* a_elbow, ArmIk* a_ik, float a_elbowForearm)
+    void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_handAsked, const m::Mat3& a_body, bool a_fold,
+        const m::Vec3* a_shoulder, const m::Vec3* a_elbow, ArmIk* a_ik, float a_elbowForearm, const arm::wrist::Limit& a_wrist)
 {
+        Xform hand = a_handAsked;   // its turn may be eased towards the forearm below (a_wrist)
         const auto& s = GetSettings();
         const int parent = a_tree->bone[a_arm.upper].parent;
         if (parent < 0) return;
@@ -139,7 +140,7 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
             // as long against that one as the two skeletons have them. Out of armor they're the same, and an arm stretched past its reach
             // stretches both alike.
             if (s.bodyFirstPersonForearmKeepsLength && a_elbowForearm > 0) {
-                if (const float ratio = ForearmLength(a_arm) / a_elbowForearm; ratio < 0.99f) elbow = m::Add(a_hand.t, m::Scale(m::Sub(elbow, a_hand.t), ratio));
+                if (const float ratio = ForearmLength(a_arm) / a_elbowForearm; ratio < 0.99f) elbow = m::Add(hand.t, m::Scale(m::Sub(elbow, hand.t), ratio));
             }
             solved = true;
         } else if (a_ik && s.frikArms && !a_shoulder && !a_fold) {
@@ -153,7 +154,7 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
             if (parent == a_arm.collar && collarParent >= 0) {
                 Xform collar = Compose(WorldOf(a_tree, collarParent), a_arm.collarAtRest);
                 const m::Vec3 rest = Apply(collar, a_arm.upperAtRest.t);
-                const m::Vec3 reach = s.frikArm.shoulderReach > 0 ? arm::ShoulderReach(rest, a_hand.t, upperLength + foreLength, s.frikArm) : m::Vec3{};
+                const m::Vec3 reach = s.frikArm.shoulderReach > 0 ? arm::ShoulderReach(rest, hand.t, upperLength + foreLength, s.frikArm) : m::Vec3{};
                 if (m::Length(reach) > 1e-3f) {
                     collar.r = m::Mul(arm::TurnBetween(m::Sub(rest, collar.t), m::Sub(m::Add(rest, reach), collar.t)), collar.r);
                     a_ik->reached = true;
@@ -164,14 +165,14 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
             }
             const m::Vec3 collarAt = a_arm.collar >= 0 ? parentWorld.t : shoulder;
             const float chestZ = a_arm.chest >= 0 ? WorldOf(a_tree, a_arm.chest).t.z : shoulder.z;
-            const arm::Elbow e = arm::FrikElbow(a_side, shoulder, collarAt, a_hand.r, a_hand.t, upperLength, foreLength, m::Column(a_body, 1), chestZ, dt, a_ik->twist, s.frikArm);
+            const arm::Elbow e = arm::FrikElbow(a_side, shoulder, collarAt, hand.r, hand.t, upperLength, foreLength, m::Column(a_body, 1), chestZ, dt, a_ik->twist, s.frikArm);
             if (e.ok) { elbow = e.at; solved = true; }
         }
-        if (!solved) elbow = SolveElbow(shoulder, a_hand.t, upperLength, foreLength, hint);
+        if (!solved) elbow = SolveElbow(shoulder, hand.t, upperLength, foreLength, hint);
         // bWristAwareElbow: turned round the line from the shoulder to the hand for a wrist that can be made (WristLogic.h). Not for an
         // elbow given from elsewhere, which had it there, nor a folded arm, which isn't seen.
         if (s.wristAwareElbow && !a_elbow && !a_fold) {
-            const float best = arm::wrist::BestTurn(a_side, shoulder, elbow, a_hand.t, a_hand.r, a_ik ? a_ik->turn : 0.0f, s.wrist);
+            const float best = arm::wrist::BestTurn(a_side, shoulder, elbow, hand.t, hand.r, a_ik ? a_ik->turn : 0.0f, s.wrist);
             float turn = best;
             if (a_ik) {
                 const auto now = std::chrono::steady_clock::now();
@@ -180,11 +181,30 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
                 a_ik->turnAt = now;
                 turn = a_ik->turn = first ? best : arm::wrist::Toward(a_ik->turn, best, arm::MoveFraction(s.wrist.retention, dt));
             }
-            elbow = arm::wrist::TurnedElbow(shoulder, elbow, a_hand.t, turn);
+            elbow = arm::wrist::TurnedElbow(shoulder, elbow, hand.t, turn);
         }
 
         const m::Vec3 ux = m::Normalized(m::Sub(elbow, shoulder));
-        const m::Vec3 fx = m::Normalized(m::Sub(a_hand.t, elbow));
+        const m::Vec3 fx = m::Normalized(m::Sub(hand.t, elbow));
+        // a_wrist: a hand free to turn on what it's on (the off hand on a gun, [Hands] fTwoHandWristBackMostDegrees and the others) bent
+        // past its limits from the forearm's line turned about the wrist, the least way, until it isn't. The elbow's turn round the
+        // shoulder-to-hand line (bWristAwareElbow) can't straighten a wrist whose hand points where no forearm from that shoulder can, as
+        // with an arm at its full reach, and it weighs a bend back no worse than one in. Off by default (180 each).
+        if (a_wrist.backDegrees < 180 || a_wrist.inDegrees < 180 || a_wrist.sideDegrees < 180) {
+            arm::wrist::Bent was;
+            if (m::Mat3 turn; arm::wrist::LimitTurn(m::Mul(m::Transpose(hand.r), fx), a_wrist, turn, &was)) {
+                hand.r = m::Mul(hand.r, m::Transpose(turn));
+                if (s.logArms) {
+                    static std::chrono::steady_clock::time_point s_eased[2]{};
+                    if (const auto now = std::chrono::steady_clock::now(); now - s_eased[a_side & 1] > std::chrono::milliseconds(500)) {
+                        s_eased[a_side & 1] = now;
+                        const arm::wrist::Bent is = arm::wrist::BentOf(m::Mul(m::Transpose(hand.r), fx));
+                        REX::INFO("hands: arm {}: the hand bent back {:.0f} and to the side {:.0f} from the forearm, turned about the wrist to {:.0f} and {:.0f} ([Hands] fTwoHandWrist*MostDegrees back {:.0f}, in {:.0f}, side {:.0f})",
+                            a_side, was.back, was.side, is.back, is.side, a_wrist.backDegrees, a_wrist.inDegrees, a_wrist.sideDegrees);
+                    }
+                }
+            }
+        }
         // An arm's bones bend towards their own +y and hinge about +z (measured on both arms).
         m::Vec3 inner = m::Sub(fx, m::Scale(ux, m::Dot(fx, ux)));
         if (m::Length(inner) < 1e-3f) inner = m::Sub(m::Scale(hint, -1), m::Scale(ux, m::Dot(hint, ux) * -1));
@@ -195,29 +215,34 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
 
         // The wrist's roll against the forearm, some of it taken up along the forearm. At rest the hand lies a quarter turn round from the forearm (right +, left -).
         const m::Mat3 neutral = RollX(foreRot, sign * m::Rad(90));
-        const float roll = RollBetween(neutral, a_hand.r, 1) * s.forearmTwist * 0.5f;
+        const float roll = RollBetween(neutral, hand.r, 1) * s.forearmTwist * 0.5f;
         const m::Mat3 fore2Rot = RollX(foreRot, roll);
         const m::Mat3 fore3Rot = RollX(fore2Rot, roll);
         if (s.logArms) {
             static std::chrono::steady_clock::time_point s_said[2][3]{};   // each arm, each way it's solved
             const int way = a_elbow ? 0 : (s.frikArms && a_ik && !a_shoulder && !a_fold ? 1 : 2);
             const auto now = std::chrono::steady_clock::now();
-            if (!(a_fold && a_arm.collar >= 0) && now - s_said[a_side][way] > std::chrono::milliseconds(500)) {   // a folded arm isn't seen
+            // A folded arm ([Body] bFoldFirstPersonArm) too: its upper arm isn't seen, but its forearm and hand are.
+            if (now - s_said[a_side][way] > std::chrono::milliseconds(500)) {
                 s_said[a_side][way] = now;
                 // The bend: the hand's length (its x) against the forearm's. Up the hinge's way is the bend's own direction in the hand.
-                const m::Vec3 handX = m::Column(a_hand.r, 0);
+                const m::Vec3 handX = m::Column(hand.r, 0);
                 const float bend = m::Deg(std::acos(std::clamp(m::Dot(fx, handX), -1.0f, 1.0f)));
                 const m::Vec3 off = m::Sub(handX, m::Scale(fx, m::Dot(handX, fx)));
                 const float aboutHinge = m::Deg(std::atan2(m::Dot(off, m::Cross(hinge, fx)), m::Dot(handX, fx)));
                 const float acrossHinge = m::Deg(std::atan2(m::Dot(off, hinge), m::Dot(handX, fx)));
                 const m::Mat3 bodyT = m::Transpose(a_body);
-                const m::Vec3 e = m::Mul(bodyT, m::Sub(elbow, shoulder)), h = m::Mul(bodyT, m::Sub(a_hand.t, shoulder));
-                REX::INFO("hands: arm {}: wrist bent {:.0f} degrees ({:.0f} with the elbow's hinge, {:.0f} across it), rolled {:.0f} from the forearm; elbow ({:.1f} {:.1f} {:.1f}), hand ({:.1f} {:.1f} {:.1f}) from the shoulder, body axes; {}",
-                    a_side, bend, aboutHinge, acrossHinge, m::Deg(RollBetween(neutral, a_hand.r, 1)), e.x, e.y, e.z, h.x, h.y, h.z, a_elbow ? "given" : (s.frikArms && a_ik && !a_shoulder && !a_fold ? "FRIK" : "NGVR"));
+                const m::Vec3 e = m::Mul(bodyT, m::Sub(elbow, shoulder)), h = m::Mul(bodyT, m::Sub(hand.t, shoulder));
+                const arm::wrist::Bent own = arm::wrist::BentOf(m::Mul(m::Transpose(hand.r), fx));   // in the hand's own axes, palm -y
+                const m::Vec3 fb = m::Mul(bodyT, fx), xb = m::Mul(bodyT, m::Column(hand.r, 0)), pb = m::Scale(m::Mul(bodyT, m::Column(hand.r, 1)), -1);   // the palm faces -y
+                REX::INFO("hands: arm {}: wrist bent {:.0f} degrees ({:.0f} with the elbow's hinge, {:.0f} across it; back {:.0f} and to the side {:.0f} in the hand's axes), rolled {:.0f} from the forearm; elbow ({:.1f} {:.1f} {:.1f}), hand ({:.1f} {:.1f} {:.1f}) from the shoulder; the forearm's way ({:.2f} {:.2f} {:.2f}), the hand's ({:.2f} {:.2f} {:.2f}), its palm's ({:.2f} {:.2f} {:.2f}); body axes (right, forward, up); {}",
+                    a_side, bend, aboutHinge, acrossHinge, own.back, own.side, m::Deg(RollBetween(neutral, hand.r, 1)), e.x, e.y, e.z, h.x, h.y, h.z,
+                    fb.x, fb.y, fb.z, xb.x, xb.y, xb.z, pb.x, pb.y, pb.z,
+                    std::string(a_elbow ? "given" : (s.frikArms && a_ik && !a_shoulder && !a_fold ? "FRIK" : "NGVR")) + (a_fold && a_arm.collar >= 0 ? ", the upper arm folded" : ""));
             }
         }
 
-        const float forearm = m::Length(m::Sub(a_hand.t, elbow));
+        const float forearm = m::Length(m::Sub(hand.t, elbow));
         constexpr float kFolded = 0.01f;
     const bool fold = a_fold && a_arm.collar >= 0 && a_tree->bone[a_arm.collar].parent >= 0;
     const Xform upperWorld{ upperRot, fold ? elbow : shoulder, fold ? kFolded : 1 };
@@ -244,11 +269,11 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
         PutLocal(a_tree, a_arm.fore1, Compose(Inverse(upperWorld), fore1World));
         if (onFore1) {
             // ForeArm2 and ForeArm3 are side bones there, left as they are, and nothing of the power armor's arm is on them.
-            PutLocal(a_tree, a_arm.hand, Compose(ThinInverse(fore1World, thin), a_hand));
+            PutLocal(a_tree, a_arm.hand, Compose(ThinInverse(fore1World, thin), hand));
         } else {
             PutLocal(a_tree, a_arm.fore2, Compose(ThinInverse(fore1World, thin), fore2World));
             PutLocal(a_tree, a_arm.fore3, Compose(ThinInverse(fore2World, thin), fore3World));
-            PutLocal(a_tree, a_arm.hand, Compose(ThinInverse(fore3World, thin), a_hand));
+            PutLocal(a_tree, a_arm.hand, Compose(ThinInverse(fore3World, thin), hand));
         }
 }
 

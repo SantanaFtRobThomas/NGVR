@@ -2,6 +2,7 @@
 // Hands.h - the first-person arms and weapon on the controllers, and shots from the muzzle.
 #include "Headset.h"
 #include "HandLogic.h"
+#include "WristLogic.h"
 
 #include <memory>
 #include <vector>
@@ -193,6 +194,7 @@ namespace ngvr::hands
         float heading = 0;
         bool tracked[2]{ false, false };
         Xform hand[2];
+        arm::wrist::Limit wrist[2];       // [Hands] fTwoHandWrist*MostDegrees as each hand had them (PoseArm's a_wrist)
     };
     const Targets& LastTargets();
 

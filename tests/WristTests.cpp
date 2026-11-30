@@ -83,6 +83,27 @@ int main()
         CHECK(Near(std::fabs(Toward(3.0f, -3.0f, 0.5f)), math::kPi, 1e-3f));   // across pi, not back through 0
         CHECK(Near(Wrapped(3 * math::kPi), math::kPi, 1e-4f) || Near(Wrapped(3 * math::kPi), -math::kPi, 1e-4f));
     }
+    {   // [Hands] fTwoHandWrist*MostDegrees: the hand's bend in its own axes, palm -y, and the least turn back within the limits.
+        const float d = math::Rad(30);
+        const Vec3 bentBack{ std::cos(d), -std::sin(d), 0 };   // the forearm's way in the hand's axes for a hand bent back 30
+        CHECK(Near(BentOf(bentBack).back, 30, 1e-2f) && Near(BentOf(bentBack).side, 0, 1e-2f));
+        CHECK(Near(BentOf(Vec3{ std::cos(d), std::sin(d), 0 }).back, -30, 1e-2f));   // bent in, towards the palm
+        Mat3 turn;
+        Bent was;
+        CHECK(!LimitTurn(bentBack, Limit{ 40, 60, 25 }, turn, &was) && Near(was.back, 30, 1e-2f));   // within: no turn
+        CHECK(LimitTurn(bentBack, Limit{ 15, 60, 25 }, turn));
+        const Bent now = BentOf(math::Mul(turn, bentBack));   // the turn in the hand's axes takes the forearm's way to the limit
+        CHECK(Near(now.back, 15, 1e-2f) && Near(now.side, 0, 1e-2f));
+        // The hand's axes after: its old times the turn's transpose, so the forearm in them is the limited way.
+        const Mat3 handAxes = math::FromColumns(Vec3{ 0, 1, 0 }, Vec3{ -1, 0, 0 }, Vec3{ 0, 0, 1 });
+        const Vec3 forearm = math::Mul(handAxes, bentBack);   // the world's forearm way for that hand
+        const Mat3 after = math::Mul(handAxes, math::Transpose(turn));
+        CHECK(Near(BentOf(math::Mul(math::Transpose(after), forearm)).back, 15, 1e-2f));
+        const Vec3 sideAndIn = math::Normalized(Vec3{ 1, 0.9f, -0.7f });   // in 42 and to the side 35
+        CHECK(LimitTurn(sideAndIn, Limit{ 15, 60, 25 }, turn));
+        const Bent both = BentOf(math::Mul(turn, sideAndIn));
+        CHECK(Near(both.back, BentOf(sideAndIn).back, 1e-1f) && Near(both.side, 25, 1e-1f));   // only the side past its limit is moved
+    }
     std::printf("Wrist tests passed\n");
     return 0;
 }

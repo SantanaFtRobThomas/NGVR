@@ -968,6 +968,9 @@ namespace ngvr
         float       carryRetakeRadius = 3.0f;     // and within this of that line, in units
         float       twoHandAnimationGripMost = 15; // and only if the animation's left hand is this near the barrel's line, in units
         float       twoHandAnimationTurn = 0.5f;   // [Hands] fTwoHandAnimationTurn: the share of the animation's turn the hand takes there
+        float       twoHandWristBackMost = 180.0f; // [Hands] fTwoHandWristBackMostDegrees: the off hand there bent back no further from its forearm
+        float       twoHandWristInMost = 180.0f;   // [Hands] fTwoHandWristInMostDegrees: nor in, towards the palm
+        float       twoHandWristSideMost = 180.0f; // [Hands] fTwoHandWristSideMostDegrees: nor to either side (180 = no limit, each)
         std::string twoHandGrips = "fallout4.esm|01f669:-20.7 1.8 0.7";   // [Hands] sTwoHandGrips: plugin|id:x y z, a weapon's own place for the off hand, on its node
         bool        twoHandGripKeptInReload = true; // [Hands] bTwoHandGripKeptInReload: and not taken while the game reloads: the hold before it's kept
         float       gunHoldMost = 0;       // [Hands] fGunHoldMostUnits: the animation's hold of the gun farther from the hand than this is passed over for the last near one; 0 off
