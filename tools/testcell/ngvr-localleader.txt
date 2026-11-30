@@ -1,0 +1,2 @@
+player.addperk 4D88D
+player.placeatme 20593 1
