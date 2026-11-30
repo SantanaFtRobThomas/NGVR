@@ -174,6 +174,7 @@ namespace ngvr
             s.beginSecondEye = r.getBool("Stereo", "bBeginSecondEye", s.beginSecondEye);
             s.clearZPrepass = r.getBool("Stereo", "bClearZPrepass", s.clearZPrepass);
             s.zPrePass = r.getBool("Stereo", "bZPrePass", s.zPrePass);
+            s.normalAwayLimit = std::clamp(r.getFloat("Stereo", "fNormalAwayLimit", s.normalAwayLimit), 0.0f, 0.99f);
             s.screenSpaceReflections = r.getBool("Stereo", "bScreenSpaceReflections", s.screenSpaceReflections);
             s.ambientOcclusion = r.getBool("Stereo", "bAmbientOcclusion", s.ambientOcclusion);
             s.sharpen = std::clamp(r.getFloat("Stereo", "fSharpen", s.sharpen), 0.0f, 1.0f);

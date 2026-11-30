@@ -19,7 +19,7 @@ namespace ngvr::shaderpatch
     {
         using CreatePixelShaderFn = HRESULT (STDMETHODCALLTYPE*)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*, ID3D11PixelShader**);
         CreatePixelShaderFn g_createPixelShader = nullptr;
-        std::atomic<std::uint32_t> g_seen{ 0 }, g_changed{ 0 };
+        std::atomic<std::uint32_t> g_seen{ 0 }, g_changed{ 0 }, g_normals{ 0 };
 
         HRESULT STDMETHODCALLTYPE HookedCreatePixelShader(ID3D11Device* a_device, const void* a_code, SIZE_T a_size, ID3D11ClassLinkage* a_linkage, ID3D11PixelShader** a_shader)
         {
@@ -27,9 +27,15 @@ namespace ngvr::shaderpatch
             if (a_code && a_size > 0) {
                 const auto* bytes = static_cast<const std::uint8_t*>(a_code);
                 std::vector<std::uint8_t> copy(bytes, bytes + a_size);
-                if (ClearForcedEarlyDepth(copy.data(), copy.size())) {
+                const bool early = !GetSettings().zPrePass && ClearForcedEarlyDepth(copy.data(), copy.size());
+                const bool normals = LoosenNormalClamp(copy.data(), copy.size(), GetSettings().normalAwayLimit) > 0;
+                if (early || normals) {
                     const HRESULT result = g_createPixelShader(a_device, copy.data(), copy.size(), a_linkage, a_shader);
-                    if (SUCCEEDED(result)) { ++g_changed; return result; }
+                    if (SUCCEEDED(result)) {
+                        if (early) ++g_changed;
+                        if (normals) ++g_normals;
+                        return result;
+                    }
                     REX::WARN("shaders: a patched pixel shader was refused: {:x}", static_cast<std::uint32_t>(result));
                 }
             }
@@ -44,7 +50,7 @@ namespace ngvr::shaderpatch
         {
             const HRESULT result = g_createDevice(a_adapter, a_type, a_software, a_flags, a_levels, a_levelCount, a_sdk, a_desc, a_swap, a_device, a_level, a_context);
             if (SUCCEEDED(result) && a_device && *a_device) shaderswap::HookDevice(*a_device);
-            if (SUCCEEDED(result) && a_device && *a_device && !g_createPixelShader && !GetSettings().zPrePass) {
+            if (SUCCEEDED(result) && a_device && *a_device && !g_createPixelShader && (!GetSettings().zPrePass || GetSettings().normalAwayLimit > 0.0f)) {
                 auto** table = *reinterpret_cast<void***>(*a_device);
                 DWORD protect = 0;
                 if (VirtualProtect(table + 15, sizeof(void*), PAGE_READWRITE, &protect)) {
@@ -62,14 +68,15 @@ namespace ngvr::shaderpatch
 
     void Install()
     {
-        if (GetSettings().zPrePass && !shaderswap::Wanted()) return;
+        if (GetSettings().zPrePass && GetSettings().normalAwayLimit <= 0.0f && !shaderswap::Wanted()) return;
         const auto old = REX::FModule::GetExecutingModule().SetImportFunctionPointer("D3D11CreateDeviceAndSwapChain", "d3d11.dll", reinterpret_cast<void*>(&HookedCreateDevice));
         g_createDevice = reinterpret_cast<CreateDeviceFn>(old);
-        if (!g_createDevice) REX::ERROR("shaders: the game doesn't import D3D11CreateDeviceAndSwapChain, so depth will be wrong with [Stereo] bZPrePass=0, and [Debug] bShaderCensus and sShaderReplace do nothing");
+        if (!g_createDevice) REX::ERROR("shaders: the game doesn't import D3D11CreateDeviceAndSwapChain, so depth will be wrong with [Stereo] bZPrePass=0, [Stereo] fNormalAwayLimit does nothing, and [Debug] bShaderCensus and sShaderReplace do nothing");
     }
 
     void LogCounts()
     {
-        REX::INFO("shaders: {} of {} pixel shaders no longer force the early depth test", g_changed.load(), g_seen.load());
+        REX::INFO("shaders: {} of {} pixel shaders no longer force the early depth test; {} keep normals leaning away from the view up to {} ([Stereo] fNormalAwayLimit)",
+            g_changed.load(), g_seen.load(), g_normals.load(), GetSettings().normalAwayLimit);
     }
 }

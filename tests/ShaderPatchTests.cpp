@@ -110,6 +110,59 @@ int main()
         blob[48] = 0xff;   // more tokens than fit
         CHECK(!ClearForcedEarlyDepth(blob.data(), blob.size()));
     }
+    // The normal clamp: "min r0.z, r0.x, l(0)" then, 78 tokens on in the game's shader, "mad r0.w, r1.z, l(-8), l(8)". Tokens copied from
+    // the game's G-buffer shaders (Shaders011.fxp blob 2607 and 2605).
+    {
+        const std::vector<std::uint32_t> clamp{ 0x07000033, 0x00100042, 0, 0x0010000a, 0, 0x00004001, 0 };
+        const std::vector<std::uint32_t> encode{ 0x09000032, 0x00100082, 0, 0x0010002a, 1, 0x00004001, 0xc1000000, 0x00004001, 0x41000000 };
+        const std::vector<std::uint32_t> filler{ 0x05000036, 0x00100012, 1, 0x0010000a, 2 };   // mov r1.x, r2.x
+        const auto program = [&](bool a_clamp, int a_fillers, bool a_encode) {
+            std::vector<std::uint32_t> body;
+            if (a_clamp) body.insert(body.end(), clamp.begin(), clamp.end());
+            for (int i = 0; i < a_fillers; ++i) body.insert(body.end(), filler.begin(), filler.end());
+            if (a_encode) body.insert(body.end(), encode.begin(), encode.end());
+            body.push_back(kRet);
+            return body;
+        };
+        const auto floatAt = [](const std::vector<std::uint8_t>& a_blob, std::size_t a_token) {
+            float v = -1.0f;
+            std::memcpy(&v, a_blob.data() + 52 + a_token * 4, 4);
+            return v;
+        };
+        const auto limitAt = [&](const std::vector<std::uint8_t>& a_blob) { return floatAt(a_blob, 6); };
+        auto blob = Blob(program(true, 15, true));
+        const auto before = blob;
+        CHECK(LoosenNormalClamp(blob.data(), blob.size(), 0.95f) == 1);
+        CHECK(limitAt(blob) == 0.95f);
+        const std::size_t encodeAt = clamp.size() + 15 * filler.size();
+        CHECK(floatAt(blob, encodeAt + 8) == 8.001f);   // the encode's 8, guarded
+        CHECK(floatAt(blob, encodeAt + 6) == -8.0f);
+        const auto sum = Checksum(blob.data(), blob.size());
+        CHECK(std::memcmp(blob.data() + 4, sum.data(), 16) == 0);
+        CHECK(std::memcmp(blob.data() + 4, before.data() + 4, 16) != 0);
+        CHECK(std::memcmp(blob.data() + 20, before.data() + 20, 52 - 20 + 6 * 4) == 0);   // only the two literals moved
+        CHECK(std::memcmp(blob.data() + 52 + 7 * 4, before.data() + 52 + 7 * 4, (encodeAt + 8 - 7) * 4) == 0);
+        CHECK(LoosenNormalClamp(blob.data(), blob.size(), 0.9f) == 0);                      // done once: the literal isn't 0 now
+        // No encode after it, or one too far on: a clamp to 0 for something else, left alone.
+        auto alone = Blob(program(true, 15, false));
+        const auto aloneBefore = alone;
+        CHECK(LoosenNormalClamp(alone.data(), alone.size(), 0.95f) == 0);
+        CHECK(alone == aloneBefore);
+        auto far = Blob(program(true, 40, true));
+        CHECK(LoosenNormalClamp(far.data(), far.size(), 0.95f) == 0);
+        // An encode with no clamp, a limit of 0 or out of range, a vertex shader: nothing.
+        auto bare = Blob(program(false, 3, true));
+        CHECK(LoosenNormalClamp(bare.data(), bare.size(), 0.95f) == 0);
+        auto off = Blob(program(true, 3, true));
+        CHECK(LoosenNormalClamp(off.data(), off.size(), 0.0f) == 0);
+        CHECK(LoosenNormalClamp(off.data(), off.size(), 1.0f) == 0);
+        auto vertex = Blob(program(true, 3, true), 1);
+        CHECK(LoosenNormalClamp(vertex.data(), vertex.size(), 0.95f) == 0);
+        // Damaged: an instruction longer than the program is refused whole.
+        auto damaged = Blob(program(true, 3, true));
+        damaged[52 + 3] = 0x7f;
+        CHECK(LoosenNormalClamp(damaged.data(), damaged.size(), 0.95f) == 0);
+    }
     std::printf("shader patch tests passed\n");
     return 0;
 }

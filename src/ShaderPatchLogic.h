@@ -128,4 +128,76 @@ namespace ngvr::shaderpatch
         }
         return false;
     }
+
+    // The G-buffer pixel shaders pack each pixel's view-space normal as a sphere map, n.xy / sqrt(8 - 8 n.z), which can't hold a
+    // normal pointing straight away from the view (n.z 1). Before packing, they clamp n.z to 0 ("min rA.z, rB.x, l(0)") and normalise
+    // again: a normal that leans away from the view's centre line is laid square to it. Looking up, the ground and the roofs lean away,
+    // so their normals tip toward the view: lit by a sun ahead, they go dark, and the further up the view goes the darker (ssh1, dfl3:
+    // the road's packed n.z 0.000 with the head 28 degrees up, square to the view, where it's 0.47). FO4VR's shaders have the same clamp.
+    // Raises that clamp's 0 to a_limit, in each clamp an encode follows (a "mad rC.?, rD.?, l(-8), l(8)" within 160 tokens), and signs
+    // the result. Returns how many it raised: 0 leaves the blob as it was. The clamp comes before the normal is normalised again, so a
+    // normal pointing almost straight away still comes out at n.z 1, and 8 - 8 n.z at 0 made 4 texels not-a-number in shm3 (none at the
+    // game's 0, shm4). So the encode's 8 goes to 8.001 too: the packing stays finite, and other normals move by under 0.2%.
+    inline int LoosenNormalClamp(std::uint8_t* a_blob, std::size_t a_size, float a_limit)
+    {
+        constexpr std::uint32_t kTagShex = 0x58454853, kTagShdr = 0x52444853;
+        constexpr std::uint32_t kOpMad = 50, kOpMin = 51, kOpCustomData = 53;
+        constexpr std::uint32_t kDestTempZ = 0x00100042, kDestTemp = 0x00100002, kDestTempMask = 0xffffff0f;
+        constexpr std::uint32_t kSrcTempOne = 0x0010000a, kSrcTempOneMask = 0xffffffcf, kImmediateScalar = 0x00004001;
+        constexpr std::uint32_t kZero = 0x00000000, kMinusEight = 0xc1000000, kEight = 0x41000000;
+        constexpr std::size_t kEncodeWithin = 160;
+        if (!a_blob || a_size < 32 || std::memcmp(a_blob, "DXBC", 4) != 0 || !(a_limit > 0.0f && a_limit < 1.0f)) return 0;
+        const std::uint32_t chunks = detail::Read32(a_blob + 28);
+        if (chunks > (a_size - 32) / 4) return 0;
+        for (std::uint32_t i = 0; i < chunks; ++i) {
+            const std::size_t chunk = detail::Read32(a_blob + 32 + i * 4);
+            if (chunk > a_size || a_size - chunk < 16) return 0;
+            const std::uint32_t tag = detail::Read32(a_blob + chunk);
+            if (tag != kTagShex && tag != kTagShdr) continue;
+            const std::size_t program = chunk + 8;
+            if (detail::Read32(a_blob + program) >> 16 != 0) return 0;   // not a pixel shader
+            const std::size_t tokens = detail::Read32(a_blob + program + 4);
+            if (tokens > (a_size - program) / 4) return 0;
+            const auto word = [&](std::size_t a_at) { return detail::Read32(a_blob + program + a_at * 4); };
+            std::size_t clamps[8]{}, encodes[8]{};
+            int found = 0;
+            std::size_t pending = 0;   // the token of a clamp waiting for its encode, or 0
+            for (std::size_t at = 2; at < tokens;) {
+                const std::uint32_t token = word(at);
+                const std::uint32_t op = token & 0x7ff;
+                std::size_t length = (token >> 24) & 0x7f;
+                if (op == kOpCustomData) {
+                    if (at + 1 >= tokens) return 0;
+                    length = word(at + 1);
+                }
+                if (length == 0 || length > tokens - at) return 0;
+                if (pending && at - pending > kEncodeWithin) pending = 0;
+                if (op == kOpMin && length == 7 && word(at + 1) == kDestTempZ && (word(at + 3) & kSrcTempOneMask) == kSrcTempOne &&
+                    word(at + 5) == kImmediateScalar && word(at + 6) == kZero) {
+                    pending = at;
+                } else if (pending && op == kOpMad && length == 9 && (word(at + 1) & kDestTempMask) == kDestTemp &&
+                           (word(at + 3) & kSrcTempOneMask) == kSrcTempOne &&
+                           word(at + 5) == kImmediateScalar &&
+                           word(at + 6) == kMinusEight && word(at + 7) == kImmediateScalar && word(at + 8) == kEight) {
+                    if (found < 8) { clamps[found] = pending; encodes[found] = at; ++found; }
+                    pending = 0;
+                }
+                at += length;
+            }
+            if (found == 0) return 0;
+            std::uint32_t limit = 0;
+            std::memcpy(&limit, &a_limit, 4);
+            constexpr float kGuarded = 8.001f;
+            std::uint32_t guarded = 0;
+            std::memcpy(&guarded, &kGuarded, 4);
+            for (int k = 0; k < found; ++k) {
+                std::memcpy(a_blob + program + (clamps[k] + 6) * 4, &limit, 4);
+                std::memcpy(a_blob + program + (encodes[k] + 8) * 4, &guarded, 4);
+            }
+            const auto sum = Checksum(a_blob, a_size);
+            std::memcpy(a_blob + 4, sum.data(), 16);
+            return found;
+        }
+        return 0;
+    }
 }

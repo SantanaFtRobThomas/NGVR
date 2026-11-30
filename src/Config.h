@@ -118,6 +118,7 @@ namespace ngvr
         bool        dlssInterfaceNoJitter = true;   // [DLSS] bInterfaceNoJitter: no sample offset in the game's interface calls (a menu's item)
         float       dlssResetDistance = 300;   // [DLSS] a camera jump this far in one frame, in game units, starts its history again
         bool        zPrePass = false;      // [Stereo] the game's z-prepass; off, the G-buffer writes depth itself
+        float       normalAwayLimit = 0.95f;   // [Stereo] fNormalAwayLimit: how far a G-buffer normal may lean away from the view's centre line (the game: 0)
         bool        ambientOcclusion = true;  // [Stereo] the game's ambient occlusion
         float       sharpen = 0.5f;           // [Stereo] contrast adaptive sharpening of each eye, 0 to 1; 0 = none
         bool        screenSpaceReflections = false;  // [Stereo] the game's SSR, which each eye would trace in its own view

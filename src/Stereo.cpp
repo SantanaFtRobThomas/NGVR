@@ -6151,6 +6151,7 @@ namespace ngvr
         threadtrace::Install(g_context);
         pixeltrace::Install(g_device, g_context);
         if (!GetSettings().zPrePass) InstallNoZPrepass();   // after the trace, so bTraceDepth sees the state that's really set
+        else shaderpatch::LogCounts();   // [Stereo] fNormalAwayLimit's count
         // DrawWorld::Render_PreUI (CommonLibF4 ID 2318321, 0x1421f9c90 in 1.11.240) has one caller, re/text.asm
         // `call 0x1421f9c90` at 0x140c3831a: the frame's world render, before the UI.
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
