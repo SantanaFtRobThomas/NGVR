@@ -2034,6 +2034,7 @@ namespace ngvr
             s.dlssRenderFraction = r.getFloat("DLSS", "fRenderFraction", s.dlssRenderFraction);
             s.dlssMipBias = r.getBool("DLSS", "bMipBias", s.dlssMipBias);
             s.dlssMipBiasValue = r.getFloat("DLSS", "fMipBias", s.dlssMipBiasValue);
+            s.dlssWorkshopDepth = r.getBool("DLSS", "bWorkshopDepth", s.dlssWorkshopDepth);
             s.dlssDynamic = r.getBool("DLSS", "bDynamic", s.dlssDynamic);
             s.dlssDynamicMin = std::clamp(r.getFloat("DLSS", "fDynamicMin", s.dlssDynamicMin), 0.1f, 1.0f);
             s.dlssDynamicStep = std::clamp(r.getFloat("DLSS", "fDynamicStep", s.dlssDynamicStep), 0.01f, 0.5f);

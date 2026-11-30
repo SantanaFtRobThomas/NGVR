@@ -739,6 +739,7 @@ namespace ngvr
         }
 
         bool ReadDepth(ID3D11Texture2D* a_tex, std::vector<float>& a_out, D3D11_TEXTURE2D_DESC& a_desc);
+        ID3D11Texture2D* KeptDepthForDlss(int a_eye);
 
         // [Debug] bDumpDepth at the dump frame: what a depth texture holds, for checking the one DLSS is given.
         void LogDepthStats(const char* a_what, int a_eye, ID3D11Texture2D* a_tex)
@@ -769,6 +770,7 @@ namespace ngvr
             EyeOutputSize(f.outputWidth, f.outputHeight);
             f.colour = a_colour;
             f.depth = reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[depthSlot].texture);
+            if (auto* kept = KeptDepthForDlss(a_eye)) f.depth = kept;   // [DLSS] bWorkshopDepth: the game cleared kMain in workshop mode
             f.motion = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.dlssMotionTarget].texture);
             f.jitterX = g_eyeJitter[a_eye].pixelX * s.dlssJitterSignX;
             f.jitterY = g_eyeJitter[a_eye].pixelY * s.dlssJitterSignY;
@@ -1070,10 +1072,22 @@ namespace ngvr
             g_context->CopyResource(g_keptDepth[a_eye], main);
             g_keptDepthNow[a_eye] = true;
         }
+        // [DLSS] bWorkshopDepth: in workshop mode DLSS is given each eye's depth as its world left it. The game clears kMain there
+        // between the world and image space (wpt2) in its own pass, the right eye's: DLSS read it at 1.0 everywhere, as if that eye's
+        // whole view were sky, and its history smeared as the player moved, in the right eye only (30b's 22:30 F10s). wsm11 (off): the
+        // left eye's depth 29.6% at 1.0, the right's 100%; wsm12 (on): 30.3% and 30.8%. The sky motion pass ([DLSS] bSkyCameraMotion)
+        // reads it too, and at 1.0 gave every pixel the camera's motion.
+        bool DlssTakesKeptDepth() { return GetSettings().dlssWorkshopDepth && workshop::InMode() && dlss::Ready(); }
+        ID3D11Texture2D* KeptDepthForDlss(int a_eye)
+        {
+            if (a_eye < 0 || a_eye > 1 || !g_keptDepthNow[a_eye] || !g_keptDepth[a_eye] || !DlssTakesKeptDepth()) return nullptr;
+            return g_keptDepth[a_eye];
+        }
         bool KeepsEyeDepth()
         {
             const auto& s = GetSettings();
             if (s.workshopPointerBeam && s.workshopPointerBeamDepth && workshop::InMode()) return true;
+            if (DlssTakesKeptDepth()) return true;
             if (!s.sightEnabled || !s.sightDepthTest || !s.sightWorldEndDepth) return false;
             // [Sight] bWorldEndDepthOnlyInArmor: the 3D interface that draws into the depth after the world is the power armor's (pbk4);
             // out of it the depth holds the world still (pbk6), and the copy is 0.3 ms of GPU a frame at the headset's size (sxd1, sxf1).

@@ -92,6 +92,7 @@ namespace ngvr
         std::string dlssPreset = "Default";   // [DLSS] NVIDIA's model: Default, J, K, L, M
         float       dlssRenderFraction = 0;   // [DLSS] how much of each eye's width and height to render, instead of what sMode asks. 0 = what sMode asks
         bool        dlssMipBias = true;    // [DLSS] sample textures sharper while DLSS runs, DLAA included
+        bool        dlssWorkshopDepth = true;   // [DLSS] bWorkshopDepth: in workshop mode DLSS reads each eye's depth copied at the world's end (the game clears it)
         float       dlssMipBiasValue = 0;  // [DLSS] the bias itself. 0 = NVIDIA's guide: log2 of the render fraction, minus 1
         bool        dlssDynamic = false;   // [DLSS] bDynamic: the world drawn smaller while the GPU can't keep the headset's rate, DLSS upscaling it (DynamicResLogic.h)
         float       dlssDynamicMin = 0.5f; // [DLSS] fDynamicMin: the least share of each side drawn, never under what the mode's DLSS allows
