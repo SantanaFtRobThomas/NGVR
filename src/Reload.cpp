@@ -1082,12 +1082,26 @@ namespace ngvr::reload
             const bool magazineGun = !g_crank && !g_breech && g_gun.weapon == g_serial;
             const bool can = QueuedModCanBeMade(waits, magazineGun ? g_gun.phase : Phase::In, g_fall.active && !g_fall.free, count);
             g_queueReadyFor = can ? g_queueReadyFor + a_dt : 0;
-            if (!can || (waits != ModWaits::Now && g_queueReadyFor < kQueuedModStill)) return;
+            // An empty gun waits a moment (a round may be on its way in); a magazine out of the gun and the hands is made at once, as the
+            // hand's next take at the shoulder waits for it (QueuedModHoldsTake).
+            if (!can || (waits == ModWaits::Empty && g_queueReadyFor < kQueuedModStill)) return;
             g_queueReadyFor = 0;
             KeptGun kept;
             const bool keep = waits != ModWaits::Now && KeptNow(kept);
             SendQueuedMod(g_form, queued, keep ? &kept : nullptr, waits == ModWaits::Now ? "the game reloads this gun itself" :
                                                              waits == ModWaits::Empty ? "it's empty" : "its magazine's out of it and of the hands");
+        }
+
+        // The game thread's: a magazine gun with its magazine out whose queued mod is still to be made, or made and not yet back as a new
+        // gun. The left grip is kept from its take at the shoulder meanwhile, so the magazine it takes is the new kind's: a grip still
+        // held as the gun comes back takes then (a few frames on).
+        bool QueuedModHoldsTake()
+        {
+            if (!GetSettings().reloadQueuedModsWait || !g_manual || g_crank || g_breech || g_single || g_gun.weapon != g_serial || g_gun.phase != Phase::Out)
+                return false;
+            std::scoped_lock l(g_queueMutex);
+            if (g_sentMod.form) return g_sentMod.form == g_form && !g_sentMod.failed;
+            return g_form && g_queuedMods.contains(g_form);
         }
 
         // Each frame: a sent mod's wait for its gun to come back, given up after a while or as the change fails.
@@ -2441,6 +2455,13 @@ namespace ngvr::reload
         in.loseDropped = s.reloadLoseDropped && !g_gameCount;   // sGameCountWeapons: a core's charge isn't rounds to take
         in.atMagazine = heldFree <= s.reloadPullReachCm * kUnitsPerCm;
         in.grip = grip && !g_latch.held;   // sLatches: the latch's grip isn't the magazine's
+        // A queued mod (bQueuedModsWait) to be made with the magazine out: the take waits for it.
+        static bool s_heldSaid = false;
+        if (in.grip && QueuedModHoldsTake()) {
+            in.grip = false;
+            if (!s_heldSaid && s.reloadLog) REX::INFO("reload: the grip's take waits for the queued mod");
+            s_heldSaid = true;
+        } else s_heldSaid = false;
         // sLatches: with the latch shut the magazine stays in.
         if (latchShut && (in.eject || in.ejectHeld)) {
             static std::int64_t s_saidAt = 0;
@@ -2543,6 +2564,9 @@ namespace ngvr::reload
                 player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(restored));
                 g_said = restored;
                 g_settle = kSettleSeconds;
+                // A grip held through the change, the take at the shoulder that waited for it (QueuedModHoldsTake), takes on the next frame:
+                // a new gun's first frame counts a grip already held as no press.
+                if (wasSent) g_gun.gripWas = false;
                 if (wasSent)
                     REX::INFO("reload: back after its queued mod: {} loaded of {:08X} (it was {:08X}), and the game gave it {}. Magazine {}, chambered {}, {} waiting", restored,
                         g_ammo ? g_ammo->GetFormID() : 0, sent.ammo ? sent.ammo->GetFormID() : 0, count, g_gun.phase == Phase::In ? "in" : "out", g_gun.chambered, g_gun.waiting);
