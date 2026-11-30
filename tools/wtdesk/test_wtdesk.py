@@ -71,6 +71,9 @@ def main():
     check(s['answered'] == s['done'] == 1795920000123 and s['answer'].startswith('NOK recorded'), 'the status file\'s answer')
     check(s['hand']['asked'] == ['fallout4.esm|047a8d'] and 'mods' in s['features'], 'the status file\'s mods asked')
     check('verdict' in s['features'] and s['ammo']['carried'] == 124 and len(s['panel']) == 2, 'the status file\'s features, ammo, panel')
+    kinds = s['ammo']['kinds']
+    check('ammoKinds' in s['features'] and len(kinds) == 2 and kinds[0]['current'] and kinds[1]['name'] == '10mm "Hollow Point"'
+          and kinds[1]['form'] == 'loadsofammo.esm|000b61' and kinds[1]['carried'] == 0, 'the status file\'s ammo kinds')
     check(server.read_status('{"version": 2}') is None and server.read_status('nope') is None, 'other status files refused')
     check(server.normal_key('Fallout4.esm|4822') == 'fallout4.esm|004822' and server.normal_key('x.esp|0x1F') == 'x.esp|00001f', 'keys')
     opts = CATALOG['weapons'][1]['scopes']
@@ -248,6 +251,13 @@ def main():
         check(code == 200 and cmd['ammo'] == 100 and cmd['count'] == 10, 'rounds and an explosive count apart: %r' % cmd)
         code, out = call('/api/command', {'do': 'next', 'count': 0})
         check(code == 400, 'a count of 0 refused')
+        code, out = call('/api/command', {'do': 'ammo', 'ammo': 20, 'ammoForm': 'LoadsOfAmmo.esm|B61'})
+        cmd = json.load(open(os.path.join(folder, 'command.json')))
+        check(code == 200 and cmd['ammo'] == 20 and cmd['ammoForm'] == 'loadsofammo.esm|000b61', 'another kind of ammo asked: %r' % cmd)
+        code, out = call('/api/command', {'do': 'ammo', 'ammoForm': 'no plugin'})
+        check(code == 400, 'an ammo kind that isn\'t plugin|id refused')
+        code, out = call('/api/command', {'do': 'ammo', 'ammo': 20})
+        check(code == 200 and 'ammoForm' not in json.load(open(os.path.join(folder, 'command.json'))), 'the gun\'s own ammo with no kind')
         code, out = call('/api/command', {'do': 'explode'})
         check(code == 400, 'an unknown command refused')
         code, st = call('/api/state')

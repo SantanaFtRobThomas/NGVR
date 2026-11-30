@@ -167,6 +167,20 @@ function drawGame() {
     const read = h.readDone ? `magazine holds ${h.capacity}` : 'not read back yet';
     const ammo = s.ammo && s.ammo.carried >= 0 ? `${s.ammo.carried} ${s.ammo.name} carried` : '';
     t.append(el('div', 'dim small', [read, ammo, s.engaged ? 'panel up' : 'panel away'].filter(Boolean).join('  ·  ')));
+    // The other kinds the gun can be given (an ammo switcher's, such as Loads of Ammo's), each with its own button: the Rounds box's
+    // count of that kind. The user's play test of 30 November, 7: "The desk can't give me other kinds of ammo."
+    const kinds = (s.ammo && s.ammo.kinds) || [];
+    if (can('ammoKinds') && kinds.length > 1) {
+      const row = el('div', 'kinds small');
+      row.append(el('span', 'dim', 'Give: '));
+      for (const k of kinds) {
+        const b = el('button', k.current ? 'kind current' : 'kind', `${k.name} (${k.carried})`);
+        b.title = `${$('ammoN').value} rounds of ${k.name} (${k.form})${k.current ? ', the gun\'s ammo now' : ''}`;
+        b.onclick = () => run('Ammo', () => api('/api/command', { do: 'ammo', ammo: +$('ammoN').value, ammoForm: k.form }));
+        row.append(b);
+      }
+      t.append(row);
+    }
     if (h.differs) t.append(el('div', 'differs', h.differs));
   } else if (s) {
     t.textContent = 'Nothing in hand from the test yet.';

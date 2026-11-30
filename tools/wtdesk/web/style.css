@@ -75,3 +75,6 @@ td.acts button { margin: 0 2px 4px 0; }
   main { flex-direction: column; padding: 8px 16px; }
   #guns { width: auto; min-width: 0; max-height: 40vh; }
 }
+.kinds { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.kinds button.kind { padding: 2px 6px; }
+.kinds button.current { border-color: var(--accent); }

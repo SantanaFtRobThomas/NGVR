@@ -408,12 +408,11 @@ namespace ngvr::quick
 
         std::string g_ammoBy;   // which switcher has the section now; main thread only
 
-        void ReadAmmo(std::vector<Item>& a_out)
+        // The first switcher, in the order below, that takes a_gun: its options into a_out (a patch's with how many are carried), its id
+        // into a_by, and whether it's a patch's into a_patch. False with none.
+        bool SwitcherOptions(RE::TESObjectWEAP* gun, std::vector<Item>& a_out, std::string& a_by, bool& a_patch)
         {
-            auto* player = RE::PlayerCharacter::GetSingleton();
-            auto* gun = GunInHand(player);
-            g_ammoBy.clear();
-            if (gun) {
+            {
                 std::vector<AmmoSwitcher> switchers;
                 {
                     std::scoped_lock l(g_registryMutex);
@@ -434,19 +433,32 @@ namespace ngvr::quick
                     if (at == switchers.end() || !at->options || (at->off && at->off())) continue;
                     std::vector<Item> options;
                     if (at->options(gun->GetFormID(), options)) {
-                        // A patch names its ammo; how many you carry is NGVR's to count, and those you carry none of are left out unless
-                        // bAmmoNoneCarried (the one loaded now stays).
-                        if (at->patch) {
+                        // A patch names its ammo; how many you carry is NGVR's to count.
+                        if (at->patch)
                             for (auto& item : options)
                                 if (item.form) item.count = CountOf(RE::TESForm::GetFormByID(item.form));
-                            if (!GetSettings().quickAmmoNoneCarried)
-                                std::erase_if(options, [](const Item& i) { return i.form && i.count == 0 && !i.active; });
-                        }
-                        g_ammoBy = at->id;
+                        a_by = at->id;
+                        a_patch = at->patch;
                         a_out = std::move(options);
-                        return;
+                        return true;
                     }
                 }
+            }
+            return false;
+        }
+
+        void ReadAmmo(std::vector<Item>& a_out)
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            auto* gun = GunInHand(player);
+            g_ammoBy.clear();
+            std::vector<Item> options;
+            bool patch = false;
+            if (gun && SwitcherOptions(gun, options, g_ammoBy, patch)) {
+                // Those you carry none of are left out unless bAmmoNoneCarried (the one loaded now stays), for a patch's.
+                if (patch && !GetSettings().quickAmmoNoneCarried) std::erase_if(options, [](const Item& i) { return i.form && i.count == 0 && !i.active; });
+                a_out = std::move(options);
+                return;
             }
             // No switcher has this gun: the ammo carried, the gun's own lit.
             ReadKind(Kind::Ammo, a_out);
@@ -726,6 +738,16 @@ namespace ngvr::quick
         const auto at = std::find_if(g_switchers.begin(), g_switchers.end(), [&](const AmmoSwitcher& s) { return s.id == a_switcher.id; });
         if (at != g_switchers.end()) *at = std::move(a_switcher);
         else g_switchers.push_back(std::move(a_switcher));
+    }
+
+    std::vector<Item> AmmoKindsFor(RE::TESObjectWEAP* a_gun)
+    {
+        std::vector<Item> out;
+        std::string by;
+        bool patch = false;
+        if (a_gun) SwitcherOptions(a_gun, out, by, patch);
+        std::erase_if(out, [](const Item& i) { return !i.form; });
+        return out;
     }
 
     void Start()

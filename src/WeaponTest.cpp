@@ -34,6 +34,7 @@
 #include "Hands.h"
 #include "MenuRef.h"
 #include "PoseMath.h"
+#include "Quick.h"
 #include "Reload.h"
 #include "SubtitlesLogic.h"
 #include "McmLogic.h"
@@ -602,21 +603,41 @@ namespace ngvr::weapontest
 
         // ---- Building and showing ----------------------------------------------------------------------------------------------
 
-        // The held gun's ammo and how many are carried, for the desktop tool. Main thread.
+        // The kinds of ammo the desk can give the held gun: its own first, then those an ammo switcher offers it (the quick menu's Ammo
+        // section's, NGVR-LoadsOfAmmo's say), each once. Main thread.
+        std::vector<RE::TESAmmo*> AmmoKinds(RE::PlayerCharacter* a_player)
+        {
+            std::vector<RE::TESAmmo*> out;
+            const auto held = a_player ? equipped::First(a_player) : equipped::Weapon{};
+            if (!held) return out;
+            if (auto* const own = held.instance && held.instance->ammo ? held.instance->ammo : held.form->weaponData.ammo) out.push_back(own);
+            for (const auto& item : quick::AmmoKindsFor(held.form))
+                if (auto* const ammo = RE::TESForm::GetFormByID<RE::TESAmmo>(item.form); ammo && std::ranges::find(out, ammo) == out.end()) out.push_back(ammo);
+            return out;
+        }
+
+        // The held gun's ammo and how many are carried, and the other kinds it can be given, for the desktop tool. Main thread.
         void CountAmmo()
         {
             std::string name;
             int carried = -1;
-            if (auto* const player = RE::PlayerCharacter::GetSingleton())
-                if (const auto held = equipped::First(player))
-                    if (auto* const ammo = held.instance && held.instance->ammo ? held.instance->ammo : held.form->weaponData.ammo) {
-                        name = std::string(RE::TESFullName::GetFullName(*ammo));
-                        carried = static_cast<int>(player->GetInventoryObjectCount(ammo));
-                    }
+            std::vector<L::DeskAmmoKind> kinds;
+            if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
+                const auto all = AmmoKinds(player);
+                for (std::size_t i = 0; i < all.size(); ++i) {
+                    const int n = static_cast<int>(player->GetInventoryObjectCount(all[i]));
+                    kinds.push_back({ hands::FormKey(all[i]), std::string(RE::TESFullName::GetFullName(*all[i])), n, i == 0 });
+                }
+                if (!kinds.empty()) {
+                    name = kinds.front().name;
+                    carried = kinds.front().carried;
+                }
+            }
             std::scoped_lock l(g_statusMutex);
-            if (name == g_desk.ammoName && carried == g_desk.carried) return;
+            if (name == g_desk.ammoName && carried == g_desk.carried && kinds == g_desk.kinds) return;
             g_desk.ammoName = std::move(name);
             g_desk.carried = carried;
+            g_desk.kinds = std::move(kinds);
             ++g_deskSerial;
         }
 
@@ -797,17 +818,9 @@ namespace ngvr::weapontest
             const auto carried = FindTestGun(player, gun);
             if (!carried) { Busy("the new copy isn't in the inventory"); return false; }
             const RE::BGSObjectInstance instance(gun, carried->instance.get());
-            const bool wasDrawn = player->GetWeaponMagicDrawn();
-            const bool answered = manager->EquipObject(player, instance, carried->stack, 1, nullptr, false, false, true, true, false);
-            // [WeaponTest] bRedraw: put in hand with a gun drawn, the Chinese Grenade Launcher's parts were left in a pose of the gun before:
-            // its magazine 69 units ahead of the grip and 22 below, its pieces round the view, till the user put it away and drew it again
-            // (their play test of 2026-11-22, 23:25:37 and the F10 at 23:25:47; drawn again at 23:25:55, 17 ahead and 0.3 up, as a harness
-            // run that equipped it at the load had it). So the new copy's put away and drawn again, as they did.
-            if (s.weaponTestRedraw && wasDrawn && answered) {
-                player->DrawWeaponMagicHands(false);
-                g_redrawSince = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
-            }
-            // Its ammo, topped up: to iAmmo, or to what the desktop tool asked with the build.
+            // Its ammo, topped up: to iAmmo, or to what the desktop tool asked with the build. Before it's equipped, so the game loads it
+            // from what's carried: given after, the copy came empty when none of its ammo was carried (the user's weapon test of 30
+            // November, 18:22: the Remington's New Calibers receiver took ammo they had none of, "I can't load this gun").
             const auto* wi = static_cast<const RE::TESObjectWEAP::InstanceData*>(carried->instance.get());
             auto* const ammo = wi && wi->ammo ? wi->ammo : gun->weaponData.ammo;
             const int topUp = g_topUp >= 0 ? g_topUp : s.weaponTestAmmo;
@@ -820,6 +833,18 @@ namespace ngvr::weapontest
                     given = topUp - have;
                     player->AddObjectToContainer(ammo, nullptr, given, nullptr, RE::ITEM_REMOVE_REASON::kNone);
                 }
+            }
+            // And whatever an earlier copy held as it was put away isn't this one's ([Reload] bKeepCount): it comes as the game loads it.
+            reload::ForgetKept(gun->GetFormID());
+            const bool wasDrawn = player->GetWeaponMagicDrawn();
+            const bool answered = manager->EquipObject(player, instance, carried->stack, 1, nullptr, false, false, true, true, false);
+            // [WeaponTest] bRedraw: put in hand with a gun drawn, the Chinese Grenade Launcher's parts were left in a pose of the gun before:
+            // its magazine 69 units ahead of the grip and 22 below, its pieces round the view, till the user put it away and drew it again
+            // (their play test of 2026-11-22, 23:25:37 and the F10 at 23:25:47; drawn again at 23:25:55, 17 ahead and 0.3 up, as a harness
+            // run that equipped it at the load had it). So the new copy's put away and drawn again, as they did.
+            if (s.weaponTestRedraw && wasDrawn && answered) {
+                player->DrawWeaponMagicHands(false);
+                g_redrawSince = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
             }
             REX::INFO("weapon test: built {} {} ({}{}): {} carried, {} test copies taken back,{}; {} carried now, the new one stack {}, equip "
                       "answered {}, {} rounds given; scope {}, magazine {}",
@@ -1131,14 +1156,24 @@ namespace ngvr::weapontest
         // ---- The actions -------------------------------------------------------------------------------------------------------
 
         // [WeaponTest] sKeyAmmo: iAmmoKey rounds of the ammo the gun in hand takes, as its mods make it (a receiver that changes the
-        // calibre, say), any gun, the test's or your own.
-        std::string GiveAmmo(int a_rounds = -1)
+        // calibre, say), any gun, the test's or your own. a_kind (plugin|id): another kind the desk offers for it (AmmoKinds) instead.
+        std::string GiveAmmo(int a_rounds = -1, const std::string& a_kind = {})
         {
             const auto& s = GetSettings();
             const int rounds = a_rounds > 0 ? a_rounds : s.weaponTestAmmoKey;
             auto* const player = RE::PlayerCharacter::GetSingleton();
             const auto held = player ? equipped::First(player) : equipped::Weapon{};
-            auto* const ammo = !held ? nullptr : held.instance && held.instance->ammo ? held.instance->ammo : held.form->weaponData.ammo;
+            RE::TESAmmo* ammo = !held ? nullptr : held.instance && held.instance->ammo ? held.instance->ammo : held.form->weaponData.ammo;
+            if (!a_kind.empty()) {
+                const auto kinds = AmmoKinds(player);
+                const auto at = std::ranges::find_if(kinds, [&](RE::TESAmmo* a) { return hands::FormKey(a) == a_kind; });
+                if (at == kinds.end()) {
+                    const std::string said = std::format("{} isn't a kind of ammo the gun in hand can be given", a_kind);
+                    Busy(said);
+                    return said;
+                }
+                ammo = *at;
+            }
             if (!ammo) { Busy("no ammo to give: no gun in hand, or it takes none"); return "no ammo to give"; }
             const auto before = player->GetInventoryObjectCount(ammo);
             player->AddObjectToContainer(ammo, nullptr, rounds, nullptr, RE::ITEM_REMOVE_REASON::kNone);
@@ -1246,7 +1281,7 @@ namespace ngvr::weapontest
             std::string said;
             if (!s.weaponTest) said = "[WeaponTest] bEnabled is off";
             else if (a_c.verb == "close") said = Close("the desktop tool");
-            else if (a_c.verb == "ammo") said = GiveAmmo(a_c.ammo);
+            else if (a_c.verb == "ammo") said = GiveAmmo(a_c.ammo, a_c.ammoForm);
             else if (!List()) said = "no guns found";
             else {
                 ReadResults();

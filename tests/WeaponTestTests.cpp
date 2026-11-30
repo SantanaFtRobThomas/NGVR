@@ -257,6 +257,9 @@ int main()
         CHECK(x && x->ammo == 100 && x->count == 10);
         CHECK(ParseCommand(R"({"do": "again", "count": 0})", why)->count == -1);
         CHECK(ParseCommand(R"({"do": "again", "count": 101})", why)->count == -1);
+        // Another kind of ammo to give, as the status offers it; none, the gun's own.
+        CHECK(ParseCommand(R"({"do": "ammo", "ammo": 50, "ammoForm": "LoadsOfAmmo.esm|B61"})", why)->ammoForm == "loadsofammo.esm|000b61");
+        CHECK(ParseCommand(R"({"do": "ammo", "ammo": 50})", why)->ammoForm.empty());
         CHECK(!ParseCommand("[1]", why) && why == "the command file isn't an object");
         CHECK(!ParseCommand("{\"do\": ", why) && !why.empty());
     }
@@ -283,6 +286,7 @@ int main()
         s.differs = "BUILD DIFFERS: no Reflex \"Sight\" on it";
         s.ammoName = "10mm Round";
         s.carried = 124;
+        s.kinds = { { "fallout4.esm|01f276", "10mm Round", 124, true }, { "loadsofammo.esm|000b61", "10mm \"Hollow Point\"", 0, false } };
         s.panel = { "Weapon test 3/242: 10mm Pistol", "Scope 1/5: none" };
         const std::string text = StatusJson(s);
         if (text != readData("wtdesk-status.json")) std::printf("%s", text.c_str());

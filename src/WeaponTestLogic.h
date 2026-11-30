@@ -463,11 +463,13 @@ namespace ngvr::weapontest::logic
     // it asked what "do" says, kept by the pings after, so each command is done once. The verbs: build (the queue's config "id", the
     // gun's ammo topped up to "ammo"), next (the queue's next config not judged), verdict ("OK" or "NOK" with a "note", on the config
     // "id" and gun "weapon", which must be what's in hand: an empty id for a gun the keys put there), ammo (that many rounds of the
-    // held gun's ammo), again (the config in hand built again), close (the panel put away, as [WeaponTest] sKeyClose).
+    // held gun's ammo, or of "ammoForm", plugin|id, one of the kinds the status offers), again (the config in hand built again), close
+    // (the panel put away, as [WeaponTest] sKeyClose).
     struct Command
     {
         double      ping = 0, serial = 0;
         std::string verb, id, weapon, verdict, note;
+        std::string ammoForm;    // ammo: the kind to give, plugin|id; empty, the held gun's own
         int         ammo = -1;   // -1: the INI's (iAmmo for build, iAmmoKey for ammo)
         int         count = -1;  // an explosive's stack for build, next and again, 1 to 100; -1: 10
     };
@@ -488,6 +490,7 @@ namespace ngvr::weapontest::logic
         c.weapon = NormalKey(json->text("weapon"));
         c.verdict = json->text("verdict");
         c.note = json->text("note");
+        c.ammoForm = NormalKey(json->text("ammoForm"));
         if (const auto n = json->number("ammo"); n && *n >= 0 && *n <= 100000) c.ammo = static_cast<int>(*n);
         if (const auto n = json->number("count"); n && *n >= 1 && *n <= 100) c.count = static_cast<int>(*n);
         return c;
@@ -505,6 +508,16 @@ namespace ngvr::weapontest::logic
     {
         return a_ping >= a_started && a_now - a_ping <= a_within;
     }
+
+    // An ammo kind the desk can give for the gun in hand: its own, and those an ammo switcher offers for it (the quick menu's Ammo
+    // section's, such as NGVR-LoadsOfAmmo's), the user's weapon test of 30 November, 7: "The desk can't give me other kinds of ammo".
+    struct DeskAmmoKind
+    {
+        std::string form, name;
+        int         carried = -1;
+        bool        current = false;   // the gun's ammo now
+        bool operator==(const DeskAmmoKind&) const = default;
+    };
 
     // What the game tells the tool: the status file, written whole while the tool's there, when what's in hand or an answer changes and
     // every 2 s. features: what this NGVR.dll does, so the tool offers only that.
@@ -525,10 +538,11 @@ namespace ngvr::weapontest::logic
         std::string              differs;                 // "BUILD DIFFERS: ..." when it doesn't match
         std::string              ammoName;                // the held gun's ammo
         int                      carried = -1;            // how many are carried
+        std::vector<DeskAmmoKind> kinds;                  // the kinds it can be given, its own first
         std::vector<std::string> panel;                   // the panel's lines
     };
 
-    inline constexpr std::string_view kDeskFeatures = R"(["build", "next", "verdict", "ammo", "again", "close", "mods"])";
+    inline constexpr std::string_view kDeskFeatures = R"(["build", "next", "verdict", "ammo", "again", "close", "mods", "ammoKinds"])";
 
     inline std::string Millis(double a_ms) { return std::to_string(static_cast<long long>(a_ms)); }
 
@@ -543,7 +557,13 @@ namespace ngvr::weapontest::logic
                           (a_s.byTool ? "true" : "false") + ", \"readDone\": " + (a_s.readDone ? "true" : "false") + ", \"capacity\": " +
                           std::to_string(a_s.capacity) + ", \"matched\": " + (a_s.matched ? "true" : "false") + ", \"differs\": " + Quoted(a_s.differs) +
                           ",\n  \"read\": " + KeysJson(a_s.read) + ", \"asked\": " + KeysJson(a_s.asked) + "},\n \"ammo\": {\"name\": " + Quoted(a_s.ammoName) + ", \"carried\": " +
-                          std::to_string(a_s.carried) + "},\n \"panel\": [";
+                          std::to_string(a_s.carried) + ", \"kinds\": [";
+        for (std::size_t i = 0; i < a_s.kinds.size(); ++i) {
+            const auto& k = a_s.kinds[i];
+            out += std::string(i ? ",\n  " : "\n  ") + "{\"form\": " + Quoted(k.form) + ", \"name\": " + Quoted(k.name) + ", \"carried\": " + std::to_string(k.carried) +
+                   ", \"current\": " + (k.current ? "true" : "false") + "}";
+        }
+        out += "]},\n \"panel\": [";
         for (std::size_t i = 0; i < a_s.panel.size(); ++i) out += (i ? ", " : "") + Quoted(a_s.panel[i]);
         return out + "]}\n";
     }

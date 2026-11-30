@@ -1351,6 +1351,9 @@ namespace ngvr::reload
         g_learnable = false;
     }
 
+    namespace { std::atomic<std::uint32_t> g_forgetKept{ 0 }; }
+    void ForgetKept(std::uint32_t a_form) { g_forgetKept = a_form; }
+
     void OnLoadDone()
     {
         g_kept.clear();   // what guns hold is now the save's; before the flag drops, as Update (the camera's thread) uses it once it has
@@ -1487,6 +1490,8 @@ namespace ngvr::reload
     void Update()
     {
         const auto& s = GetSettings();
+        if (const auto forget = g_forgetKept.exchange(0); forget && g_kept.erase(forget) && s.reloadLog)
+            REX::INFO("reload: {:08X}'s kept count forgotten: a new copy was made", forget);
         static auto s_last = std::chrono::steady_clock::now();
         const auto now = std::chrono::steady_clock::now();
         const float dt = std::min(std::chrono::duration<float>(now - s_last).count(), 0.1f);

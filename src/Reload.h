@@ -65,6 +65,10 @@ namespace ngvr::reload
     // spur is on the gun's node (the frame of hands' drawn gun), as last drawn. False with none, or no spur known. Any thread.
     bool ThumbStrokeNow(float& a_thumb, math::Vec3& a_spurOnGun);
 
+    // A new copy of a_form was made (the weapon test's build): what an earlier copy of it held, kept as it was put away, isn't this one's,
+    // so it comes as the game loads it. The next Update forgets it. Any thread.
+    void ForgetKept(std::uint32_t a_form);
+
     // Nothing is held across a load, and what guns held is the save's to say.
     void OnLoadStarting();
     void OnLoadDone();

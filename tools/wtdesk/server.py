@@ -26,6 +26,7 @@ import argparse
 import copy
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -63,9 +64,9 @@ def explosive_count(body):
 
 def command_text(c):
     """The command file's text, as the game's ParseCommand reads it (tests/data/wtdesk-command.json is one): ping, serial and do first,
-    then whichever of id, weapon, verdict, note, ammo and count (an explosive's stack) the command has."""
+    then whichever of id, weapon, verdict, note, ammo, ammoForm (the kind to give) and count (an explosive's stack) the command has."""
     out = {'ping': int(c['ping']), 'serial': int(c['serial']), 'do': c.get('do', '')}
-    for k in ('id', 'weapon', 'verdict', 'note', 'ammo', 'count'):
+    for k in ('id', 'weapon', 'verdict', 'note', 'ammo', 'ammoForm', 'count'):
         if c.get(k) is not None:
             out[k] = int(c[k]) if k in ('ammo', 'count') else c[k]
     return json.dumps(out, ensure_ascii=False)
@@ -553,7 +554,12 @@ class Handler(BaseHTTPRequestHandler):
                     ammo = int(ammo)
                     if not 0 <= ammo <= 100000:
                         raise ValueError('ammo from 0 to 100000')
-                return self.reply(200, {'serial': d.send(**{'do': verb, 'id': body.get('id') or None, 'ammo': ammo, 'count': explosive_count(body)})})
+                # Another kind of ammo to give, one the game's status offers for the gun in hand (it refuses any other).
+                kind = normal_key(body.get('ammoForm') or '') if verb == 'ammo' else ''
+                if kind and not re.fullmatch(r'[^|]+\|[0-9a-f]{6}', kind):
+                    raise ValueError('ammoForm is plugin|id')
+                return self.reply(200, {'serial': d.send(**{'do': verb, 'id': body.get('id') or None, 'ammo': ammo, 'ammoForm': kind or None,
+                                                            'count': explosive_count(body)})})
             return self.reply(404, {'error': 'not found'})
         except (ValueError, TypeError, OSError) as e:
             return self.reply(400, {'error': str(e)})

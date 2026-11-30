@@ -13,6 +13,7 @@
 #include <vector>
 
 struct ImDrawList;
+namespace RE { class TESObjectWEAP; }
 
 namespace ngvr::quick
 {
@@ -59,6 +60,10 @@ namespace ngvr::quick
         std::function<bool()> off;
     };
     void AddAmmoSwitcher(AmmoSwitcher a_switcher);
+    // The ammo kinds the first switcher that takes a_gun offers it, as the Ammo section would list them with [Quick] bAmmoNoneCarried:
+    // those carried or not, each with its form and a patch's with how many are carried. Empty with none. Main thread (the weapon
+    // test's desk gives them).
+    std::vector<Item> AmmoKindsFor(RE::TESObjectWEAP* a_gun);
 
     // The next opening shows this section, put on the wheel if [Quick] sSections doesn't have it; "" for none. Any thread.
     void Prefer(std::string_view a_section);
