@@ -18,6 +18,7 @@
 #include "RE/E/EquippedWeaponData.h"
 #include "Hands.h"
 #include "GunLaser.h"
+#include "EquippedWeapon.h"
 #include "GunPalette.h"
 #include "BodyLogic.h"
 #include "SideLogic.h"
@@ -3092,6 +3093,10 @@ namespace ngvr::hands
         scope::Update(gun && !g_laserHidden && !gunUnseen ? held : nullptr, weaponNode);
         gunpalette::Watch(gun && !g_laserHidden && !gunUnseen);   // [GunPalette]: its buttons for this gun, while the scope would draw
         if (gun && weaponNode && !s.cullNodes.empty()) CullNamed(weaponNode, s.cullNodes, 0);
+        {   // [GunPalette] sLaserBeamNodes: a laser attachment's beam and dot left undrawn while that kind of gun's laser is off
+            const auto* const drawnGun = gun && weaponNode ? equipped::InHand(player).form : nullptr;
+            laser::Beams(drawnGun ? weaponNode : nullptr, drawnGun ? drawnGun->GetFormID() : 0);
+        }
         if (held && !s.weaponParticlesLocal.empty() && reload::OnKeys(s.weaponParticlesLocal, s_heldKey)) {
             // Each new model at once, then every 30th frame for a blade or other part attached a moment after.
             static RE::NiPointer<RE::NiAVObject>& s_walked = Forever<RE::NiPointer<RE::NiAVObject>>();

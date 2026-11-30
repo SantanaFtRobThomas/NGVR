@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <format>
 #include <fstream>
 #include <map>
@@ -26,6 +27,7 @@ namespace ngvr::laser
         using gunpalette::IsLaserName;
         using gunpalette::IsOffName;
         using gunpalette::IsSwitchName;
+        using gunpalette::IsBeamNode;
         using gunpalette::IsTorchName;
         using gunpalette::LaserMod;
 
@@ -60,7 +62,8 @@ namespace ngvr::laser
         void SaveOwn()   // under g_ownMutex
         {
             std::ostringstream out;
-            out << "# The guns NGVR's own laser sight is off for, turned off on the gun stick menu ([GunPalette] bLaserSwitchSight). A line each.\n";
+            out << "# The guns whose laser is off, turned off on the gun stick menu: NGVR's own sight ([GunPalette] bLaserSwitchSight) and a laser\n"
+                   "# attachment's beam with no off mod (sLaserBeamNodes). A line each.\n";
             for (const auto& k : g_ownOff) out << k << "\n";
             std::ofstream f(PluginFile(kOwnFile), std::ios::trunc);
             f << out.str();
@@ -152,6 +155,13 @@ namespace ngvr::laser
         // it (the user's play test of 30 November, 6: on the Elysium they couldn't tell NGVR's beam from the gun's). Set by the actions
         // as they're asked (the game's thread, every 0.2 s with the gun drawn), read by OwnSightOn (the hands' thread).
         std::atomic<std::uint32_t> g_modLaserGun{ 0 };
+        // [GunPalette] sLaserBeamNodes: the gun in hand whose model has a laser's beam or dot nodes, set by Beams (the hands' thread), read
+        // by the actions and the act (the game's).
+        std::atomic<std::uint32_t> g_beamGun{ 0 };
+        // The gun in hand when it has a laser with an off mod (bLaserSwitch's own way): its beam nodes, if its model names any, are the
+        // on mod's, and switching the mod is the switch, so they're left alone. Set by the actions.
+        std::atomic<std::uint32_t> g_switchGun{ 0 };
+        bool BeamsApply() { const auto& s = GetSettings(); return s.gunPaletteLaser && s.gunPaletteStickMenu && !s.gunPaletteBeamNodes.empty(); }
 
         bool IsTorchSlot(const Slot& a_slot)
         {
@@ -164,13 +174,17 @@ namespace ngvr::laser
         bool Actions(std::uint32_t a_gun, gunpalette::GunActions& a_out)
         {
             const auto slots = SlotsInHand();
-            const bool modLaser = std::ranges::any_of(slots, [](const Slot& s) { return !IsTorchSlot(s); });
+            // A laser attachment with no off mod: its beam and dot nodes (sLaserBeamNodes), kept per kind of gun as NGVR's own beam is.
+            const bool switchLaser = std::ranges::any_of(slots, [](const Slot& s) { return !IsTorchSlot(s); });
+            g_switchGun = switchLaser ? a_gun : 0;
+            const bool beams = a_gun && g_beamGun.load() == a_gun && !switchLaser;
+            const bool modLaser = beams || switchLaser;
             g_modLaserGun = modLaser && GetSettings().gunPaletteModLaserHidesOwn ? a_gun : 0;
             const bool own = OwnApplies() && a_gun && !(modLaser && GetSettings().gunPaletteModLaserHidesOwn);
-            if (slots.empty() && !own) return false;
-            const bool on = AnyOn(slots) || (own && !OwnOffFor(GunKey(a_gun)));
+            if (slots.empty() && !own && !beams) return false;
+            const bool on = AnyOn(slots) || ((own || beams) && !OwnOffFor(GunKey(a_gun)));
             const bool torch = std::ranges::any_of(slots, IsTorchSlot);
-            const bool laser = own || modLaser;
+            const bool laser = own || modLaser;   // beams among modLaser
             const char* const what = laser && torch ? "Laser and torch" : torch ? "Torch" : "Laser";
             gunpalette::GunAction& up = a_out[0];
             up = { std::format("{} {}", what, on ? "off" : "on"), on ? kOff : kOn };
@@ -183,10 +197,11 @@ namespace ngvr::laser
         {
             const bool toOn = a_key == kOn;
             std::string said;
-            if (OwnApplies() && a_gun && g_modLaserGun.load() != a_gun) {
+            const bool beams = a_gun && g_beamGun.load() == a_gun && g_switchGun.load() != a_gun;
+            if (a_gun && ((OwnApplies() && g_modLaserGun.load() != a_gun) || beams)) {
                 const auto key = GunKey(a_gun);
                 SetOwn(key, toOn);
-                said = std::format("NGVR's sight {} for {}", toOn ? "on" : "off", key);
+                said = std::format("{} {} for {}", beams ? "the attachment's beam (sLaserBeamNodes)" : "NGVR's sight", toOn ? "on" : "off", key);
             }
             for (const auto& s : SlotsInHand()) {
                 if (IsOffName(s.now.name) != toOn) continue;
@@ -230,6 +245,70 @@ namespace ngvr::laser
             s_on = !id || !OwnOffFor(GunKey(id));
         }
         return s_on;
+    }
+
+    namespace
+    {
+        // The beam nodes under a_object: each named by sLaserBeamNodes counted, and culled or shown as a_off says. Only those this
+        // culled are shown again (a_ours), so one the game or the model hides stays hidden.
+        void WalkBeams(RE::NiAVObject* a_object, std::string_view a_list, bool a_off, int a_depth, int& a_found, std::vector<RE::NiPointer<RE::NiAVObject>>& a_ours)
+        {
+            if (!a_object || a_depth > 40) return;
+            if (IsBeamNode(a_object->name.c_str(), a_list)) {
+                ++a_found;
+                if (a_off && !a_object->GetAppCulled()) {
+                    a_object->SetAppCulled(true);
+                    a_ours.emplace_back(a_object);
+                }
+                return;   // what's under a beam node goes with it
+            }
+            if (auto* const node = a_object->IsNode())
+                for (auto& child : node->children) WalkBeams(child.get(), a_list, a_off, a_depth + 1, a_found, a_ours);
+        }
+    }
+
+    void Beams(RE::NiAVObject* a_weapon, std::uint32_t a_gun)
+    {
+        const auto& s = GetSettings();
+        static std::vector<RE::NiPointer<RE::NiAVObject>> s_ours;   // the nodes culled here, to show again
+        static std::uint32_t s_gun = 0, s_serial = 0;
+        static bool s_off = false;
+        static int s_found = -1;
+        static auto s_walked = std::chrono::steady_clock::time_point{};
+        const auto showOurs = [] {
+            for (auto& n : s_ours)
+                if (n && n->GetAppCulled()) n->SetAppCulled(false);
+            s_ours.clear();
+        };
+        if (!a_weapon || !a_gun || !BeamsApply()) {
+            showOurs();
+            g_beamGun = 0;
+            s_gun = 0;
+            s_found = -1;
+            return;
+        }
+        // Off as the stick menu left it for this kind of gun, unless its grip's left to the game's grenade throw (no way back on then).
+        if (a_gun != s_gun || g_ownSerial.load() != s_serial) {
+            if (a_gun != s_gun) s_found = -1;
+            s_gun = a_gun;
+            s_serial = g_ownSerial.load();
+            s_off = OwnOffFor(GunKey(a_gun));
+        }
+        const bool off = s_off && !gunpalette::GripLeftToThrow() && g_switchGun.load() != a_gun;
+        if (!off && !s_ours.empty()) showOurs();
+        // Looked over every frame while the gun has beam nodes and its laser is off (a model built again, a mod attached, comes with them
+        // drawn), else twice a second.
+        const auto now = std::chrono::steady_clock::now();
+        if (!(off && s_found > 0) && s_found >= 0 && now - s_walked < std::chrono::milliseconds(500)) return;
+        s_walked = now;
+        int found = 0;
+        const std::size_t before = s_ours.size();
+        WalkBeams(a_weapon, s.gunPaletteBeamNodes, off, 0, found, s_ours);
+        if (found != s_found || s_ours.size() != before)
+            REX::INFO("laser: {:08X}: {} beam nodes in its model (sLaserBeamNodes){}", a_gun, found,
+                s_ours.size() != before ? std::format(", {} left undrawn: its laser is off", s_ours.size() - before) : std::string{});
+        s_found = found;
+        g_beamGun = found > 0 ? a_gun : 0;
     }
 
     void Install()

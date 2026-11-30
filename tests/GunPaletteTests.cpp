@@ -67,6 +67,14 @@ int main()
         CHECK(IsTorchName("Flashlight (Off)") && IsTorchName("Right Mounted Flash Light") && IsTorchName("Tactical Light") && IsTorchName("Torch"));
         CHECK(!IsTorchName("Flash Hider") && !IsTorchName("Light Frame Receiver") && !IsTorchName("Ultra-Light Build"));
         CHECK(IsSwitchName("[Laser Sight] OFF") && IsSwitchName("Flashlight On") && !IsSwitchName("Long Scope"));
+        // sLaserBeamNodes: Combined Arms NV's AKM_Lasersight.nif has LaserSightBeam (a billboard), LaserSightBeam:0, LaserSightDot:0
+        // and the device, LaserSight:0.
+        constexpr std::string_view beams = "LaserSightBeam,LaserSightDot, LaserBeam ,LaserDot,LaserSpot";
+        CHECK(IsBeamNode("LaserSightBeam:0", beams) && IsBeamNode("LaserSightBeam", beams) && IsBeamNode("lasersightdot:0", beams));
+        CHECK(IsBeamNode("Laserbeam01", beams) && !IsBeamNode("LaserSight:0", beams) && !IsBeamNode("Grip1:0", beams));
+        CHECK(!IsBeamNode("LaserSightBeam:0", "") && !IsBeamNode("LaserSightBeam:0", " , ,"));
+        // "=Beam": WE2's P99 lasers' Beam and Beam:0, not every name with "beam" in it.
+        CHECK(IsBeamNode("Beam", "LaserDot,=Beam") && IsBeamNode("beam:0", "LaserDot,=Beam") && !IsBeamNode("BeamEmitter", "=Beam") && !IsBeamNode("Beam", "="));
         CHECK(IsOffName("Flashlight (Off)") && IsOffName("Flashlight Off") && !IsOffName("Flashlight (On)"));
         CHECK(IsOffName("[Laser Sight] OFF") && IsOffName("[Laser Sight] - Off") && IsOffName("[Rail Left] Laser Sight: OFF"));
         CHECK(!IsOffName("[Laser Sight] ON") && !IsOffName("Offset Laser") && !IsOffName("[Laser Sight] - Top"));

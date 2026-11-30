@@ -5,7 +5,9 @@
 // goes off and on for that kind of gun too, remembered in NGVR-LaserOff.txt beside the DLL. The user asked for "a laser" option beside
 // the zoom (their play test of 29 November, the palette, and Q1 of the 29b list: "Laser sight on the gun").
 
-namespace RE { class PlayerCharacter; }
+#include <cstdint>
+
+namespace RE { class NiAVObject; class PlayerCharacter; }
 
 namespace ngvr::laser
 {
@@ -16,4 +18,10 @@ namespace ngvr::laser
     // or where the gun has a laser of its own the menu switches ([GunPalette] bModLaserHidesOwn). Hands' thread, each frame; it looks
     // the gun up only while some gun has it off or has its own laser.
     bool OwnSightOn(RE::PlayerCharacter* a_player);
+
+    // [GunPalette] sLaserBeamNodes: a laser attachment with no off mod (Combined Arms NV's "1mW Laser Sight", the RPK's: its beam and dot
+    // are meshes, LaserSightBeam:0 and LaserSightDot:0, always drawn) is switched by leaving those nodes under the weapon undrawn while
+    // that kind of gun's laser is off (NGVR-LaserOff.txt). Each frame from hands::Update with the drawn gun's weapon node and form, or
+    // nulls with none.
+    void Beams(RE::NiAVObject* a_weapon, std::uint32_t a_gun);
 }

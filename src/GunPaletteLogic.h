@@ -137,6 +137,33 @@ namespace ngvr::gunpalette
     }
     // What the stick menu's up switches: a laser's or a torch's.
     inline bool IsSwitchName(std::string_view a_name) { return IsLaserName(a_name) || IsTorchName(a_name); }
+    // [GunPalette] sLaserBeamNodes: a node of a laser attachment's beam or dot, by any of a_list's names (',' between, spaces around
+    // each ignored) in its name, any letter case; one written "=Name" is the whole name, or the name before a ':' (WE2's P99 lasers
+    // have a "Beam" and a "Beam:0", which a part of a name would find in far more than lasers).
+    inline bool IsBeamNode(std::string_view a_name, std::string_view a_list)
+    {
+        while (!a_list.empty()) {
+            const auto comma = a_list.find(',');
+            std::string_view part = a_list.substr(0, comma);
+            a_list.remove_prefix(comma == std::string_view::npos ? a_list.size() : comma + 1);
+            while (!part.empty() && part.front() == ' ') part.remove_prefix(1);
+            while (!part.empty() && part.back() == ' ') part.remove_suffix(1);
+            if (!part.empty() && part.front() == '=') {
+                part.remove_prefix(1);
+                const std::string_view whole = a_name.substr(0, a_name.find(':'));
+                bool same = !part.empty() && whole.size() == part.size();
+                for (std::size_t k = 0; same && k < part.size(); ++k) same = LowerAscii(whole[k]) == LowerAscii(part[k]);
+                if (same) return true;
+                continue;
+            }
+            for (std::size_t i = 0; !part.empty() && i + part.size() <= a_name.size(); ++i) {   // FindNoCase wants a lower-case a_what
+                std::size_t k = 0;
+                while (k < part.size() && LowerAscii(a_name[i + k]) == LowerAscii(part[k])) ++k;
+                if (k == part.size()) return true;
+            }
+        }
+        return false;
+    }
     // The off one: "off" as a word in its name.
     inline bool IsOffName(std::string_view a_name)
     {
