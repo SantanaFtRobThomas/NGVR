@@ -297,12 +297,14 @@ enum class ModWaits : std::uint8_t { Now, Empty, MagazineOut };
 inline ModWaits ModWaitsFor(bool a_byHand, bool a_oneAtATime) {
     return !a_byHand ? ModWaits::Now : a_oneAtATime ? ModWaits::Empty : ModWaits::MagazineOut;
 }
-// Whether the gun's as its queued mod waits for: a_phase the magazine's, a_falling a dropped magazine still sliding out of the well
-// (once it's clear of the gun it may fall on), a_count the game's count of the gun.
+// Whether the gun's as its queued mod waits for: a_phase the magazine's (a single-round gun's Held: a round in the hand), a_falling a
+// dropped magazine still sliding out of the well (once it's clear of the gun it may fall on), a_count the game's count of the gun.
+// An empty gun with a round in the hand waits for it: that round left the inventory as the old kind, and the change would give it
+// back as the new one.
 inline bool QueuedModCanBeMade(ModWaits a_waits, Phase a_phase, bool a_falling, int a_count) {
     switch (a_waits) {
     case ModWaits::Now: return true;
-    case ModWaits::Empty: return a_count <= 0;
+    case ModWaits::Empty: return a_count <= 0 && a_phase != Phase::Held;
     case ModWaits::MagazineOut: return a_phase == Phase::Out && !a_falling;
     }
     return false;

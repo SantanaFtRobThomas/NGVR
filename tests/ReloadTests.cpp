@@ -1196,6 +1196,7 @@ int main() {
         CHECK(ModWaitsFor(true, true) == ModWaits::Empty && ModWaitsFor(true, false) == ModWaits::MagazineOut);
         CHECK(QueuedModCanBeMade(ModWaits::Now, Phase::In, false, 12));
         CHECK(!QueuedModCanBeMade(ModWaits::Empty, Phase::In, false, 1) && QueuedModCanBeMade(ModWaits::Empty, Phase::In, false, 0));
+        CHECK(!QueuedModCanBeMade(ModWaits::Empty, Phase::Held, false, 0));         // a round in the hand, taken as the old kind
         CHECK(!QueuedModCanBeMade(ModWaits::MagazineOut, Phase::In, false, 0));
         CHECK(!QueuedModCanBeMade(ModWaits::MagazineOut, Phase::Held, false, 1));    // the magazine in the hand
         CHECK(!QueuedModCanBeMade(ModWaits::MagazineOut, Phase::Loose, false, 1));   // freed, held by the eject button
