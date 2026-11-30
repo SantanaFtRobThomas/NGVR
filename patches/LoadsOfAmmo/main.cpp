@@ -276,13 +276,14 @@ namespace
         Read();
         const auto z = ZoomOf();
         if (z.most < 1 || !a_out) return false;
-        // Up zooms in and down out, as the user asked (their play test of 29 November, 19); a side shows only while there's a step that way.
+        // Right zooms in and left out, as the user asked (their play test of 30 November: "only up/left/right ... left reduce zoom, right
+        // increase zoom"; down is the hammer's thumb, up NGVR's laser and torch); a side shows only while there's a step that way.
         const auto put = [&](NGVRGunAction& a_slot, const char* a_what, int a_step, std::uint32_t a_key) {
             Say(std::format("{} {}", a_what, ngvr_loads::kZoom[static_cast<std::size_t>(a_step)]), a_slot.label, sizeof a_slot.label);
             a_slot.key = a_key;
         };
-        if (z.now < z.most) put(a_out[0], "Zoom in", z.now + 1, kIn);
-        if (z.now > 0) put(a_out[2], "Zoom out", z.now - 1, kOut);
+        if (z.now < z.most) put(a_out[1], "Zoom in", z.now + 1, kIn);
+        if (z.now > 0) put(a_out[3], "Zoom out", z.now - 1, kOut);
         return true;
     }
 

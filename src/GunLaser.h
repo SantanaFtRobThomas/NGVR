@@ -9,10 +9,11 @@ namespace RE { class PlayerCharacter; }
 
 namespace ngvr::laser
 {
-    // Gives the gun stick menu its laser action (gunpalette::AddActionSource, "Laser", on the right). At the plugin's load.
+    // Gives the gun stick menu its laser and torch action (gunpalette::AddActionSource, "Laser", up). At the plugin's load.
     void Install();
 
-    // NGVR's own laser sight ([Sight]) for the gun a_player has drawn: false where the stick menu turned it off for that kind of gun.
-    // Hands' thread, each frame; it looks the gun up only while some gun has it off.
+    // NGVR's own laser sight ([Sight]) for the gun a_player has drawn: false where the stick menu turned it off for that kind of gun,
+    // or where the gun has a laser of its own the menu switches ([GunPalette] bModLaserHidesOwn). Hands' thread, each frame; it looks
+    // the gun up only while some gun has it off or has its own laser.
     bool OwnSightOn(RE::PlayerCharacter* a_player);
 }

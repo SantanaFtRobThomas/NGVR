@@ -64,6 +64,10 @@ int main()
         // [GunPalette] bLaserSwitch.
         CHECK(IsLaserName("[Rail Left] Lasersight ANPEQ-15"));
         CHECK(!IsLaserName("Long Scope"));
+        CHECK(IsTorchName("Flashlight (Off)") && IsTorchName("Right Mounted Flash Light") && IsTorchName("Tactical Light") && IsTorchName("Torch"));
+        CHECK(!IsTorchName("Flash Hider") && !IsTorchName("Light Frame Receiver") && !IsTorchName("Ultra-Light Build"));
+        CHECK(IsSwitchName("[Laser Sight] OFF") && IsSwitchName("Flashlight On") && !IsSwitchName("Long Scope"));
+        CHECK(IsOffName("Flashlight (Off)") && IsOffName("Flashlight Off") && !IsOffName("Flashlight (On)"));
         CHECK(IsOffName("[Laser Sight] OFF") && IsOffName("[Laser Sight] - Off") && IsOffName("[Rail Left] Laser Sight: OFF"));
         CHECK(!IsOffName("[Laser Sight] ON") && !IsOffName("Offset Laser") && !IsOffName("[Laser Sight] - Top"));
         const std::vector<LaserMod> ely{ { 1, "[Laser Sight] OFF" }, { 2, "[Laser Sight] ON" } };

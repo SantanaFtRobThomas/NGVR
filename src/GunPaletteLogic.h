@@ -107,9 +107,10 @@ namespace ngvr::gunpalette
         return a_x > 0 ? 1 : 3;
     }
 
-    // ---- [GunPalette] bLaserSwitch: a laser sight's on and off, as weapon mods on one attach point ----
+    // ---- [GunPalette] bLaserSwitch: a laser sight's or a torch's on and off, as weapon mods on one attach point ----
     // Mods name them so: Weaponsmith Extended 2's Elysium "[Laser Sight] OFF" and "ON", MK18's "[Rail Left] Laser Sight: OFF", "ON",
-    // "ON - Dot" and "ON - Beam", Wana's SA58 "[Laser Sight] - Off", "- Right" and "- Top", and "[Laser Colour] - Off" and its colours.
+    // "ON - Dot" and "ON - Beam", Wana's SA58 "[Laser Sight] - Off", "- Right" and "- Top", and "[Laser Colour] - Off" and its colours;
+    // Weaponsmith Extended 2's torches "Flashlight (Off)" and "Flashlight (On)", "Flashlight Off" and "Flashlight On".
     inline char LowerAscii(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
     inline bool HasWordAt(std::string_view a_text, std::size_t a_at, std::size_t a_len)
     {
@@ -127,6 +128,15 @@ namespace ngvr::gunpalette
     }
     // A laser's mod: "laser" in its name.
     inline bool IsLaserName(std::string_view a_name) { return FindNoCase(a_name, "laser") != std::string_view::npos; }
+    // A torch's: "flashlight", "flash light", "torch", or "tactical light" in its name ("Flash Hider" isn't one).
+    inline bool IsTorchName(std::string_view a_name)
+    {
+        for (const std::string_view w : { "flashlight", "flash light", "torch", "tactical light" })
+            if (FindNoCase(a_name, w) != std::string_view::npos) return true;
+        return false;
+    }
+    // What the stick menu's up switches: a laser's or a torch's.
+    inline bool IsSwitchName(std::string_view a_name) { return IsLaserName(a_name) || IsTorchName(a_name); }
     // The off one: "off" as a word in its name.
     inline bool IsOffName(std::string_view a_name)
     {

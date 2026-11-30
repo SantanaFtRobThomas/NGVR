@@ -1477,6 +1477,7 @@ namespace ngvr
             s.gunPaletteStickOffHand = config::lower(r.getString("GunPalette", "sStickMenuHand", s.gunPaletteStickOffHand ? "Off" : "Gun")) == "off";
             s.gunPaletteLaser = r.getBool("GunPalette", "bLaserSwitch", s.gunPaletteLaser);
             s.gunPaletteLaserSight = r.getBool("GunPalette", "bLaserSwitchSight", s.gunPaletteLaserSight);
+            s.gunPaletteModLaserHidesOwn = r.getBool("GunPalette", "bModLaserHidesOwn", s.gunPaletteModLaserHidesOwn);
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
             s.closeMenus = r.getString("UI", "sCloseMenus", s.closeMenus);
             s.panelOnlyForInput = r.getBool("UI", "bPanelOnlyForInput", s.panelOnlyForInput);

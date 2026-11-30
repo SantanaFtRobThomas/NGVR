@@ -25,10 +25,12 @@ namespace ngvr::laser
         using Mod = RE::BGSMod::Attachment::Mod;
         using gunpalette::IsLaserName;
         using gunpalette::IsOffName;
+        using gunpalette::IsSwitchName;
+        using gunpalette::IsTorchName;
         using gunpalette::LaserMod;
 
-        // Every weapon mod with "laser" in its name, by its attach point; only the points with an off one and an on one are switches.
-        // Read once, the first time it's asked.
+        // Every weapon mod with "laser" or a torch's word in its name (IsSwitchName), by its attach point; only the points with an off
+        // one and an on one are switches. Read once, the first time it's asked.
         std::map<const RE::BGSKeyword*, std::vector<LaserMod>> g_byPoint;
         bool g_read = false;
         // The on mod each gun's slot had when it was switched off, to go back to: (gun form, attach point) to mod.
@@ -101,7 +103,7 @@ namespace ngvr::laser
                 if (!mod || mod->targetFormType.get() != RE::ENUM_FORM_ID::kWEAP) continue;
                 const std::string name(RE::TESFullName::GetFullName(*mod));
                 const auto* point = PointOf(mod);
-                if (point && IsLaserName(name)) all[point].push_back({ mod->GetFormID(), name });
+                if (point && IsSwitchName(name)) all[point].push_back({ mod->GetFormID(), name });
             }
             int switches = 0;
             for (auto& [point, mods] : all)
@@ -110,7 +112,7 @@ namespace ngvr::laser
                     g_byPoint[point] = std::move(mods);
                     ++switches;
                 }
-            REX::INFO("laser: {} attach points with a laser's on and off mods ([GunPalette] bLaserSwitch)", switches);
+            REX::INFO("laser: {} attach points with a laser's or a torch's on and off mods ([GunPalette] bLaserSwitch)", switches);
             for (const auto& [point, mods] : g_byPoint) {
                 std::string names;
                 for (const auto& m : mods) names += std::format("{}{:08X} '{}'", names.empty() ? "" : ", ", m.id, m.name);
@@ -146,22 +148,42 @@ namespace ngvr::laser
 
         constexpr std::uint32_t kOff = 0, kOn = 1;
 
+        // [GunPalette] bModLaserHidesOwn: the gun in hand has a laser of its own that bLaserSwitch switches, so NGVR's beam isn't drawn on
+        // it (the user's play test of 30 November, 6: on the Elysium they couldn't tell NGVR's beam from the gun's). Set by the actions
+        // as they're asked (the game's thread, every 0.2 s with the gun drawn), read by OwnSightOn (the hands' thread).
+        std::atomic<std::uint32_t> g_modLaserGun{ 0 };
+
+        bool IsTorchSlot(const Slot& a_slot)
+        {
+            const auto at = g_byPoint.find(a_slot.point);
+            return IsTorchName(a_slot.now.name) || (at != g_byPoint.end() && std::ranges::any_of(at->second, [](const LaserMod& m) { return IsTorchName(m.name); }));
+        }
+
+        // Up, as the user asked (their play test of 30 November, new issue: "only up/left/right ... up turn laser/torch on/off"): down is
+        // the hammer's thumb ([Reload] bHammerFlick).
         bool Actions(std::uint32_t a_gun, gunpalette::GunActions& a_out)
         {
             const auto slots = SlotsInHand();
-            const bool own = OwnApplies() && a_gun;
+            const bool modLaser = std::ranges::any_of(slots, [](const Slot& s) { return !IsTorchSlot(s); });
+            g_modLaserGun = modLaser && GetSettings().gunPaletteModLaserHidesOwn ? a_gun : 0;
+            const bool own = OwnApplies() && a_gun && !(modLaser && GetSettings().gunPaletteModLaserHidesOwn);
             if (slots.empty() && !own) return false;
             const bool on = AnyOn(slots) || (own && !OwnOffFor(GunKey(a_gun)));
-            a_out[1] = { on ? "Laser off" : "Laser on", on ? kOff : kOn };
+            const bool torch = std::ranges::any_of(slots, IsTorchSlot);
+            const bool laser = own || modLaser;
+            const char* const what = laser && torch ? "Laser and torch" : torch ? "Torch" : "Laser";
+            gunpalette::GunAction& up = a_out[0];
+            up = { std::format("{} {}", what, on ? "off" : "on"), on ? kOff : kOn };
             return true;
         }
 
-        // Every slot to off, or every one back on: Wana's SA58 has the sight's place and its colour, each with an off. And NGVR's own.
+        // Every slot to off, or every one back on: Wana's SA58 has the sight's place and its colour, each with an off; a gun with a laser
+        // and a torch both. And NGVR's own, unless the gun's own laser hides it (bModLaserHidesOwn).
         std::string Act(std::uint32_t a_gun, std::uint32_t a_key)
         {
             const bool toOn = a_key == kOn;
             std::string said;
-            if (OwnApplies() && a_gun) {
+            if (OwnApplies() && a_gun && g_modLaserGun.load() != a_gun) {
                 const auto key = GunKey(a_gun);
                 SetOwn(key, toOn);
                 said = std::format("NGVR's sight {} for {}", toOn ? "on" : "off", key);
@@ -182,7 +204,7 @@ namespace ngvr::laser
                 const auto result = gunmods::Change(mod, true);
                 said += std::format("{}'{}' to '{}': {}", said.empty() ? "" : "; ", s.now.name, RE::TESFullName::GetFullName(*mod), result.why);
             }
-            return said.empty() ? std::string("no laser to switch") : said;
+            return said.empty() ? std::string("no laser or torch to switch") : said;
         }
     }
 
@@ -191,6 +213,12 @@ namespace ngvr::laser
         // With the stick menu, its laser switch or that switch's sight off, or its grip left to the game's grenade throw
         // (bStickMenuLeavesThrow), there's no way to turn a gun's beam back on: none is kept off then.
         const auto& s = GetSettings();
+        // bModLaserHidesOwn: the gun's own laser, not NGVR's beam.
+        const std::uint32_t hidden = g_modLaserGun.load();
+        if (hidden && s.gunPaletteLaser && s.gunPaletteStickMenu) {
+            const auto* drawn = equipped::InHand(a_player).form;
+            if (drawn && drawn->GetFormID() == hidden) return false;
+        }
         if (!g_anyOwnOff || !s.gunPaletteLaser || !s.gunPaletteLaserSight || !s.gunPaletteStickMenu || gunpalette::GripLeftToThrow()) return true;
         static std::uint32_t s_gun = 0, s_serial = 0;
         static bool s_on = true;

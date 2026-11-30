@@ -613,6 +613,7 @@ namespace ngvr
                             hands::LeftGripOnGun(), grab::OwnsGrip(hand), holsters::OwnsButton(hand, c.bit), noBash && actions::IsMelee(i));
                 }
                 s_wasHeldMenuGrip[i] = menuGrip && held;
+                bool thumbClaim = false;   // the gun hand's grip held, the hammer's ([Reload] bHammerFlick) and no other claim's
                 if (!menu && !menuGrip) {
                     if (hand == off && c.bit == kGrip && hands::LeftGripOnGun()) held = false;   // holding the gun's barrel
                     if (c.bit == kGrip && grab::OwnsGrip(hand)) held = false;
@@ -625,7 +626,7 @@ namespace ngvr
                     if (hand == off && c.bit == kTrigger && reload::OwnsOffTrigger()) held = false;
                     if (reload::OwnsEjectPress(hand, c.bit, held)) held = false;   // [Reload] bEjectKeepsPress: its eject's
                     if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;   // [Hands] bOffHandCarries: the carry's
-                    if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) held = false;   // [Reload] bHammerFlick: the hammer's
+                    if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) { thumbClaim = held; held = false; }   // [Reload] bHammerFlick: the hammer's
                 }
                 // [GunPalette] bStickMenu: on a gun with actions, sStickMenuHand's grip held fStickMenuHoldSeconds opens the gun stick menu,
                 // and a shorter press reaches the game as a tap as it's let go (StepHoldOrTap, as bHoldToEnter's). Only a press play has: one
@@ -650,11 +651,16 @@ namespace ngvr
                     gunpalette::SetGripLeftToThrow(leftToThrow);
                     const bool applies = actions::InPlay() && gunpalette::StickMenuReady() && !menu::QuickOpen() && !panel::Up() && !leftToThrow;
                     const bool was = s_gunMenu.down, gated = s_gunMenu.gated && !s_gunMenu.fired;
-                    const auto st = input::StepHoldOrTap(s_gunMenu, held, applies, pollDt, s.gunPaletteStickHoldSeconds, 0.1f);
+                    // The hammer's grip opens the menu too (its down then thumbs the hammer, below), but never reaches the game, not even as
+                    // the tap a short press gives as it's let go: the hammer's claim drops with the grip, so it's kept for the whole press.
+                    static bool s_pressThumbs = false;
+                    if ((held || thumbClaim) && !was) s_pressThumbs = false;
+                    if (thumbClaim) s_pressThumbs = true;
+                    const auto st = input::StepHoldOrTap(s_gunMenu, held || thumbClaim, applies, pollDt, s.gunPaletteStickHoldSeconds, 0.1f);
                     if (held && !was && s_gunMenu.gated && s.logInputEvents)
                         REX::INFO("input: control {} pressed on a gun with actions: held back till it's let go or held {:.2f} s ([GunPalette] bStickMenu)", i, s.gunPaletteStickHoldSeconds);
-                    if (!held && was && gated && s.logInputEvents) REX::INFO("input: control {} let go before the hold: a tap of it to the game ([GunPalette] bStickMenu)", i);
-                    held = st.toGame;
+                    if (!held && !thumbClaim && was && gated && !s_pressThumbs && s.logInputEvents) REX::INFO("input: control {} let go before the hold: a tap of it to the game ([GunPalette] bStickMenu)", i);
+                    held = st.toGame && !s_pressThumbs;
                     gunMenuOpen = s_gunMenu.down && s_gunMenu.fired;
                 } else if (c.bit == kGrip && hand == gunpalette::StickMenuHand()) {
                     s_gunMenu = { held, false, false, 0, 0 };   // a menu has it: a grip still held after goes to the game, and nothing stale opens it
@@ -973,7 +979,9 @@ namespace ngvr
             {
                 const float x = a_f.hand[gunMenuHand].stickX, y = a_f.hand[gunMenuHand].stickY;
                 s_gunMenuStick = gunMenuOpen || (s_gunMenuStick && std::sqrt(x * x + y * y) >= s.flickThreshold * 0.5f);
-                gunpalette::StickMenu(gunMenuOpen, x, y);
+                // With the hammer to thumb, down is the hammer's (below): the menu never sees a push that way.
+                const bool downThumbs = s_thumbGrip && gunMenuHand == s.gunHand && y < 0 && std::fabs(y) >= std::fabs(x);
+                gunpalette::StickMenu(gunMenuOpen, x, downThumbs ? 0.0f : y);
             }
             for (int h = 0; h < 2; ++h) {
                 const bool want = two && (h == twoOff ? route.browse : route.work);
@@ -1025,6 +1033,18 @@ namespace ngvr
             }
             if (!s_flick.down) s_flickThumbs = false;
             s_downWas = s_flick.down;
+            // [GunPalette] bStickMenu: the menu has nothing down (up is the laser and torch, left and right the zoom), so with its stick
+            // taken a push down while it's open is the hammer's thumb, as the flick is with it shut.
+            {
+                static bool s_menuDownWas = false;
+                const auto& st = a_f.hand[gunMenuHand];
+                const bool menuDown = gunMenuOpen && s_thumbGrip && gunMenuHand == s.gunHand && st.stickY <= -s.flickThreshold && std::fabs(st.stickY) >= std::fabs(st.stickX);
+                if (menuDown && !s_menuDownWas) {
+                    reload::ThumbHammerAsked();
+                    REX::INFO("input: the gun stick menu's stick pushed down: the hammer's thumb ([GunPalette] bStickMenu, [Reload] bHammerFlick)");
+                }
+                s_menuDownWas = menuDown;
+            }
             input::Flick flick = s_flick;
             if (s_flickThumbs) flick.down = false;
             // [Workshop] bStickRotates with bStickBrowses' grip, or with bStickPushPull: while the stick works what's held it presses no
