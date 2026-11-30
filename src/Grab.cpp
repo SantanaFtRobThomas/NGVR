@@ -1785,6 +1785,29 @@ namespace ngvr::grab
             return fn(vm, 0, &self, a_form, 1, false, false, true);
         }
 
+        // [Grab] bLog: the last smash's pieces, their 3D's scale logged once it's there (fSmashPiecesScale), within 3 s.
+        struct PiecesWatch
+        {
+            RE::ObjectRefHandle ref;
+            std::chrono::steady_clock::time_point until{};
+        };
+        PiecesWatch g_piecesWatch;
+        void WatchPieces()
+        {
+            if (!g_piecesWatch.ref) return;
+            const auto ref = g_piecesWatch.ref.get();
+            auto* const root = ref ? ref->Get3D() : nullptr;
+            if (root) {
+                const auto* const blast = RE::fallout_cast<RE::Explosion*>(ref.get());
+                REX::INFO("grab: the smash's pieces {:08X} drawn: the reference's scale {:.2f} (refScale/100), its 3D's {:.2f} here and {:.2f} in the world, its bound {:.1f} units; the explosion's own scale {}",
+                    ref->GetFormID(), ref->refScale / 100.0f, root->local.scale, root->world.scale, root->worldBound.fRadius, blast ? std::format("{:.2f}", blast->scale) : std::string("not an explosion"));
+                g_piecesWatch = {};
+            } else if (!ref || std::chrono::steady_clock::now() > g_piecesWatch.until) {
+                REX::INFO("grab: the smash's pieces {}", ref ? "never drew within 3 s" : "went before they drew");
+                g_piecesWatch = {};
+            }
+        }
+
         // [Grab] bSmashGlass: whether a reference smashes, by its base's model (sSmashModels, sSmashNotModels). Not a persistent one
         // a master made, nor one in a quest's alias, which a quest or a script may still want, nor gear: clothes and armour (the eyeglasses' models are
         // GlassesGO.nif), weapons, ammo (the Thirst Zapper's Nuka-Cola bottles), books (the bottled messages) and keys.
@@ -1841,6 +1864,7 @@ namespace ngvr::grab
                 if (auto* const blast = RE::fallout_cast<RE::Explosion*>(placed)) blast->scale = s.grabSmashPiecesScale;
                 scaled = s.grabSmashPiecesScale;
             }
+            if (placed && s.grabLog) g_piecesWatch = { placed->GetHandle(), std::chrono::steady_clock::now() + std::chrono::seconds(3) };
             if (s.grabLog) {
                 auto* const base = a_ref->GetObjectReference();
                 auto* const model = base ? base->As<RE::TESModel>() : nullptr;
@@ -2768,6 +2792,7 @@ namespace ngvr::grab
     void Update()
     {
         const auto& s = GetSettings();
+        WatchPieces();
         if (!s.grabEnabled || !s.physicsEnabled) {
             highlight::DropAll();
             std::scoped_lock lock(g_mutex);
