@@ -1258,7 +1258,12 @@ namespace ngvr::reload
             // A learned sBreech, or sBreechWeapons: opened to load, by how its opener turns.
             Opening opening;
             BreechRecord record;
-            const bool learned = LearnedBreech(key, record);
+            // A gun listed on sAmmoModelWeapons keeps that way over a learned sBreech: the listing is the user's, the learning NGVR's own.
+            // The Prototype Railway Rifle, off the user's list, was watched through the game's reload and learned its lid as an opener;
+            // listed after, the learned breech still took it (prt1, batch-1895; the user's play test of 30 November, answer 45).
+            const bool learnedAny = LearnedBreech(key, record);
+            const bool learned = learnedAny && !g_ammoModel;
+            if (learnedAny && !learned) REX::INFO("reload: '{}': its learned sBreech left aside: it's on sAmmoModelWeapons", key);
             if (learned) opening = OpeningFrom(record);
             const bool breechListed = learned || OpeningOf(s.reloadBreechWeapons, key, opening);
             g_breech = s.reloadBreeches && a_parts.breech && !a_parts.complete && breechListed;
@@ -3328,7 +3333,8 @@ namespace ngvr::reload
                     }
             Opening opening;
             BreechRecord record;
-            const bool learned = !parts.complete && LearnedBreech(key, record);
+            // On sAmmoModelWeapons, a learned sBreech is left aside here as in Discover: the gun's loaded a round at a time (prt1, prt2).
+            const bool learned = !parts.complete && !ammoListed && LearnedBreech(key, record);
             if (!parts.complete && (learned || OpeningOf(s.reloadBreechWeapons, key, opening))) {
                 // A learned sBreech, or sBreechWeapons, found with bBreeches off too, so Discover can say why it's the game's reload: the opener
                 // by name, and on it the load: the record's shapes by name, or sBreechWeapons' by parts of their names. The rest turn with it.
