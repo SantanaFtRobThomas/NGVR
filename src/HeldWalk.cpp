@@ -94,7 +94,7 @@ namespace ngvr::heldwalk
         {
             using Native_t = void(void*, std::uint32_t, RE::Actor*, bool);
             static Native_t* const fn = [] {
-                const bool ok = callsite::CallsTo(2251587, 0x13, 2229805, 0xE9);
+                const bool ok = callsite::CallsTo(2251587, 0x16, 2229805, 0xE9);   // 0x13 before 30 Nov: never matched, never called
                 if (!ok) REX::WARN("held walk: Actor.EvaluatePackage isn't as expected, so a let-go NPC's package isn't evaluated again");
                 return ok ? reinterpret_cast<Native_t*>(REL::ID{ 2251587 }.address()) : nullptr;
             }();
