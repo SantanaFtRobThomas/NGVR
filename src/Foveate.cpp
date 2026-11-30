@@ -147,8 +147,8 @@ namespace ngvr::foveate
             return false;
         }
         g_device = a_device;
-        REX::INFO("foveate: NGVR's DXVK found; full rate within {:.2f} of each eye's axis, 2x2 to {:.2f}, 4x4 beyond; stages {}",
-            GetSettings().foveatedInner, GetSettings().foveatedOuter, GetSettings().foveatedStages);
+        REX::INFO("foveate: NGVR's DXVK found; full rate within {:.2f} of each eye's axis, 2x2 to {:.2f}, 4x4 beyond; stages {}, forward {}",
+            GetSettings().foveatedInner, GetSettings().foveatedOuter, GetSettings().foveatedStages, GetSettings().foveatedForward ? "foveated" : "full rate (bFoveatedForward=0)");
         return true;
     }
 
@@ -158,7 +158,9 @@ namespace ngvr::foveate
     {
         void EnterImage(int a_image, Stage a_stage, ID3D11Texture2D* a_mainDepth)
         {
-            if (!g_ext || !a_mainDepth || !(GetSettings().foveatedStages & a_stage)) return;
+            // [Stereo] bFoveatedForward=0 leaves the forward stage at full rate: its effects showed their meshes' lines (v18a, v18e).
+            const int stages = GetSettings().foveatedStages & (GetSettings().foveatedForward ? ~0 : ~static_cast<int>(kForward));
+            if (!g_ext || !a_mainDepth || !(stages & a_stage)) return;
             D3D11_TEXTURE2D_DESC d{};
             a_mainDepth->GetDesc(&d);
             const UINT w = a_image == kBoth ? d.Width * 2 : d.Width;

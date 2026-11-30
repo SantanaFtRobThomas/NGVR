@@ -191,6 +191,7 @@ namespace ngvr
             s.foveatedInner = std::max(0.0f, r.getFloat("Stereo", "fFoveatedInner", s.foveatedInner));
             s.foveatedOuter = std::max(s.foveatedInner, r.getFloat("Stereo", "fFoveatedOuter", s.foveatedOuter));
             s.foveatedStages = r.getInt("Debug", "iFoveatedStages", s.foveatedStages);
+            s.foveatedForward = r.getBool("Stereo", "bFoveatedForward", s.foveatedForward);
             s.borrowColourTarget = r.getInt("Stereo", "iBorrowColourTarget", s.borrowColourTarget);
             s.borrowFirstPersonDepth = std::clamp(r.getFloat("Stereo", "fBorrowFirstPersonDepth", s.borrowFirstPersonDepth), 0.0f, 0.5f);
             s.borrowFirstPersonNear = std::clamp(r.getFloat("Stereo", "fBorrowFirstPersonNear", s.borrowFirstPersonNear), 0.02f, 10.0f);

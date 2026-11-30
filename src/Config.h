@@ -134,6 +134,7 @@ namespace ngvr
         bool        foveatedShading = false;   // [Stereo] bFoveatedShading: the world's outer view shaded coarser, through NGVR's own DXVK build
         float       foveatedInner = 0.6f;   // [Stereo] fFoveatedInner: full rate within this of each eye's axis, in half-images
         float       foveatedOuter = 2.0f;   // [Stereo] fFoveatedOuter: 2x2 out to this, 4x4 beyond (2: never 4x4)
+        bool        foveatedForward = false;   // [Stereo] bFoveatedForward: the forward stage (effects, glass, particles) foveated too
         int         foveatedStages = 15;    // [Debug] iFoveatedStages: which world stages, bits: 1 G-buffer, 2 lights, 4 composite, 8 forward
         bool        borrowAoNormals = false;  // [Stereo] bBorrowAoNormals: and the left eye's normals and motion at borrowed pixels
         int         borrowColourTarget = 4; // [Stereo] the render target slot holding the lit world before image-space (1.11.240: 4)
