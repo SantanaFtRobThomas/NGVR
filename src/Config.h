@@ -1215,7 +1215,7 @@ namespace ngvr
         float       gunPalettePokeMostSpeed = 1.5f;    // [GunPalette] fPokeMostMetresPerSecond: a fingertip faster through it isn't a press; 0, any
         bool        gunPaletteLog = false;             // [GunPalette] bLog
         bool        gunPaletteStickMenu = true;        // [GunPalette] bStickMenu: a held grip and the stick pick the gun's actions
-        float       gunPaletteStickHoldSeconds = 0.35f;   // [GunPalette] fStickMenuHoldSeconds: that long held first; a shorter press reaches the game
+        float       gunPaletteStickHoldSeconds = 0.6f;    // [GunPalette] fStickMenuHoldSeconds: that long held first; a shorter press reaches the game
         bool        gunPaletteStickLeavesThrow = true; // [GunPalette] bStickMenuLeavesThrow: not a grip that's Melee while the game's held Melee throws
         float       gunPaletteStickMetres = 0.12f;     // [GunPalette] fStickMenuMetres: its width and height
         float       gunPaletteStickMount[6]{ -0.12f, 0.03f, -0.02f, -30.0f, -20.0f, 0.0f };   // [GunPalette] sStickMenuMount: as sMount, its middle
