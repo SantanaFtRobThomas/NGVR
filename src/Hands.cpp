@@ -707,6 +707,40 @@ namespace ngvr::hands
                 for (auto& child : node->children) LocalParticles(child.get(), a_depth + 1, a_changed);
         }
 
+        // [Hands] bWeaponLightsFollow: the held weapon's lights shine from the weapon as it's drawn. In first person the game lights the arms
+        // and the gun with the third-person body's copy of the weapon's lights (the first-person copy's are culled: dimming that one changed
+        // nothing, dimming the body's took the glow away, mgf5), and by the time each eye is drawn the game has put them where its own
+        // animation holds the first-person gun, at the grip: the Minigun's overheat glow (ADDN MPSlightGunLgOverheat, a point light on
+        // AddOnNode159 30.9 units down the barrel, dimmer up to 100) lit the gun hand and the gun's back instead of the barrels (the user's
+        // play test of 30 November, "instead of the barrel glowing, the hands glow"; mgf1, mgf19). Each frame every light under the body's
+        // weapon node is paired with the first-person one by the same names down from the weapon node, and put at that one's place on the
+        // drawn weapon just before each eye (NoteBeamsAtEye), with the barrels lit and the hand not (mgf16, mgf17).
+        struct LightPair { RE::NiPointer<RE::NiAVObject> body, drawn; };
+        struct LightPlace { RE::NiPointer<RE::NiAVObject> light; RE::NiPoint3 at; };
+        std::mutex              g_lightMutex;
+        std::vector<LightPlace> g_lightPlaces;   // this frame's, for the eyes
+        void PairLights(RE::NiAVObject* a_body, RE::NiAVObject* a_drawn, int a_depth, std::vector<LightPair>& a_out)
+        {
+            if (!a_body || !a_drawn || a_depth > 32) return;
+            if (netimmerse_cast<RE::NiLight*>(a_body)) { a_out.push_back({ RE::NiPointer<RE::NiAVObject>(a_body), RE::NiPointer<RE::NiAVObject>(a_drawn) }); return; }
+            auto* const body = a_body->IsNode();
+            auto* const drawn = a_drawn->IsNode();
+            if (!body || !drawn) return;
+            for (auto& child : body->children) {
+                if (!child) continue;
+                for (auto& other : drawn->children)
+                    if (other && other->name == child->name) { PairLights(child.get(), other.get(), a_depth + 1, a_out); break; }
+            }
+        }
+        bool HasLight(RE::NiAVObject* a_object, int a_depth)
+        {
+            if (!a_object || a_depth > 32) return false;
+            if (netimmerse_cast<RE::NiLight*>(a_object)) return true;
+            if (auto* node = a_object->IsNode())
+                for (auto& child : node->children) if (HasLight(child.get(), a_depth + 1)) return true;
+            return false;
+        }
+
         // Puts the flash where the projectile node is now (a_place), and logs where it was (a_log).
         void PlaceMuzzleFlash(RE::PlayerCharacter* a_player, RE::NiAVObject* a_fireNode, bool a_place, bool a_log)
         {
@@ -3149,6 +3183,51 @@ namespace ngvr::hands
                 LocalParticles(held, 0, changed);
             }
         }
+        if (!(s.weaponLightsFollow && gun && weaponNode && !g_laserHidden)) {
+            std::scoped_lock l(g_lightMutex);
+            g_lightPlaces.clear();
+        } else {
+            // Paired again for each new model, and every 30th frame for an addon attached a moment after (the overheat light comes with
+            // the first heat). Only a weapon with a light in it pays for the walk after that.
+            static RE::NiPointer<RE::NiAVObject>& s_pairedFor = Forever<RE::NiPointer<RE::NiAVObject>>();
+            static std::vector<LightPair>& s_pairs = Forever<std::vector<LightPair>>();
+            static int s_lightFrames = 0;
+            auto* const bodyRoot = player->Get3D(false);
+            auto* const bodyWeapon = bodyRoot ? bodyRoot->GetObjectByName(RE::BSFixedString("Weapon")) : nullptr;
+            if (weaponNode != s_pairedFor.get() || ++s_lightFrames >= 30) {
+                const std::size_t had = s_pairs.size();
+                s_pairedFor.reset(weaponNode);
+                s_lightFrames = 0;
+                s_pairs.clear();
+                if (bodyWeapon && HasLight(bodyWeapon, 0)) PairLights(bodyWeapon, weaponNode, 0, s_pairs);
+                if (s_pairs.size() != had)
+                    for (const auto& pair : s_pairs)
+                        REX::INFO("hands: the weapon's light '{}' (under '{}') follows the drawn weapon's ([Hands] bWeaponLightsFollow)", pair.body->name.c_str(),
+                            pair.body->parent ? pair.body->parent->name.c_str() : "");
+            }
+            // Where the first-person copy's light is on the drawn weapon: its nodes' own places down from the weapon node as it's drawn (their
+            // world is still the animation's here), in the world. The renderer copies the light's world place into its BSLight (+0x90, at
+            // 0x1421c0098) as each eye is drawn, after the game's own updates have put it on the game's grip again (two write watches,
+            // mgf13 to mgf15): written here, as its world or its local, it never reached the eyes (mgf4, mgf6, mgf12). So it's kept for
+            // NoteBeamsAtEye, which writes it just before each eye.
+            const m::Vec3 place{ player->data.location.x, player->data.location.y, player->data.location.z };
+            const Xform drawnWeapon = ToXform(weaponNode->world);
+            std::scoped_lock l(g_lightMutex);
+            g_lightPlaces.clear();
+            for (const auto& pair : s_pairs) {
+                Xform chain;
+                for (RE::NiAVObject* n = pair.drawn.get(); n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
+                Xform at = Compose(drawnWeapon, chain);
+                at.t = m::Add(at.t, place);
+                g_lightPlaces.push_back({ pair.body, RE::NiPoint3{ at.t.x, at.t.y, at.t.z } });
+                if (s.logArms || s.logShots) {
+                    static int s_said = 0;
+                    if (s_said++ % 300 == 0)
+                        REX::INFO("hands: the weapon's light '{}' put at ({:.1f} {:.1f} {:.1f}), {:.1f} units from the drawn weapon node ([Hands] bWeaponLightsFollow)", pair.body->name.c_str(),
+                            at.t.x, at.t.y, at.t.z, m::Length(m::Sub(at.t, m::Add(drawnWeapon.t, place))));
+                }
+            }
+        }
         // [Hands] bPlaceFlames: the muzzle as the game's animation holds it and as it's drawn, for the flames' update on the game's thread.
         // Kept only when the game has posed the weapon since the last frame drawn, not from what this function wrote last time.
         if (g_flameHook && gun && muzzle && weaponNode && haveGameWeapon) {
@@ -3768,6 +3847,10 @@ namespace ngvr::hands
 
     void NoteBeamsAtEye(int a_eye)
     {
+        {   // [Hands] bWeaponLightsFollow: the held weapon's lights at the drawn weapon, as the eye copies their place
+            std::scoped_lock l(g_lightMutex);
+            for (const auto& place : g_lightPlaces) place.light->world.translate = place.at;
+        }
         const auto& s = GetSettings();
         if (!s.placeBeams || !s.logShots) return;
         if (g_shots != g_beamShotsSeen) { g_beamShotsSeen = g_shots; g_beamEyeFrames = 40; }
