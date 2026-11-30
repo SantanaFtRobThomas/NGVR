@@ -453,6 +453,69 @@ namespace ngvr
             }
         }
 
+        // [Camera] sHideInFurniture: while the view's kept (a terminal, a bench, furniture), the game's animation objects named there are
+        // hidden. They hang from the game's animated body, no longer where the view is: Vault 118's door console hangs its Pip-Boy cable,
+        // NiNode 'AnimObjects\pipboyPlugAnimObject.nif', straight on the first-person root for the plug (vpc1 against vpc2, batch-1928),
+        // and it crossed the view (the user's play test of 30 November, F10 22:17:30). On both roots; hidden till the game takes it off.
+        void HideInFurniture(RE::PlayerCharacter* a_player)
+        {
+            static std::string s_list = "\x01";
+            static std::vector<std::string> s_names;
+            if (const auto& list = GetSettings().hideInFurniture; list != s_list) {
+                s_list = list;
+                s_names.clear();
+                for (std::size_t at = 0; at <= list.size();) {
+                    auto end = list.find(',', at);
+                    if (end == std::string::npos) end = list.size();
+                    std::string name = list.substr(at, end - at);
+                    name.erase(0, name.find_first_not_of(" \t"));
+                    name.erase(name.find_last_not_of(" \t") + 1);
+                    std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    if (!name.empty()) s_names.push_back(std::move(name));
+                    at = end + 1;
+                }
+            }
+            static std::vector<const RE::NiAVObject*> s_hidden;   // what this hid: addresses, only compared with what's found, never followed
+            if (s_names.empty() && s_hidden.empty()) return;
+            const auto listed = [](const char* a_name) {
+                const std::string_view n = a_name ? a_name : "";
+                return std::ranges::any_of(s_names, [&](const std::string& w) {
+                    return n.size() == w.size() && std::ranges::equal(n, w, [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == b; });
+                });
+            };
+            const bool hide = g_termOn.load();
+            std::vector<const RE::NiAVObject*> still;
+            for (const bool first : { true, false }) {
+                auto* const root = a_player->Get3D(first);
+                auto* const node = root ? root->IsNode() : nullptr;
+                if (!node) continue;
+                for (auto& c : node->children) {
+                    auto* const o = c.get();
+                    if (!o) continue;
+                    const bool mine = std::ranges::find(s_hidden, o) != s_hidden.end();
+                    if (!listed(o->name.c_str())) {
+                        if (mine && o->GetAppCulled()) {   // the list changed in the menu
+                            o->SetAppCulled(false);
+                            REX::INFO("camera: [Camera] sHideInFurniture: '{}' on the {} root shown again, not listed now", o->name.c_str(), first ? "first-person" : "body");
+                        }
+                        continue;
+                    }
+                    if (hide && !o->GetAppCulled()) {
+                        o->SetAppCulled(true);
+                        REX::INFO("camera: [Camera] sHideInFurniture: '{}' on the {} root hidden while the view's kept", o->name.c_str(), first ? "first-person" : "body");
+                        still.push_back(o);
+                    } else if (mine) {
+                        // Kept hidden till the game takes it off: the way out ends the keep while the plug's still hung (vph1: shown
+                        // again at the put-back, the anim object still there). The game hangs it culled and shows it a moment later
+                        // (vph3's tree at 9.5 s), so a show of its own after this one is undone too.
+                        if (!o->GetAppCulled()) o->SetAppCulled(true);
+                        still.push_back(o);
+                    }
+                }
+            }
+            s_hidden = std::move(still);
+        }
+
         // [UI] bBenchQuickStand. A bench's menu closed leaves the player in its way out, the camera "animated" (state 7) and the controls
         // locked, for about a second (the user's play log of 2026-11-21, 10:36:50.45 to 51.45: "I'm still prevented from moving for about a
         // second"). As its menu closes, the game's own quick stop of the furniture (Actor::StopInteractingQuick, 0x140cdbfa0, ID 2231227,
@@ -591,6 +654,7 @@ namespace ngvr
             if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
                 QuickStand(player);
                 KeepPlaceAtTerminal(player);
+                HideInFurniture(player);   // [Camera] sHideInFurniture
                 LooksPlace(a_cam, player);
             }
             {   // [Camera] sFirstPersonStates: in those states the view's held over the player (PlaceCamera), so the player's own body isn't

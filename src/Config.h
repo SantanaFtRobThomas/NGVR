@@ -1292,6 +1292,7 @@ namespace ngvr
         float       autoAimScreenPercent = 25.0f;   // [Game] fAutoAimScreenPercent: the auto-aim's window (the game's 7, FO4VR's 25); 0 = the game's own
         bool        positionalTracking = true;   // moving the head sideways moves the view
         bool        furnitureKeepPlace = true;   // [Camera] bKeepPlaceInFurniture: the view stays where you stood in any furniture but power armor (Camera.cpp)
+        std::string hideInFurniture = "AnimObjects\\pipboyPlugAnimObject.nif";   // [Camera] sHideInFurniture: the game's objects hidden while the view's kept
         bool        headingFollowsHead = true;   // the player's heading turns with the head
         bool        unwrittenRootKeepsHeading = true;   // [Camera] an update where the game didn't turn the root keeps NGVR's heading
         bool        headingFromPlayer = true;           // [Camera] bHeadingFromPlayer: in first person, the player's heading, not the root's animated one
