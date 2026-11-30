@@ -1075,8 +1075,8 @@ namespace ngvr
         // [DLSS] bWorkshopDepth: in workshop mode DLSS is given each eye's depth as its world left it. The game clears kMain there
         // between the world and image space (wpt2) in its own pass, the right eye's: DLSS read it at 1.0 everywhere, as if that eye's
         // whole view were sky, and its history smeared as the player moved, in the right eye only (30b's 22:30 F10s). wsm11 (off): the
-        // left eye's depth 29.6% at 1.0, the right's 100%; wsm12 (on): 30.3% and 30.8%, and wsm17 the same with [Workshop]
-        // bPointerBeamDepth off. The sky motion pass ([DLSS] bSkyCameraMotion) reads it too, so at 1.0 it would have given every
+        // left eye's depth 29.6% at 1.0, the right's 100%; wsm12 (on): 30.3% and 30.8%, and wsm18 the same with [Workshop]
+        // bPointerBeamDepth and [Sight] bWorldEndDepth off. The sky motion pass ([DLSS] bSkyCameraMotion) reads it too, so at 1.0 it would have given every
         // pixel the camera's motion (inferred: the motion dumps read 0).
         bool DlssTakesKeptDepth() { return GetSettings().dlssWorkshopDepth && workshop::InMode() && dlss::Ready(); }
         ID3D11Texture2D* KeptDepthForDlss(int a_eye)
