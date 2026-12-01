@@ -9372,6 +9372,31 @@ Validity:
   The game wrote two autosaves (the scripted Vault 111 move), and `setini bSaveOn*` didn't stop the second. Both were moved to
   `runs/pvr1` and `runs/pvr2`. ALVR's session.json was restored.
 
+### Shadows to 2000 as FO4VR has them (2026-12-01)
+
+The user asked for NGVR at `fShadowDistance`/`fDirShadowDistance` 2000 (FO4VR's) against their 3000; `iShadowMapResolution` is
+already 2048. Batch 1951 ran both at the four FO4VR spots (Sanctuary, Diamond City, Boston Common, Vault 81; four yaws of 22 s each,
+spin pacing), in two pairs, the order of each pair alternated by place. Flat `Fallout4Prefs.ini` was edited for the 2000 runs and
+restored (cmp against the backup). `shots/work/fo4vr/shadowcmp.py`.
+
+| Place | Fixed DLSS at the eye's size (2144x2337, GPU-bound near 72 fps): fps, GPU ms, world L CPU ms, 3000 / 2000 | As played (dynamic DLSS): fraction held, GPU ms, world L CPU ms, 3000 / 2000 | Noise: as played, round 1 against round 5 | Measured or inferred |
+|---|---|---|---|---|
+| Sanctuary | 71.5 / 72.2, 13.22 / 13.08, 3.09 / 2.97 | 0.651 / 0.674, 10.04 / 10.17, 3.12 / 2.96 | fraction 0.021, GPU 0.13, CPU 0.01 | measured |
+| Diamond City | 68.4 / 68.8, 13.89 / 13.80, 2.72 / 2.69 | 0.607 / 0.562, 10.08 / 9.51, 2.69 / 2.61 | 0.002, 0.04, 0.00 | measured |
+| Boston Common | 79.1 / 80.5, 11.88 / 11.65, 3.53 / 3.05 | 0.651 / 0.734, 10.04 / 10.00, 3.48 / 3.03 | 0.030, 0.26, 0.02 | measured |
+| Vault 81 | 76.0 / 76.1, 12.33 / 12.30, 0.98 / 0.97 | 0.717 / 0.695, 9.80 / 9.59, 0.95 / 0.96 | 0.007, 0.05, 0.01 | measured |
+
+- The render thread's left-eye world (where the sun's shadow maps are drawn) is shorter with 2000 outdoors: Boston Common 0.45 and
+  0.48 ms, Sanctuary 0.12 and 0.16, Diamond City 0.03 and 0.08, against a round-to-round spread of 0.00 to 0.02. Vault 81 is
+  indoors: no change. Boston Common's drop in both pairs is also what shows the 2000 was in effect.
+- GPU: 0.03 to 0.23 ms less at the fixed size, within or near the noise. As played every place already held 89 to 90 fps, so the
+  saving goes into the dynamic fraction, and that moved past its noise only at Boston Common (0.65 to 0.73). Diamond City's fell
+  (0.61 to 0.56), which nothing in the frame explains: the dynamic controller's own variation, inferred.
+- The cost is shadows ending at 2000 units (about 28 m) instead of 3000 (43 m). The midday stills (hour 14) show no difference at
+  that size: not judged. The 2026-11 Sanctuary row above (gpf3) found the same direction (world L 3.72 to 3.36 ms).
+- Verdict, inferred: a small CPU gain that matters only where the render thread is the limit (Boston Common's busy streets), and no
+  fps change as played. The user's to choose; the INI lines are prefs, not NGVR's.
+
 ### No z-prepass (`[Stereo] bZPrePass`, `ShaderPatch.cpp`)
 
 On by default in the game, off by default here. The z-prepass was the largest main-thread item left: about 1,900 draws an eye. `bZPrePass:Display` only decides whether `FUN_14217a050` adds the extra pass, so turning it off is cheap, but three things then break, each found by looking at the picture:
