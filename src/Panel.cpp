@@ -144,6 +144,7 @@ namespace ngvr::panel
         ui::PanelRect  g_paperShown{};             // where on the panel
         ui::PanelRect  g_shown;                    // where it's drawn on the panel
         ui::PanelRect  g_part;                     // the part of the panel on show: all of it but for [UI] bConsoleSmallPanel's console
+        std::string    g_partMenu;                 // the menu [UI] sSmallPanelMenus gave that part for (empty: none)
         bool           g_framed = false;           // projected in FO4VR's frame ([Pipboy] bFrame)
         ui::Frame      g_frame;
         ui::PanelRect  g_frameRect;                // the frame's quad on the panel: g_shown with the frame's margin round it
@@ -976,8 +977,10 @@ namespace ngvr::panel
             }
             // [UI] sSmallPanelMenus: the same for other menus, each with its part of the screen. bSmallPanelFits: grown to hold what of
             // the menu shows as last read, with fSmallPanelFitMargin round it.
+            std::string partMenu;
             if (float p[4]; which.empty() && a_up && !g_screen.tex && !s.smallPanelMenus.empty() &&
                 ui::SmallPanelPart(s.smallPanelMenus, MenusUp(), s.worldMenus, s.panelOnlyForInput, p, which)) {
+                partMenu = which;
                 part = { p[0], p[1], p[2], p[3] };
                 float shows[4];
                 const bool grown = s.smallPanelFits && MenuShows(which, shows) && ui::GrowPart(p, shows, s.smallPanelFitMargin);
@@ -992,6 +995,7 @@ namespace ngvr::panel
                                              : std::string("the whole panel again"));
             }
             g_part = part;
+            g_partMenu = std::move(partMenu);
         }
         // The Pip-Boy blurs the world by an image-space modifier of its own, not the menu blur: triggered by name as it opens and when its
         // shader comes back (re/text.asm 0x140b519b0 and 0x140b5209d, with the string the static initialiser at 0x140131210 gives
@@ -1513,6 +1517,7 @@ namespace ngvr::panel
     int StickHand() { return g_stickHand; }
     bool MouseMode() { return g_mouseMode; }
     bool Up() { return g_up; }
+    std::string_view PartMenu() { return g_partMenu; }
     const float* PipboyScreenColour() { return PipboyColour(); }
     bool LaserShows() { return g_laserShows; }
     bool PicturePoint(float a_u, float a_v, math::Vec3& a_track)

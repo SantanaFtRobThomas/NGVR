@@ -40,6 +40,8 @@ namespace ngvr::panel
     // The panel is up and the laser is working it: the game should be in its mouse mode, with no gamepad connected.
     bool MouseMode();
     bool Up();   // a panel is showing
+    // The menu [UI] sSmallPanelMenus made the panel that menu's part for, as the last Update chose (empty: none). Render thread.
+    std::string_view PartMenu();
     // The Pip-Boy screen's colour the panel gives it with [Pipboy] bScreenEffects=0 (rgba): the game's Display setting, or power armor's.
     const float* PipboyScreenColour();
     bool LaserShows();   // the laser is drawn this frame (any thread: read as Up is)

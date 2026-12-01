@@ -1329,6 +1329,145 @@ namespace ngvr
             a_ctx->ClearRenderTargetView(rtv, none);
             rtv->Release();
         }
+        // [UI] sOwnImageMenus: each named menu's own picture, and the Present count it was kept at. The game draws the menus' movies one
+        // after another into the menus' layer in one turn (bTraceUiBinds, own4 and own6: the workshop's 15 draws, then the tutorial box's,
+        // between one bind of the layer and the next), each by 2287380 (0x141b19a20: the menu's movie's display handle to the Scaleform renderer),
+        // which 2284760 (0x141a81f20) calls for each menu on the stack that draws there, at +0x105. Around a named menu's call, the layer as
+        // the menus before it left it is set aside and the layer cleared, so the menu draws onto nothing; that is its own picture, and the
+        // layer is then put back with it over what was set aside, as it would have been. Scaleform blends colour by its alpha and alpha by
+        // one onto the layer, so a picture drawn onto nothing carries its alpha in its colour, and one laid over another by
+        // DrawPremultipliedOver is the two drawn in turn (bMenuTurns, mtv0 and mtv2: within 1 of 255).
+        struct OwnImage { ID3D11Texture2D* tex = nullptr; std::uint64_t at = 0; int said = 0; };
+        constexpr int kOwnImages = 8;
+        OwnImage g_ownImages[kOwnImages];
+        ID3D11Texture2D* g_ownBelow = nullptr;   // the menus' layer as the menus before the named one left it
+        ID3D11Texture2D* g_ownSpare = nullptr;   // where its picture goes over its background quads
+        using MenuRender_t = std::uint64_t(RE::IMenu*, bool, std::uint64_t);
+        REL::THook<MenuRender_t>* g_menuRender = nullptr;
+        bool EnsureLike(ID3D11Texture2D*& a_tex, ID3D11Texture2D* a_like)
+        {
+            D3D11_TEXTURE2D_DESC ld{}, td{};
+            a_like->GetDesc(&ld);
+            if (a_tex) { a_tex->GetDesc(&td); if (td.Width != ld.Width || td.Height != ld.Height || td.Format != ld.Format) { a_tex->Release(); a_tex = nullptr; } }
+            if (!a_tex) a_tex = CloneLike(a_like, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0);
+            return a_tex != nullptr;
+        }
+        // The menu's background quads (GameMenuBase's cachedBackgroundFXInfos with kBackgroundQuad, fractions of its movie's viewport) filled
+        // with their own colour under its own picture, as FO4VR shows a box: a script's box (0.016 0.22 0.018, alpha 1, logged in own8) with
+        // its middle (4 57 5) through (fvui1's db_0). The flat game lays that colour over the world see-through, later, by its last pass
+        // over the menus' quads (own14's flat frame), so the layer has none of it (own9: the workshop's tutorial box only its own black at
+        // 0.9 alpha). a_vp: the viewport its
+        // movie drew in. Returns how many there were.
+        int BackgroundQuads(RE::IMenu* a_menu, ID3D11Texture2D*& a_pic, const D3D11_VIEWPORT& a_vp)
+        {
+            auto* gm = RE::fallout_cast<RE::GameMenuBase*>(a_menu);
+            if (!gm || !(a_vp.Width > 0) || !(a_vp.Height > 0)) return 0;
+            std::vector<std::pair<RE::NiRect<float>, RE::NiColorA>> quads;
+            {
+                RE::BSAutoReadLock l{ gm->cachedQuadsLock };
+                for (const auto& f : gm->cachedBackgroundFXInfos)
+                    if ((f.shaderFX.enabledStates.underlying() & static_cast<std::uint32_t>(RE::UIShaderColors::Flags::kBackgroundQuad)) != 0)
+                        quads.emplace_back(f.renderQuad, f.shaderFX.backgroundColor);
+            }
+            ID3D11RenderTargetView* rtv = nullptr;
+            if (quads.empty() || !EnsureLike(g_ownSpare, a_pic) || FAILED(g_device->CreateRenderTargetView(g_ownSpare, nullptr, &rtv))) return 0;
+            const float none[4]{};
+            g_context->ClearRenderTargetView(rtv, none);
+            rtv->Release();
+            D3D11_TEXTURE2D_DESC d{};
+            a_pic->GetDesc(&d);
+            const float w = static_cast<float>(d.Width), h = static_cast<float>(d.Height);
+            for (const auto& [q, c] : quads) {
+                const float x0 = 2 * (a_vp.TopLeftX + q.left * a_vp.Width) / w - 1, x1 = 2 * (a_vp.TopLeftX + q.right * a_vp.Width) / w - 1;
+                const float y0 = 1 - 2 * (a_vp.TopLeftY + q.top * a_vp.Height) / h, y1 = 1 - 2 * (a_vp.TopLeftY + q.bottom * a_vp.Height) / h;
+                const float corners[4][4]{ { x0, y0, 0, 1 }, { x1, y0, 0, 1 }, { x0, y1, 0, 1 }, { x1, y1, 0, 1 } };
+                const float colour[4]{ c.r, c.g, c.b, c.a };
+                blit::DrawSolid(g_context, g_ownSpare, corners, colour);
+            }
+            if (!blit::DrawPremultipliedOver(g_context, a_pic, g_ownSpare)) return 0;
+            std::swap(a_pic, g_ownSpare);
+            return static_cast<int>(quads.size());
+        }
+        std::uint64_t OwnMenuRender(RE::IMenu* a_menu, bool a_flag, std::uint64_t a_r8)
+        {
+            const auto& s = GetSettings();
+            int which = -1;
+            if (a_menu)
+                for (int i = 0; i < kOwnImages && i < static_cast<int>(s.ownImageMenus.size()); ++i)
+                    if (a_menu->menuName == s.ownImageMenus[i].c_str()) { which = i; break; }
+            const auto draws = g_drawCalls;
+            const auto say = [&](std::string_view a_what) {
+                if (g_uiBindTrace && GetSettings().traceMenuDisplay) REX::INFO("uibind: {} drawn, {} draws{}", a_menu ? a_menu->menuName.c_str() : "?", g_drawCalls - draws, a_what);
+            };
+            auto* rd = RE::BSGraphics::GetRendererData();
+            auto* layer = rd && s.menuLayer >= 0 && s.menuLayer < 101 ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.menuLayer].texture) : nullptr;
+            auto* layerRtv = layer ? reinterpret_cast<ID3D11RenderTargetView*>(rd->renderTargets[s.menuLayer].rtView) : nullptr;
+            ID3D11RenderTargetView* bound = nullptr;
+            if (which >= 0 && g_context) g_context->OMGetRenderTargets(1, &bound, nullptr);
+            if (bound) bound->Release();
+            auto& o = g_ownImages[std::max(which, 0)];
+            // Only into the menus' layer: a menu drawn anywhere else (an offscreen renderer's) is left as it is.
+            if (which < 0 || !layerRtv || bound != layerRtv || !blit::Init(g_device) || !EnsureLike(g_ownBelow, layer) || !EnsureLike(o.tex, layer)) {
+                if (which >= 0 && o.said == 0) {
+                    o.said = -1;
+                    REX::WARN("stereo: [UI] sOwnImageMenus: {} isn't drawn into the menus' layer {} here: its own picture not kept", s.ownImageMenus[which], s.menuLayer);
+                }
+                const auto r = (*g_menuRender)(a_menu, a_flag, a_r8);
+                say("");
+                return r;
+            }
+            g_context->CopyResource(g_ownBelow, layer);
+            const float none[4]{};
+            g_context->ClearRenderTargetView(layerRtv, none);
+            const auto r = (*g_menuRender)(a_menu, a_flag, a_r8);
+            UINT viewports = 1;
+            D3D11_VIEWPORT vp{};
+            g_context->RSGetViewports(&viewports, &vp);   // the movie's, as it drew
+            g_context->CopyResource(o.tex, layer);
+            if (static int s_dumped = 0; s.dumpTargets && s.traceMenuDisplay && g_uiBindTrace && s_dumped < 2) {   // [Debug] the layer under the menu, as the game drew it
+                DumpBmp(g_ownBelow, DumpDir() / std::format("own-below-{}.bmp", s_dumped));
+                DumpBmp(g_ownBelow, DumpDir() / std::format("own-below-{}a.bmp", s_dumped), true);
+                ++s_dumped;
+            }
+            const bool over = blit::DrawPremultipliedOver(g_context, layer, g_ownBelow);
+            g_context->CopyResource(layer, g_ownBelow);
+            const int quads = BackgroundQuads(a_menu, o.tex, vp);
+            o.at = g_frames;
+            if (o.said >= 0 && o.said < 3) {
+                ++o.said;
+                REX::INFO("stereo: [UI] sOwnImageMenus: {}'s own picture kept as it drew into the menus' layer ({} draws, viewport {:.0f} {:.0f} {:.0f}x{:.0f}), {} background quads "
+                    "under it, frame {}{}", s.ownImageMenus[which], g_drawCalls - draws, vp.TopLeftX, vp.TopLeftY, vp.Width, vp.Height, quads, g_frames,
+                    over ? "" : ": the menus under it NOT put back");
+            }
+            say(", its own picture kept");
+            return r;
+        }
+        void InstallOwnImageHook()
+        {
+            const auto& s = GetSettings();
+            if (s.ownImageMenus.empty()) return;
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 } || !callsite::CallsTo(2284760, 0x105, 2287380)) {
+                REX::WARN("stereo: [UI] sOwnImageMenus: the game's menu drawing isn't as read in 1.11.240: no menu's own picture kept");
+                return;
+            }
+            static REL::THook<MenuRender_t> hook{ "a menu's movie drawn", REL::ID{ 2284760 }, 0x105, &OwnMenuRender };
+            g_menuRender = &hook;
+            const bool ok = hook.Init() && hook.Enable();
+            REX::INFO("stereo: [UI] sOwnImageMenus: the menus' drawing {} ({} named)", ok ? "hooked" : "NOT hooked", s.ownImageMenus.size());
+            if (!ok) g_menuRender = nullptr;
+        }
+        // [UI] sOwnImageMenus: the named menu's own picture, if one was kept this frame or the last.
+        ID3D11Texture2D* OwnImageFor(std::string_view a_menu)
+        {
+            const auto& s = GetSettings();
+            if (a_menu.empty()) return nullptr;
+            for (int i = 0; i < kOwnImages && i < static_cast<int>(s.ownImageMenus.size()); ++i)
+                if (s.ownImageMenus[i] == a_menu) {
+                    const auto& o = g_ownImages[i];
+                    return o.tex && o.at && g_frames - o.at <= 2 ? o.tex : nullptr;
+                }
+            return nullptr;
+        }
         // [UI] bMenuTurns, first thing at Present, before anything reads the menus' layer: with menus kept from this frame's earlier turns,
         // the last turn over them, and all of them copied back into the layer as they are. The next frame's turns start from nothing.
         void FinishTurns()
@@ -3759,14 +3898,26 @@ namespace ngvr
         bool DrawPanel(ID3D11Texture2D* a_flat, ID3D11Texture2D* a_eyes[2], bool a_clear, bool a_blend)
         {
             if (!a_flat || !blit::Init(g_device)) return false;
-            static blit::MipCopy s_mips;
-            auto* const flat = blit::WithMips(g_context, a_flat, s_mips);
             D3D11_TEXTURE2D_DESC fd{};
             a_flat->GetDesc(&fd);
             const Frame frame = GetLatestFrame();
             panel::Screen pipboy;
             const bool hasPipboy = PipboyScreen(pipboy);
             panel::Update(frame, true, fd.Height ? static_cast<float>(fd.Width) / static_cast<float>(fd.Height) : 1.0f, static_cast<int>(fd.Width), static_cast<int>(fd.Height), hasPipboy ? &pipboy : nullptr);
+            // [UI] sOwnImageMenus: the small panel's menu by its own picture, as it drew alone: nothing of the menus drawn before it.
+            auto* own = a_blend ? OwnImageFor(panel::PartMenu()) : nullptr;
+            if (own) {
+                D3D11_TEXTURE2D_DESC od{};
+                own->GetDesc(&od);
+                if (od.Width != fd.Width || od.Height != fd.Height) own = nullptr;
+            }
+            static std::string s_ownSaid;
+            if (const std::string now = own ? std::string(panel::PartMenu()) : std::string(); now != s_ownSaid) {
+                s_ownSaid = now;
+                REX::INFO("stereo: the small panel {}", own ? std::format("shows {}'s own picture, [UI] sOwnImageMenus", now) : std::string("shows the menus' layer"));
+            }
+            static blit::MipCopy s_mips, s_ownMips;
+            auto* const flat = own ? blit::WithMips(g_context, own, s_ownMips) : blit::WithMips(g_context, a_flat, s_mips);
             for (int i = 0; i < 2; ++i) {
                 if (!a_eyes[i] || !panel::Draw(g_context, flat, a_eyes[i], i, frame, a_clear, a_blend)) return false;
             }
@@ -5624,7 +5775,7 @@ namespace ngvr
         }
         void MenuSay(const char* a_what)
         {
-            if (g_menuSaid.fetch_add(1) >= 40) return;
+            if (!g_uiBindTrace && g_menuSaid.fetch_add(1) >= 40) return;   // and all of the frame [Debug] bTraceUiBinds traces
             REX::INFO("menu display: HUDMenu {} on thread {}, target {}, {} draws since PreDisplay", a_what, ::GetCurrentThreadId(), BoundTargetIndex(),
                 g_drawCalls - g_menuPreDraws);
         }
@@ -6148,6 +6299,7 @@ namespace ngvr
         if (g_borrowReady && GetSettings().borrowBeforeForward) InstallBorrowForward();   // after foveation, whose forward hook it shares
         if (GetSettings().tracePasses) InstallPassTrace();
         if (GetSettings().traceMenuDisplay) InstallMenuDisplayTrace();
+        InstallOwnImageHook();   // [UI] sOwnImageMenus
         threadtrace::Install(g_context);
         pixeltrace::Install(g_device, g_context);
         if (!GetSettings().zPrePass) InstallNoZPrepass();   // after the trace, so bTraceDepth sees the state that's really set

@@ -1105,6 +1105,7 @@ namespace ngvr
         std::string smallPanelMenus;             // [UI] sSmallPanelMenus: "Menu:x,y,w,h;...", a menu alone on the panel shows that part alone
         bool        smallPanelFits = true;       // [UI] bSmallPanelFits: a MessageBoxMenu's part grows to hold what of it shows
         float       smallPanelFitMargin = 0.01f;   // [UI] fSmallPanelFitMargin: round that, a fraction of the screen
+        std::vector<std::string> ownImageMenus{ "MessageBoxMenu" };   // [UI] sOwnImageMenus: on the small panel, a menu's own turn of the menus' layer, alone
         bool        panelOnlyForInput = false;      // [UI] bPanelOnlyForInput: an unlisted menu that takes no input stays on the overlay
         std::string inputMenus;                    // [UI] sInputMenus: menus counted as taking input whatever their flags
         std::string hiddenHints;                      // [Prompts] sHiddenHints: button hints hidden, by menu and path
