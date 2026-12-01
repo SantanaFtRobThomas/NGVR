@@ -1395,9 +1395,9 @@ namespace ngvr
             if (a_menu)
                 for (int i = 0; i < kOwnImages && i < static_cast<int>(s.ownImageMenus.size()); ++i)
                     if (a_menu->menuName == s.ownImageMenus[i].c_str()) { which = i; break; }
-            const auto draws = g_drawCalls;
-            const auto say = [&](std::string_view a_what) {
-                if (g_uiBindTrace && GetSettings().traceMenuDisplay) REX::INFO("uibind: {} drawn, {} draws{}", a_menu ? a_menu->menuName.c_str() : "?", g_drawCalls - draws, a_what);
+            const auto draws = g_drawCalls;   // counted only while the context's draws are hooked; the menu's own, read before any blit here
+            const auto say = [&](std::uint64_t a_drawn, std::string_view a_what) {
+                if (g_uiBindTrace && GetSettings().traceMenuDisplay) REX::INFO("uibind: {} drawn, {} draws{}", a_menu ? a_menu->menuName.c_str() : "?", a_drawn, a_what);
             };
             auto* rd = RE::BSGraphics::GetRendererData();
             auto* layer = rd && s.menuLayer >= 0 && s.menuLayer < 101 ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.menuLayer].texture) : nullptr;
@@ -1413,13 +1413,14 @@ namespace ngvr
                     REX::WARN("stereo: [UI] sOwnImageMenus: {} isn't drawn into the menus' layer {} here: its own picture not kept", s.ownImageMenus[which], s.menuLayer);
                 }
                 const auto r = (*g_menuRender)(a_menu, a_flag, a_r8);
-                say("");
+                say(g_drawCalls - draws, "");
                 return r;
             }
             g_context->CopyResource(g_ownBelow, layer);
             const float none[4]{};
             g_context->ClearRenderTargetView(layerRtv, none);
             const auto r = (*g_menuRender)(a_menu, a_flag, a_r8);
+            const auto drawn = g_drawCalls - draws;
             UINT viewports = 1;
             D3D11_VIEWPORT vp{};
             g_context->RSGetViewports(&viewports, &vp);   // the movie's, as it drew
@@ -1436,10 +1437,10 @@ namespace ngvr
             if (o.said >= 0 && o.said < 3) {
                 ++o.said;
                 REX::INFO("stereo: [UI] sOwnImageMenus: {}'s own picture kept as it drew into the menus' layer ({} draws, viewport {:.0f} {:.0f} {:.0f}x{:.0f}), {} background quads "
-                    "under it, frame {}{}", s.ownImageMenus[which], g_drawCalls - draws, vp.TopLeftX, vp.TopLeftY, vp.Width, vp.Height, quads, g_frames,
+                    "under it, frame {}{}", s.ownImageMenus[which], drawn, vp.TopLeftX, vp.TopLeftY, vp.Width, vp.Height, quads, g_frames,
                     over ? "" : ": the menus under it NOT put back");
             }
-            say(", its own picture kept");
+            say(drawn, ", its own picture kept");
             return r;
         }
         void InstallOwnImageHook()
