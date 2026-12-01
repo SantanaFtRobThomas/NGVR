@@ -8424,7 +8424,7 @@ Diamond City's upper stands 17.78/17.87 against 17.63. The render thread's eyes 
 after the submit grows 1.1 to 1.2 ms (its G-buffer unfoveated, and the copies), so it only breaks even where the render thread is
 the limit. To win it needs about 1 ms less GPU: foveating its double-width G-buffer, fewer copies (inferred).
 
-### DLSS live, the dynamic ladder, and supersampling (5cf165f, 2026-12-01 evening, the user's three asks)
+### DLSS live, the dynamic ladder, and supersampling (5cf165f, 5789044, 2026-12-01 evening, the user's three asks)
 
 The asks (verbatim): "1. Dynamic DLSS, that is to say, if the game hits the lower bound and STILL can't keep up, then drop down a DLSS
 level. Firstly, once render scale drops below 2/3, then switch to M, then if it his 0.5 and STILL can't keep up, switch to
@@ -8447,6 +8447,11 @@ target at the eye times the fraction when the renderer makes them. Now:
 - Evaluate tells DLSS an extent inside the mode's range (a pixel off would fail it, and four failures end DLSS for the session).
 - The whole-size guards (sDynamicWholeMenus, bDynamicWholeWithScope, bBorrowRightEye) apply to any frame drawing a corner, and the game's
   own ratio step is skipped whenever DLSS runs (the keep-ratio hook installs with DLSS on).
+- A live UltraPerformance on larger targets takes a third only, so a guard's whole-size frame would have told DLSS the top left third
+  of a whole frame (Evaluate's clamp, no error). Such frames run Quality on a rung of their own (3, viewports 6 and 7, `dlss::WholeRung`);
+  targets under half the eye (UltraPerformance's start with fRenderFractionMax under 0.5) have no mode for their whole size, so the
+  corner stays with a WARN. bdg1 (batch-1978, the user's INI with bBorrowRightEye=1): UltraPerformance live ran rung 3 Quality at 0.67,
+  Performance at 0.5 rung 0 at 0.67, both framed right, no DLSS errors.
 - Why the default top is the start's share, not the whole eye: a corner with a scope's picture rendered first zooms the eyes (the open
   UV-stream problem, memory scope-zoom-uv-stream), so bDynamicWholeWithScope draws the targets' whole size while scoped. Eye-sized
   targets by default would put every scoped frame at the whole eye for a user at 0.67.
@@ -8454,6 +8459,7 @@ target at the eye times the fraction when the renderer makes them. Now:
 Proof (batch-1972, the user's INI at the Vault 118 walkway, [Debug] sTimedSettings): lrf1 0.67 targets: 0.5 (corner 1072x1169), K, 0.6,
 0.9 (kept to 0.67, WARN), DLAA (refused, WARN), UltraPerformance (715x779), Quality, Quality's own: no DLSS errors, stills framed
 right at every share. lrf2 the repo INI with DLSS on (whole targets): Quality, 0.5, DLAA, UltraPerformance, Performance: no errors.
+lrf3 and lrf4 (batch-1978) the same on the build with the rungs: the same changes, no DLSS errors.
 
 **What the corner costs** (batch-1973, kvm1 targets whole against kvm2 targets at 0.5, both drawing 0.5, unpaced harness):
 
@@ -8481,16 +8487,27 @@ thus far, re-allocating internal resources" when the input grows, and keeps the 
   to the floor's share, fits the period.
 - lad4 (batch-1977): the same descent, UltraPerformance from 25 s after the load, then GPU 10.1 ms, 89.9 fps to the quit (100 s), no
   tries back up, no DLSS errors.
+- Back up: from M into K as a step up to see, when the span less what M added (measured where the descent crossed from K, its span
+  less K's grown by the square: ~6 ms at 0.65 in lad4) fits at K's ratio; from UltraPerformance straight to K's ratio when K's span
+  there, grown as UltraPerformance's has since the descent reached it, fits, else to the floor. Before: the steps up grew M's whole
+  span with the pixels and stayed at M 0.5 where K 0.75 fitted ("ladder, lighter"), and a load where K 0.70 fits but M 0.5 doesn't
+  stayed at a third, trying M every hold (4 tries, 180 late frames in 6000; "ladder, K fits but not M"). Both tests fail without it.
+  lad6 (batch-1979): lad4's descent to UltraPerformance, then the fake headset paced at 60 Hz: straight to K 0.70 (GPU 10.1 to 12.9
+  ms), up to 0.90, then 0.85 and 0.90 in turn every ~10 s on K. That last is the harness: 5 to 7 of 90 frames late at every share at
+  60 Hz with the GPU's span under the period (lad5's load took 70 s and quit before its pace change).
 - A switch with one DLSS made again: a 48 ms frame (lad2: two 18.5 ms creations). With a DLSS per rung: none after the first use
-  (M's first 19.7 + 18.0 ms). Memory per DLSS at 2624x2860: K ~240 MB, M 420 to 590 MB, UltraPerformance ~380 MB (measured, DXGI's
-  local usage before and after the first evaluate).
+  (M's first 19.7 + 18.0 ms). Memory per DLSS at 2624x2860, both eyes: K ~0.5 GB, M ~1.2 GB, UltraPerformance ~0.8 GB (measured,
+  DXGI's local usage before and after each first evaluate); `bDynamicRungViewports=0` keeps one at a 48 ms frame per switch.
 - The meter now names the mode and model ("DLSS 0.50 a side, Quality M"); it said "near Performance", which read as a DLSS mode.
 
 **Item 3: supersampling above 1.0. Not built.** DLSS's input can't exceed its output, so above 1.0 means a larger eye than ALVR's
 2144x2337 stream, DLSS at that larger output, the stream scaling it down. A fixed version exists already: `[Stereo] fRenderScale`
-(at load, not capped at 1) above 0.817 at the user's headset. Cheap test (batch-1975): DLAA at
-0.817 (ssx1) GPU 12.00 ms a frame; at 1.0 (ssx2) 16.60 (+38%). ssx2's still scaled to 2144x2337 against ssx1's: the same picture to
-the eye (walkway grating and fan at 1:1); PSNR 15.6 to 17.9 dB from a sub-pixel shift, not detail. A dynamic version would need DLSS's
+(at load, not capped at 1) above 0.817 at the user's headset, and with bDynamic that supersamples when there's room: lad1 to lad6 ran
+at fRenderScale=1 (2624x2860, 1.22 a side of the stream), at 1.0 whenever the GPU allowed. Its fixed cost is DLSS at the larger
+output, paid at every share (K is flat in its input): 2.59 against 1.82 ms an eye (ssx2 against ssx1). Cheap test (batch-1975): DLAA at
+0.817 (ssx1) GPU 12.00 ms a frame; at 1.0 (ssx2) 16.60 (+38%). ssx2's still scaled to 2144x2337 against ssx1's: no difference seen in
+the walkway grating and fan at 1:1 (judged by eye from stills, not in the headset); PSNR 15.6 to 17.9 dB, inferred to be a sub-pixel
+shift of the fine grating rather than detail (the same run's stills 4 s apart: 46 dB). A dynamic version would need DLSS's
 output to change size (a new DLSS each time) or a second output and a downsample. The user's call whether to build it.
 
 ### A box on the small panel by its own picture (`[UI] sOwnImageMenus`, 94a4331, 2026-12-01)
