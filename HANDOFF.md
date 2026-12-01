@@ -8424,7 +8424,7 @@ Diamond City's upper stands 17.78/17.87 against 17.63. The render thread's eyes 
 after the submit grows 1.1 to 1.2 ms (its G-buffer unfoveated, and the copies), so it only breaks even where the render thread is
 the limit. To win it needs about 1 ms less GPU: foveating its double-width G-buffer, fewer copies (inferred).
 
-### DLSS live, the dynamic ladder, and supersampling (5cf165f, 5789044, 9ac91ef, 2026-12-01 evening, the user's three asks)
+### DLSS live, the dynamic ladder, and supersampling (5cf165f, 5789044, 9ac91ef, 28a436c, 2026-12-01 evening, the user's three asks)
 
 The asks (verbatim): "1. Dynamic DLSS, that is to say, if the game hits the lower bound and STILL can't keep up, then drop down a DLSS
 level. Firstly, once render scale drops below 2/3, then switch to M, then if it his 0.5 and STILL can't keep up, switch to
@@ -8503,6 +8503,10 @@ thus far, re-allocating internal resources" when the input grows, and keeps the 
 - `bDynamicRungViewports=0` (one DLSS per eye, made again at each switch), batch-1980: lad7 down to UltraPerformance and, at 60 Hz,
   straight back to K 0.70 (that switch's frame 113 ms, the evaluate 52.8 ms); bdg2 rung 3's Quality and back (frames 140 and 72 ms).
   No DLSS errors. At UltraPerformance on a 2624x2860 eye the corner is 875x954 and DLSS takes 875x953 (Evaluate's clamp: a row in 954).
+- A live sMode or fRenderFraction under bDynamic (28a436c): the controller's ratio is a share of the ask, and at the ultra rung nothing set
+  it to the new ask's third. lad8 (batch-1981, at the ultra rung, fRenderFraction 1 to 0.67 at 45 s): 0.22 of the eye drawn, DLSS told
+  a third, the picture a smaller corner with stale picture tiled beside it. `Controller::NewAsk` and `Fit`: lad9 framed right before,
+  at 0.67 and back at 1. The stills also show what UltraPerformance does to the walkway's grating at a third (rough).
 - A switch with one DLSS made again: a 48 ms frame (lad2: two 18.5 ms creations). With a DLSS per rung: none after the first use
   (M's first 19.7 + 18.0 ms). Memory per DLSS at 2624x2860, both eyes: K ~0.5 GB, M ~1.2 GB, UltraPerformance ~0.8 GB (measured,
   DXGI's local usage before and after each first evaluate); `bDynamicRungViewports=0` keeps one at a 48 ms frame per switch.
