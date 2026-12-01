@@ -9,6 +9,7 @@
 #include "Config.h"
 #include "BodyLogic.h"
 #include "HandHudLogic.h"
+#include "SubtitlesLogic.h"
 #include "Hands.h"
 #include "OffPrompt.h"
 #include "Panel.h"
@@ -1598,6 +1599,18 @@ namespace ngvr::handhud
                 s_bodyYawSet = true;
             }
         }
+        // sOn=lag: one level heading for those pieces, turned as [Subtitles] bOwn's panel is: still while the head is within fLagMinDegrees
+        // of it, then catching up (fLagAcceleration, up to fLagMaxSpeed), never more than fLagMaxDegrees behind. So a notice comes back ahead
+        // of the eyes once the head stops, where sOn=body's stays till a turn passes the body's deadzone (the user's F10 of 30 November,
+        // 22:19:35: the notices on the body at the lens's edge). FO4VR's own notices (fvui1, 1 December) stayed where they were on turns
+        // of 10 and 30 degrees and were dragged about 45 degrees behind on 60 and 120, with no return in the 2.1 s watched.
+        static subtitles::Lag s_hudLag;
+        if (a_eyeIndex == 0) {
+            const auto f = math::Mul(headRot, math::Vec3{ 0, 0, -1 });
+            if (std::abs(f.x) + std::abs(f.z) > 1e-4f)
+                subtitles::StepLag(s_hudLag, std::atan2(f.x, -f.z), math::Rad(s.subtitlesLagMin), math::Rad(s.subtitlesLagMax), math::Rad(s.subtitlesLagAccel),
+                    math::Rad(s.subtitlesLagSpeed), dt);
+        }
         const bool cardUp = offprompt::Up(offprompt::Which::Game);
         std::scoped_lock l(g_mutex);
         for (std::size_t i = 0; i < g_pieces.size() && i < s.hudPieces.size(); ++i) {
@@ -1747,12 +1760,17 @@ namespace ngvr::handhud
                 }
                 there = state.anchored && hands::TrackFromWorld(state.anchor, framePos);
                 if (there) frameRot = FacingFrom(framePos, headPos, s.handHudTargetTilt);
-            } else if (piece.on == "body") {
+            } else if (piece.on == "body" || piece.on == "lag") {
                 // Ahead of the body, not the head: at the eyes, upright, turned as the body turns, which follows the head only past
                 // [Body] fYawDeadzoneDegrees, no faster than fYawDegreesPerSecond. So a look to it doesn't carry it off, as on the panel
                 // (the user's play test: FallUI's feed and the tutorial line were locked to the headset, and couldn't be read).
+                // sOn=lag: the same, turned by the lagged heading above instead.
                 const auto f = math::Mul(headRot, math::Vec3{ 0, 0, -1 });
-                if (s.handHudOneBodyYaw && s_bodyYawSet) {
+                if (piece.on == "lag") {
+                    there = s_hudLag.set;
+                    state.bodyYaw = s_hudLag.yaw;
+                    state.bodyYawSet = s_hudLag.set;
+                } else if (s.handHudOneBodyYaw && s_bodyYawSet) {
                     state.bodyYaw = s_bodyYaw;
                     state.bodyYawSet = true;
                 } else if (std::abs(f.x) + std::abs(f.z) > 1e-4f) {
