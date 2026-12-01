@@ -8424,7 +8424,7 @@ Diamond City's upper stands 17.78/17.87 against 17.63. The render thread's eyes 
 after the submit grows 1.1 to 1.2 ms (its G-buffer unfoveated, and the copies), so it only breaks even where the render thread is
 the limit. To win it needs about 1 ms less GPU: foveating its double-width G-buffer, fewer copies (inferred).
 
-### DLSS live, the dynamic ladder, and supersampling (5cf165f, 5789044, 2026-12-01 evening, the user's three asks)
+### DLSS live, the dynamic ladder, and supersampling (5cf165f, 5789044, 9ac91ef, 2026-12-01 evening, the user's three asks)
 
 The asks (verbatim): "1. Dynamic DLSS, that is to say, if the game hits the lower bound and STILL can't keep up, then drop down a DLSS
 level. Firstly, once render scale drops below 2/3, then switch to M, then if it his 0.5 and STILL can't keep up, switch to
@@ -8448,10 +8448,11 @@ target at the eye times the fraction when the renderer makes them. Now:
 - The whole-size guards (sDynamicWholeMenus, bDynamicWholeWithScope, bBorrowRightEye) apply to any frame drawing a corner, and the game's
   own ratio step is skipped whenever DLSS runs (the keep-ratio hook installs with DLSS on).
 - A live UltraPerformance on larger targets takes a third only, so a guard's whole-size frame would have told DLSS the top left third
-  of a whole frame (Evaluate's clamp, no error). Such frames run Quality on a rung of their own (3, viewports 6 and 7, `dlss::WholeRung`);
+  of a whole frame (Evaluate's clamp, no error; read from the code, not reproduced). Such frames run Quality on a rung of their own (3, viewports 6 and 7, `dlss::WholeRung`);
   targets under half the eye (UltraPerformance's start with fRenderFractionMax under 0.5) have no mode for their whole size, so the
   corner stays with a WARN. bdg1 (batch-1978, the user's INI with bBorrowRightEye=1): UltraPerformance live ran rung 3 Quality at 0.67,
-  Performance at 0.5 rung 0 at 0.67, both framed right, no DLSS errors.
+  Performance at 0.5 rung 0 at 0.67, both framed right, no DLSS errors. Run with the borrowing guard only; the scope and menu guards
+  take the same path (inferred).
 - Why the default top is the start's share, not the whole eye: a corner with a scope's picture rendered first zooms the eyes (the open
   UV-stream problem, memory scope-zoom-uv-stream), so bDynamicWholeWithScope draws the targets' whole size while scoped. Eye-sized
   targets by default would put every scoped frame at the whole eye for a user at 0.67.
@@ -8493,8 +8494,15 @@ thus far, re-allocating internal resources" when the input grows, and keeps the 
   span with the pixels and stayed at M 0.5 where K 0.75 fitted ("ladder, lighter"), and a load where K 0.70 fits but M 0.5 doesn't
   stayed at a third, trying M every hold (4 tries, 180 late frames in 6000; "ladder, K fits but not M"). Both tests fail without it.
   lad6 (batch-1979): lad4's descent to UltraPerformance, then the fake headset paced at 60 Hz: straight to K 0.70 (GPU 10.1 to 12.9
-  ms), up to 0.90, then 0.85 and 0.90 in turn every ~10 s on K. That last is the harness: 5 to 7 of 90 frames late at every share at
-  60 Hz with the GPU's span under the period (lad5's load took 70 s and quit before its pace change).
+  ms), up to 0.90, then 0.85 and 0.90 in turn every ~10 s on K. That last is inferred to be the harness: 5 to 7 of 90 frames late at
+  every share at 60 Hz with the GPU's span under the period (lad5's load took 70 s and quit before its pace change).
+- The ultra rung only right under a floor at about half the eye (`HasUltra`: the floor at most 1.52 times a third): with sMode=DLAA
+  (floor the whole eye) or a high fDynamicMin, the first late judgement went from the floor straight to a third, and back up was a
+  jump no span could be judged for ("ultra from a floor of 1.00" fails without it). dla1 (batch-1980, DLAA, bDynamic, the heavy eye): 0.99 (DLAA's
+  least input) and undone, never a third.
+- `bDynamicRungViewports=0` (one DLSS per eye, made again at each switch), batch-1980: lad7 down to UltraPerformance and, at 60 Hz,
+  straight back to K 0.70 (that switch's frame 113 ms, the evaluate 52.8 ms); bdg2 rung 3's Quality and back (frames 140 and 72 ms).
+  No DLSS errors. At UltraPerformance on a 2624x2860 eye the corner is 875x954 and DLSS takes 875x953 (Evaluate's clamp: a row in 954).
 - A switch with one DLSS made again: a 48 ms frame (lad2: two 18.5 ms creations). With a DLSS per rung: none after the first use
   (M's first 19.7 + 18.0 ms). Memory per DLSS at 2624x2860, both eyes: K ~0.5 GB, M ~1.2 GB, UltraPerformance ~0.8 GB (measured,
   DXGI's local usage before and after each first evaluate); `bDynamicRungViewports=0` keeps one at a 48 ms frame per switch.
