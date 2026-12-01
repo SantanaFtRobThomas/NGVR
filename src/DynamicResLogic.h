@@ -17,6 +17,13 @@
 //   a ratio's frames 5% longer than the hold's first (a heavier scene) end it, with a step down next.
 // - Not late: one step up when the GPU's span, grown by the step's pixels, stays under fDynamicUpShare of the period.
 // - A window with a hitch in it (a frame over 4 periods: a load, a menu's first frame) is dropped.
+// - [DLSS] bDynamicUltra: a rung under the floor (UltraPerformance's third, t.ultra), the step after the floor in a descent. Up from it to
+//   the floor when not late and the GPU's span, grown by the side's ratio (not its square: the model and much else don't go with the
+//   pixels), fits under fDynamicUpShare: a step up to see, back down if late, the holds doubling as for any try.
+// - [DLSS] fDynamicModelBelow (t.modelBelow): under it another model runs, which may cost more than the share it saves (M against K:
+//   batch-1974's 13.7 ms frames went to 18.0). A descent's step into a lower rung (that model, or the ultra rung) starts the descent
+//   again from there, judged on its own frames, so it goes on down rather than back up into the cheaper model (it went 0.70 to 0.65 and
+//   back every 15 s, lad1). Back up into a higher rung by the steps up, or a step up to see.
 #include <algorithm>
 #include <utility>
 
@@ -31,6 +38,8 @@ namespace ngvr::dynres
         float upShare = 0.85f;    // the GPU's span expected at the step up, over the period, under which it steps up when not late
         int   window = 45;        // frames
         int   holdFrames = 450;   // no try for this many frames after one ends with nothing kept, doubling
+        float ultra = 0;          // a rung under the floor, as a ratio ([DLSS] bDynamicUltra); 0 = none
+        float modelBelow = 0;     // under this ratio another model runs ([DLSS] fDynamicModelBelow); 0 = none
     };
 
     enum class Step { kNone, kDown, kUp, kKept, kUndone, kProbe, kProbeBack };
@@ -58,12 +67,27 @@ namespace ngvr::dynres
         float probeFrom = 1.0f;
         double probeMean = 0;
         bool downNext = true;   // which try comes next while late
+        bool crossed = false;   // a descent's last step went into a lower rung
         int hold = 0;
         double holdMean = 0;    // the frames when the hold began
         int ended = 0;          // tries ended in a row with nothing kept, for the hold's doubling
         // The last judgement, for the log.
         double windowMean = 0, windowGpu = -1;
         int windowLate = 0, windowFrames = 0;
+
+        float Lo() const { return std::clamp(t.floor, 0.05f, 1.0f); }
+        bool HasUltra() const { return t.ultra > 0 && t.ultra < Lo() - 1e-4f; }
+        bool AtUltra() const { return HasUltra() && ratio < Lo() - 1e-4f; }
+        bool CanDown() const { return ratio > Lo() + 1e-4f || (HasUltra() && ratio > t.ultra + 1e-4f); }
+        float NextDown() const { return ratio > Lo() + 1e-4f ? std::max(Lo(), ratio - t.step) : t.ultra; }
+        float NextUp() const { return AtUltra() ? Lo() : std::min(1.0f, ratio + t.step); }
+        // 0 the top model, 1 the one under t.modelBelow, 2 the ultra rung.
+        int Rung(float a_ratio) const
+        {
+            if (HasUltra() && a_ratio < Lo() - 1e-4f) return 2;
+            return t.modelBelow > 0 && a_ratio < t.modelBelow - 1e-4f ? 1 : 0;
+        }
+        int Rung() const { return Rung(ratio); }
 
         void SetRatio(float a_ratio)
         {
@@ -98,7 +122,6 @@ namespace ngvr::dynres
             const double gpu = baseGpu / baseN;
             windowMean = mean; windowGpu = gpu; windowLate = baseLate; windowFrames = baseFrames;
             const bool isLate = baseLate > t.lateShare * baseFrames;
-            const float lo = std::clamp(t.floor, 0.05f, 1.0f);
             const bool gpuHeavy = gpu > t.downShare * a_periodMs;
             auto holdNow = [&](double a_mean) { hold = t.holdFrames << std::min(ended, 3); holdMean = a_mean; ++ended; };
             if (hold > 0 && mean > holdMean * 1.05) { hold = 0; ended = 0; downNext = true; }
@@ -115,18 +138,37 @@ namespace ngvr::dynres
                 if (!isLate || ratio >= 1.0f - 1e-4f) { probing = false; ResetBase(); return Step::kNone; }
                 probeFrom = ratio;
                 probeMean = mean;
-                SetRatio(std::min(1.0f, ratio + t.step));
+                SetRatio(NextUp());
                 return Step::kProbe;
+            }
+            if (descending && std::exchange(crossed, false)) {   // into a lower rung: the descent starts again from here
+                start = best = ratio;
+                startMean = lastMean = bestMean = mean;
+                lastGpu = gpu;
+                if (!isLate) { descending = false; ended = 0; ResetBase(); return Step::kNone; }
+                if (CanDown()) {
+                    const int was = Rung();
+                    SetRatio(NextDown());
+                    crossed = Rung() > was;
+                    return Step::kDown;
+                }
+                descending = false;
+                downNext = false;
+                holdNow(mean);
+                ResetBase();
+                return Step::kNone;
             }
             if (descending) {
                 if (mean < bestMean * 0.99) { bestMean = mean; best = ratio; }
                 if (!isLate) { descending = false; ended = 0; ResetBase(); return Step::kNone; }   // the steps took the late frames away
                 const bool shorter = mean < lastMean * 0.995;
                 const bool gpuShorter = gpuHeavy && gpu < lastGpu * 0.99;
-                if ((shorter || gpuShorter) && ratio > lo + 1e-4f) {
+                if ((shorter || gpuShorter) && CanDown()) {
                     lastMean = mean;
                     lastGpu = gpu;
-                    SetRatio(std::max(lo, ratio - t.step));
+                    const int was = Rung();
+                    SetRatio(NextDown());
+                    crossed = Rung() > was;
                     return Step::kDown;
                 }
                 descending = false;
@@ -143,24 +185,38 @@ namespace ngvr::dynres
                 return Step::kUndone;
             }
             if (isLate && hold == 0) {
-                const bool canDown = gpuHeavy && ratio > lo + 1e-4f, canUp = ratio < 1.0f - 1e-4f;
+                // Out of the ultra rung only when the GPU's span, grown by the side's ratio, fits the period: from the floor it's a jump,
+                // and a third's frames a little late (5 of 90, lad3) would try it every hold, each a second and a half of the floor's.
+                const bool canDown = gpuHeavy && CanDown(),
+                           canUp = ratio < 1.0f - 1e-4f && (!AtUltra() || gpu * (Lo() / ratio) < t.upShare * a_periodMs);
                 if (canDown && (downNext || !canUp)) {
                     descending = true;
                     start = best = ratio;
                     startMean = lastMean = bestMean = mean;
                     lastGpu = gpu;
-                    SetRatio(std::max(lo, ratio - t.step));
+                    const int was = Rung();
+                    SetRatio(NextDown());
+                    crossed = Rung() > was;
                     return Step::kDown;
                 }
                 if (canUp) {
                     probing = true;
                     probeFrom = ratio;
                     probeMean = mean;
-                    SetRatio(std::min(1.0f, ratio + t.step));
+                    SetRatio(NextUp());
                     return Step::kProbe;
                 }
             }
-            if (!isLate && ratio < 1.0f - 1e-4f) {
+            if (!isLate && AtUltra() && hold == 0) {
+                if (gpu * (Lo() / ratio) < t.upShare * a_periodMs) {   // the side's ratio, not its square: see the top
+                    probing = true;
+                    probeFrom = ratio;
+                    probeMean = mean;
+                    SetRatio(Lo());
+                    return Step::kProbe;
+                }
+            }
+            if (!isLate && ratio < 1.0f - 1e-4f && !AtUltra()) {
                 const float next = std::min(1.0f, ratio + t.step);
                 const double grown = gpu * (next / ratio) * (next / ratio);   // as if all of it went with the pixels: errs high
                 if (grown < t.upShare * a_periodMs) { SetRatio(next); ended = 0; return Step::kUp; }

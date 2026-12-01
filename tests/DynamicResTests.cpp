@@ -190,6 +190,93 @@ namespace
     }
 }
 
+namespace
+{
+    // [DLSS] bDynamicUltra: a GPU too slow at the floor (half a side) goes on to UltraPerformance's third and stays there while the GPU is
+    // heavy; a lighter scene brings it back up through the floor.
+    void Ultra()
+    {
+        Controller c;
+        c.t.floor = 0.5f;
+        c.t.ultra = 1.0f / 3.0f;
+        int late = 0, atUltra = 0;
+        float least = 1.0f;
+        for (int i = 0; i < 8000; ++i) {
+            const float gpu = 4.0f + 40.0f * c.ratio * c.ratio;   // 14 ms at the floor, 8.4 at a third
+            const float f = FrameMs(gpu, 8.0f);
+            if (i >= 6000) { late += f > kPeriod; atUltra += c.AtUltra(); }
+            c.Add(f, gpu, kPeriod);
+            least = std::min(least, c.ratio);
+        }
+        std::printf("ultra: ratio %.2f, least %.2f, at the ultra rung %d and late %d of the last 2000\n", c.ratio, least, atUltra, late);
+        CHECK(std::fabs(least - 1.0f / 3.0f) < 1e-4f);
+        CHECK(atUltra > 1900 && late < 100);
+        // Lighter: 2 + 12 r^2 fits at 0.87 a side. A step up to the floor to see, then the usual steps up.
+        for (int i = 0; i < 20000; ++i) {
+            const float gpu = 2.0f + 12.0f * c.ratio * c.ratio;
+            c.Add(FrameMs(gpu, 8.0f), gpu, kPeriod);
+        }
+        std::printf("ultra, then lighter: ratio %.2f\n", c.ratio);
+        CHECK(!c.AtUltra() && c.ratio >= 0.75f);
+        // No rung under a floor already at a third or less, and none at 0.
+        Controller d;
+        d.t.floor = 0.3f;
+        d.t.ultra = 1.0f / 3.0f;
+        CHECK(!d.HasUltra());
+        // The render thread's frames: the ultra rung gains nothing, so it's undone as any step is.
+        Controller e;
+        e.t.ultra = 1.0f / 3.0f;
+        int atWhole = 0;
+        for (int i = 0; i < 6000; ++i) {
+            const float gpu = 5.0f + 5.5f * e.ratio * e.ratio;
+            e.Add(FrameMs(gpu, 13.0f), gpu, kPeriod);
+            if (i >= 3000 && e.ratio == 1.0f) ++atWhole;
+        }
+        std::printf("ultra, cpu-bound: at the whole target %d of the last 3000 frames\n", atWhole);
+        CHECK(atWhole > 2850);
+    }
+}
+
+namespace
+{
+    // [DLSS] fDynamicModelBelow: a model under 0.667 that costs 4 ms more than the one above (M against K, lad1). K at 0.70 is late, M late
+    // to the floor, the ultra rung fits. It goes on down to the ultra rung, not back and forth across 0.667 (lad1: every 15 s).
+    void Ladder()
+    {
+        Controller c;
+        c.t.floor = 0.5f;
+        c.t.ultra = 1.0f / 3.0f;
+        c.t.modelBelow = 0.667f;
+        int switches = 0, late = 0, lastRung = c.Rung();
+        for (int i = 0; i < 12000; ++i) {
+            const float gpu = 6.0f + 12.0f * c.ratio * c.ratio + (c.Rung() == 1 ? 4.0f : 0.0f);
+            const float f = FrameMs(gpu, 8.0f);
+            c.Add(f, gpu, kPeriod);
+            if (i >= 6000) { switches += c.Rung() != lastRung; late += f > kPeriod; }
+            lastRung = c.Rung();
+        }
+        std::printf("ladder: ratio %.2f, rung %d, %d rung switches and %d late in the last 6000 frames\n", c.ratio, c.Rung(), switches, late);
+        CHECK(c.Rung() == 2 && switches <= 2 && late < 300);
+        // At the ultra rung a frame in 15 late (over the late share), the GPU too heavy for the floor: no tries up (lad3 tried every hold).
+        int tries = 0;
+        for (int i = 0; i < 12000; ++i) {
+            const float gpu = 6.0f + 12.0f * c.ratio * c.ratio + (c.Rung() == 1 ? 4.0f : 0.0f);
+            c.Add(i % 15 == 0 ? 2 * kPeriod : FrameMs(gpu, 8.0f), gpu, kPeriod);
+            tries += c.Rung() != lastRung;
+            lastRung = c.Rung();
+        }
+        std::printf("ladder, a third a little late: rung %d, %d switches\n", c.Rung(), tries);
+        CHECK(c.Rung() == 2 && tries == 0);
+        // Without the dearer model's rung the cheaper one goes to the floor (6 + 3 = 9 ms fits): no ultra rung needed.
+        Controller d;
+        d.t.floor = 0.5f;
+        d.t.ultra = 1.0f / 3.0f;
+        for (int i = 0; i < 12000; ++i) { const float gpu = 6.0f + 12.0f * d.ratio * d.ratio; d.Add(FrameMs(gpu, 8.0f), gpu, kPeriod); }
+        std::printf("ladder, one model: ratio %.2f, rung %d\n", d.ratio, d.Rung());
+        CHECK(d.Rung() == 0 && d.ratio >= 0.5f && d.ratio < 0.7f);
+    }
+}
+
 int main()
 {
     GpuBound();
@@ -201,6 +288,8 @@ int main()
     BackUp();
     Hitch();
     Heavier();
+    Ultra();
+    Ladder();
     for (unsigned seed : { 1u, 2u, 3u }) { Noisy('a', seed); Noisy('b', seed); }
     std::printf("DynamicResTests: all passed\n");
     return 0;

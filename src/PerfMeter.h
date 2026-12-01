@@ -23,7 +23,8 @@ namespace ngvr::perfmeter
         bool             dlss = false;   // DLSS made the eyes
         bool             dynamic = false;   // with [DLSS] bDynamic choosing the drawn share
         float            share = 0;      // each side's input share of the output DLSS took (the drawn share times the targets')
-        std::string_view mode;           // [DLSS] sMode
+        std::string_view mode;           // the mode DLSS ran: [DLSS] sMode, or bDynamic's ladder's (fixed strings)
+        std::string_view model;          // and its model
         int              wait = 0;       // 0 no late wait, 1 at the world's render, 2 at the left eye's G-buffer
         std::uint32_t    menus = 0;      // changes as a menu opens or closes: the menu stack's size, and the paused menus' count above it
     };

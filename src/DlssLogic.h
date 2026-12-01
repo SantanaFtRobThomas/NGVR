@@ -23,14 +23,47 @@ namespace ngvr::dlss
     // 1244x1355 and 1072x1169. a_override above 0 wins, kept to what the mode takes, as those settings' least and largest input give
     // it at 2099x2288 (batch-1208): DLAA its whole size, Quality, Balanced and Performance half to whole, UltraPerformance a third
     // only. Outside that every evaluate fails (0xbad00005) and the eyes are black (drU0: UltraPerformance at 1).
+    struct ModeShares { float own = 1.0f, lo = 1.0f, hi = 1.0f; };
+    inline ModeShares SharesOf(std::string_view a_mode)
+    {
+        if (a_mode == "Quality") return { 2.0f / 3.0f, 0.5f, 1.0f };
+        if (a_mode == "Balanced") return { 0.58f, 0.5f, 1.0f };
+        if (a_mode == "Performance") return { 0.5f, 0.5f, 1.0f };
+        if (a_mode == "UltraPerformance") return { 1.0f / 3.0f, 1.0f / 3.0f, 1.0f / 3.0f };
+        return {};
+    }
     inline float RenderFraction(std::string_view a_mode, float a_override)
     {
-        float own = 1.0f, lo = 1.0f, hi = 1.0f;
-        if (a_mode == "Quality") { own = 2.0f / 3.0f; lo = 0.5f; }
-        else if (a_mode == "Balanced") { own = 0.58f; lo = 0.5f; }
-        else if (a_mode == "Performance") { own = 0.5f; lo = 0.5f; }
-        else if (a_mode == "UltraPerformance") own = lo = hi = 1.0f / 3.0f;
-        return a_override > 0 ? std::clamp(a_override, lo, hi) : own;
+        const auto m = SharesOf(a_mode);
+        return a_override > 0 ? std::clamp(a_override, m.lo, m.hi) : m.own;
+    }
+
+    // [DLSS] fRenderFractionMax: the share of the eye's sides the render targets are made at, for the session. a_max 0 = what the start's
+    // sMode and fRenderFraction draw. Never under what that sMode takes, so it can always run, nor over 1: DLSS's input can't be larger
+    // than its output.
+    inline float TargetShare(std::string_view a_mode, float a_fraction, float a_max)
+    {
+        const float want = a_max > 0 ? a_max : RenderFraction(a_mode, a_fraction);
+        return std::clamp(std::max(want, SharesOf(a_mode).lo), 0.1f, 1.0f);
+    }
+
+    // The share a frame draws at sMode and fRenderFraction, live, on targets made at a_target: what they ask, kept to the targets. 0 when
+    // the mode can't run on them (its least input is larger: DLAA on targets under the eye's size).
+    inline float FrameShare(std::string_view a_mode, float a_fraction, float a_target)
+    {
+        if (SharesOf(a_mode).lo > a_target + 1e-4f) return 0;
+        return std::min(RenderFraction(a_mode, a_fraction), a_target);
+    }
+
+    // The renderer's ratio that draws a_share of each side of an a_eyeW x a_eyeH output as a corner of a_targetW x a_targetH targets: the
+    // corner's pixels at least the share's, rounded up, on both sides, as DLSS's least input is (Performance at 2144x2337: 1072x1169). The
+    // game's viewport drops a part pixel: 0.5 of the eye on 0.67 targets, 0.746 of 1436, drew 1071 (lrf1). One ratio for both sides.
+    inline float CornerRatio(float a_share, std::uint32_t a_eyeW, std::uint32_t a_eyeH, std::uint32_t a_targetW, std::uint32_t a_targetH)
+    {
+        if (!a_eyeW || !a_eyeH || !a_targetW || !a_targetH) return a_share;
+        const float w = std::ceil(a_share * static_cast<float>(a_eyeW) - 1e-3f) / static_cast<float>(a_targetW);
+        const float h = std::ceil(a_share * static_cast<float>(a_eyeH) - 1e-3f) / static_cast<float>(a_targetH);
+        return std::max(w, h) + 1e-5f;
     }
 
     // The texture LOD bias while DLSS runs, added to the game's own. NVIDIA's DLSS Programming Guide (310.6.0, section 3.5) asks for

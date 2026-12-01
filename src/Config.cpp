@@ -26,8 +26,8 @@ namespace ngvr
         // Settings read only as the game starts: hooks put in or not, render targets made at their size, game settings set once. A change to
         // one is kept and saved, but takes a restart. From where each is read (Install*, Init, OnGameData, the render targets' creation).
         constexpr std::string_view kAtLoad[] = {
-            "Activate.sHand", "Camera.bRecentreOnLoad", "Camera.fNearUnits", "DLSS.bEnable", "DLSS.bMipBias", "DLSS.fMipBias", "DLSS.fRenderFraction",
-            "DLSS.iLogLevel", "DLSS.sFolder", "DLSS.sMode", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bLogExplosions", "Debug.bLogInputEvents", "Debug.bLogListener", "Debug.bLogTextInput", "Debug.bMaskDepthBounds", "Debug.bPlantDrawListFault",
+            "Activate.sHand", "Camera.bRecentreOnLoad", "Camera.fNearUnits", "DLSS.bEnable", "DLSS.bMipBias", "DLSS.fMipBias", "DLSS.fRenderFractionMax",
+            "DLSS.iLogLevel", "DLSS.sFolder", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bLogExplosions", "Debug.bLogInputEvents", "Debug.bLogListener", "Debug.bLogTextInput", "Debug.bMaskDepthBounds", "Debug.bPlantDrawListFault",
             "Debug.bShaderCensus", "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.iSampleRenderThread", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
             "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.iLogHistory", "Debug.sPixelTrace",
             "Debug.sShaderReplace", "Debug.sSinglePassShader", "Debug.sSkipStage", "Game.bAlwaysActive", "Game.fAutoAimScreenPercent", "Game.bFixQuitMusicCrash", "Game.bFixQuitVatsCrash", "Game.bFixQuitHang", "Game.bFixDrawListHang", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "Game.iVisQueryJobs", "Game.sDxvkCachedResources", "General.bEnabled", "General.iLogLevel", "Grab.bKnockedDown", "Grab.bKnockedStaysDown",
@@ -2040,10 +2040,16 @@ namespace ngvr
             s.dlssMode = r.getString("DLSS", "sMode", s.dlssMode);
             s.dlssPreset = r.getString("DLSS", "sPreset", s.dlssPreset);
             s.dlssRenderFraction = r.getFloat("DLSS", "fRenderFraction", s.dlssRenderFraction);
+            s.dlssRenderFractionMax = std::clamp(r.getFloat("DLSS", "fRenderFractionMax", s.dlssRenderFractionMax), 0.0f, 1.0f);
             s.dlssMipBias = r.getBool("DLSS", "bMipBias", s.dlssMipBias);
             s.dlssMipBiasValue = r.getFloat("DLSS", "fMipBias", s.dlssMipBiasValue);
             s.dlssWorkshopDepth = r.getBool("DLSS", "bWorkshopDepth", s.dlssWorkshopDepth);
             s.dlssDynamic = r.getBool("DLSS", "bDynamic", s.dlssDynamic);
+            s.dlssDynamicModelBelow = std::clamp(r.getFloat("DLSS", "fDynamicModelBelow", s.dlssDynamicModelBelow), 0.0f, 1.0f);
+            s.dlssDynamicLowModel = r.getString("DLSS", "sDynamicLowModel", s.dlssDynamicLowModel);
+            s.dlssDynamicUltra = r.getBool("DLSS", "bDynamicUltra", s.dlssDynamicUltra);
+            s.dlssDynamicUltraModel = r.getString("DLSS", "sDynamicUltraModel", s.dlssDynamicUltraModel);
+            s.dlssDynamicRungViewports = r.getBool("DLSS", "bDynamicRungViewports", s.dlssDynamicRungViewports);
             s.dlssDynamicMin = std::clamp(r.getFloat("DLSS", "fDynamicMin", s.dlssDynamicMin), 0.1f, 1.0f);
             s.dlssDynamicStep = std::clamp(r.getFloat("DLSS", "fDynamicStep", s.dlssDynamicStep), 0.01f, 0.5f);
             s.dlssDynamicWindow = std::clamp(r.getInt("DLSS", "iDynamicWindow", s.dlssDynamicWindow), 5, 1000);

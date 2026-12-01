@@ -2,6 +2,7 @@
 // DLSS and DLAA through NVIDIA Streamline. Optional: with [DLSS] bEnable=0 or NVIDIA's DLLs not installed, nothing here runs.
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 struct ID3D11Device;
 struct ID3D11DeviceContext;
@@ -12,9 +13,19 @@ namespace ngvr::dlss
     void Init();                                                  // at plugin load, as early as Streamline asks
     void OnDevice(ID3D11Device* a_device, void** a_swapChain);    // when the game has its device. a_swapChain gets Streamline's proxy
     [[nodiscard]] bool Ready();                                   // turned on, started, and the card can do it
-    [[nodiscard]] float RenderFraction();                         // how much of the output each eye renders: 1 unless a mode that upscales is going to run
-    // The least share of each side of the eyes' targets DLSS takes as its input at their output, as NVIDIA's optimal settings give the mode's
-    // range: [DLSS] bDynamic's floor. 0 until an eye has been upscaled.
+    // The share of each side of the eye the render targets are made at, for the session ([DLSS] fRenderFractionMax, or what the start's sMode
+    // and fRenderFraction draw): 1 unless a mode that upscales is going to run.
+    [[nodiscard]] float TargetShare();
+    // Once a frame before the eyes: [DLSS] sMode, sPreset and fRenderFraction as they are now, taken for this frame. A mode that can't run on
+    // the targets is refused (said in the log) and the last one kept.
+    void LatchFrame();
+    [[nodiscard]] float FrameShare();                             // the share of each side of the eye this frame draws, before bDynamic's ratio
+    [[nodiscard]] std::string_view ModeNow();                     // the mode this frame runs: sMode, or the ladder's UltraPerformance
+    [[nodiscard]] std::string_view ModelNow();                    // and its model
+    // [DLSS] bDynamic's ladder, once a frame: 0 sMode and sPreset, 1 sDynamicLowModel, 2 UltraPerformance with sDynamicUltraModel.
+    void SetRung(int a_rung);
+    // The least share of each side of the eye DLSS takes as its input at its output, as NVIDIA's optimal settings give the mode's range:
+    // [DLSS] bDynamic's floor. 0 until an eye has been upscaled.
     [[nodiscard]] float MinDrawnShare();
     // [DLSS] bMipBias with bDynamic: the bias put in the game's sampler table for this share of each side drawn (1 = the whole), in twentieths.
     void FollowRatio(float a_ratio);

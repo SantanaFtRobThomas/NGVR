@@ -27,8 +27,8 @@ namespace ngvr::perfmeter
         std::string DlssText(const FrameFacts& a_f)
         {
             if (!a_f.dlss) return "DLSS off";
-            if (!a_f.dynamic) return std::format("DLSS {}", a_f.mode);
-            return std::format("DLSS {:.2f} a side, near {}", a_f.share, ModeNear(a_f.share));
+            if (!a_f.dynamic) return std::format("DLSS {} {}, {:.2f} a side", a_f.mode, a_f.model, a_f.share);
+            return std::format("DLSS {:.2f} a side, {} {}", a_f.share, a_f.mode, a_f.model);
         }
         std::string WaitText(int a_wait)
         {

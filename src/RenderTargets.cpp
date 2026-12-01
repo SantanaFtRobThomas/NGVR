@@ -32,11 +32,12 @@ namespace ngvr
             }
         }
 
-        // What the game renders: the eye's size, less whatever DLSS will add back.
+        // What the game renders: the eye's size, less whatever DLSS will add back. [DLSS] fRenderFractionMax's size, for the session: a
+        // smaller share asked live is a corner of these.
         void RenderSize(std::uint32_t& a_w, std::uint32_t& a_h)
         {
             EyeSize(a_w, a_h);
-            const float f = dlss::RenderFraction();
+            const float f = dlss::TargetShare();
             if (a_w && f != 1.0f) {
                 a_w = std::max(1u, static_cast<std::uint32_t>(a_w * f + 0.5f));
                 a_h = std::max(1u, static_cast<std::uint32_t>(a_h * f + 0.5f));
@@ -88,7 +89,7 @@ namespace ngvr
 
         void MakeUiDepth(RTM* a_manager)
         {
-            if (!GetSettings().uiOwnDepth || dlss::RenderFraction() >= 1.0f) return;
+            if (!GetSettings().uiOwnDepth || dlss::TargetShare() >= 1.0f) return;
             auto* rd = RE::BSGraphics::GetRendererData();
             auto* main = MainDepthSlot(a_manager);
             auto* device = rd ? reinterpret_cast<ID3D11Device*>(rd->device) : nullptr;

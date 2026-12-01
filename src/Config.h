@@ -90,11 +90,17 @@ namespace ngvr
         int         dlssLogLevel = 1;      // [DLSS] Streamline's log: 0 off, 1 errors and warnings, 2 everything
         std::string dlssMode = "DLAA";     // [DLSS] DLAA, Quality, Balanced, Performance, UltraPerformance
         std::string dlssPreset = "Default";   // [DLSS] NVIDIA's model: Default, J, K, L, M
-        float       dlssRenderFraction = 0;   // [DLSS] how much of each eye's width and height to render, instead of what sMode asks. 0 = what sMode asks
+        float       dlssRenderFraction = 0;   // [DLSS] how much of each eye's width and height to render, instead of what sMode asks. 0 = what sMode asks. Live, under fRenderFractionMax
+        float       dlssRenderFractionMax = 0;   // [DLSS] fRenderFractionMax (at load): the share of each side the render targets are made at. 0 = what the start's sMode and fRenderFraction draw
         bool        dlssMipBias = true;    // [DLSS] sample textures sharper while DLSS runs, DLAA included
         bool        dlssWorkshopDepth = true;   // [DLSS] bWorkshopDepth: in workshop mode DLSS reads each eye's depth copied at the world's end (the game clears it)
         float       dlssMipBiasValue = 0;  // [DLSS] the bias itself. 0 = NVIDIA's guide: log2 of the render fraction, minus 1
         bool        dlssDynamic = false;   // [DLSS] bDynamic: the world drawn smaller while the GPU can't keep the headset's rate, DLSS upscaling it (DynamicResLogic.h)
+        float       dlssDynamicModelBelow = 0.667f;   // [DLSS] fDynamicModelBelow: under this share of each side of the eye bDynamic runs sDynamicLowModel; 0 = never
+        std::string dlssDynamicLowModel = "M";         // [DLSS] sDynamicLowModel
+        bool        dlssDynamicUltra = true;           // [DLSS] bDynamicUltra: at the floor and still late, UltraPerformance's third
+        std::string dlssDynamicUltraModel = "Default"; // [DLSS] sDynamicUltraModel: the model there
+        bool        dlssDynamicRungViewports = true;   // [DLSS] bDynamicRungViewports: each of those its own DLSS, made once, so a switch doesn't make one again
         float       dlssDynamicMin = 0.5f; // [DLSS] fDynamicMin: the least share of each side drawn, never under what the mode's DLSS allows
         float       dlssDynamicStep = 0.05f;      // [DLSS] fDynamicStep (dev): a step's share of each side
         int         dlssDynamicWindow = 45;       // [DLSS] iDynamicWindow (dev): frames judged together

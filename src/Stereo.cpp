@@ -530,14 +530,36 @@ namespace ngvr
         bool g_frameDynamic = false;   // this frame's eyes went through DLSS with the controller on: it's given the frame's time
         bool g_dynTimer = false;       // the GPU timer started for it
         bool g_frameMenuWhole = false;   // [DLSS] sDynamicWholeMenus or bDynamicWholeWithScope: the whole size this frame for that
+        // The renderer's ratio for this frame's eyes, a share of each side of their targets: [DLSS] bDynamic's, or the share [DLSS] sMode and
+        // fRenderFraction ask live under the size the targets were made at (fRenderFractionMax). 0 = their whole size, the game's own path.
+        float FrameRatioAndRung(const Settings& a_s, bool a_dlss, bool a_scopeRendered, int& a_rung);
         float FrameRatio(const Settings& a_s, bool a_dlss, bool a_scopeRendered)
         {
+            int rung = 0;
+            const float r = FrameRatioAndRung(a_s, a_dlss, a_scopeRendered, rung);
+            if (a_dlss) dlss::SetRung(rung);
+            return r;
+        }
+        // a_rung: [DLSS] bDynamic's ladder for this frame (dlss::SetRung), 0 unless the controller's share asks for another.
+        float FrameRatioAndRung(const Settings& a_s, bool a_dlss, bool a_scopeRendered, int& a_rung)
+        {
             g_frameMenuWhole = false;
+            a_rung = 0;
             if (!a_dlss) return 0;
+            const float top = dlss::TargetShare(), share = dlss::FrameShare();
+            // A corner of the targets this frame, unless one of these below takes it to their whole size.
+            const bool corner = a_s.dlssDynamic || a_s.dynamicResTestMode == 3 || share < top - 1e-4f;
+            const auto ratioFor = [&](float a_share) {   // the renderer's ratio drawing that share of the eye, in whole pixels
+                std::uint32_t ew = 0, eh = 0, tw = 0, th = 0;
+                EyeOutputSize(ew, eh);
+                EyeTargetSize(tw, th);
+                const float r = tw && ew ? dlss::CornerRatio(a_share, ew, eh, tw, th) : a_share / top;
+                return r < 0.9999f ? std::min(r, 1.0f) : 0.0f;
+            };
             // [DLSS] sDynamicWholeMenus: a container's item drew small in the top left of its menu under the dynamic viewport (ctH0,
             // ctN1, ctN4, ctN5; ctH1 with the list, as at the whole size), and the Pip-Boy INV's (piH1; piD1 with it). The whole size
             // while one's open.
-            if ((a_s.dlssDynamic || a_s.dynamicResTestMode == 3) && ModelMenuOpen(a_s.dlssDynamicWholeMenus)) {
+            if (corner && ModelMenuOpen(a_s.dlssDynamicWholeMenus)) {
                 if (static bool s_said = false; !std::exchange(s_said, true)) REX::INFO("dynamic: the whole size while a menu in [DLSS] sDynamicWholeMenus is open");
                 g_frameMenuWhole = true;
                 return 0;
@@ -545,22 +567,31 @@ namespace ngvr
             // [DLSS] bDynamicWholeWithScope: [Scope] bRender's picture renders first in the frame at its own ratio, and eyes drawn at a
             // ratio after it came out zoomed into their top left by their ratio over the scope's (scH1, scH3, scR1, scR3: batches 1212
             // to 1215), whatever theirs. Not in the renderer's state, the world camera or the render target manager (batches 1216, 1217).
-            if ((a_s.dlssDynamic || a_s.dynamicResTestMode == 3) && a_scopeRendered && a_s.dlssDynamicWholeWithScope) {
+            if (corner && a_scopeRendered && a_s.dlssDynamicWholeWithScope) {
                 if (static bool s_said = false; !std::exchange(s_said, true)) REX::INFO("dynamic: the whole size while a scope's picture renders ([DLSS] bDynamicWholeWithScope)");
                 g_frameMenuWhole = true;
                 return 0;
             }
-            if (a_s.dlssDynamic) {
-                if (a_s.borrowRightEye) {
-                    static bool s_said = false;
-                    if (!std::exchange(s_said, true)) REX::WARN("dynamic: [DLSS] bDynamic stays at the whole size while [Stereo] bBorrowRightEye is on");
-                    return 0;
-                }
-                g_dynCtl.t.floor = std::max(a_s.dlssDynamicMin, dlss::MinDrawnShare());
-                if (const float r = std::clamp(g_dynCtl.ratio, g_dynCtl.t.floor, 1.0f); r != g_dynCtl.ratio) g_dynCtl.SetRatio(r);
-                return g_dynCtl.ratio < 0.9999f ? g_dynCtl.ratio : 0;
+            if (corner && a_s.borrowRightEye) {   // borrowing sizes by the whole target
+                static bool s_said = false;
+                if (!std::exchange(s_said, true)) REX::WARN("dynamic: the eyes draw their targets' whole size ({:.3f} of the eye) while [Stereo] bBorrowRightEye is on: "
+                    "[DLSS] bDynamic, and an sMode or fRenderFraction asking less than the targets, wait for it", top);
+                return 0;
             }
-            return a_s.dynamicResTest > 0 && a_s.dynamicResTestMode == 3 ? a_s.dynamicResTest : 0;
+            if (a_s.dlssDynamic) {   // the controller's ratio is a share of what sMode and fRenderFraction ask
+                const float asked = std::max(share, 1e-3f);
+                g_dynCtl.t.floor = std::max(a_s.dlssDynamicMin, dlss::MinDrawnShare() / asked);
+                // [DLSS] bDynamicUltra: UltraPerformance's third, a rung under the floor
+                g_dynCtl.t.ultra = a_s.dlssDynamicUltra && asked > 0.34f ? (1.0f / 3.0f) / asked : 0.0f;
+                // [DLSS] fDynamicModelBelow: sDynamicLowModel under it
+                g_dynCtl.t.modelBelow = a_s.dlssDynamicModelBelow > 0 ? a_s.dlssDynamicModelBelow / asked : 0.0f;
+                if (!g_dynCtl.AtUltra())
+                    if (const float r = std::clamp(g_dynCtl.ratio, std::min(g_dynCtl.t.floor, 1.0f), 1.0f); r != g_dynCtl.ratio) g_dynCtl.SetRatio(r);
+                a_rung = g_dynCtl.Rung();
+                return ratioFor(g_dynCtl.ratio * asked);
+            }
+            if (a_s.dynamicResTest > 0 && a_s.dynamicResTestMode == 3) return a_s.dynamicResTest;
+            return share < top - 1e-4f ? ratioFor(share) : 0;
         }
         const char* StepName(dynres::Step a_step)
         {
@@ -581,8 +612,10 @@ namespace ngvr
             const float hz = a_hs && a_hs->RefreshHz() > 1.0f ? a_hs->RefreshHz() : 72.0f;   // none reported: the Quest's least
             const float period = 1000.0f / hz;
             if (static bool s_said = false; !std::exchange(s_said, true))
-                REX::INFO("dynamic: [DLSS] bDynamic runs: the headset's period {:.2f} ms ({:.0f} Hz{}), so a frame is late past {:.2f} ms; sMode={}, the floor {:.3f} a side ([DLSS] fDynamicMin {:.2f}, the mode's least input {:.3f})",
-                    period, hz, a_hs && a_hs->RefreshHz() > 1.0f ? "" : ", none reported", period * 1.05f, s.dlssMode, g_dynCtl.t.floor, s.dlssDynamicMin, dlss::MinDrawnShare());
+                REX::INFO("dynamic: [DLSS] bDynamic runs: the headset's period {:.2f} ms ({:.0f} Hz{}), so a frame is late past {:.2f} ms; sMode={}, the floor {:.3f} of the {:.3f} "
+                          "it asks, a side ([DLSS] fDynamicMin {:.2f}, the mode's least input {:.3f} of the eye)",
+                    period, hz, a_hs && a_hs->RefreshHz() > 1.0f ? "" : ", none reported", period * 1.05f, dlss::ModeNow(), g_dynCtl.t.floor, dlss::FrameShare(), s.dlssDynamicMin,
+                    dlss::MinDrawnShare());
             auto& t = g_dynCtl.t;
             t.step = s.dlssDynamicStep;
             t.window = s.dlssDynamicWindow;
@@ -2215,7 +2248,7 @@ namespace ngvr
         void InstallScopeDynamicResolution()
         {
             const auto& s = GetSettings();
-            if (!s.scopeRender && !((s.dlssDynamic || s.dynamicResTestMode == 3) && s.dlssDynamicKeepRatio)) return;
+            if (!s.scopeRender && !((s.dlss || s.dynamicResTestMode == 3) && s.dlssDynamicKeepRatio)) return;   // [DLSS] fRenderFraction may go under the targets live
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("scope: bRender is only for 1.11.240"); return; }
             static REL::THook<void(void*, void*, void*, void*, void*)> hook{ "UpdateDynamicResolution (ID 2277195) from Render_PreUI", REL::Offset{ 0x21f9f2f }, 0,
                 &HookedUpdateDynamicResolution };
@@ -3164,6 +3197,7 @@ namespace ngvr
             KeepEyeCamera(0);
             EyeCameraPlaced(0);
             RestoreDynamicFrame();   // one a frame left owing never carries into the next
+            if (useDlss) dlss::LatchFrame();   // [DLSS] sMode, sPreset and fRenderFraction, live
             g_frameRatio = FrameRatio(s, useDlss, g_scopeRendered);
             g_frameDynamic = useDlss && s.dlssDynamic && !s.borrowRightEye && !g_frameMenuWhole;   // those frames aren't judged
             if ((g_frameDynamic || s.perfMeter) && !s.traceGpu && !std::exchange(g_dynTimer, true)) gputimer::Init(g_device, g_context);   // its GPU span, or [PerfMeter]'s
@@ -3222,7 +3256,8 @@ namespace ngvr
                 }
                 static int s_dynLogged = 0;
                 if (s_dynLogged++ < 3) REX::INFO("dynres: the left eye at {:.2f} a side ({}); before it {:.2f} x {:.2f}, activated {}", dynRatio,
-                    dynTest ? std::format("test mode {}", s.dynamicResTestMode) : s.dlssDynamic ? std::string("[DLSS] bDynamic") : std::string("test mode 3"), dynW, dynH, dynOn);
+                    dynTest ? std::format("test mode {}", s.dynamicResTestMode) : s.dlssDynamic ? std::string("[DLSS] bDynamic")
+                        : s.dynamicResTest > 0 ? std::string("test mode 3") : std::string("[DLSS] sMode or fRenderFraction under the targets' size"), dynW, dynH, dynOn);
             }
             g_eyeWorld = 0;
             g_forwardFires[0] = g_forwardFires[1] = 0;
@@ -4358,8 +4393,9 @@ namespace ngvr
                 f.world = std::exchange(g_meterWorld, false);
                 f.dlss = dlss::Ready();
                 f.dynamic = s.dlssDynamic && f.dlss;
-                f.share = (g_frameRatio > 0 ? g_frameRatio : 1.0f) * dlss::RenderFraction();   // of the output, a side
-                f.mode = s.dlssMode;
+                f.share = (g_frameRatio > 0 ? g_frameRatio : 1.0f) * dlss::TargetShare();   // of the output, a side
+                f.mode = dlss::ModeNow();
+                f.model = dlss::ModelNow();
                 f.wait = g_meterWait;
                 if (const auto* ui = RE::UI::GetSingleton()) f.menus = ui->menuStack.size() | (ui->menuMode << 16);   // counts only
                 perfmeter::AddFrame(f);

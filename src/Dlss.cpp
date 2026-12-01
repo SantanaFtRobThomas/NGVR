@@ -11,7 +11,7 @@
 #include <vector>
 
 #include <d3d11.h>
-#include <dxgi.h>
+#include <dxgi1_4.h>
 #undef ERROR
 
 #include <sl.h>
@@ -44,7 +44,7 @@ namespace ngvr::dlss
         PFun_slEvaluateFeature* g_evaluate = nullptr;
         PFun_slDLSSSetOptions* g_setOptions = nullptr;
         PFun_slDLSSGetOptimalSettings* g_optimal = nullptr;
-        float g_minShare[2]{};   // MinDrawnShare: each eye's, 0 until its options are set
+        float g_minShare[2]{};   // MinDrawnShare: each eye's at rung 0, 0 until its options are set
         // [DLSS] bDynamic: the bias follows the share of each side drawn (FollowRatio), so it's log2 of what's drawn over the output, less
         // 1, at every ratio. A set of the table's biased samplers is made for each twentieth met, and kept.
         struct BiasedEntry { std::size_t index; D3D11_SAMPLER_DESC desc; };   // the table's index and the game's own desc
@@ -126,39 +126,95 @@ namespace ngvr::dlss
         }
 
         std::string g_presetNow;   // [Debug] sDlssSwitchTest: the model switched to mid-run; empty = [DLSS] sPreset
-        std::uint32_t g_minRender[2][2]{};   // each eye's least input at its output, as DLSS reports it
+        // [DLSS] bDynamic's ladder: rung 0 sMode and sPreset, 1 sDynamicLowModel under fDynamicModelBelow, 2 UltraPerformance's third
+        // (bDynamicUltra). With bDynamicRungViewports each rung's eyes are their own Streamline viewports, eye + 2 x rung, each its own
+        // DLSS, made at its first use and kept, so a switch doesn't make one again.
+        constexpr int kViewports = 6;
+        int         g_rung = 0;
+        bool        g_resetNext[2]{};   // the eye's next evaluate on a rung whose history is old
+        bool        g_madeOnce[kViewports]{};
+        std::uint32_t g_minRender[kViewports][2]{};   // each viewport's least input at its output, as DLSS reports it
+        std::uint32_t g_maxRender[kViewports][2]{};   // and the largest
         bool        g_forceOptions[2]{};
+        float       g_targetShare = 1.0f;   // TargetShare: set at Init, for the session
+        // LatchFrame: what the settings said when last looked at, and what the frames run.
+        struct Seen { bool valid = false; std::string mode, preset; float fraction = 0; } g_seen;
+        struct Live { std::string mode = "DLAA", preset = "Default"; float share = 1.0f; } g_live;
+        int g_sayDrawn = 0;   // evaluates still to log the size drawn, after a change
+        int g_watch = 0;      // frames still to log the evaluate's time and the frame's ([Debug] sDlssSwitchTest, a rung switch)
 
-        // Asking for the options again each frame is cheap, but Streamline treats a change as a new feature, so ask only on one.
+        // The names as fixed strings, for the meter, which keeps them past this frame.
+        std::string_view Fixed(std::string_view a_name)
+        {
+            static constexpr std::string_view kNames[]{ "DLAA", "Quality", "Balanced", "Performance", "UltraPerformance", "Default", "E", "F", "J", "K", "L", "M" };
+            for (const auto n : kNames) if (n == a_name) return n;
+            return "?";
+        }
+        // The rung's mode and model ([Debug] sDlssSwitchTest's model over rung 0's).
+        std::string_view RungMode() { return g_rung == 2 ? std::string_view{ "UltraPerformance" } : std::string_view{ g_live.mode }; }
+        std::string_view RungModel()
+        {
+            const auto& s = GetSettings();
+            if (g_rung == 2) return s.dlssDynamicUltraModel;
+            if (g_rung == 1) return s.dlssDynamicLowModel;
+            return g_presetNow.empty() ? std::string_view{ g_live.preset } : std::string_view{ g_presetNow };
+        }
+        int Viewport(int a_eye) { return a_eye + (GetSettings().dlssDynamicRungViewports ? 2 * g_rung : 0); }
+
+        // Asking for the options again each frame is cheap, but Streamline treats a change as a new feature, so ask only on one: a new
+        // output size, mode or model on the viewport.
         bool SetOptions(int a_eye, std::uint32_t a_w, std::uint32_t a_h)
         {
-            static std::uint32_t s_w[2]{}, s_h[2]{};
-            if (s_w[a_eye] == a_w && s_h[a_eye] == a_h && !std::exchange(g_forceOptions[a_eye], false)) return true;
-            const auto& s = GetSettings();
+            static std::uint32_t s_w[kViewports]{}, s_h[kViewports]{};
+            static std::string s_key[kViewports];
+            const int vp = Viewport(a_eye);
+            const std::string mode{ RungMode() }, presetName{ RungModel() };
+            const std::string key = mode + "/" + presetName;
+            const bool forced = std::exchange(g_forceOptions[a_eye], false);
+            if (s_w[vp] == a_w && s_h[vp] == a_h && s_key[vp] == key && !forced) return true;
             sl::DLSSOptions o{};
-            o.mode = ModeFrom(s.dlssMode);
+            o.mode = ModeFrom(mode);
             o.outputWidth = a_w;
             o.outputHeight = a_h;
             o.colorBuffersHDR = sl::Boolean::eFalse;   // the game's picture is past its tonemap by here
             o.useAutoExposure = sl::Boolean::eFalse;
             o.alphaUpscalingEnabled = sl::Boolean::eFalse;
-            const std::string& presetName = g_presetNow.empty() ? s.dlssPreset : g_presetNow;
             const auto preset = PresetFrom(presetName);
             o.dlaaPreset = o.qualityPreset = o.balancedPreset = o.performancePreset = o.ultraPerformancePreset = o.ultraQualityPreset = preset;
-            const auto r = g_setOptions(sl::ViewportHandle(static_cast<std::uint32_t>(a_eye)), o);
-            REX::INFO("dlss: options for eye {}: {} preset {}, {}x{}: result {} ({})", a_eye, s.dlssMode, presetName, a_w, a_h, static_cast<int>(r), Name(r));
+            const auto r = g_setOptions(sl::ViewportHandle(static_cast<std::uint32_t>(vp)), o);
+            REX::INFO("dlss: options for eye {} (viewport {}, rung {}): {} preset {}, {}x{}: result {} ({})", a_eye, vp, g_rung, mode, presetName, a_w, a_h, static_cast<int>(r), Name(r));
             if (r != sl::Result::eOk) return false;
-            s_w[a_eye] = a_w; s_h[a_eye] = a_h;
+            s_w[vp] = a_w; s_h[vp] = a_h; s_key[vp] = key;
             // [DLSS] bDynamic: the least input this mode takes at this output, for the controller's floor (MinDrawnShare)
             if (g_optimal) {
                 sl::DLSSOptimalSettings out{};
                 if (g_optimal(o, out) == sl::Result::eOk && out.renderWidthMin && out.renderHeightMin) {
-                    g_minRender[a_eye][0] = out.renderWidthMin;
-                    g_minRender[a_eye][1] = out.renderHeightMin;
-                    REX::INFO("dlss: eye {}'s input may run from {}x{} to {}x{} at this output", a_eye, out.renderWidthMin, out.renderHeightMin, out.renderWidthMax, out.renderHeightMax);
+                    g_minRender[vp][0] = out.renderWidthMin;
+                    g_minRender[vp][1] = out.renderHeightMin;
+                    g_maxRender[vp][0] = out.renderWidthMax;
+                    g_maxRender[vp][1] = out.renderHeightMax;
+                    REX::INFO("dlss: viewport {}'s input may run from {}x{} to {}x{} at this output", vp, out.renderWidthMin, out.renderHeightMin, out.renderWidthMax, out.renderHeightMax);
                 }
             }
             return true;
+        }
+
+        // The GPU's memory in use, MB, for the log as a DLSS is made: 0 when the adapter can't say.
+        std::uint64_t VramUsedMb()
+        {
+            std::uint64_t mb = 0;
+            IDXGIDevice* dxgi = nullptr;
+            IDXGIAdapter* adapter = nullptr;
+            IDXGIAdapter3* adapter3 = nullptr;
+            if (g_device && SUCCEEDED(g_device->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void**>(&dxgi))) && SUCCEEDED(dxgi->GetAdapter(&adapter))
+                && SUCCEEDED(adapter->QueryInterface(__uuidof(IDXGIAdapter3), reinterpret_cast<void**>(&adapter3)))) {
+                DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+                if (SUCCEEDED(adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info))) mb = info.CurrentUsage >> 20;
+            }
+            if (adapter3) adapter3->Release();
+            if (adapter) adapter->Release();
+            if (dxgi) dxgi->Release();
+            return mb;
         }
 
         void OnStreamlineLog(sl::LogType a_type, const char* a_message)
@@ -243,18 +299,61 @@ namespace ngvr::dlss
         }
         REX::INFO("dlss: an NVIDIA card is {}", g_nvidia ? "here" : "not here: no upscaling");
         g_ready = g_nvidia;
+        if (!g_ready) return;
+        g_targetShare = dlss::TargetShare(s.dlssMode, s.dlssRenderFraction, s.dlssRenderFractionMax);
+        LatchFrame();
+        REX::INFO("dlss: the render targets at {:.3f} of each side of the eye ([DLSS] fRenderFractionMax {:.2f}); sMode, sPreset and fRenderFraction "
+                  "change live under that, and the eyes draw a corner of the targets when less", g_targetShare, s.dlssRenderFractionMax);
     }
 
-    float RenderFraction()
+    float TargetShare() { return g_ready ? g_targetShare : 1.0f; }
+
+    void LatchFrame()
     {
+        if (!g_ready) return;
         const auto& s = GetSettings();
-        if (!g_ready) return 1.0f;
-        const float f = dlss::RenderFraction(s.dlssMode, s.dlssRenderFraction);
-        if (static bool s_said = false; !s_said && s.dlssRenderFraction > 0 && std::fabs(f - s.dlssRenderFraction) > 1e-4f) {
-            s_said = true;
-            REX::WARN("dlss: [DLSS] fRenderFraction {:.3f} is outside what sMode={} takes, so {:.3f}", s.dlssRenderFraction, s.dlssMode, f);
+        if (g_seen.valid && g_seen.mode == s.dlssMode && g_seen.preset == s.dlssPreset && g_seen.fraction == s.dlssRenderFraction) return;
+        const bool first = !g_seen.valid;
+        g_seen = { true, s.dlssMode, s.dlssPreset, s.dlssRenderFraction };
+        std::string mode = s.dlssMode;
+        float share = dlss::FrameShare(mode, s.dlssRenderFraction, g_targetShare);
+        if (share <= 0 && !first) {
+            REX::WARN("dlss: [DLSS] sMode={} can't run on render targets made at {:.3f} of each side of the eye (it takes from {:.3f}): {} stays; "
+                      "a restart with it, or a larger [DLSS] fRenderFractionMax, runs it", mode, g_targetShare, SharesOf(mode).lo, g_live.mode);
+            mode = g_live.mode;
+            share = dlss::FrameShare(mode, s.dlssRenderFraction, g_targetShare);
         }
-        return f;
+        if (share <= 0) share = g_targetShare;
+        const float asked = dlss::RenderFraction(mode, s.dlssRenderFraction);
+        if (s.dlssRenderFraction > 0 && std::fabs(asked - s.dlssRenderFraction) > 1e-4f)
+            REX::WARN("dlss: [DLSS] fRenderFraction {:.3f} is outside what sMode={} takes, so {:.3f}", s.dlssRenderFraction, mode, asked);
+        if (asked > share + 1e-4f)
+            REX::WARN("dlss: {:.3f} of each side is more than the render targets were made at ({:.3f}): {:.3f}; a restart with it, or [DLSS] "
+                      "fRenderFractionMax, makes them larger", asked, g_targetShare, share);
+        const bool options = !first && (mode != g_live.mode || s.dlssPreset != g_live.preset);
+        g_live = { mode, s.dlssPreset, share };
+        if (options) g_forceOptions[0] = g_forceOptions[1] = true;
+        g_sayDrawn = 2;
+        REX::INFO("dlss: {}sMode={}, model {}, {:.3f} of each side drawn, on render targets made at {:.3f}{}", first ? "" : "now ", mode, s.dlssPreset, share,
+            g_targetShare, options ? "; DLSS made again with them (a frame's hitch)" : "");
+    }
+
+    float FrameShare() { return g_ready ? g_live.share : 1.0f; }
+    std::string_view ModeNow() { return Fixed(RungMode()); }
+    std::string_view ModelNow() { return Fixed(RungModel()); }
+
+    void SetRung(int a_rung)
+    {
+        a_rung = std::clamp(a_rung, 0, 2);
+        if (a_rung == g_rung) return;
+        const int was = std::exchange(g_rung, a_rung);
+        g_resetNext[0] = g_resetNext[1] = true;
+        g_sayDrawn = 2;
+        g_watch = 6;   // the switch's frames: a DLSS made, or not
+        static int s_said = 0;
+        if (s_said++ < 200 || s_said % 50 == 0)
+            REX::INFO("dlss: rung {} now, was {}: {} model {}{}", a_rung, was, RungMode(), RungModel(),
+                GetSettings().dlssDynamicRungViewports ? std::format(", viewports {} and {}", Viewport(0), Viewport(1)) : std::string(", DLSS made again"));
     }
 
     // Not once Evaluate has given up (more than 3 failures): the eyes then go as without DLSS ([Stereo] bDisableTAA), not jittered with nothing
@@ -318,7 +417,7 @@ namespace ngvr::dlss
         {
             const auto& s = GetSettings();
             if (!s.dlssMipBias) return;
-            const float bias = dlss::MipBias(RenderFraction(), s.dlssMipBiasValue);
+            const float bias = dlss::MipBias(TargetShare(), s.dlssMipBiasValue);   // FollowRatio adds the drawn corner's log2
             if (bias == 0) return;
             auto& table = RE::BSGraphics::GetSamplerStateTable();
             auto* const flat = &table[0][0][0];
@@ -415,8 +514,8 @@ namespace ngvr::dlss
         if (!Ready() || a_eye < 0 || a_eye > 1 || !a_f.colour || !a_f.depth || !a_f.motion || !a_f.proj || !a_f.current || !a_f.previous || g_failures > 3) return nullptr;
         D3D11_TEXTURE2D_DESC in{};
         a_f.colour->GetDesc(&in);
-        const std::uint32_t drawnW = a_f.inputWidth && a_f.inputWidth <= in.Width ? a_f.inputWidth : in.Width;
-        const std::uint32_t drawnH = a_f.inputHeight && a_f.inputHeight <= in.Height ? a_f.inputHeight : in.Height;
+        std::uint32_t drawnW = a_f.inputWidth && a_f.inputWidth <= in.Width ? a_f.inputWidth : in.Width;
+        std::uint32_t drawnH = a_f.inputHeight && a_f.inputHeight <= in.Height ? a_f.inputHeight : in.Height;
         const auto outW = a_f.outputWidth ? a_f.outputWidth : in.Width, outH = a_f.outputHeight ? a_f.outputHeight : in.Height;
         auto*& out = g_output[a_eye];
         if (out) {
@@ -438,7 +537,7 @@ namespace ngvr::dlss
         };
         // [Debug] sDlssSwitchTest and fDlssExtentTest: what a model change, or a changing input size, costs the frames around it
         const auto& ts = GetSettings();
-        static int s_watch = 0;                 // frames still to log
+        int& s_watch = g_watch;
         static std::size_t s_switchNext = 0;   // the next "SECONDS:PRESET" of the list
         static std::chrono::steady_clock::time_point s_lastEye0{};
         static std::uint64_t s_testFrames = 0;
@@ -468,8 +567,22 @@ namespace ngvr::dlss
         const bool extentFrame = ts.dlssExtentTest > 0.0f && (s_testFrames & 1);
         const auto to0 = std::chrono::steady_clock::now();
         if (!SetOptions(a_eye, outW, outH)) return fail("options", sl::Result::eErrorInvalidParameter);
-        if (g_minRender[a_eye][0] && in.Width && in.Height)
-            g_minShare[a_eye] = std::max(static_cast<float>(g_minRender[a_eye][0]) / static_cast<float>(in.Width), static_cast<float>(g_minRender[a_eye][1]) / static_cast<float>(in.Height));
+        const int vp = Viewport(a_eye);
+        if (g_rung != 2 && g_minRender[vp][0] && outW && outH)   // the floor is sMode's, not the ultra rung's
+            g_minShare[a_eye] = std::max(static_cast<float>(g_minRender[vp][0]) / static_cast<float>(outW), static_cast<float>(g_minRender[vp][1]) / static_cast<float>(outH));
+        // An input outside the mode's range fails the evaluate, and four failures end DLSS for the session: a corner a pixel off what the
+        // mode takes (UltraPerformance takes one size) is told DLSS as the nearest it takes, within the drawn target.
+        if (g_minRender[vp][0] && g_maxRender[vp][0]) {
+            const auto keep = [&](std::uint32_t a_v, int a_i, std::uint32_t a_cap) {
+                return std::min(std::clamp(a_v, g_minRender[vp][a_i], std::max(g_minRender[vp][a_i], g_maxRender[vp][a_i])), a_cap); };
+            const std::uint32_t w = keep(drawnW, 0, in.Width), h = keep(drawnH, 1, in.Height);
+            if ((w != drawnW || h != drawnH)) {
+                static int s_said = 0;
+                if (s_said++ < 6) REX::INFO("dlss: eye {} drew {}x{}, told DLSS {}x{}: {} takes {}x{} to {}x{}", a_eye, drawnW, drawnH, w, h, RungMode(),
+                    g_minRender[vp][0], g_minRender[vp][1], g_maxRender[vp][0], g_maxRender[vp][1]);
+                drawnW = w; drawnH = h;
+            }
+        }
         const double optionsMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - to0).count();
         if (g_tokenFrame != a_f.frame || !g_token) {
             const auto index = static_cast<std::uint32_t>(a_f.frame);
@@ -477,7 +590,7 @@ namespace ngvr::dlss
             if (r != sl::Result::eOk || !g_token) return fail("slGetNewFrameToken", r);
             g_tokenFrame = a_f.frame;
         }
-        const sl::ViewportHandle view(static_cast<std::uint32_t>(a_eye));
+        const sl::ViewportHandle view(static_cast<std::uint32_t>(vp));
 
         sl::Constants c{};
         c.cameraViewToClip = Matrix(a_f.proj);
@@ -507,7 +620,7 @@ namespace ngvr::dlss
         c.depthInverted = s.dlssDepthInverted ? sl::Boolean::eTrue : sl::Boolean::eFalse;
         c.cameraMotionIncluded = sl::Boolean::eTrue;   // the game's motion vectors already hold the camera's move
         c.motionVectors3D = sl::Boolean::eFalse;
-        c.reset = a_f.reset ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+        c.reset = a_f.reset || std::exchange(g_resetNext[a_eye], false) ? sl::Boolean::eTrue : sl::Boolean::eFalse;   // a rung's history is from when it last ran
         c.orthographicProjection = sl::Boolean::eFalse;
         c.motionVectorsDilated = sl::Boolean::eFalse;
         c.motionVectorsJittered = sl::Boolean::eFalse;
@@ -520,6 +633,11 @@ namespace ngvr::dlss
         const std::uint32_t inW = extentFrame ? std::max(1u, static_cast<std::uint32_t>(drawnW * ts.dlssExtentTest + 0.5f)) : drawnW;
         const std::uint32_t inH = extentFrame ? std::max(1u, static_cast<std::uint32_t>(drawnH * ts.dlssExtentTest + 0.5f)) : drawnH;
         const sl::Extent extent{ 0, 0, inW, inH };
+        if (g_sayDrawn > 0) {
+            --g_sayDrawn;
+            REX::INFO("dlss: eye {} drew {}x{} of its {}x{} targets, {:.3f} a side of its {}x{} output ({}, model {}, rung {})", a_eye, inW, inH, in.Width, in.Height,
+                static_cast<float>(inW) / static_cast<float>(outW), outW, outH, RungMode(), RungModel(), g_rung);
+        }
         const sl::Extent outExtent{ 0, 0, outW, outH };
         const sl::ResourceTag tags[]{
             sl::ResourceTag(&colour, sl::kBufferTypeScalingInputColor, sl::ResourceLifecycle::eValidUntilEvaluate, &extent),
@@ -530,9 +648,13 @@ namespace ngvr::dlss
         if (const auto r = g_setTags(*g_token, view, tags, static_cast<std::uint32_t>(std::size(tags)), a_context); r != sl::Result::eOk) return fail("slSetTagForFrame", r);
 
         const sl::BaseStructure* inputs[]{ &view };
+        const bool firstUse = !std::exchange(g_madeOnce[vp], true);
+        const std::uint64_t vramWas = firstUse ? VramUsedMb() : 0;
         const auto te0 = std::chrono::steady_clock::now();
         const auto r = g_evaluate(sl::kFeatureDLSS, *g_token, inputs, static_cast<std::uint32_t>(std::size(inputs)), a_context);
         const double evalMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - te0).count();
+        if (firstUse) REX::INFO("dlss: viewport {}'s first evaluate ({}, model {}): {:.1f} ms; the GPU's memory in use {} MB, was {} MB", vp, RungMode(), RungModel(), evalMs,
+            VramUsedMb(), vramWas);
         if (s_watch > 0) {
             REX::INFO("dlss: test frame {} eye {}: options {:.3f} ms, evaluate {:.3f} ms{}", s_testFrames, a_eye, optionsMs, evalMs,
                 a_eye == 0 ? std::format(", {:.2f} ms since the last frame's", gapMs) : std::string());
