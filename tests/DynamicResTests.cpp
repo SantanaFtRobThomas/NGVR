@@ -13,6 +13,7 @@ namespace
 {
     using namespace ngvr::dynres;
     constexpr float kPeriod = 1000.0f / 90.0f;
+    bool Near(float a_a, float a_b) { return a_a > a_b - 1e-3f && a_a < a_b + 1e-3f; }
 
     // A headset paced at 90 Hz: a frame whose GPU work or CPU work runs past the period is shown a period later.
     float FrameMs(float a_gpu, float a_cpu) { const float need = std::max(a_gpu, a_cpu); return need <= kPeriod ? kPeriod : 2 * kPeriod; }
@@ -315,6 +316,38 @@ namespace
         }
         std::printf("ladder, K fits but not M: ratio %.2f, rung %d, %d rung switches and %d late in the last 6000 frames\n", e.ratio, e.Rung(), switchesBand, lateBand);
         CHECK(e.Rung() == 0 && e.ratio >= 0.7f - 1e-4f && switchesBand == 0 && lateBand < 300);
+        // A new ask live at the ultra rung (fRenderFraction 1 to 0.67): the ratio is a share of the ask, so the third moves with it.
+        Controller u;
+        u.t = c.t;
+        for (int i = 0; i < 6000; ++i) { const float g = 6.0f + 12.0f * u.ratio * u.ratio + (u.Rung() == 1 ? 4.0f : 0.0f); u.Add(FrameMs(g, 6.0f), g, kPeriod); }
+        CHECK(u.Rung() == 2 && u.crossGpu >= 0);
+        const float asked = 0.67f;
+        const bool wasUltra = u.AtUltra();
+        u.t.floor = 0.5f / asked;
+        u.t.ultra = (1.0f / 3.0f) / asked;
+        u.t.modelBelow = 0.667f / asked;
+        u.NewAsk(wasUltra);
+        u.Fit();
+        std::printf("ladder, a new ask at the ultra rung: %.3f of the eye drawn, rung %d\n", u.ratio * asked, u.Rung());
+        CHECK(Near(u.ratio * asked, 1.0f / 3.0f) && u.Rung() == 2 && u.crossGpu < 0 && u.modelCost < 0);
+        // And back to 1 asked: the third again.
+        const bool wasUltra2 = u.AtUltra();
+        u.t = c.t;
+        u.NewAsk(wasUltra2);
+        u.Fit();
+        CHECK(Near(u.ratio, 1.0f / 3.0f) && u.Rung() == 2);
+        // Away from it: a ratio under the new floor goes up to the floor, not down to the third (half the eye drawn: M's rung).
+        Controller v;
+        v.t = c.t;
+        v.SetRatio(0.6f);
+        const bool vUltra = v.AtUltra();
+        v.t.floor = 0.5f / asked;
+        v.t.ultra = (1.0f / 3.0f) / asked;
+        v.t.modelBelow = 0.667f / asked;
+        v.NewAsk(vUltra);
+        v.Fit();
+        std::printf("ladder, a new ask at 0.60: ratio %.3f, rung %d\n", v.ratio, v.Rung());
+        CHECK(Near(v.ratio, 0.5f / asked) && v.Rung() == 1);
         // Without the dearer model's rung the cheaper one goes to the floor (6 + 3 = 9 ms fits): no ultra rung needed.
         Controller d;
         d.t.floor = 0.5f;

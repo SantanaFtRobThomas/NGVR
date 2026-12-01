@@ -591,13 +591,16 @@ namespace ngvr
             }
             if (a_s.dlssDynamic) {   // the controller's ratio is a share of what sMode and fRenderFraction ask
                 const float asked = std::max(share, 1e-3f);
+                static float s_asked = 0;
+                const bool newAsk = std::exchange(s_asked, asked) != asked;   // sMode or fRenderFraction changed live
+                const bool wasUltra = g_dynCtl.AtUltra();                     // on the last ask's tuning
                 g_dynCtl.t.floor = std::max(a_s.dlssDynamicMin, dlss::MinDrawnShare() / asked);
                 // [DLSS] bDynamicUltra: UltraPerformance's third, a rung under the floor
                 g_dynCtl.t.ultra = a_s.dlssDynamicUltra && asked > 0.34f ? (1.0f / 3.0f) / asked : 0.0f;
                 // [DLSS] fDynamicModelBelow: sDynamicLowModel under it
                 g_dynCtl.t.modelBelow = a_s.dlssDynamicModelBelow > 0 ? a_s.dlssDynamicModelBelow / asked : 0.0f;
-                if (!g_dynCtl.AtUltra())
-                    if (const float r = std::clamp(g_dynCtl.ratio, std::min(g_dynCtl.t.floor, 1.0f), 1.0f); r != g_dynCtl.ratio) g_dynCtl.SetRatio(r);
+                if (newAsk) g_dynCtl.NewAsk(wasUltra);
+                g_dynCtl.Fit();
                 a_rung = g_dynCtl.Rung();
                 return ratioFor(g_dynCtl.ratio * asked);
             }

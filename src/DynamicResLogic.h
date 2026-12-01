@@ -110,6 +110,29 @@ namespace ngvr::dynres
             baseSum = baseGpu = 0;
         }
 
+        // Once a frame after the tuning's set: the ratio inside it. At the ultra rung its third, a share of what's asked, so a new ask
+        // ([DLSS] sMode or fRenderFraction live) moves it (1 to 0.67 asked left a third of the old ask: 0.22 of the eye drawn, DLSS told a
+        // third); else within the floor and the whole.
+        void Fit()
+        {
+            if (AtUltra() && ratio < (t.ultra + Lo()) * 0.5f) {   // nearer the third than the floor: the ultra rung
+                if (ratio < t.ultra - 1e-4f || ratio > t.ultra + 1e-4f) SetRatio(t.ultra);
+                return;
+            }
+            if (const float r = std::clamp(ratio, std::min(Lo(), 1.0f), 1.0f); r != ratio) SetRatio(r);
+        }
+        // A new ask, the tuning already set for it; a_atUltra: at the ultra rung on the last one's. Where the ladder crossed is in ratios
+        // of the old ask, so forgotten, and a descent or a step up to see ends. The ultra rung stays the ultra rung, its new third (or
+        // the floor if the new ask has none); any other ratio under the new floor goes to it.
+        void NewAsk(bool a_atUltra)
+        {
+            crossFrom = 0;
+            crossGpu = modelCost = ultraGpu = -1;
+            costNext = crossed = descending = probing = false;
+            if (a_atUltra) SetRatio(HasUltra() ? t.ultra : Lo());
+            else SetRatio(std::clamp(ratio, std::min(Lo(), 1.0f), 1.0f));
+        }
+
         // One frame: its time frame to frame, the GPU's span for a recent frame (below 0: none came back this frame) and the headset's
         // period, all in ms. What happened, at a judgement; kNone between.
         Step Add(float a_frameMs, float a_gpuMs, float a_periodMs)
