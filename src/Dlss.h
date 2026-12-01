@@ -24,6 +24,7 @@ namespace ngvr::dlss
     [[nodiscard]] std::string_view ModelNow();                    // and its model
     // [DLSS] bDynamic's ladder, once a frame: 0 sMode and sPreset, 1 sDynamicLowModel, 2 UltraPerformance with sDynamicUltraModel.
     void SetRung(int a_rung);
+    [[nodiscard]] int WholeRung();   // the rung a whole-size guard's frame runs: dlss::WholeRung(the live sMode, the targets' share)
     // The least share of each side of the eye DLSS takes as its input at its output, as NVIDIA's optimal settings give the mode's range:
     // [DLSS] bDynamic's floor. 0 until an eye has been upscaled.
     [[nodiscard]] float MinDrawnShare();

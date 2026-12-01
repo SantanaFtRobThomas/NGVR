@@ -55,6 +55,16 @@ namespace ngvr::dlss
         return std::min(RenderFraction(a_mode, a_fraction), a_target);
     }
 
+    // The rung a whole-size guard's frame runs (sDynamicWholeMenus, bDynamicWholeWithScope, bBorrowRightEye draw the targets' whole size):
+    // 0 when the frame's mode takes that size; 3, Quality's, when it doesn't but Quality does (a live UltraPerformance on larger targets
+    // takes its third only, so DLSS would have been told the top left third of a whole frame); -1 when no mode does (targets under half
+    // the eye, made with UltraPerformance): the corner stays.
+    inline int WholeRung(std::string_view a_mode, float a_target)
+    {
+        if (SharesOf(a_mode).hi >= a_target - 1e-4f) return 0;
+        return SharesOf("Quality").lo <= a_target + 1e-4f ? 3 : -1;
+    }
+
     // The renderer's ratio that draws a_share of each side of an a_eyeW x a_eyeH output as a corner of a_targetW x a_targetH targets: the
     // corner's pixels at least the share's, rounded up, on both sides, as DLSS's least input is (Performance at 2144x2337: 1072x1169). The
     // game's viewport drops a part pixel: 0.5 of the eye on 0.67 targets, 0.746 of 1436, drew 1071 (lrf1). One ratio for both sides.

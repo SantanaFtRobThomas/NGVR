@@ -128,8 +128,9 @@ namespace ngvr::dlss
         std::string g_presetNow;   // [Debug] sDlssSwitchTest: the model switched to mid-run; empty = [DLSS] sPreset
         // [DLSS] bDynamic's ladder: rung 0 sMode and sPreset, 1 sDynamicLowModel under fDynamicModelBelow, 2 UltraPerformance's third
         // (bDynamicUltra). With bDynamicRungViewports each rung's eyes are their own Streamline viewports, eye + 2 x rung, each its own
-        // DLSS, made at its first use and kept, so a switch doesn't make one again.
-        constexpr int kViewports = 6;
+        // DLSS, made at its first use and kept, so a switch doesn't make one again. Rung 3: Quality at the targets' whole size, for a
+        // whole-size guard's frames when sMode can't take that size (a live UltraPerformance on larger targets, WholeRung).
+        constexpr int kViewports = 8;
         int         g_rung = 0;
         bool        g_resetNext[2]{};   // the eye's next evaluate on a rung whose history is old
         bool        g_madeOnce[kViewports]{};
@@ -151,7 +152,11 @@ namespace ngvr::dlss
             return "?";
         }
         // The rung's mode and model ([Debug] sDlssSwitchTest's model over rung 0's).
-        std::string_view RungMode() { return g_rung == 2 ? std::string_view{ "UltraPerformance" } : std::string_view{ g_live.mode }; }
+        std::string_view RungMode()
+        {
+            if (g_rung == 2) return "UltraPerformance";
+            return g_rung == 3 ? std::string_view{ "Quality" } : std::string_view{ g_live.mode };
+        }
         std::string_view RungModel()
         {
             const auto& s = GetSettings();
@@ -344,7 +349,7 @@ namespace ngvr::dlss
 
     void SetRung(int a_rung)
     {
-        a_rung = std::clamp(a_rung, 0, 2);
+        a_rung = std::clamp(a_rung, 0, 3);
         if (a_rung == g_rung) return;
         const int was = std::exchange(g_rung, a_rung);
         g_resetNext[0] = g_resetNext[1] = true;
@@ -359,6 +364,8 @@ namespace ngvr::dlss
     // Not once Evaluate has given up (more than 3 failures): the eyes then go as without DLSS ([Stereo] bDisableTAA), not jittered with nothing
     // to resolve it.
     bool Ready() { return g_supported && g_setOptions && g_failures <= 3; }
+
+    int WholeRung() { return dlss::WholeRung(g_live.mode, g_targetShare); }
 
     float MinDrawnShare() { return std::max(g_minShare[0], g_minShare[1]); }
 
@@ -568,7 +575,7 @@ namespace ngvr::dlss
         const auto to0 = std::chrono::steady_clock::now();
         if (!SetOptions(a_eye, outW, outH)) return fail("options", sl::Result::eErrorInvalidParameter);
         const int vp = Viewport(a_eye);
-        if (g_rung != 2 && g_minRender[vp][0] && outW && outH)   // the floor is sMode's, not the ultra rung's
+        if (g_rung < 2 && g_minRender[vp][0] && outW && outH)   // the floor is sMode's, not the ultra rung's or the guard's Quality
             g_minShare[a_eye] = std::max(static_cast<float>(g_minRender[vp][0]) / static_cast<float>(outW), static_cast<float>(g_minRender[vp][1]) / static_cast<float>(outH));
         // An input outside the mode's range fails the evaluate, and four failures end DLSS for the session: a corner a pixel off what the
         // mode takes (UltraPerformance takes one size) is told DLSS as the nearest it takes, within the drawn target.

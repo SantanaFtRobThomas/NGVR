@@ -267,6 +267,35 @@ namespace
         }
         std::printf("ladder, a third a little late: rung %d, %d switches\n", c.Rung(), tries);
         CHECK(c.Rung() == 2 && tries == 0);
+        // Then lighter: K fits at 0.75 (2 + 6.75 ms), M at 0.5 (9 ms) but no higher (0.55: 9.6, over the step up's 85%). Out of the ultra
+        // rung to M's floor, then up into K over M's extra, not stuck at M's 0.5 (the step up's estimate grows M's 4 ms with the pixels).
+        int lateLight = 0, switchesLight = 0;
+        for (int i = 0; i < 12000; ++i) {
+            const float gpu = 2.0f + 12.0f * c.ratio * c.ratio + (c.Rung() == 1 ? 4.0f : 0.0f);
+            const float f = FrameMs(gpu, 6.0f);
+            c.Add(f, gpu, kPeriod);
+            if (i >= 6000) { lateLight += f > kPeriod; switchesLight += c.Rung() != lastRung; }
+            lastRung = c.Rung();
+        }
+        std::printf("ladder, lighter: ratio %.2f, rung %d, %d rung switches and %d late in the last 6000 frames\n", c.ratio, c.Rung(), switchesLight, lateLight);
+        CHECK(c.Rung() == 0 && c.ratio >= 0.7f - 1e-4f && switchesLight == 0 && lateLight < 300);
+        // Down to the ultra rung, then a load where K fits at 0.70 (4.2 + 5.9 ms) but M's least ratio doesn't (4.2 + 3 + 4 = 11.2, late):
+        // straight from the ultra rung into K, not tries at M every hold (lad4: M at 0.50 16.3 ms, K at 0.70 13.5).
+        Controller e;
+        e.t = c.t;
+        int eRung = e.Rung();
+        for (int i = 0; i < 6000; ++i) { const float g = 6.0f + 12.0f * e.ratio * e.ratio + (e.Rung() == 1 ? 4.0f : 0.0f); e.Add(FrameMs(g, 6.0f), g, kPeriod); }
+        CHECK(e.Rung() == 2);
+        int lateBand = 0, switchesBand = 0;
+        for (int i = 0; i < 12000; ++i) {
+            const float gpu = 4.2f + 12.0f * e.ratio * e.ratio + (e.Rung() == 1 ? 4.0f : 0.0f);
+            const float f = FrameMs(gpu, 6.0f);
+            e.Add(f, gpu, kPeriod);
+            if (i >= 6000) { lateBand += f > kPeriod; switchesBand += e.Rung() != eRung; }
+            eRung = e.Rung();
+        }
+        std::printf("ladder, K fits but not M: ratio %.2f, rung %d, %d rung switches and %d late in the last 6000 frames\n", e.ratio, e.Rung(), switchesBand, lateBand);
+        CHECK(e.Rung() == 0 && e.ratio >= 0.7f - 1e-4f && switchesBand == 0 && lateBand < 300);
         // Without the dearer model's rung the cheaper one goes to the floor (6 + 3 = 9 ms fits): no ultra rung needed.
         Controller d;
         d.t.floor = 0.5f;

@@ -23,7 +23,13 @@
 // - [DLSS] fDynamicModelBelow (t.modelBelow): under it another model runs, which may cost more than the share it saves (M against K:
 //   batch-1974's 13.7 ms frames went to 18.0). A descent's step into a lower rung (that model, or the ultra rung) starts the descent
 //   again from there, judged on its own frames, so it goes on down rather than back up into the cheaper model (it went 0.70 to 0.65 and
-//   back every 15 s, lad1). Back up into a higher rung by the steps up, or a step up to see.
+//   back every 15 s, lad1). Back up into a higher rung by the steps up, or a step up to see. From that model's rung into the one above:
+//   what it adds, measured where the descent crossed down (its span less the cheaper one's grown by the square), is taken off the span,
+//   and when the rest grown by the side's ratio fits, a step up to see to the ratio it crossed from (the steps up alone grew the whole
+//   span with the pixels, the dearer model's part too, and stayed at its least ratio where the cheaper one fitted at 0.75). From the
+//   ultra rung straight to that ratio when the span measured there, grown as the ultra rung's has since the descent reached it, fits:
+//   the dearer model's least ratio can cost more than the cheaper one's above it (lad4: M at 0.50 16.3 ms, K at 0.70 13.5), so a load
+//   between them would otherwise stay at a third, trying the floor every hold.
 #include <algorithm>
 #include <utility>
 
@@ -68,6 +74,11 @@ namespace ngvr::dynres
         double probeMean = 0;
         bool downNext = true;   // which try comes next while late
         bool crossed = false;   // a descent's last step went into a lower rung
+        // Where a descent last went from the top rung into t.modelBelow's: the ratio it came from and the span there, what that model added
+        // to the span (-1 unknown; measured at the next judgement, costNext), and the span when a descent last reached the ultra rung.
+        float crossFrom = 0;
+        double crossGpu = -1, modelCost = -1, ultraGpu = -1;
+        bool costNext = false;
         int hold = 0;
         double holdMean = 0;    // the frames when the hold began
         int ended = 0;          // tries ended in a row with nothing kept, for the hold's doubling
@@ -142,14 +153,17 @@ namespace ngvr::dynres
                 return Step::kProbe;
             }
             if (descending && std::exchange(crossed, false)) {   // into a lower rung: the descent starts again from here
+                if (std::exchange(costNext, false) && Rung() == 1) {   // what the dearer model adds: its span less the cheaper one's, by the square
+                    const double r = ratio / crossFrom;
+                    modelCost = std::max(0.0, gpu - crossGpu * r * r);
+                }
+                if (Rung() == 2) ultraGpu = gpu;
                 start = best = ratio;
                 startMean = lastMean = bestMean = mean;
                 lastGpu = gpu;
                 if (!isLate) { descending = false; ended = 0; ResetBase(); return Step::kNone; }
                 if (CanDown()) {
-                    const int was = Rung();
-                    SetRatio(NextDown());
-                    crossed = Rung() > was;
+                    StepDown(gpu);
                     return Step::kDown;
                 }
                 descending = false;
@@ -166,9 +180,7 @@ namespace ngvr::dynres
                 if ((shorter || gpuShorter) && CanDown()) {
                     lastMean = mean;
                     lastGpu = gpu;
-                    const int was = Rung();
-                    SetRatio(NextDown());
-                    crossed = Rung() > was;
+                    StepDown(gpu);
                     return Step::kDown;
                 }
                 descending = false;
@@ -194,9 +206,7 @@ namespace ngvr::dynres
                     start = best = ratio;
                     startMean = lastMean = bestMean = mean;
                     lastGpu = gpu;
-                    const int was = Rung();
-                    SetRatio(NextDown());
-                    crossed = Rung() > was;
+                    StepDown(gpu);
                     return Step::kDown;
                 }
                 if (canUp) {
@@ -208,11 +218,14 @@ namespace ngvr::dynres
                 }
             }
             if (!isLate && AtUltra() && hold == 0) {
-                if (gpu * (Lo() / ratio) < t.upShare * a_periodMs) {   // the side's ratio, not its square: see the top
+                // Straight into the top rung where the descent left it, when its span there, grown as this rung's has since, fits.
+                const bool top = modelCost >= 0 && crossGpu >= 0 && ultraGpu > 0 && crossFrom > Lo() + 1e-4f &&
+                                 crossGpu * (gpu / ultraGpu) < t.upShare * a_periodMs;
+                if (top || gpu * (Lo() / ratio) < t.upShare * a_periodMs) {   // the side's ratio, not its square: see the top
                     probing = true;
                     probeFrom = ratio;
                     probeMean = mean;
-                    SetRatio(Lo());
+                    SetRatio(top ? crossFrom : Lo());
                     return Step::kProbe;
                 }
             }
@@ -220,12 +233,30 @@ namespace ngvr::dynres
                 const float next = std::min(1.0f, ratio + t.step);
                 const double grown = gpu * (next / ratio) * (next / ratio);   // as if all of it went with the pixels: errs high
                 if (grown < t.upShare * a_periodMs) { SetRatio(next); ended = 0; return Step::kUp; }
+                // In t.modelBelow's rung: up into the cheaper model as a step up to see, when the span without what this one adds fits there.
+                if (Rung() == 1 && hold == 0 && modelCost >= 0 && crossFrom > ratio + 1e-4f &&
+                    (gpu - modelCost) * (crossFrom / ratio) < t.upShare * a_periodMs) {
+                    probing = true;
+                    probeFrom = ratio;
+                    probeMean = mean;
+                    SetRatio(crossFrom);
+                    return Step::kProbe;
+                }
             }
             ResetBase();
             return Step::kNone;
         }
 
     private:
+        // A descent's step, noting a crossing into a lower rung, and where it left the top one for t.modelBelow's.
+        void StepDown(double a_gpu)
+        {
+            const int was = Rung();
+            const float from = ratio;
+            SetRatio(NextDown());
+            crossed = Rung() > was;
+            if (was == 0 && Rung() == 1) { crossFrom = from; crossGpu = a_gpu; costNext = true; }
+        }
         // Judged and nothing changed: the next judgement on fresh windows, so a scene that changes is seen within two.
         void ResetBase() { SetRatio(ratio); }
     };

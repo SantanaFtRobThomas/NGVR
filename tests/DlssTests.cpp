@@ -86,6 +86,14 @@ int main()
     CHECK(static_cast<int>(CornerRatio(1.0f / 3.0f, 2144, 2337, 1436, 1566) * 1436) == 715);
     CHECK(static_cast<int>(CornerRatio(1.0f / 3.0f, 2144, 2337, 1436, 1566) * 1566) == 779);
     CHECK(Near(CornerRatio(0.5f, 0, 0, 0, 0), 0.5f));
+    // A whole-size guard's rung: the mode's own where it takes the targets, Quality's where only it does, none under half.
+    CHECK(WholeRung("Performance", 0.67f) == 0);
+    CHECK(WholeRung("Performance", 1.0f) == 0);
+    CHECK(WholeRung("DLAA", 1.0f) == 0);
+    CHECK(WholeRung("UltraPerformance", 1.0f / 3.0f) == 0);
+    CHECK(WholeRung("UltraPerformance", 0.67f) == 3);
+    CHECK(WholeRung("UltraPerformance", 1.0f) == 3);
+    CHECK(WholeRung("UltraPerformance", 0.4f) == -1);
 
     // NVIDIA's mip bias: one level sharper than the render fraction alone, DLAA included, and the override.
     CHECK(Near(MipBias(1.0f, 0), -1.0f));

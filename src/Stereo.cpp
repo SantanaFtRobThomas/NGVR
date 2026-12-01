@@ -549,6 +549,14 @@ namespace ngvr
             const float top = dlss::TargetShare(), share = dlss::FrameShare();
             // A corner of the targets this frame, unless one of these below takes it to their whole size.
             const bool corner = a_s.dlssDynamic || a_s.dynamicResTestMode == 3 || share < top - 1e-4f;
+            // A guard below draws the targets' whole size, at the frame's mode where it takes that, else at Quality's rung (a live
+            // UltraPerformance on larger targets). No mode takes targets under half the eye: the corner stays then.
+            const int wholeRung = corner ? dlss::WholeRung() : 0;
+            if (corner && wholeRung < 0)
+                if (static bool s_said = false; !std::exchange(s_said, true))
+                    REX::WARN("dynamic: no DLSS mode takes the targets' whole size ({:.3f} of the eye) with {}: the whole size for [DLSS] sDynamicWholeMenus, "
+                              "bDynamicWholeWithScope and [Stereo] bBorrowRightEye waits for a mode that does", top, dlss::ModeNow());
+            const bool guarded = corner && wholeRung >= 0;
             const auto ratioFor = [&](float a_share) {   // the renderer's ratio drawing that share of the eye, in whole pixels
                 std::uint32_t ew = 0, eh = 0, tw = 0, th = 0;
                 EyeOutputSize(ew, eh);
@@ -559,23 +567,26 @@ namespace ngvr
             // [DLSS] sDynamicWholeMenus: a container's item drew small in the top left of its menu under the dynamic viewport (ctH0,
             // ctN1, ctN4, ctN5; ctH1 with the list, as at the whole size), and the Pip-Boy INV's (piH1; piD1 with it). The whole size
             // while one's open.
-            if (corner && ModelMenuOpen(a_s.dlssDynamicWholeMenus)) {
+            if (guarded && ModelMenuOpen(a_s.dlssDynamicWholeMenus)) {
                 if (static bool s_said = false; !std::exchange(s_said, true)) REX::INFO("dynamic: the whole size while a menu in [DLSS] sDynamicWholeMenus is open");
                 g_frameMenuWhole = true;
+                a_rung = wholeRung;
                 return 0;
             }
             // [DLSS] bDynamicWholeWithScope: [Scope] bRender's picture renders first in the frame at its own ratio, and eyes drawn at a
             // ratio after it came out zoomed into their top left by their ratio over the scope's (scH1, scH3, scR1, scR3: batches 1212
             // to 1215), whatever theirs. Not in the renderer's state, the world camera or the render target manager (batches 1216, 1217).
-            if (corner && a_scopeRendered && a_s.dlssDynamicWholeWithScope) {
+            if (guarded && a_scopeRendered && a_s.dlssDynamicWholeWithScope) {
                 if (static bool s_said = false; !std::exchange(s_said, true)) REX::INFO("dynamic: the whole size while a scope's picture renders ([DLSS] bDynamicWholeWithScope)");
                 g_frameMenuWhole = true;
+                a_rung = wholeRung;
                 return 0;
             }
-            if (corner && a_s.borrowRightEye) {   // borrowing sizes by the whole target
+            if (guarded && a_s.borrowRightEye) {   // borrowing sizes by the whole target
                 static bool s_said = false;
                 if (!std::exchange(s_said, true)) REX::WARN("dynamic: the eyes draw their targets' whole size ({:.3f} of the eye) while [Stereo] bBorrowRightEye is on: "
                     "[DLSS] bDynamic, and an sMode or fRenderFraction asking less than the targets, wait for it", top);
+                a_rung = wholeRung;
                 return 0;
             }
             if (a_s.dlssDynamic) {   // the controller's ratio is a share of what sMode and fRenderFraction ask
