@@ -9275,6 +9275,86 @@ isn't known to. Homemaker 1.79.6 NG (3 files, 1.75 GB) is in Downloads and not i
 FunctionalDisplays and NukaVimRack pieces would still be missing. Without Scrap Everything, the precombined meshes it broke
 would come back, so the flat scene would be lighter than F4VR's for a reason that isn't NGVR (inferred).
 
+### Against FO4VR at the same spots (2026-12-01)
+
+The user asked for CPU and GPU comparisons with FO4VR from a fresh save, in busy and quiet places, minding fo4-vr-plus's
+optimisations. Both games ran the same four places (`coc` SanctuaryExt, DiamondCityUpperStands, BostonCommonExt, Vault81),
+2 pm (14.05), weather 0002B52A, god mode, four head yaws of 22 s each. The machine was idle, with an RTX 5060 Ti (driver 615.78.08)
+and a 5800X3D.
+- **FO4VR** ran in `~/fo4-vr-plus`'s scenario harness (`shots/work/fo4vr/perf-fo4vr.sh`, scenario
+  `mods/QuickLoad/scenarios/ngvrperf2.txt`) with SteamVR and ALVR up and no headset. Its save was the level-1 `BA7F99DE
+  Autosave1`, with an untimed visit to each place first.
+- **NGVR** ran in its own harness (`shots/work/s1112/batch-1950.sh CONFIG ROUND`), with the fake headset paced at 90 Hz and
+  SteamVR down.
+- Results are in `shots/work/fo4vr/runs/` (`perfcmp.py`, `perfsum.py`, `perfpair.py`).
+
+The same sampler (`perfsample.py`) ran beside both games: CPU per thread from /proc, nvidia-smi pmon, and power. With no headset,
+FO4VR ran at 90 Hz (measured interval), so both games had the same 11.1 ms budget.
+
+"Matched" NGVR had:
+- FO4VR's eye size, 2362x2574 (measured from FO4VR's own frames: 0.9 of SteamVR's 2624x2860);
+- no DLSS, AO on, no foveation;
+- FO4VR's 16 prefs values for shadows, LOD, decals and wetness.
+
+It differs from FO4VR in three ways. NGVR has no TAA (`bDisableTAA=1`). FO4VR has TAA plus its mod stack (about 70 plugins,
+FRIK, ROCK, PAPER, VRReload). "As played" NGVR is the user's INI: dynamic DLSS, scale 0.95, AO off, foveation on.
+
+| Place | FO4VR fps | NGVR matched fps | NGVR as played fps | NGVR GPU ms, matched | GPU energy a frame, FO4VR / NGVR matched | |
+|---|---|---|---|---|---|---|
+| Sanctuary | 86.6 | 90.0 | 89.8 | 9.47 | 1752 / 1607 mJ (-8%) | fps, GPU ms measured; energy inferred |
+| Diamond City | 78.5 (78.6 repeat) | 87.4 | 89.1 | 10.05 | 1973 / 1710 mJ (-13%) | same |
+| Boston Common | 87.2 | 90.0 | 88.8 | 8.36 | 1717 / 1430 mJ (-17%) | same |
+| Vault 81 | 90.0 | 90.0 | 89.9 | 8.78 | 1847 / 1607 mJ (-13%) | same |
+
+- The heaviest view is the same scene in both games: Diamond City's stairs looking over the field (FO4VR yaw 270, NGVR yaw
+  0). FO4VR managed 70.8 fps (70.9 in its repeat) and NGVR 79.7-80.0, with 11.75 ms of GPU (measured).
+  - NGVR's matched rounds repeat within 0.05 ms of GPU.
+  - Reversing NGVR's yaw order after a 45 s settle (`nm4dc`) leaves that view at 80.0 fps, so it's the view, not time since the
+    load.
+- FO4VR's own GPU figures don't measure work:
+  - SteamVR's "game GPU" tracks the interval.
+  - pmon's per-process share fills the frame with GPU-side waits. The same Boston Common view read game 98% with compositor 0%
+    in one run, and 52% with 45% in the next, both at 90 fps.
+  - So only fps below the cap, and power times frame time, compare the games. Waits draw little power.
+- The SteamVR dashboard was open in every FO4VR window. It auto-opens at SteamVR start (systemui
+  `InitialOverlayToAutoShow`) and only a headset click hides it.
+  - SteamVR's compositor GPU stayed at 0.6 ms (p50, measured).
+  - fo4-vr-plus measured the open dashboard at 3-13 fps with the stream running, so FO4VR's figures may be low.
+  - NGVR's fake headset has no compositor, so its fps leaves out about 0.6 ms that real play pays.
+
+CPU, ms a frame from /proc. NGVR's main thread spins in the fake headset's pacing, so its CPU comes from a run with
+`bFakePaceSleep=1` (`nm3*`). That run's fps isn't used.
+
+| Place | Busiest thread, FO4VR / NGVR | Whole process, FO4VR / NGVR | dxvk-cs, FO4VR / NGVR | |
+|---|---|---|---|---|
+| Sanctuary | 3.33 / 5.44 | 36.9 / 22.2 | 3.16 / 2.85 | measured |
+| Diamond City | 3.43 / 4.75 | 44.5 / 23.4 | 2.61 / 2.67 | measured |
+| Boston Common | 4.02 / 5.36 | 48.7 / 25.0 | 2.71 / 2.65 | measured |
+| Vault 81 | 2.95 / 2.56 | 32.3 / 13.4 | 1.03 / 1.19 | measured |
+
+- NGVR's main thread does more of the frame itself. At the heavy Diamond City view it reaches 8.0 ms (the game's thread, sleep
+  run), and its frame there is CPU and GPU in series (busy 9.5 ms, GPU 11.75 ms, frame 12.5 ms).
+- FO4VR spreads the frame over more threads: main about 3 ms, a second thread 1.3-4.6 ms, which follows its scene-to-submit time.
+  It uses about twice the CPU in all.
+
+fo4-vr-plus's performance work (its memory `fo4vr-performance`) was measurement, with nothing left changed in the game.
+
+| fo4-vr-plus finding | In NGVR |
+|---|---|
+| The open SteamVR dashboard costs 3-13 fps | Applies to NGVR in the headset too: close it |
+| Render scale (0.6 to 0.85 tested; FO4VR renders 0.9) | `fRenderScale` plus dynamic DLSS |
+| Shadow distance 1200 (+3.7 fps) and shadow map 1024 (+1.9) were the only settings past the noise | Prefs are the user's. Flat has 3000 and 2048 against FO4VR's 2000 and 2048 |
+| FRIK, ROCK, PAPER and VRReload cost 1.3-1.6 ms a frame at the base | NGVR's own hands, grabs and reload are inside the CPU figures above |
+| vrperfkit's CAS and foveation do nothing under DXVK | `fSharpen`, and `bFoveatedShading` through NGVR's DXVK |
+| HighFPSPhysicsFix | `bUntieSpeedFromFPS` |
+| Buffout 4 VR | Addictol tested here: slower (see "Things tried that gave nothing") |
+
+Validity:
+- FO4VR run 1 (`pvr1`) lost Sanctuary to the save's scripted move to Vault 111, and two Boston Common windows to a load.
+- Run 2 (`pvr2`) has all 16 windows at NGVR's spots, with no load, fader, message box or SPECIAL menu inside, and no black still.
+- FO4VR's prefs were unchanged after the runs. Its two autosaves were moved to `runs/pvr1` and `runs/pvr2`. ALVR's session.json
+  was restored.
+
 ### No z-prepass (`[Stereo] bZPrePass`, `ShaderPatch.cpp`)
 
 On by default in the game, off by default here. The z-prepass was the largest main-thread item left: about 1,900 draws an eye. `bZPrePass:Display` only decides whether `FUN_14217a050` adds the extra pass, so turning it off is cheap, but three things then break, each found by looking at the picture:
