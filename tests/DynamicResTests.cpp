@@ -239,6 +239,25 @@ namespace
 
 namespace
 {
+    // No ultra rung under a floor above about half the eye (sMode=DLAA's whole size, a high fDynamicMin): a third would be a cliff from it,
+    // and back up from a third to the whole eye a jump no span can be judged for.
+    void UltraOnlyFromHalf()
+    {
+        for (const float fl : { 1.0f, 0.8f }) {
+            Controller h;
+            h.t.floor = fl;
+            h.t.ultra = 1.0f / 3.0f;
+            for (int i = 0; i < 6000; ++i) { const float g = 6.0f + 12.0f * h.ratio * h.ratio; h.Add(FrameMs(g, 6.0f), g, kPeriod); }
+            std::printf("ultra from a floor of %.2f: ratio %.2f, rung %d\n", fl, h.ratio, h.Rung());
+            CHECK(h.Rung() == 0 && h.ratio >= fl - 1e-4f);
+        }
+        // A floor a little over half (DLSS's least input rounds up a pixel: 1169 of 2337) keeps it.
+        Controller h;
+        h.t.floor = 1169.0f / 2337.0f;
+        h.t.ultra = 1.0f / 3.0f;
+        CHECK(h.HasUltra());
+    }
+
     // [DLSS] fDynamicModelBelow: a model under 0.667 that costs 4 ms more than the one above (M against K, lad1). K at 0.70 is late, M late
     // to the floor, the ultra rung fits. It goes on down to the ultra rung, not back and forth across 0.667 (lad1: every 15 s).
     void Ladder()
@@ -319,6 +338,7 @@ int main()
     Heavier();
     Ultra();
     Ladder();
+    UltraOnlyFromHalf();
     for (unsigned seed : { 1u, 2u, 3u }) { Noisy('a', seed); Noisy('b', seed); }
     std::printf("DynamicResTests: all passed\n");
     return 0;

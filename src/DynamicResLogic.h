@@ -87,7 +87,10 @@ namespace ngvr::dynres
         int windowLate = 0, windowFrames = 0;
 
         float Lo() const { return std::clamp(t.floor, 0.05f, 1.0f); }
-        bool HasUltra() const { return t.ultra > 0 && t.ultra < Lo() - 1e-4f; }
+        // Only right under a floor at about half the eye (Quality, Balanced or Performance at their least: a third is two thirds of its side);
+        // from a higher floor (DLAA's whole size, a high fDynamicMin) a third is a cliff, and the way back a jump no span can be judged for.
+        // 1.52: DLSS's least input rounds up a pixel (1169 of 2337).
+        bool HasUltra() const { return t.ultra > 0 && t.ultra < Lo() - 1e-4f && Lo() <= t.ultra * 1.52f; }
         bool AtUltra() const { return HasUltra() && ratio < Lo() - 1e-4f; }
         bool CanDown() const { return ratio > Lo() + 1e-4f || (HasUltra() && ratio > t.ultra + 1e-4f); }
         float NextDown() const { return ratio > Lo() + 1e-4f ? std::max(Lo(), ratio - t.step) : t.ultra; }
