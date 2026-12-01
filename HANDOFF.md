@@ -8424,6 +8424,75 @@ Diamond City's upper stands 17.78/17.87 against 17.63. The render thread's eyes 
 after the submit grows 1.1 to 1.2 ms (its G-buffer unfoveated, and the copies), so it only breaks even where the render thread is
 the limit. To win it needs about 1 ms less GPU: foveating its double-width G-buffer, fewer copies (inferred).
 
+### DLSS live, the dynamic ladder, and supersampling (5cf165f, 2026-12-01 evening, the user's three asks)
+
+The asks (verbatim): "1. Dynamic DLSS, that is to say, if the game hits the lower bound and STILL can't keep up, then drop down a DLSS
+level. Firstly, once render scale drops below 2/3, then switch to M, then if it his 0.5 and STILL can't keep up, switch to
+UltraPerformance. 2. Since the game can set fRenderFraction live, the user should be able to too. In my experience it requuired a
+restart. 3. Allow for superscaling above 1.0 if there's room for it".
+
+**A correction first.** The 18:41 play session ("Performance looks significantly better, 36 fps") drew the whole eye: its INI had
+`fRenderFraction=1`, which Performance takes (0.5 to 1), so M upscaled 2230x2431 to 2230x2431 (targets 2230x2431, mip bias -1.00).
+Its 7.1 ms an eye was M at a whole-size input, not "M three times slower since 5 November". The 18:45 session (fraction 0.5) is
+M at a true half: 2.77 and 2.62 ms an eye at a 2230x2431 output, 72 fps. Whether M at half looks better than K at half is untested.
+
+**Item 2: [DLSS] sMode, sPreset and fRenderFraction live.** Why it needed a restart: `RenderTargets.cpp` sizes every window-sized
+target at the eye times the fraction when the renderer makes them. Now:
+- The targets are made at `[DLSS] fRenderFractionMax` (new, at load; 0 = what the start's sMode and fRenderFraction draw, so no change
+  unless asked). `dlss::TargetShare()`; never under the start mode's least input, never over 1.
+- `dlss::LatchFrame()` once a frame before the eyes takes the settings: a share under the targets is drawn as a corner through the
+  renderer's dynamic resolution, as bDynamic does (`FrameRatio`), at a ratio that lands on whole pixels (`dlss::CornerRatio`: 0.746 of
+  1436 drew 1071 for 1072, lrf1). A mode that can't run on the targets (DLAA under the eye's size) is refused with a WARN and the last
+  kept; a share over the targets is kept to them with a WARN. A mode or model change remakes DLSS (one frame).
+- Evaluate tells DLSS an extent inside the mode's range (a pixel off would fail it, and four failures end DLSS for the session).
+- The whole-size guards (sDynamicWholeMenus, bDynamicWholeWithScope, bBorrowRightEye) apply to any frame drawing a corner, and the game's
+  own ratio step is skipped whenever DLSS runs (the keep-ratio hook installs with DLSS on).
+- Why the default top is the start's share, not the whole eye: a corner with a scope's picture rendered first zooms the eyes (the open
+  UV-stream problem, memory scope-zoom-uv-stream), so bDynamicWholeWithScope draws the targets' whole size while scoped. Eye-sized
+  targets by default would put every scoped frame at the whole eye for a user at 0.67.
+
+Proof (batch-1972, the user's INI at the Vault 118 walkway, [Debug] sTimedSettings): lrf1 0.67 targets: 0.5 (corner 1072x1169), K, 0.6,
+0.9 (kept to 0.67, WARN), DLAA (refused, WARN), UltraPerformance (715x779), Quality, Quality's own: no DLSS errors, stills framed
+right at every share. lrf2 the repo INI with DLSS on (whole targets): Quality, 0.5, DLAA, UltraPerformance, Performance: no errors.
+
+**What the corner costs** (batch-1973, kvm1 targets whole against kvm2 targets at 0.5, both drawing 0.5, unpaced harness):
+
+| Setting | GPU a frame | World L+R | DLSS an eye | Source |
+|---|---|---|---|---|
+| K 0.5, targets 0.5 (kvm2) | 7.60 | 3.35 | 1.74 | measured |
+| K 0.5, corner of whole targets (kvm1) | 7.94 | 3.63 | 1.75 | measured |
+| M 0.5, targets 0.5 (kvm2) | 8.86 | 3.27 | 2.42 | measured |
+| M 0.5, corner of whole targets (kvm1) | 11.88 | 3.60 | 3.73 | measured |
+| K 0.6 / M 0.6, corner (kvm1) | 8.53 / 10.98 | 4.14 / 4.09 | 1.77 / 3.03 | measured |
+| K 0.67 / M 0.67 after M 0.6, corner (kvm1) | 8.95 / 12.29 | 4.56 / 4.52 | 1.77 / 3.45 | measured |
+| K 1.0, whole (kvm1) | 11.85 | 7.23 | 1.82 | measured |
+
+K costs the same whatever is drawn. M costs more the larger its input, and more again as a corner of larger targets (inferred from
+one pair: 3.73 against 2.42 at the same 1072x1169 input). NGX logs "Dynamic input resolution exceeds maximum input resolution seen
+thus far, re-allocating internal resources" when the input grows, and keeps the larger size (lrf1: M at 0.5 after 0.67 ~3.4 ms).
+
+**Item 1: the ladder** (`[DLSS] fDynamicModelBelow` 0.667, `sDynamicLowModel` M, `bDynamicUltra` 1, `sDynamicUltraModel` Default,
+`bDynamicRungViewports` 1; `DynamicResLogic.h` Rung/Ultra/crossed, `dlss::SetRung`). Rung 0 sPreset, 1 the low model under the share,
+2 UltraPerformance's third under the floor. Each rung its own Streamline viewport per eye (eye + 2 x rung), made at first use:
+- lad1/lad2 (batch-1974, 2624x2860 eye, paced 90 Hz): the step to M at 0.65 took frames from 13.7 to 18.0 ms, the descent undid it,
+  and it went 0.70 to 0.65 and back every 15 s. Fixed: a step into a lower rung starts the descent again from there (lad3).
+- lad3 (batch-1976): K 1.0 down to 0.70, M 0.65 to 0.5 (17.1 ms), UltraPerformance (11.1 ms, 5 of 90 late). It tried M at 0.5
+  every hold (5 of 90 late counts as late), 1.5 s of 16 ms frames each. Fixed: out of the ultra rung only when the GPU's span, grown
+  to the floor's share, fits the period.
+- lad4 (batch-1977): the same descent, UltraPerformance from 25 s after the load, then GPU 10.1 ms, 89.9 fps to the quit (100 s), no
+  tries back up, no DLSS errors.
+- A switch with one DLSS made again: a 48 ms frame (lad2: two 18.5 ms creations). With a DLSS per rung: none after the first use
+  (M's first 19.7 + 18.0 ms). Memory per DLSS at 2624x2860: K ~240 MB, M 420 to 590 MB, UltraPerformance ~380 MB (measured, DXGI's
+  local usage before and after the first evaluate).
+- The meter now names the mode and model ("DLSS 0.50 a side, Quality M"); it said "near Performance", which read as a DLSS mode.
+
+**Item 3: supersampling above 1.0. Not built.** DLSS's input can't exceed its output, so above 1.0 means a larger eye than ALVR's
+2144x2337 stream, DLSS at that larger output, the stream scaling it down. A fixed version exists already: `[Stereo] fRenderScale`
+(at load, not capped at 1) above 0.817 at the user's headset. Cheap test (batch-1975): DLAA at
+0.817 (ssx1) GPU 12.00 ms a frame; at 1.0 (ssx2) 16.60 (+38%). ssx2's still scaled to 2144x2337 against ssx1's: the same picture to
+the eye (walkway grating and fan at 1:1); PSNR 15.6 to 17.9 dB from a sub-pixel shift, not detail. A dynamic version would need DLSS's
+output to change size (a new DLSS each time) or a second output and a downsample. The user's call whether to build it.
+
 ### A box on the small panel by its own picture (`[UI] sOwnImageMenus`, 94a4331, 2026-12-01)
 
 The user, 1 December: "in NGVR the workshop tutorial I can still see a tiny bit of the main workshop UI behind it, like it's been
