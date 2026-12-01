@@ -9523,8 +9523,26 @@ CPU, ms a frame from /proc. NGVR's main thread spins in the fake headset's pacin
 
 - NGVR's main thread does more of the frame itself. At the heavy Diamond City view it reaches 8.0 ms (the game's thread, sleep
   run), and its frame there is CPU and GPU in series (busy 9.5 ms, GPU 11.75 ms, frame 12.5 ms).
-- FO4VR spreads the frame over more threads: main about 3 ms, a second thread 1.3-4.6 ms, which follows its scene-to-submit time.
-  In all it uses 1.7 to 2.4 times NGVR's CPU, its mod stack's threads included.
+- FO4VR's threads by role (2 December, `shots/work/fo4vr/perfroles.py` over pvr2, each thread followed by its id through the run;
+  NGVR from nm3san, nm3dc, nm3bc, nm3v81). Means of the four yaws, ms a frame, all measured:
+
+  | Place | FO4VR main + its one other busy thread (1648484) | NGVR main | Each of six workers, FO4VR / NGVR | FO4VR's other 20-24 threads |
+  |---|---|---|---|---|
+  | Sanctuary | 3.32 + 3.18 = 6.50 | 5.44 | 1.07 / 1.86 | 19.2 (1.67 cores) |
+  | Diamond City | 3.34 + 2.43 = 5.76 (8.86 at the heavy view) | 4.75 (8.00) | 2.62 / 2.20 | 19.2 (1.50 cores) |
+  | Boston Common | 4.02 + 2.78 = 6.80 | 5.36 | 2.90 / 2.37 | 20.4 (1.78 cores) |
+  | Vault 81 | 2.95 + 0.66 = 3.61 | 2.56 | 1.40 / 1.33 | 18.7 (1.68 cores) |
+
+  - Most of FO4VR's extra CPU is the 20 to 24 threads near 1 ms a frame each, 1.4 to 2.0 cores in every window whatever the scene:
+    not frame work (the mod stack, SteamVR's client or Wine's polling; which isn't known). NGVR has two such threads, 0.3 and 0.55 ms.
+  - FO4VR's one other busy thread follows the scene (0.5 ms in Vault 81, 4.6 at the heavy view). With the main thread it holds
+    1.1 to 1.4 times NGVR's main thread at every place: FO4VR splits that work over two threads and does more of it, not less.
+  - Whether its two threads overlap or take turns can't be told from CPU totals, and FO4VR was GPU-bound (WaitGetPoses 0) in 14 of
+    16 windows, so its frame times can't show a gain from the split either. What the thread runs is unknown: it isn't one of the
+    named threads FO4VR's exe creates (read from its disassembly, ideas only), and only a FO4VR run with stack samples of that
+    thread would tell. Nothing to bring across is identified.
+  - Earlier wording here ("FO4VR spreads the frame over more threads ... 1.7 to 2.4 times NGVR's CPU") read as FO4VR doing the frame
+    in parallel; the table is what the data supports.
 
 fo4-vr-plus's performance work was measurement, with nothing left changed in the game. Read for this: its memory folder, WISHLIST,
 `launch_fo4vr.sh`'s environment (no DXVK settings), FO4VR's INIs (base, baked and live differ only in MO2 paths and
