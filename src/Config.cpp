@@ -1128,7 +1128,9 @@ namespace ngvr
                 { "Ammo", "RightMeters_mc.AmmoCount_mc", "right", "0,0.091,0.039,-70,0,0", 0, "", 0 },
                 { "Loot", "CenterGroup_mc.QuickContainerWidget_mc,CenterGroup_mc.RolloverWidget_mc", "target", "0.25,0.1,0.5,0,0,0", 0, "CenterGroup_mc.QuickContainerWidget_mc", 0.4f },
                 { "Info", "CenterGroup_mc.RolloverWidget_mc", "right", "0,0.104,-0.06,-70,0,0", 0, "!CenterGroup_mc.QuickContainerWidget_mc", 0 },
-                { "Crosshair", "CenterGroup_mc.HUDCrosshair_mc", "hide", "0,0,0,0,0,0", 0, "", 0 },
+                // The hit marks round the crosshair (HitIndicator_mc) go with it, hidden: on the overlay they were marks fixed to the headset
+                // (the user, 2026-12-01, playtest 30c Q1: "It should be completely suppressed").
+                { "Crosshair", "CenterGroup_mc.HUDCrosshair_mc,CenterGroup_mc.HitIndicator_mc", "hide", "0,0,0,0,0,0", 0, "", 0 },
                 { "FusionCore", "RightMeters_mc.NGVRFusionCore_mc", "right", "0,0.08,0.095,-70,0,0", 0, "RightMeters_mc.NGVRFusionCore_mc", 0 },
                 { "WorkshopStats", kWorkshopStats, "left", "0,0.089,0.047,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
                 { "WorkshopRow", "WorkshopBase_mc.DisplayPathBase_mc,WorkshopBase_mc.RowBrackets_mc,WorkshopBase_mc.SelectionBracket_mc,WorkshopBase_mc.BuiltItemCountText_mc",
@@ -1185,7 +1187,8 @@ namespace ngvr
                 piece.shownChildrenOnly = r.getBool(section, "bShownChildrenOnly", name == "WorkshopHintsFallUI");
                 piece.rest = piece.elements.size() == 1 && piece.elements[0] == "*";
                 // The HUD's floating quest markers and grenade warnings are placed over their targets as the overlay shows them, and the
-                // hit marks round its middle: those stay on the overlay.
+                // damage and hit marks round its middle: those stay on the overlay. The Crosshair piece takes the hit marks (hidden) by
+                // default; an INI whose Crosshair names only the crosshair leaves them here, on the overlay as before, not on the body.
                 piece.leaveOnOverlay = stringList(r.getString(section, "sLeaveOnOverlay", piece.rest ?
                     "FloatingQuestMarkerBase,CenterGroup_mc.ExplosiveIndicatorBase_mc,CenterGroup_mc.DirectionalHitIndicatorBase_mc,CenterGroup_mc.HitIndicator_mc" : ""));
                 piece.cutsWhenCovered = r.getBool(section, "bCutsWhenCovered", name == "Notifications" || piece.rest);
@@ -1870,6 +1873,8 @@ namespace ngvr
             s.turnStickUp = config::lower(r.getString("Input", "sTurnStickUp", s.turnStickUp));
             s.turnStickDown = config::lower(r.getString("Input", "sTurnStickDown", s.turnStickDown));
             s.flickScrollsLoot = r.getBool("Input", "bFlickScrollsLoot", s.flickScrollsLoot);
+            s.flickSkipsLine = r.getBool("Input", "bFlickSkipsLine", s.flickSkipsLine);
+            s.conversationGrace = std::clamp(r.getFloat("Input", "fConversationGraceSeconds", s.conversationGrace), 0.0f, 5.0f);
             s.flickThreshold = std::clamp(r.getFloat("Input", "fFlickThreshold", s.flickThreshold), 0.2f, 1.0f);
             s.sendActions = r.getBool("Input", "bSendActions", s.sendActions);
             s.promptOnPad = r.getBool("Input", "bPromptOnPad", s.promptOnPad);

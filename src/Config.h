@@ -459,7 +459,9 @@ namespace ngvr
         std::string reloadGateNearGun = "fallout4.esm|0fd11b,dlccoast.esm|010b81,fallout4.esm|0ddb7c,ccbgsfo4046-tescan.esl|000f99";   // sGateNearGun: plugin|id, a round in within fGateCm of anywhere on the gun
         std::string reloadMagazineWays = "fallout4.esm|00463f:-x,fallout4.esm|0d1eb0:z";   // sMagazineWays: plugin|id:way, comma-separated: WeaponMagazine goes in that way, not up -z
         std::string reloadGameCountWeapons;       // plugin|id, comma-separated: cell guns whose seat is counted by the game's own reload (fusion cores)
-        std::string reloadAmmoModelWeapons;       // plugin|id[:gate], comma-separated: loaded a round at a time with the ammo's own model (bSingleRounds)
+        // plugin|id[:gate], comma-separated: loaded a round at a time with the ammo's own model (bSingleRounds). The user's list, made NGVR's
+        // default on 2026-12-01 with the Prototype Railway Rifle's entry, 221235 (playtest 30c Q2).
+        std::string reloadAmmoModelWeapons = "fallout4.esm|14d09e,fallout4.esm|0bd56f:WeaponMagazineChild2:gun,fallout4.esm|03f6f8:WeaponMagazineChild1,fallout4.esm|0fe268:WeaponMagazineChild5,fallout4.esm|0ddb7c:WeaponMagazineChild3:all,dlccoast.esm|010b81:WeaponExtra1,fallout4.esm|0fd11b:WeaponMagazineChild1,ccbgsfo4046-tescan.esl|000f99:CoreLight:all,dlcrobot.esm|0100b7:Panel02:all,fallout4.esm|221235:WeaponMagazineChild5";
         bool        reloadShowGunRound = false;   // [Reload] bShowGunRound: a round in by hand shows those guns' gate again, which the game hides as it fires
         bool        reloadQuietRounds = false;    // rounds the reload takes from or gives back to the inventory put nothing on the HUD
         float       reloadEjectSpeed = 1.5f;      // m/s: a magazine let go of the gun slides out along the well, then falls; 0 = straight down
@@ -1540,6 +1542,8 @@ namespace ngvr
         std::string stickRole[2]{ "move", "turn" };   // [Input] sLeftStick, sRightStick: move, turn or none
         bool        sticksSwap = false;    // [Input] bSticksSwap: left-handed, the two sticks' jobs change places
         bool        flickScrollsLoot = false;   // [Input] bFlickScrollsLoot: with the loot list up, a flick steps it (the d-pad) instead
+        bool        flickSkipsLine = false;     // [Input] bFlickSkipsLine: in a conversation a flick down skips the line, and A presses nothing
+        float       conversationGrace = 0.5f;   // [Input] fConversationGraceSeconds: and for this long after it ends
         std::string turnStickUp = "y", turnStickDown = "rs";   // [Input] the buttons a flick of the turning stick presses in play
         float       flickThreshold = 0.7f; // [Input] how far up or down a flick is
         bool        sendActions = false;   // [Input] in play, send the game its actions as input events instead of pad buttons

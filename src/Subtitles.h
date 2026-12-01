@@ -26,6 +26,9 @@ namespace ngvr::subtitles
         std::uint64_t    serial = 0;     // changes as any of the above does
     };
     bool Current(Line& a_out);   // any thread: false while there's no line to show
+    // Any thread: a conversation is open (MenuTopicManager +0x4C), and a_linePlays whether a line is being spoken, not the choices up
+    // (+0x4E 0), so the game's skip (the pad's A) skips it rather than picking the bottom choice.
+    bool InConversation(bool& a_linePlays);
 
     // The panel's place this frame: sMount in the lagging upright frame at the eyes. a_width and a_height in metres.
     bool Pose(const Frame& a_frame, int a_eyeIndex, float a_width, float a_height, ui::PanelPose& a_out);

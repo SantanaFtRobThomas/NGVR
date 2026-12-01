@@ -174,7 +174,14 @@ namespace ngvr::subtitles
             const bool talking = Conversation(choices);
             now.skip = s.subtitlesSkipPrompt && Skippable(talking, now.alpha > 0, choices);
             if (now.skip) {
-                now.mark = prompts::MarkOfPad("A");
+                if (s.flickSkipsLine) {
+                    // [Input] bFlickSkipsLine: the flick down of the turning stick skips, and no control is the pad's A: its glyph, and DOWN.
+                    now.mark = {};
+                    now.mark.glyph = s.stickRoleAt[1] == 2 || s.stickRoleAt[0] != 2 ? glyphs::Glyph::RS : glyphs::Glyph::LS;
+                    now.mark.word = "DOWN";
+                } else {
+                    now.mark = prompts::MarkOfPad("A");
+                }
                 now.skipLabel = Translated(s.subtitlesSkipLabel);
                 if (now.mark.hidden) now.skip = false;
             }
@@ -295,6 +302,14 @@ namespace ngvr::subtitles
         auto* task = F4SE::GetTaskInterface();
         if (!task) { g_asked = false; return; }
         task->AddUITask([] { Tick(); g_asked = false; });
+    }
+
+    bool InConversation(bool& a_linePlays)
+    {
+        std::uint8_t choices = 1;
+        const bool open = Conversation(choices);
+        a_linePlays = open && choices == 0;
+        return open;
     }
 
     bool Current(Line& a_out)

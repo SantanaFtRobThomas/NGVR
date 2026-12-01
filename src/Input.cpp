@@ -26,6 +26,7 @@
 #include "MenuRef.h"
 #include "OffPrompt.h"
 #include "Prompts.h"
+#include "Subtitles.h"
 #include "Vats.h"
 #include "Holotape.h"
 #include "Workshop.h"
@@ -125,6 +126,22 @@ namespace ngvr
             return 0;
         }
 
+        // [Input] bFlickSkipsLine: a conversation open now, or ended under fConversationGraceSeconds ago; a_linePlays, a line being spoken
+        // (the game's skip skips it) rather than the choices up. Any thread: RouteNow runs on the UI thread for the hints too.
+        bool ConversationHeld(const Settings& s, bool* a_linePlays = nullptr)
+        {
+            if (a_linePlays) *a_linePlays = false;
+            if (!s.flickSkipsLine) return false;
+            bool plays = false;
+            const bool open = subtitles::InConversation(plays);
+            if (a_linePlays) *a_linePlays = plays;
+            static std::atomic<std::int64_t> s_lastOpen{ 0 };
+            const std::int64_t now = std::chrono::steady_clock::now().time_since_epoch().count();
+            if (open) { s_lastOpen = now; return true; }
+            const std::int64_t last = s_lastOpen.load();
+            return last != 0 && std::chrono::duration<float>(std::chrono::steady_clock::duration(now - last)).count() < s.conversationGrace;
+        }
+
         // What each control's route is decided by now (RouteLogic.h), from the settings and the game's state. A press keeping the part it
         // went down with (bPowerArmorExitOffHand, bLeaveHoldKeepsButton) is PadFromFrame's, put on after.
         route::Now RouteNow(const Settings& s)
@@ -187,6 +204,7 @@ namespace ngvr
             n.vatsCrit = vats::CritTakes();
             n.vatsCritHands = s.vatsCritHands;
             n.lockTurnHand = lockpick::Active() ? lockpick::LockHand() : -1;   // [Lockpick] bVR
+            n.conversationNoA = ConversationHeld(s);   // [Input] bFlickSkipsLine
             // [Input] bPowerArmorExitOffHand: in power armor, in play, the off hand's lower face button is Activate, whose hold gets you out.
             n.armorExit = s.powerArmorExitOffHand && actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();
             // [Activate] bEitherHand: in play, the off hand's line has the pick and meets something: its lower button is Activate.
@@ -582,7 +600,11 @@ namespace ngvr
                         }
                         // [Input] sTriggerPadMenus' trigger is a menu's press too: the trigger's own pull stays off the pad, and the
                         // press keeps its button till it's let go.
-                        s_menuPress[i] = routed[i].why == route::Why::MenuLayout || routed[i].why == route::Why::TriggerPad;
+                        // [Input] bFlickSkipsLine's A is too: nothing till it's let go, so a press held as the conversation ends never
+                        // becomes play's Activate (which goes as an action with bSendActions, past the route).
+                        s_menuPress[i] = routed[i].why == route::Why::MenuLayout || routed[i].why == route::Why::TriggerPad || routed[i].why == route::Why::ConversationA;
+                        if (routed[i].why == route::Why::ConversationA && s.logInputEvents)
+                            REX::INFO("input: control {} pressed in a conversation: nothing, the flick down skips ([Input] bFlickSkipsLine)", i);
                         s_menuUse[i] = routed[i];
                         if (c.bit == kTrigger) g_padSqueeze[hand] = routed[i].why == route::Why::TriggerPad;
                         if (routed[i].why == route::Why::TriggerPad)
@@ -1100,6 +1122,28 @@ namespace ngvr
                 if (s_up.down) press(kDpadDown);
                 if (s_side.up) press(kDpadRight);
                 if (s_side.down) press(kDpadLeft);
+            }
+            // [Input] bFlickSkipsLine: in a conversation a flick down is the game's skip, the pad's A, while a line is spoken (with the choices
+            // up it would pick the bottom one: nothing then), and never sTurnStickDown's sneak (the user, 1 December: "make it stick flick
+            // down (suppress crouch enter/leave when in conversation)"). Decided as it goes down; a flick begun in the conversation, or in
+            // fConversationGraceSeconds after it, stays nothing till the stick comes back, and its A stops as the conversation ends.
+            {
+                bool linePlays = false;
+                const bool talk = !paused && ConversationHeld(s, &linePlays);
+                static bool s_lineDownWas = false, s_lineFlick = false, s_lineSkips = false;
+                if (flick.down && !s_lineDownWas) {
+                    s_lineFlick = talk;
+                    s_lineSkips = talk && linePlays;
+                    if (talk) REX::INFO("input: a flick down in a conversation: {} ([Input] bFlickSkipsLine)", s_lineSkips ? "the line skipped (the pad's A)" :
+                        linePlays ? "nothing" : "nothing, no line being spoken");
+                }
+                if (!flick.down) s_lineFlick = s_lineSkips = false;
+                s_lineDownWas = flick.down;
+                if (s_lineFlick) {
+                    bool plays = false;
+                    if (s_lineSkips && subtitles::InConversation(plays)) press(kBtnA);
+                    flick.down = false;
+                }
             }
             // [Input] bFlickScrollsLoot: while the HUD's quick container (the loot list of what's looked at) shows, a flick up or down is the
             // pad's d-pad up or down, which steps its list, instead of sTurnStickUp or sTurnStickDown. The UI thread looks, once a frame.

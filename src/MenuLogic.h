@@ -414,7 +414,8 @@ namespace ngvr::menu
     };
     // The page's other settings, by group, each a [Section] key.
     inline constexpr Named kStickRows[]{ { "Input", "sLeftStick" }, { "Input", "sRightStick" }, { "Input", "bSticksSwap" }, { "Input", "sTurnStickUp" },
-        { "Input", "sTurnStickDown" }, { "Input", "fFlickThreshold" }, { "Input", "sMoveRelativeTo" }, { "Input", "bSmoothTurn" }, { "Input", "iSnapTurnDegrees" } };
+        { "Input", "sTurnStickDown" }, { "Input", "bFlickSkipsLine" }, { "Input", "fFlickThreshold" }, { "Input", "sMoveRelativeTo" }, { "Input", "bSmoothTurn" },
+        { "Input", "iSnapTurnDegrees" } };
     inline constexpr Named kHandRows[]{ { "Activate", "sHand" }, { "Activate", "bHandSwaps" }, { "Pipboy", "iHand" }, { "Pipboy", "bHandSwaps" },
         { "Laser", "iHand" }, { "Laser", "bHandSwaps" }, { "Reload", "sEject" }, { "Reload", "bEjectSwaps" }, { "HandHud", "bHandsSwap" } };
 }

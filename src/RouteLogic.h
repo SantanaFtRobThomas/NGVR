@@ -105,10 +105,11 @@ namespace ngvr::route
         TriggerPad,       // [Input] sTriggerPadMenus: in those menus (a video, the credits) both triggers press the menu's one button
         WorkshopWire,     // [Workshop] bOffTriggerWires: with bTwoModes the off hand's trigger is the pad's Y, the game's Attach Wire
         WorkshopSupply,   // [Workshop] sSupplyLineControl: with bTwoModes an off hand's control is the pad's RB, Supply Line
+        ConversationA,    // [Input] bFlickSkipsLine: in a conversation (and fConversationGraceSeconds after) the pad's A is nobody's: a flick skips
     };
     inline constexpr std::string_view kWhyNames[]{ "its setting", "bTriggerAccepts", "bPipboyYIsPadY", "the quick menu", "bTwoModes", "bOffHandBack",
         "bPowerArmorExitOffHand", "the laser's click", "the mouse mode", "bMenuLayout", "bNudgeBLeaves", "bFireCrit", "bEitherHand", "the lock (bVR)",
-        "bDoneOnRightGrip", "bNoFaceScreen", "bNextOnLeftGrip", "sGripTriggerMenus", "sTriggerPadMenus", "bOffTriggerWires", "sSupplyLineControl" };
+        "bDoneOnRightGrip", "bNoFaceScreen", "bNextOnLeftGrip", "sGripTriggerMenus", "sTriggerPadMenus", "bOffTriggerWires", "sSupplyLineControl", "bFlickSkipsLine" };
 
     // What a press does. pad: the pad button a press sets (Input.cpp's bit): for an action, the pad button the game shows for it; for
     // the laser's click, the trigger whose byte Input.cpp then clears. nominal: the one its setting names. nearHead: [Input] fVatsNearHeadMetres, only for a press begun
@@ -162,6 +163,7 @@ namespace ngvr::route
         bool vatsCrit = false;     // [VATS] bFireCrit: a lower button's press now arms a critical (vats::CritTakes)
         int  vatsCritHands = 2;    // [VATS] sCritHand: whose lower button that is, 1 the on hand's, 2 the off hand's, 3 both
         int  lockTurnHand = -1;    // [Lockpick] bVR with the lockpicking menu up: this hand's trigger turns the lock, -1 none
+        bool conversationNoA = false;   // [Input] bFlickSkipsLine in a conversation, or just after one: no control is the pad's A
         std::array<std::uint32_t, 12> layout{};   // [Input] bMenuLayout: each control's pad button in a menu, by place (PlaceOf); 0 none
         std::uint32_t menuButtons = 0;   // the pad buttons a menu's context on the game's stack has (MenuButtons)
         std::array<int, 12> menuKeys{};  // bMenuLayout in the mouse mode: each place's key, the one the game's keyboard map puts on its
@@ -244,6 +246,10 @@ namespace ngvr::route
             if (k == Kind::Trigger && h == a_n.lockTurnHand) { x.pad = 0; x.via = Via::Ngvr; x.why = Why::LockTurn; }
             // [Looks] bNoFaceScreen: the first screen's A is its FACE only.
             if (a_n.looksNoFace && x.pad == kA) { x.pad = 0; x.via = Via::None; x.why = Why::LooksNoFace; }
+            // [Input] bFlickSkipsLine: the game's skip is the pad's A, and so is its Activate once the conversation ends: a skip pressed
+            // as the last line ended activated the speaker again (the user, 1 December: "A also activates things which made the
+            // conversation restart at V118"). The flick down skips (Input.cpp); the replies are the laser's.
+            if (a_n.conversationNoA && (x.pad == kA || (x.via == Via::Action && x.nominal == kA))) { x.pad = 0; x.via = Via::None; x.why = Why::ConversationA; x.nearHead = false; }
         }
         // bPowerArmorExitOffHand: the off hand's lower button presses what the control set to Activate does (Input.cpp activateSlot), or
         // the pad's A with none.

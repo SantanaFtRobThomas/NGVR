@@ -1466,8 +1466,10 @@ namespace ngvr::menu
             const bool skip = a_line.skip && !a_line.skipLabel.empty();
             const bool image = skip && a_line.mark.glyph != glyphs::Glyph::None && g_glyphs;
             const std::string mark = skip && !image ? (a_line.mark.word.empty() ? std::string(glyphs::Name(a_line.mark.glyph)) : a_line.mark.word) : std::string();
+            // A glyph with a word after it ([Input] bFlickSkipsLine's stick and DOWN).
+            const std::string after = skip && image ? a_line.mark.word : std::string();
             const float glyph = size * 1.1f, gap = size * 0.3f;
-            const float markW = image ? glyph : skip ? measure(under, mark.c_str(), nullptr) : 0;
+            const float markW = image ? glyph + (after.empty() ? 0.0f : gap * 0.5f + measure(under, after.c_str(), nullptr)) : skip ? measure(under, mark.c_str(), nullptr) : 0;
             const float rowW = skip ? markW + gap + measure(under, a_line.skipLabel.c_str(), nullptr) : 0;
             float widest = std::max(rowW, speaker ? measure(under, a_line.speaker.c_str(), nullptr) : 0.0f);
             for (const auto& [a, b] : lines) widest = std::max(widest, measure(size, a, b));
@@ -1493,6 +1495,7 @@ namespace ngvr::menu
                     const float u0 = cx / static_cast<float>(glyphs::kWidth), v0 = cy / static_cast<float>(glyphs::kHeight);
                     const float u1 = u0 + glyphs::kPixels / static_cast<float>(glyphs::kWidth), v1 = v0 + glyphs::kPixels / static_cast<float>(glyphs::kHeight);
                     dl->AddImage(reinterpret_cast<ImTextureID>(g_glyphs), ImVec2(x, y), ImVec2(x + glyph, y + glyph), ImVec2(u0, v0), ImVec2(u1, v1), in(1.0f));
+                    if (!after.empty()) dl->AddText(font, under, ImVec2(x + glyph + gap * 0.5f, y + (glyph - under) / 2), in(1.0f), after.c_str());
                 } else {
                     dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), in(1.0f), mark.c_str());
                 }
