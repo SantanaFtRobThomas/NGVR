@@ -22,6 +22,7 @@ namespace ngvr::dlss
     [[nodiscard]] float FrameShare();                             // the share of each side of the eye this frame draws, before bDynamic's ratio
     [[nodiscard]] std::string_view ModeNow();                     // the mode this frame runs: sMode, or the ladder's UltraPerformance
     [[nodiscard]] std::string_view ModelNow();                    // and its model
+    [[nodiscard]] std::string_view LiveMode();                    // sMode as the frames take it (ModeNow is the rung's)
     // [DLSS] bDynamic's ladder, once a frame: 0 sMode and sPreset, 1 sDynamicLowModel, 2 UltraPerformance with sDynamicUltraModel.
     void SetRung(int a_rung);
     [[nodiscard]] int WholeRung();   // the rung a whole-size guard's frame runs: dlss::WholeRung(the live sMode, the targets' share)

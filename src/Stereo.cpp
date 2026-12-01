@@ -591,10 +591,15 @@ namespace ngvr
             }
             if (a_s.dlssDynamic) {   // the controller's ratio is a share of what sMode and fRenderFraction ask
                 const float asked = std::max(share, 1e-3f);
+                const std::string_view mode = dlss::LiveMode();
                 static float s_asked = 0;
-                const bool newAsk = std::exchange(s_asked, asked) != asked;   // sMode or fRenderFraction changed live
-                const bool wasUltra = g_dynCtl.AtUltra();                     // on the last ask's tuning
-                g_dynCtl.t.floor = std::max(a_s.dlssDynamicMin, dlss::MinDrawnShare() / asked);
+                static std::string_view s_mode;
+                const bool newShare = std::exchange(s_asked, asked) != asked, newMode = std::exchange(s_mode, mode) != mode;
+                const bool newAsk = newShare || newMode;    // sMode or fRenderFraction changed live (Quality to DLAA asks the same share)
+                const bool wasUltra = g_dynCtl.AtUltra();   // on the last ask's tuning
+                // The floor: the mode's own least share as well as DLSS's last report of it, which a new mode's evaluate gives a frame late
+                // and the ultra rung's never (Quality to DLAA there kept Quality's half, and its third).
+                g_dynCtl.t.floor = std::max(a_s.dlssDynamicMin, std::max(dlss::MinDrawnShare(), dlss::SharesOf(mode).lo) / asked);
                 // [DLSS] bDynamicUltra: UltraPerformance's third, a rung under the floor
                 g_dynCtl.t.ultra = a_s.dlssDynamicUltra && asked > 0.34f ? (1.0f / 3.0f) / asked : 0.0f;
                 // [DLSS] fDynamicModelBelow: sDynamicLowModel under it

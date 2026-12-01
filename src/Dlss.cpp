@@ -127,10 +127,13 @@ namespace ngvr::dlss
 
         std::string g_presetNow;   // [Debug] sDlssSwitchTest: the model switched to mid-run; empty = [DLSS] sPreset
         // [DLSS] bDynamic's ladder: rung 0 sMode and sPreset, 1 sDynamicLowModel under fDynamicModelBelow, 2 UltraPerformance's third
-        // (bDynamicUltra). With bDynamicRungViewports each rung's eyes are their own Streamline viewports, eye + 2 x rung, each its own
-        // DLSS, made at its first use and kept, so a switch doesn't make one again. Rung 3: Quality at the targets' whole size, for a
-        // whole-size guard's frames when sMode can't take that size (a live UltraPerformance on larger targets, WholeRung).
-        constexpr int kViewports = 8;
+        // (bDynamicUltra), 3 Quality at the targets' whole size for a whole-size guard's frames when sMode can't take that size (a live
+        // UltraPerformance on larger targets, WholeRung). With bDynamicRungViewports rung 0's eyes are Streamline viewports 0 and 1 and
+        // the other rungs' 2 and 3, each its own DLSS, so a switch between rung 0 and another doesn't make one again; between two others
+        // it does (their options differ). Streamline allows 4 DLSS viewports: a viewport per rung and eye (6 with the ultra rung) had it
+        // warn "Exceeded max number (4) of allowed viewports for DLSS" every frame from the ultra rung's first use, and M's picture came
+        // back streaked after it (lad11, batch-1982).
+        constexpr int kViewports = 4;
         int         g_rung = 0;
         bool        g_resetNext[2]{};   // the eye's next evaluate on a rung whose history is old
         bool        g_madeOnce[kViewports]{};
@@ -164,7 +167,7 @@ namespace ngvr::dlss
             if (g_rung == 1) return s.dlssDynamicLowModel;
             return g_presetNow.empty() ? std::string_view{ g_live.preset } : std::string_view{ g_presetNow };
         }
-        int Viewport(int a_eye) { return a_eye + (GetSettings().dlssDynamicRungViewports ? 2 * g_rung : 0); }
+        int Viewport(int a_eye) { return a_eye + (GetSettings().dlssDynamicRungViewports && g_rung > 0 ? 2 : 0); }
 
         // Asking for the options again each frame is cheap, but Streamline treats a change as a new feature, so ask only on one: a new
         // output size, mode or model on the viewport.
@@ -346,6 +349,7 @@ namespace ngvr::dlss
     float FrameShare() { return g_ready ? g_live.share : 1.0f; }
     std::string_view ModeNow() { return Fixed(RungMode()); }
     std::string_view ModelNow() { return Fixed(RungModel()); }
+    std::string_view LiveMode() { return Fixed(g_live.mode); }
 
     void SetRung(int a_rung)
     {
@@ -358,7 +362,8 @@ namespace ngvr::dlss
         static int s_said = 0;
         if (s_said++ < 200 || s_said % 50 == 0)
             REX::INFO("dlss: rung {} now, was {}: {} model {}{}", a_rung, was, RungMode(), RungModel(),
-                GetSettings().dlssDynamicRungViewports ? std::format(", viewports {} and {}", Viewport(0), Viewport(1)) : std::string(", DLSS made again"));
+                !GetSettings().dlssDynamicRungViewports ? std::string(", DLSS made again")
+                : std::format(", viewports {} and {}{}", Viewport(0), Viewport(1), was > 0 && a_rung > 0 ? ", DLSS made again for it" : ""));
     }
 
     // Not once Evaluate has given up (more than 3 failures): the eyes then go as without DLSS ([Stereo] bDisableTAA), not jittered with nothing

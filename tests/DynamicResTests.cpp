@@ -336,6 +336,13 @@ namespace
         u.NewAsk(wasUltra2);
         u.Fit();
         CHECK(Near(u.ratio, 1.0f / 3.0f) && u.Rung() == 2);
+        // sMode Quality to DLAA live at the ultra rung, the same share asked: DLAA's floor is the whole eye, so no ultra rung, and the whole.
+        const bool wasUltra3 = u.AtUltra();
+        u.t.floor = 1.0f;
+        u.NewAsk(wasUltra3);
+        u.Fit();
+        std::printf("ladder, DLAA asked at the ultra rung: ratio %.2f, rung %d\n", u.ratio, u.Rung());
+        CHECK(wasUltra3 && Near(u.ratio, 1.0f) && u.Rung() == 0);
         // Away from it: a ratio under the new floor goes up to the floor, not down to the third (half the eye drawn: M's rung).
         Controller v;
         v.t = c.t;
