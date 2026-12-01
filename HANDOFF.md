@@ -8448,12 +8448,24 @@ fvui1 `db_0`). The flat game lays that colour see-through over the world (own14'
 
 | Run | INI | What | Result | Measured or inferred |
 |---|---|---|---|---|
-| own0, own10/own15 | the user's | the workshop's tutorial box, off, on | STRUCTURES and the bracket round OK gone; middle 0 0 0 off, 0 6 1 on | measured |
+| own0, own15 | the user's | the workshop's tutorial box, off, on | STRUCTURES and the bracket round OK gone; middle 0 0 0 off (as the flat screen), 0 6 1 on (the box's 0.9 black over its green quad) | measured |
+| own10 | the user's | the same, the earlier build (quads opaque black, not committed) | STRUCTURES gone; middle 0 0 0 | measured |
+| own18, own19 | the user's | `WorkshopMenu` named, so the box draws right after a hooked menu; both named | the flat box region against own0 0.06% over 4%, the panel 0.27% (laser, grass); both named as own15 | measured |
 | own14, own16 | the user's, `MessageBoxMenu:` part added | a script's box, off, on | middle the world through off; 4 57 5 on, FO4VR's colour | measured |
 | own0 against own15, own14 against own16 | the user's | the flat frame | the box region the same (0.13% over 4%); script box differences only in moving grass and trees | measured |
 | own3 against own17 | the repo's (no small panel) | the flat frame and the whole panel | the same as without the hook | measured |
 | none | any | the cost: 4 copies of the layer and 2 blits a frame while a named menu draws | not timed | inferred small |
-| own0, own10 | the user's | the glow the game's last pass gives the box's text | not in its picture (text 14 255 18 on, 21 255 25 off) | measured |
+| own0, own15 | the user's | the glow the game's last pass gives the box's text | not in its picture (text 14 255 18 on, 21 255 25 off) | measured |
+| fvui1 | FO4VR | a script's box looks as NGVR's own16 | middle 4 57 5 in both | measured |
+| none | FO4VR | its workshop tutorial box alone, as NGVR's own15 | never captured in FO4VR | inferred |
+
+The hook's blits (`DrawPremultipliedOver`, `DrawSolid`) run inside the game's menu loop. `blit::Run` saves and restores what it
+sets (targets with depth, viewport, shaders, input layout, topology, pixel shader resources 0-2, sampler 0, constant buffers 0,
+raster, depth and blend state); own18 is the check that a menu drawn after a hooked one is unchanged. The solid fill onto a cleared
+target (colour by its alpha, alpha by one) is premultiplied at any alpha. Corrections: 94a4331's message gives "0 6 1" for own10 as
+well as own15; own10 was the earlier black build (0 0 0). Its log's draw counts included the hook's own blits; 2503a1b counts only the
+menu's (own20: WorkshopMenu 15, MessageBoxMenu 4, as own6). The count moves only while the context's draws are hooked (0 on the repo
+INI). The box's first frame logs 0 draws, the flat game's too: the panel shows its quad alone for that frame. Batches 1963 to 1971.
 
 ### The afternoon's asks and the answers to list 30c (2026-12-01)
 
