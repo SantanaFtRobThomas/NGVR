@@ -9292,19 +9292,32 @@ The same sampler (`perfsample.py`) ran beside both games: CPU per thread from /p
 FO4VR ran at 90 Hz (measured interval), so both games had the same 11.1 ms budget.
 
 "Matched" NGVR had:
-- FO4VR's eye size, 2362x2574 (measured from FO4VR's own frames: 0.9 of SteamVR's 2624x2860);
+- FO4VR's eye size, 2362x2574. That's measured from FO4VR's own frames. The 0.9 of SteamVR's 2624x2860 is vrperfkit's
+  `renderScale`, through its `GetRecommendedRenderTargetSize` hook (its log, today). Its CAS and foveation don't run under DXVK.
 - no DLSS, AO on, no foveation;
 - FO4VR's 16 prefs values for shadows, LOD, decals and wetness.
 
-It differs from FO4VR in three ways. NGVR has no TAA (`bDisableTAA=1`). FO4VR has TAA plus its mod stack (about 70 plugins,
-FRIK, ROCK, PAPER, VRReload). "As played" NGVR is the user's INI: dynamic DLSS, scale 0.95, AO off, foveation on.
+What still differs, all of it costing FO4VR only:
+- FO4VR runs TAA; NGVR has none (`bDisableTAA=1`).
+- FO4VR runs its mod stack: about 70 plugins, plus FRIK, ROCK, PAPER and VRReload.
+- FO4VR pays SteamVR's compositor (0.6 ms GPU) with the dashboard open.
 
-| Place | FO4VR fps | NGVR matched fps | NGVR as played fps | NGVR GPU ms, matched | GPU energy a frame, FO4VR / NGVR matched | |
-|---|---|---|---|---|---|---|
-| Sanctuary | 86.6 | 90.0 | 89.8 | 9.47 | 1752 / 1607 mJ (-8%) | fps, GPU ms measured; energy inferred |
-| Diamond City | 78.5 (78.6 repeat) | 87.4 | 89.1 | 10.05 | 1973 / 1710 mJ (-13%) | same |
-| Boston Common | 87.2 | 90.0 | 88.8 | 8.36 | 1717 / 1430 mJ (-17%) | same |
-| Vault 81 | 90.0 | 90.0 | 89.9 | 8.78 | 1847 / 1607 mJ (-13%) | same |
+The eye height isn't matched either: FO4VR's Vault 81 stills are mostly ceiling. "As played" NGVR is the user's INI (dynamic DLSS,
+scale 0.95, AO off, foveation on) with the flat game's own prefs. No run isolates those 16 prefs keys under as-played.
+
+| Place | FO4VR fps | NGVR matched fps | NGVR as played fps (one round) | GPU ms: NGVR matched / FO4VR | |
+|---|---|---|---|---|---|
+| Sanctuary | 86.6 (one run) | 90.0 | 89.8 | 9.47 / 9.9 | fps and NGVR's GPU measured; FO4VR's GPU inferred |
+| Diamond City | 78.5 (78.6 repeat) | 87.4 | 89.1 | 10.05 / 11.3 | same |
+| Boston Common | 87.2 (79.6 at one view that held 90 in run 1) | 90.0 | 88.8 | 8.36 / 9.1-9.6 | same |
+| Vault 81 | 90.0 | 90.0 | 89.9 | 8.78 / 10.6 | same |
+
+FO4VR's GPU column comes from power. Energy a frame (watts × frame time) was fitted against NGVR's own GPU timer over 36 NGVR
+windows: 38.8 W × frame + 126 mJ a GPU ms, residual 0.54 ms (largest 1.09). SteamVR's 0.6 ms compositor was then taken off.
+Only Diamond City's deficit is firm: each window repeats within 0.4 fps. So the matched result is that NGVR is level with
+FO4VR or ahead. These runs can't separate NGVR's own speed from the costs FO4VR alone pays, listed above.
+
+At the user's 72 Hz (13.9 ms) every FO4VR place mean fits. The heavy Diamond City view is just over, at 14.1 ms.
 
 - The heaviest view is the same scene in both games: Diamond City's stairs looking over the field (FO4VR yaw 270, NGVR yaw
   0). FO4VR managed 70.8 fps (70.9 in its repeat) and NGVR 79.7-80.0, with 11.75 ms of GPU (measured).
@@ -9335,25 +9348,29 @@ CPU, ms a frame from /proc. NGVR's main thread spins in the fake headset's pacin
 - NGVR's main thread does more of the frame itself. At the heavy Diamond City view it reaches 8.0 ms (the game's thread, sleep
   run), and its frame there is CPU and GPU in series (busy 9.5 ms, GPU 11.75 ms, frame 12.5 ms).
 - FO4VR spreads the frame over more threads: main about 3 ms, a second thread 1.3-4.6 ms, which follows its scene-to-submit time.
-  It uses about twice the CPU in all.
+  In all it uses 1.7 to 2.4 times NGVR's CPU, its mod stack's threads included.
 
-fo4-vr-plus's performance work (its memory `fo4vr-performance`) was measurement, with nothing left changed in the game.
+fo4-vr-plus's performance work was measurement, with nothing left changed in the game. Read for this: its memory folder, WISHLIST,
+`launch_fo4vr.sh`'s environment (no DXVK settings), FO4VR's INIs (base, baked and live differ only in MO2 paths and
+`bPrecipitationOcclusion`), and `vrperfkit.yml` and its log. Its F4SE plugins' INIs weren't read. The one active setting is
+vrperfkit's 0.9 render scale.
 
 | fo4-vr-plus finding | In NGVR |
 |---|---|
 | The open SteamVR dashboard costs 3-13 fps | Applies to NGVR in the headset too: close it |
-| Render scale (0.6 to 0.85 tested; FO4VR renders 0.9) | `fRenderScale` plus dynamic DLSS |
+| Render scale: vrperfkit's 0.9 is active (0.6 to 0.85 tested) | `fRenderScale` plus dynamic DLSS; the matched runs used the same 0.9 |
 | Shadow distance 1200 (+3.7 fps) and shadow map 1024 (+1.9) were the only settings past the noise | Prefs are the user's. Flat has 3000 and 2048 against FO4VR's 2000 and 2048 |
 | FRIK, ROCK, PAPER and VRReload cost 1.3-1.6 ms a frame at the base | NGVR's own hands, grabs and reload are inside the CPU figures above |
-| vrperfkit's CAS and foveation do nothing under DXVK | `fSharpen`, and `bFoveatedShading` through NGVR's DXVK |
+| vrperfkit's CAS and foveation don't run under DXVK | `fSharpen`, and `bFoveatedShading` through NGVR's DXVK |
 | HighFPSPhysicsFix | `bUntieSpeedFromFPS` |
 | Buffout 4 VR | Addictol tested here: slower (see "Things tried that gave nothing") |
 
 Validity:
 - FO4VR run 1 (`pvr1`) lost Sanctuary to the save's scripted move to Vault 111, and two Boston Common windows to a load.
 - Run 2 (`pvr2`) has all 16 windows at NGVR's spots, with no load, fader, message box or SPECIAL menu inside, and no black still.
-- FO4VR's prefs were unchanged after the runs. Its two autosaves were moved to `runs/pvr1` and `runs/pvr2`. ALVR's session.json
-  was restored.
+- FO4VR's prefs were unchanged after the runs. One of the day's launches rewrote `Fallout4Custom.ini`'s window `iLocation` (11:31).
+  The game wrote two autosaves (the scripted Vault 111 move), and `setini bSaveOn*` didn't stop the second. Both were moved to
+  `runs/pvr1` and `runs/pvr2`. ALVR's session.json was restored.
 
 ### No z-prepass (`[Stereo] bZPrePass`, `ShaderPatch.cpp`)
 
