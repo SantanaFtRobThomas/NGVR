@@ -8424,6 +8424,37 @@ Diamond City's upper stands 17.78/17.87 against 17.63. The render thread's eyes 
 after the submit grows 1.1 to 1.2 ms (its G-buffer unfoveated, and the copies), so it only breaks even where the render thread is
 the limit. To win it needs about 1 ms less GPU: foveating its double-width G-buffer, fewer copies (inferred).
 
+### A box on the small panel by its own picture (`[UI] sOwnImageMenus`, 94a4331, 2026-12-01)
+
+The user, 1 December: "in NGVR the workshop tutorial I can still see a tiny bit of the main workshop UI behind it, like it's been
+cropped. Why does F4VR not suffer from that?" The small panel (`sSmallPanelMenus`) cuts a rectangle from the one image all menus
+share, so the workshop's row and brackets showed round the box and through its middle. FO4VR draws a box into a picture of its own.
+That option was never tried before: the "route 2" set aside on 14 November was a second movie for each HUD piece.
+
+**What doesn't tell the menus apart.** PreDisplay and PostDisplay (vtable 5, 6): the game calls them once for all menus round the
+whole UI pass (own1, own4), not round each menu's draw. `bMenuTurns`' turns: the workshop's and the box's movies draw in one turn
+(own1, own2: STRUCTURES still behind OK).
+
+**The draw.** 2284760 (0x141a81f20) walks the menu stack and, for each menu that draws into the menus' layer, calls 2287380
+(0x141b19a20: the menu's movie's display handle to the Scaleform renderer) at +0x105. `bTraceUiBinds` with `bTraceMenuDisplay` logs
+each such draw (own6: WorkshopMenu 15 draws, MessageBoxMenu 4, ButtonBarMenu 0). The hook sets the layer aside and clears it before a
+named menu's draw, keeps what it drew as its picture, and puts the layer back with the picture over it (`DrawPremultipliedOver`).
+
+**The middle.** A menu's background quads (GameMenuBase's `cachedBackgroundFXInfos`, fractions of its movie's viewport) are drawn
+before any movie and made what they look like by the game's last pass over the menus' quads, after every movie: none of that is in
+the layer as the box draws (own9: the tutorial box's own black at 0.9 alpha, nothing under it). Its picture gets the quads in their own
+colour under it, which is how FO4VR shows a script's box (quad colour 0.016 0.22 0.018, alpha 1, logged in own8; FO4VR's middle 4 57 5,
+fvui1 `db_0`). The flat game lays that colour see-through over the world (own14's flat frame).
+
+| Run | INI | What | Result | Measured or inferred |
+|---|---|---|---|---|
+| own0, own10/own15 | the user's | the workshop's tutorial box, off, on | STRUCTURES and the bracket round OK gone; middle 0 0 0 off, 0 6 1 on | measured |
+| own14, own16 | the user's, `MessageBoxMenu:` part added | a script's box, off, on | middle the world through off; 4 57 5 on, FO4VR's colour | measured |
+| own0 against own15, own14 against own16 | the user's | the flat frame | the box region the same (0.13% over 4%); script box differences only in moving grass and trees | measured |
+| own3 against own17 | the repo's (no small panel) | the flat frame and the whole panel | the same as without the hook | measured |
+| none | any | the cost: 4 copies of the layer and 2 blits a frame while a named menu draws | not timed | inferred small |
+| own0, own10 | the user's | the glow the game's last pass gives the box's text | not in its picture (text 14 255 18 on, 21 255 25 off) | measured |
+
 ### The afternoon's asks and the answers to list 30c (2026-12-01)
 
 The user's asks of 1 December afternoon (shadows at 2000, menus and HUD messages as FO4VR has them, item 17's grating, the
