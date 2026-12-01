@@ -8424,7 +8424,7 @@ Diamond City's upper stands 17.78/17.87 against 17.63. The render thread's eyes 
 after the submit grows 1.1 to 1.2 ms (its G-buffer unfoveated, and the copies), so it only breaks even where the render thread is
 the limit. To win it needs about 1 ms less GPU: foveating its double-width G-buffer, fewer copies (inferred).
 
-### DLSS live, the dynamic ladder, and supersampling (5cf165f, 5789044, 9ac91ef, 28a436c, 2026-12-01 evening, the user's three asks)
+### DLSS live, the dynamic ladder, and supersampling (5cf165f, 5789044, 9ac91ef, 28a436c, a933c39, 2026-12-01 evening, the user's three asks)
 
 The asks (verbatim): "1. Dynamic DLSS, that is to say, if the game hits the lower bound and STILL can't keep up, then drop down a DLSS
 level. Firstly, once render scale drops below 2/3, then switch to M, then if it his 0.5 and STILL can't keep up, switch to
@@ -8448,7 +8448,7 @@ target at the eye times the fraction when the renderer makes them. Now:
 - The whole-size guards (sDynamicWholeMenus, bDynamicWholeWithScope, bBorrowRightEye) apply to any frame drawing a corner, and the game's
   own ratio step is skipped whenever DLSS runs (the keep-ratio hook installs with DLSS on).
 - A live UltraPerformance on larger targets takes a third only, so a guard's whole-size frame would have told DLSS the top left third
-  of a whole frame (Evaluate's clamp, no error; read from the code, not reproduced). Such frames run Quality on a rung of their own (3, viewports 6 and 7, `dlss::WholeRung`);
+  of a whole frame (Evaluate's clamp, no error; read from the code, not reproduced). Such frames run Quality on a rung of their own (3, `dlss::WholeRung`; viewports 6 and 7 until a933c39, now 2 and 3);
   targets under half the eye (UltraPerformance's start with fRenderFractionMax under 0.5) have no mode for their whole size, so the
   corner stays with a WARN. bdg1 (batch-1978, the user's INI with bBorrowRightEye=1): UltraPerformance live ran rung 3 Quality at 0.67,
   Performance at 0.5 rung 0 at 0.67, both framed right, no DLSS errors. Run with the borrowing guard only; the scope and menu guards
@@ -8480,7 +8480,8 @@ thus far, re-allocating internal resources" when the input grows, and keeps the 
 
 **Item 1: the ladder** (`[DLSS] fDynamicModelBelow` 0.667, `sDynamicLowModel` M, `bDynamicUltra` 1, `sDynamicUltraModel` Default,
 `bDynamicRungViewports` 1; `DynamicResLogic.h` Rung/Ultra/crossed, `dlss::SetRung`). Rung 0 sPreset, 1 the low model under the share,
-2 UltraPerformance's third under the floor. Each rung its own Streamline viewport per eye (eye + 2 x rung), made at first use:
+2 UltraPerformance's third under the floor. Each rung its own Streamline viewport per eye (eye + 2 x rung) until a933c39, made at
+first use (now rung 0 on 0 and 1, the rest on 2 and 3: see below):
 - lad1/lad2 (batch-1974, 2624x2860 eye, paced 90 Hz): the step to M at 0.65 took frames from 13.7 to 18.0 ms, the descent undid it,
   and it went 0.70 to 0.65 and back every 15 s. Fixed: a step into a lower rung starts the descent again from there (lad3).
 - lad3 (batch-1976): K 1.0 down to 0.70, M 0.65 to 0.5 (17.1 ms), UltraPerformance (11.1 ms, 5 of 90 late). It tried M at 0.5
@@ -8507,6 +8508,18 @@ thus far, re-allocating internal resources" when the input grows, and keeps the 
   it to the new ask's third. lad8 (batch-1981, at the ultra rung, fRenderFraction 1 to 0.67 at 45 s): 0.22 of the eye drawn, DLSS told
   a third, the picture a smaller corner with stale picture tiled beside it. `Controller::NewAsk` and `Fit`: lad9 framed right before,
   at 0.67 and back at 1. The stills also show what UltraPerformance does to the walkway's grating at a third (rough).
+- A live sMode under bDynamic (a933c39). Quality at 1 to DLAA asks the same share, so it wasn't a new ask, and the floor came from DLSS's
+  last report only, which the ultra rung never updates: lad10 (batch-1982) kept UltraPerformance's third for the 30 s DLAA was set. A
+  mode change is now a new ask, and the floor is the larger of the report and the live mode's own least share. lad11: DLAA went to
+  rung 0 at the whole eye; Quality again went back down the ladder.
+- Streamline allows four DLSS viewports. Eye + 2 x rung made six with the ultra rung, and Streamline warned "Exceeded max number (4) of
+  allowed viewports for DLSS" every frame from viewport 4's first use (lad3 to lad15: 7,598 to 22,566 a run). Now (a933c39) rung 0 is
+  on 0 and 1 and every other rung on 2 and 3, so K to M or UltraPerformance costs no creation, M to UltraPerformance makes theirs again
+  (one frame of 70 to 140 ms, as `bDynamicRungViewports=0` measured). lad16 (batch-1985): no warnings.
+- OPEN: lad11's one still 48 ms after its switch into M had both eyes streaked with coloured horizontal lines over the picture (lad11
+  flip08). Not reproduced: lad12 (UltraPerformance to M after 78 s), lad13 (lad11's DLAA interlude, the switch forced by
+  fDynamicModelBelow=0.99 at 80 s), lad15 (the same, consecutive frames from the switch, six viewports) and lad16 (four) were all clean.
+  Whether the six viewports caused it is unknown; play-test 65 asks the user to watch for it.
 - A switch with one DLSS made again: a 48 ms frame (lad2: two 18.5 ms creations). With a DLSS per rung: none after the first use
   (M's first 19.7 + 18.0 ms). Memory per DLSS at 2624x2860, both eyes: K ~0.5 GB, M ~1.2 GB, UltraPerformance ~0.8 GB (measured,
   DXGI's local usage before and after each first evaluate); `bDynamicRungViewports=0` keeps one at a 48 ms frame per switch.
