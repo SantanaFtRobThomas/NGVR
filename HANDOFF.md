@@ -6149,8 +6149,9 @@ What it does:
 
 The census at Diamond City (sqc1, sqc2): about 69,000 calls a frame on the render thread and none on other threads outside loading
 screens. 8,400 DISCARD maps a frame of 1.2 KB on average, 390 ring maps, and about 93% of the calls in stretches of 1,024 or more
-between drains. The picture: stage 2 and 3 stills at the rig's eye against off (sqq3 and sqh3 against sqo2) differ by 1.6 to 2.1 a
-pixel on average, 0.3 to 0.7% of pixels by more than 24, mostly at the smoke, the moving people and foliage edges.
+between drains. The picture: stage 2 and 3 stills at the rig's eye against off (sqq4 and sqh4, as committed, against sqo2) differ by
+1.4 to 1.9 a pixel on average, 0.4 to 0.5% of pixels by more than 24, mostly at the smoke, the moving people and foliage edges. Two
+runs of the same stage differ as much (sqq3 against sqq4, sqh3 against sqh4: 1.6 to 2.1, 0.3 to 0.8%).
 
 Diamond City, today's user INI, paced at 120 Hz, means of the last three 600-frame windows:
 
@@ -6158,9 +6159,14 @@ Diamond City, today's user INI, paced at 120 Hz, means of the last three 600-fra
 |---|---|---|---|---|
 | batch-1991 sqt0a/b, sqt3a/b, eye 1312x1430 so the processor holds the frame | 8 cores | 8.57, 8.56 | 8.96, 8.99 | measured |
 | batch-1995 squ0a, squ3a, after the cache-line fix below | 8 cores | 8.52 | 8.92 | measured |
-| batch-1995 sq40a/b, sq43a/b, `pin4.sh` (CPUs 0-3 and 8-11) | 4 cores, 8 threads | 8.68, 8.68 | 9.11, 9.04 | measured |
-| sqo2 against sqh3, the rig's eye 2624x2860, the GPU holds the frame | 8 cores | 13.48 to 13.53 | 13.95, 13.97 | measured |
+| batch-1995 sq40a/b, sq43a/b, `pin4.sh` (CPUs 0-3 and 8-11 of the same 5800X3D, its cache unchanged) | 4 cores, 8 threads | 8.68, 8.68 | 9.11, 9.04 | measured |
+| batch-1997 sqv0, sqv3, the code as committed (0afbb3b) | 8 cores | 8.51 | 8.90 | measured |
+| sqo2 against sqh4 (as committed), the rig's eye 2624x2860, the GPU holds the frame | 8 cores | 13.48 to 13.53 | 13.89, 13.89 | measured |
 | The game's CPU from 25 to 45 s (`cpuwin.sh`) | 8 cores | 3.60 to 3.64 cores | 4.30 to 4.44 cores | measured |
+
+The stage 3 runs of batch-1991 and 1995 had Blit's draw as one queued job (below), which isn't in 0afbb3b; batch-1997 is the code as
+committed. sqh4's drains (0.72 ms a frame) are mostly the fake headset's pacing, 2,700 `GetData` a frame, which the headset doesn't
+make. No headset run was made.
 
 Where the render thread's time went, from the sampled runs (sqs0 off, sqs3 stage 3, small eye) and stage 3's timing log (squ3a):
 - On the frame's path, DXVK's d3d11.dll fell from 38-41% to 11% and NGVR.dll rose from 2-3% to 36-37% (measured).
@@ -6169,6 +6175,8 @@ Where the render thread's time went, from the sampled runs (sqs0 off, sqs3 stage
   carries part of a counter read, so these are a little high).
 - The god-ray library (`GFSDK_GodraysLib`) saves the whole pipeline state with getters twice a frame. NGVR's thread is then about
   440 KB behind, and the render thread makes those calls itself: 0.34 ms a frame (measured).
+- The same calls queued at stage 2, where the render thread makes them itself, cost 1.14 ms a frame (sqq4: plain 12 ns, arrays 21,
+  unmaps 16) against stage 3's 1.59 (sqh4: 18, 28, 27). The difference is the queue's memory moving between the two cores (inferred).
 - DXVK's D3D11 front end is itself a recorder for its `dxvk-cs` thread, and its work on a call is about what queueing the call costs
   here. That's why it doesn't pay (inferred from the above).
 
@@ -6180,7 +6188,8 @@ Tried after the first timing, no gain:
 
 What's left, not built: answering getters from a copy of the state kept on the render thread would remove the god-ray replay (0.34 ms)
 but adds work to every set call. Cheaper holding could take part of the 0.74 ms. Both together would bring stage 3 near 8.2 ms against
-off's 8.52: about 4%, short of the 10% asked for (inferred).
+off's 8.52: about 4%, short of the 10% asked for (inferred). Even with holding free, which it can't be, and no replay, the bound is
+8.92 - 0.74 - 0.34 = 7.84 ms, 8%.
 
 Bugs fixed on the way: `MapCopyRec`'s own `size` field hid the record header's, so the queue walked off its records (sqq2 crashed at
 the menu). The ring table filled at 16. DXVK calls its own vtable under the lock (`OMGetRenderTargets` is its
