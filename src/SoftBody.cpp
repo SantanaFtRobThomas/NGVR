@@ -1470,6 +1470,30 @@ namespace ngvr::softbody
         return true;
     }
 
+    bool AnimatedBones(RE::Actor* a_actor, std::span<const std::string> a_bones, std::vector<m::Vec3>& a_at, std::vector<std::uint8_t>& a_known, float a_newerThan)
+    {
+        a_at.assign(a_bones.size(), m::Vec3{});
+        a_known.assign(a_bones.size(), 0);
+        if (!a_actor || !g_installed || a_bones.empty()) return false;
+        auto* const root = a_actor->Get3D();
+        if (!root) return false;
+        const auto frame = hands::ToXform(root->world);
+        std::scoped_lock lock(g_mutex);
+        const auto r = std::find_if(g_reactions.begin(), g_reactions.end(), [&](const Reaction& a_r) { return a_r.form == a_actor->GetFormID(); });
+        if (r == g_reactions.end() || r->animatedAt < 0 || Now() - r->animatedAt > a_newerThan) return false;
+        const auto k = std::find_if(g_animSkeletons.begin(), g_animSkeletons.end(), [&](const AnimSkeleton& a_k) { return a_k.skeleton == r->animSkeleton; });
+        if (k == g_animSkeletons.end()) return false;
+        for (std::size_t i = 0; i < a_bones.size(); ++i) {
+            const auto it = std::find(k->names.begin(), k->names.end(), a_bones[i]);
+            const auto n = static_cast<std::size_t>(it - k->names.begin());
+            if (it == k->names.end() || n >= r->animated.size()) continue;
+            const Qs& q = r->animated[n];
+            a_at[i] = m::Add(frame.t, m::Mul(frame.r, m::Scale({ q.t[0], q.t[1], q.t[2] }, frame.s)));
+            a_known[i] = 1;
+        }
+        return true;
+    }
+
     bool IsTripBone(std::string_view a_bone)
     {
         const auto names = TripBones();

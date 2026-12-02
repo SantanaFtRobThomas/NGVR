@@ -6,7 +6,8 @@
 
 namespace ngvr::heldwalk
 {
-    // Each frame a hand holds a part of a living, standing a_actor, on the game's update thread: the palm, game units.
+    // Each frame a hand holds a part of a living, standing a_actor, on the game's update thread: the palm, game units. With bHeldWalks
+    // off and [Grab] bLog on, it's only watched.
     void Held(RE::Actor* a_actor, int a_side, const math::Vec3& a_palm);
 
     // Whether the held walk is walking a_actor now: its planner taken and pulled past fHeldWalkStartUnits. [Grab] bStretchLetGo

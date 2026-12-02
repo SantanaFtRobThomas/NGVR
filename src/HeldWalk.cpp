@@ -6,17 +6,27 @@
 // Where PLANCK fits the held ragdoll to its animation (a Kabsch fit), here it's the hand against where it took hold: the palm's place
 // from the actor's root, in the actor's own turn, kept at the take. Pulled past fHeldWalkStartUnits from there (two hands
 // fHeldWalkStartUnitsTwoHanded) they walk, the pull times fHeldWalkInfluence a second, till it's under fHeldWalkStopUnits; under
-// fHeldWalkLeastUnitsPerSecond they stand. They keep their facing. Let go, the planner is cleared and their package evaluated again
-// (Papyrus's Actor.EvaluatePackage), as PLANCK does.
+// fHeldWalkLeastUnitsPerSecond they stand. They keep their facing, and standing they're sent the way they face. Let go, the planner is
+// cleared and their package evaluated again (Papyrus's Actor.EvaluatePackage), as PLANCK does.
+//
+// [Grab] bLog: what drives a held one is logged as it changes (the controller's movement type, the planner's flag, the graph's
+// bAnimationDriven), its animation graph's events, its travel against where it's sent and its facing, and PLANCK's whole-body fit beside
+// the pull. With bHeldWalks off it's only watched: logged, its planner never taken.
 #include "HeldWalk.h"
 #include "CallSite.h"
 #include "Config.h"
 #include "GrabLogic.h"
+#include "PlanckLogic.h"
+#include "SoftBody.h"
 
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <format>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace ngvr::heldwalk
 {
@@ -36,8 +46,65 @@ namespace ngvr::heldwalk
             int                 said = 0;
             std::array<float, 4> speeds{};         // its forward stand, walk, run and sprint, read at the take
             bool                speedsRead = false;
+            // [Grab] bLog: what its controller and graph say, logged when it changes; its root and the time at the last line; the
+            // parts its ragdoll has bodies for, found once, for the whole-body fit logged beside the pull.
+            std::string                             drive;
+            m::Vec3                                 lastRoot{};
+            double                                  lastAt = -1;
+            bool                                    fitFound = false;
+            std::vector<std::string>                fitBones;
+            std::vector<RE::NiPointer<RE::NiAVObject>> fitNodes;
         };
         std::unordered_map<std::uint32_t, Walker> g_walkers;   // the game's update thread only
+
+        // [Grab] bLog: the held actors' animation graph events, logged as they come (on the animation's threads). Their sink is the
+        // reference's BSTEventSink<BSAnimationGraphEvent> at +0x38, slot 1, ProcessEvent, as AimBlock's for the player; every Character
+        // shares its vtable, so the held ones are picked out by form id.
+        using GraphEvent_t = std::uint32_t(void*, const RE::BSAnimationGraphEvent&, void*);
+        GraphEvent_t*                             g_graphEventOld = nullptr;
+        std::array<std::atomic<std::uint32_t>, 4> g_graphWatched{};
+        std::atomic<int>                          g_graphLogged{ 0 };
+
+        std::uint32_t HookedGraphEvent(void* a_this, const RE::BSAnimationGraphEvent& a_event, void* a_source)
+        {
+            const auto* const ref = reinterpret_cast<const RE::TESObjectREFR*>(reinterpret_cast<const std::byte*>(a_this) - 0x38);
+            const auto form = ref->GetFormID();
+            for (const auto& w : g_graphWatched)
+                if (form != 0 && w.load(std::memory_order_relaxed) == form && g_graphLogged.fetch_add(1) < 2000) {
+                    REX::INFO("held walk: {:08X}'s graph event '{}' ('{}')", form, a_event.tag.c_str(), a_event.payload.c_str());
+                    break;
+                }
+            return g_graphEventOld(a_this, a_event, a_source);
+        }
+
+        void Unwatch(std::uint32_t a_form)
+        {
+            for (auto& w : g_graphWatched) {
+                std::uint32_t expected = a_form;
+                w.compare_exchange_strong(expected, 0);
+            }
+        }
+
+        void Watch(RE::Actor* a_actor)
+        {
+            const auto form = a_actor->GetFormID();
+            if (!g_graphEventOld && a_actor != RE::PlayerCharacter::GetSingleton()) {
+                auto** const vtable = *reinterpret_cast<void***>(reinterpret_cast<std::uintptr_t>(a_actor) + 0x38);
+                std::uint32_t old = 0;
+                if (REX::W32::VirtualProtect(&vtable[1], sizeof(void*), 0x04, &old)) {
+                    g_graphEventOld = reinterpret_cast<GraphEvent_t*>(vtable[1]);
+                    vtable[1] = reinterpret_cast<void*>(&HookedGraphEvent);
+                    REX::W32::VirtualProtect(&vtable[1], sizeof(void*), old, &old);
+                    REX::INFO("held walk: NPCs' graph events hooked ([Grab] bLog)");
+                }
+            }
+            for (const auto& w : g_graphWatched)
+                if (w.load() == form) return;
+            for (auto& w : g_graphWatched) {
+                std::uint32_t expected = 0;
+                if (w.compare_exchange_strong(expected, form)) return;
+            }
+        }
 
         // The controller's planner interface, if it's the one read in 1.11.240: MovementControllerNPC's vtable (1428146) at +0, the
         // planner's (1321193) at +0x140.
@@ -89,6 +156,82 @@ namespace ngvr::heldwalk
             return table[a_slot](a_iface);
         }
 
+        double Seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+        // [Grab] bLog: what drives it now. The controller's movement type (+0x198) and pending request (+0x19c); the planner's own flag,
+        // the byte SetPlannerDirectControl sets and ClearPlannerDirectControl clears (its interface's +0x63, 0x140dc9a40 and 0x140dc9be0,
+        // read in 1.11.240); the motion interface's slots 4 and 5 (motion-driven, animation-driven); and the behaviour graph's
+        // bAnimationDriven and bAllowRotation, which PLANCK's ShouldDoMotionDriven reads (-1: not found).
+        std::string DriveOf(RE::Actor* a_actor)
+        {
+            auto* const controller = a_actor->movementController.get();
+            if (!controller) return "no movement controller";
+            const auto* const at = reinterpret_cast<const std::byte*>(controller);
+            const auto type = *reinterpret_cast<const std::uint32_t*>(at + 0x198), request = *reinterpret_cast<const std::uint32_t*>(at + 0x19c);
+            const int direct = PlannerOf(a_actor) ? static_cast<int>(*reinterpret_cast<const std::uint8_t*>(at + 0x1A3)) : -1;
+            int motion = -1, animation = -1;
+            if (void* const iface = MotionOf(a_actor)) {
+                motion = MotionSlot(iface, 4);
+                animation = MotionSlot(iface, 5);
+            }
+            const auto* const holder = static_cast<const RE::IAnimationGraphManagerHolder*>(a_actor);
+            bool b = false;
+            const int graphAnimation = holder->GetGraphVariableImplBool(RE::BSFixedString("bAnimationDriven"), b) ? b : -1;
+            b = false;
+            const int graphRotation = holder->GetGraphVariableImplBool(RE::BSFixedString("bAllowRotation"), b) ? b : -1;
+            return std::format("movement type {}, request {}, planner flag {}, motion-driven {}, animation-driven {}; graph bAnimationDriven {}, bAllowRotation {}",
+                type, request, direct, motion, animation, graphAnimation, graphRotation);
+        }
+
+        // [Grab] bLog: the parts of its 3D with a ragdoll body (a bhkNPCollisionObject), as PLANCK fits each of the ragdoll's bodies.
+        void FindFitBones(RE::NiAVObject* a_object, int a_depth, Walker& a_w)
+        {
+            if (!a_object) return;
+            if (auto* const own = a_object->collisionObject.get(); own && netimmerse_cast<RE::bhkNPCollisionObject*>(own) && !a_object->name.empty()) {
+                a_w.fitBones.emplace_back(a_object->name.c_str());
+                a_w.fitNodes.emplace_back(a_object);
+            }
+            if (a_depth <= 0) return;
+            if (auto* const node = a_object->IsNode())
+                for (auto& child : node->children) FindFitBones(child.get(), a_depth - 1, a_w);
+        }
+
+        // [Grab] bLog: PLANCK's whole-body fit (SolvePlanarYaw) of where the ragdoll's parts are against where the animation has them,
+        // both from the root: its move in the plane and its turn. False if the animation's pose isn't known.
+        bool BodyFit(RE::Actor* a_actor, Walker& a_w, const m::Vec3& a_root, planck::PlanarFit& a_fit, int& a_parts)
+        {
+            if (!a_w.fitFound) {
+                a_w.fitFound = true;
+                FindFitBones(a_actor->Get3D(), 64, a_w);
+            }
+            std::vector<m::Vec3> animated;
+            std::vector<std::uint8_t> known;
+            if (!softbody::AnimatedBones(a_actor, a_w.fitBones, animated, known)) return false;
+            std::vector<planck::Vec> rest, phys;
+            for (std::size_t i = 0; i < a_w.fitBones.size(); ++i) {
+                if (!known[i] || !a_w.fitNodes[i]) continue;
+                const auto& t = a_w.fitNodes[i]->world.translate;
+                rest.push_back({ animated[i].x - a_root.x, animated[i].y - a_root.y, animated[i].z - a_root.z });
+                phys.push_back({ t.x - a_root.x, t.y - a_root.y, t.z - a_root.z });
+            }
+            a_parts = static_cast<int>(rest.size());
+            const std::vector<float> weights(rest.size(), 1.0f);
+            a_fit = planck::SolvePlanarYaw(rest, phys, weights);
+            return a_fit.fitted;
+        }
+
+        // [Grab] bLog, at the take: its walk speed each way (left, right, forward, back). One that can't sidestep has none to the sides:
+        // NGVR's stand-in for PLANCK's IMovementState_CanStrafe, whose Fallout 4 address isn't known.
+        std::string WalkSpeedsOf(RE::Actor* a_actor)
+        {
+            RE::Movement::MaxSpeeds speeds{};
+            if (!static_cast<const RE::ActorState*>(a_actor)->DoGetCurrentMaxSpeeds(speeds)) return "not given";
+            const auto walk = [&](RE::Movement::SPEED_DIRECTION a_d) { return speeds.speeds[static_cast<int>(a_d)][1]; };
+            const float left = walk(RE::Movement::SPEED_DIRECTION::kLeft), right = walk(RE::Movement::SPEED_DIRECTION::kRight);
+            return std::format("left {:.0f}, right {:.0f}, forward {:.0f}, back {:.0f} units a second: {}", left, right, walk(RE::Movement::SPEED_DIRECTION::kForward),
+                walk(RE::Movement::SPEED_DIRECTION::kBack), left > 0 && right > 0 ? "it can sidestep" : "it can't sidestep");
+        }
+
         // Papyrus's Actor.EvaluatePackage (2251587): (vm, stack, self, reset AI), its body 2229805 unless self is deleted or disabled.
         void EvaluatePackage(RE::Actor* a_actor)
         {
@@ -125,9 +268,12 @@ namespace ngvr::heldwalk
 
     void Held(RE::Actor* a_actor, int a_side, const m::Vec3& a_palm)
     {
-        if (!GetSettings().grabHeldWalks || !a_actor || a_side < 0 || a_side > 1) return;
+        // With bHeldWalks off and [Grab] bLog on, it's only watched: what drives it logged, its planner never taken.
+        if ((!GetSettings().grabHeldWalks && !GetSettings().grabLog) || !a_actor || a_side < 0 || a_side > 1) return;
+        const bool fresh = !g_walkers.contains(a_actor->GetFormID());
         auto& w = g_walkers[a_actor->GetFormID()];
         w.handle = a_actor->GetHandle();
+        if (fresh && GetSettings().grabLog) Watch(a_actor);
         const m::Vec3 root{ a_actor->data.location.x, a_actor->data.location.y, a_actor->data.location.z };
         if (!w.has[a_side]) {
             w.local[a_side] = ToLocal(m::Sub(a_palm, root), a_actor->data.angle.z);
@@ -152,6 +298,7 @@ namespace ngvr::heldwalk
         it->second.has[a_side] = false;
         if (!it->second.has[1 - a_side]) {
             GiveBack(a_actor, it->second, "let go");
+            Unwatch(it->first);
             g_walkers.erase(it);
         }
     }
@@ -164,8 +311,10 @@ namespace ngvr::heldwalk
             const auto ref = w.handle.get();
             auto* const actor = ref ? ref->As<RE::Actor>() : nullptr;
             const bool heldNow = w.held[0] || w.held[1];
-            if (!actor || actor->IsDead(false) || actor->knockState != 0 || !heldNow || !s.grabHeldWalks) {
+            const bool watchOnly = !s.grabHeldWalks;   // with [Grab] bLog: watched, not walked
+            if (!actor || actor->IsDead(false) || actor->knockState != 0 || !heldNow || (watchOnly && !s.grabLog) || (watchOnly && w.planner)) {
                 if (actor) GiveBack(actor, w, !heldNow ? "no hand holds it" : actor->IsDead(false) ? "dead" : actor->knockState != 0 ? "knocked down" : "bHeldWalks is off");
+                Unwatch(it->first);
                 it = g_walkers.erase(it);
                 continue;
             }
@@ -190,6 +339,22 @@ namespace ngvr::heldwalk
             else if (w.walking && far < stop) w.walking = false;
             float speed = w.walking ? std::min(far * s.grabHeldWalkInfluence, s.grabHeldWalkMostUnitsPerSecond) : 0.0f;
             if (speed < s.grabHeldWalkLeastUnitsPerSecond) speed = 0;
+            if (watchOnly) {
+                if (auto drive = DriveOf(actor); drive != w.drive) {
+                    REX::INFO("held walk: {:08X}'s drive: {} (watched only: bHeldWalks is off)", it->first, drive);
+                    w.drive = std::move(drive);
+                }
+                if (w.said++ % 30 == 0) {
+                    const double now = Seconds();
+                    const float dx = root.x - w.lastRoot.x, dy = root.y - w.lastRoot.y;
+                    REX::INFO("held walk: {:08X} pulled {:.1f} units toward heading {:.0f} deg; facing {:.0f}; went {:.1f} units in {:.2f} s; at ({:.0f} {:.0f}) (watched only)", it->first,
+                        far, std::atan2(pull.x, pull.y) * 57.29578f, heading * 57.29578f, w.lastAt < 0 ? 0.0f : std::sqrt(dx * dx + dy * dy), w.lastAt < 0 ? 0.0 : now - w.lastAt, root.x, root.y);
+                    w.lastRoot = root;
+                    w.lastAt = now;
+                }
+                ++it;
+                continue;
+            }
             auto* const planner = PlannerOf(actor);
             if (!planner) {
                 if (s.grabLog && w.said++ == 0) REX::INFO("held walk: {:08X}'s movement controller isn't the one read in 1.11.240: it doesn't walk", it->first);
@@ -203,8 +368,11 @@ namespace ngvr::heldwalk
                 // [Grab] bHeldWalkMotionDriven: PLANCK's StartMotionDriven, after the planner's direct control, which it reads.
                 void* const motion = s.grabHeldWalkMotionDriven ? MotionOf(actor) : nullptr;
                 if (motion) MotionSlot(motion, 2);
-                if (s.grabLog) REX::INFO("held walk: {:08X}'s planner taken ([Grab] bHeldWalks); its movement type {} to {}{}", it->first, before, MovementType(actor),
-                    !s.grabHeldWalkMotionDriven ? ", not made motion-driven (bHeldWalkMotionDriven 0)" : motion ? std::format(", motion-driven {}", MotionSlot(motion, 4)) : ", its motion interface isn't the one read in 1.11.240");
+                if (s.grabLog) {
+                    REX::INFO("held walk: {:08X}'s planner taken ([Grab] bHeldWalks); its movement type {} to {}{}", it->first, before, MovementType(actor),
+                        !s.grabHeldWalkMotionDriven ? ", not made motion-driven (bHeldWalkMotionDriven 0)" : motion ? std::format(", motion-driven {}", MotionSlot(motion, 4)) : ", its motion interface isn't the one read in 1.11.240");
+                    REX::INFO("held walk: {:08X}'s walk speeds {}", it->first, WalkSpeedsOf(actor));
+                }
             }
             // [Grab] bHeldWalkNormalised: the planner takes its speed as PLANCK gives it, against the NPC's own walk, run and sprint.
             if (s.grabHeldWalkNormalised && !w.speedsRead) {
@@ -215,12 +383,41 @@ namespace ngvr::heldwalk
                         read ? std::format("stand {:.0f}, walk {:.0f}, run {:.0f}, sprint {:.0f} units a second", w.speeds[0], w.speeds[1], w.speeds[2], w.speeds[3]) : std::string("not given: it stands"));
             }
             const float set = (s.grabHeldWalkNormalised ? grab::PlannerSpeed(speed, w.speeds) : speed) * s.grabHeldWalkSpeedScale;
-            if (speed > 0) planner->SetTargetDirection(RE::NiPoint3{ 0, 0, std::atan2(pull.x, pull.y) });
+            // Standing, it's sent the way it faces: never given a direction, a taken settler turned in place for 3 s, animation-driven,
+            // its held part left behind (hwe1, hwe2, 3 December).
+            planner->SetTargetDirection(RE::NiPoint3{ 0, 0, speed > 0 ? std::atan2(pull.x, pull.y) : heading });
             planner->SetTargetSpeed(set);
             planner->SetTargetAngle(actor->data.angle);
-            if (s.grabLog && w.said++ % 30 == 0)
+            if (s.grabLog) {
+                if (auto drive = DriveOf(actor); drive != w.drive) {
+                    REX::INFO("held walk: {:08X}'s drive: {}", it->first, drive);
+                    w.drive = std::move(drive);
+                }
+            }
+            if (s.grabLog && w.said++ % 30 == 0) {
                 REX::INFO("held walk: {:08X} pulled {:.1f} units ({} hand{}) toward heading {:.0f} deg; speed {:.0f} units a second, set {:.2f}; at ({:.0f} {:.0f})", it->first, far, hands,
                     hands > 1 ? "s" : "", std::atan2(pull.x, pull.y) * 57.29578f, speed, set, root.x, root.y);
+                // Where it went since the last line, against where it was sent and where it faces; and the whole-body fit beside the pull.
+                const double now = Seconds();
+                std::string went = "first line";
+                if (w.lastAt >= 0) {
+                    const float dx = root.x - w.lastRoot.x, dy = root.y - w.lastRoot.y, moved = std::sqrt(dx * dx + dy * dy);
+                    const auto off = [](float a_deg) { return std::remainder(a_deg, 360.0f); };
+                    const float wentDeg = std::atan2(dx, dy) * 57.29578f, sentDeg = std::atan2(pull.x, pull.y) * 57.29578f, facing = heading * 57.29578f;
+                    went = moved < 1 ? std::format("went {:.1f} units in {:.2f} s, facing {:.0f}", moved, now - w.lastAt, facing)
+                                     : std::format("went {:.1f} units in {:.2f} s toward {:.0f} deg: {:.0f} off where it's sent, {:.0f} off its facing ({:.0f}); sent {:.0f} off its facing",
+                                           moved, now - w.lastAt, wentDeg, off(wentDeg - sentDeg), off(wentDeg - facing), facing, off(sentDeg - facing));
+                }
+                w.lastRoot = root;
+                w.lastAt = now;
+                planck::PlanarFit fit;
+                int parts = 0;
+                const std::string body = BodyFit(actor, w, root, fit, parts)
+                    ? std::format("the body fit of {} of {} parts: {:.1f} units toward heading {:.0f} deg, turned {:.0f} deg", parts, w.fitBones.size(),
+                          std::sqrt(fit.offset.x * fit.offset.x + fit.offset.y * fit.offset.y), std::atan2(fit.offset.x, fit.offset.y) * 57.29578f, fit.yaw * 57.29578f)
+                    : std::format("no body fit ({} parts, the animation's pose not known)", w.fitBones.size());
+                REX::INFO("held walk: {:08X} {}; {}", it->first, went, body);
+            }
             ++it;
         }
     }
@@ -228,5 +425,6 @@ namespace ngvr::heldwalk
     void OnLoadStarting()
     {
         g_walkers.clear();   // the controllers go with the load
+        for (auto& w : g_graphWatched) w.store(0);
     }
 }

@@ -161,6 +161,29 @@ int main()
             CHECK(!StepAggression(a, never, in).forgive && a.mood == Mood::kAssaulted);
         }
     }
+    {   // SolvePlanarYaw: a set turned 30 degrees counter-clockwise about the origin and moved (5, -3) is fitted back exactly.
+        const Vec rest[]{ { 10, 0, 1 }, { 0, 20, 2 }, { -15, -5, 3 }, { 4, -12, 0 } };
+        const float yaw = 30 * 3.14159265f / 180, c = std::cos(yaw), s = std::sin(yaw);
+        Vec phys[4];
+        for (int i = 0; i < 4; ++i) phys[i] = { c * rest[i].x - s * rest[i].y + 5, s * rest[i].x + c * rest[i].y - 3, rest[i].z + 40 };
+        const float w[]{ 1, 1, 1, 1 };
+        const auto fit = SolvePlanarYaw(rest, phys, w);
+        CHECK(fit.fitted && Near(fit.yaw, yaw, 1e-4f) && Near(fit.offset.x, 5, 1e-3f) && Near(fit.offset.y, -3, 1e-3f) && fit.offset.z == 0);
+        // Moved only: no turn, the move itself.
+        Vec moved[4];
+        for (int i = 0; i < 4; ++i) moved[i] = { rest[i].x - 7, rest[i].y + 2, rest[i].z };
+        const auto only = SolvePlanarYaw(rest, moved, w);
+        CHECK(Near(only.yaw, 0, 1e-5f) && Near(only.offset.x, -7, 1e-4f) && Near(only.offset.y, 2, 1e-4f));
+        // One point pulled far, its weight 0: as if it weren't there.
+        Vec pulled[4]{ moved[0], moved[1], moved[2], { 200, 200, 0 } };
+        const float w3[]{ 1, 1, 1, 0 };
+        const auto weighed = SolvePlanarYaw(rest, pulled, w3);
+        CHECK(Near(weighed.offset.x, -7, 1e-3f) && Near(weighed.offset.y, 2, 1e-3f));
+        // Sizes that differ, or no weight: not fitted.
+        CHECK(!SolvePlanarYaw(std::span<const Vec>(rest, 3), phys, w).fitted);
+        const float none[]{ 0, 0, 0, 0 };
+        CHECK(!SolvePlanarYaw(rest, phys, none).fitted);
+    }
     std::printf("PlanckTests: all passed\n");
     return 0;
 }

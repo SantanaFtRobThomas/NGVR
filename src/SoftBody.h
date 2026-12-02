@@ -3,7 +3,10 @@
 
 #include "MathLogic.h"
 
+#include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace ngvr::softbody
 {
@@ -29,6 +32,11 @@ namespace ngvr::softbody
     // world, game units: its origin and its turn. False if it isn't known, or older than a_newerThan seconds. From the pose its graph
     // hands the ragdoll driver: its bones themselves follow the ragdoll's bodies.
     bool AnimatedBone(RE::Actor* a_actor, std::string_view a_bone, math::Vec3& a_at, math::Mat3& a_turn, float a_newerThan = 0.25f);
+
+    // [Grab] bHeldWalks: AnimatedBone's origin for each of a_bones at once, from one pose: a_known[i] says whether a_at[i] was found. False
+    // if the pose isn't known or is older than a_newerThan seconds.
+    bool AnimatedBones(RE::Actor* a_actor, std::span<const std::string> a_bones, std::vector<math::Vec3>& a_at, std::vector<std::uint8_t>& a_known,
+        float a_newerThan = 0.25f);
 
     // [Grab] bFootTrip: a_bone is one of sFootTripBones.
     bool IsTripBone(std::string_view a_bone);

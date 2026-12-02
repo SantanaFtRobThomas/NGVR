@@ -23,9 +23,14 @@
 //   BottomRingRise: src/main.cpp, the player's controller shape rebuilt with its rings pulled in (playerCharControllerRadius), its
 //   bottom ring moved to keep the slope up from the bottom point (adjustPlayerCharControllerBottomRingHeightToMaintainSlope,
 //   playerCharControllerBottomRingMaxHeightAdjustment 0.25 in include/config.h).
+//   SolvePlanarYaw: src/math_utils.cpp SolvePlanarYaw (its struct PlanarFit2D in include/math_utils.h), the fit of the held actor's
+//   ragdoll to its animation pose that UpdateGrabbedActorMovementState in src/main.cpp walks it by.
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <limits>
+#include <span>
 
 namespace ngvr::planck
 {
@@ -167,6 +172,52 @@ namespace ngvr::planck
         if (!(a_radiusOld > 0)) return a_riseOld;
         const float riseNew = a_radiusNew * (a_riseOld / a_radiusOld);
         return a_riseOld + std::clamp(riseNew - a_riseOld, -a_maxAdjust, a_maxAdjust);
+    }
+
+    // PLANCK's SolvePlanarYaw, something like the Kabsch algorithm in the plane only: the turn about z (radians, counter-clockwise) and
+    // the move in x and y that best take a_rest onto a_phys, each pair weighted by a_weights. All three the same size, or nothing's
+    // fitted; weights that sum to nothing, nothing either. z is left out of the fit.
+    struct PlanarFit
+    {
+        float yaw = 0;
+        Vec   offset{};         // x and y
+        Vec   restCentroid{};
+        Vec   physCentroid{};
+        bool  fitted = false;   // NGVR's: whether there was anything to fit
+    };
+
+    inline PlanarFit SolvePlanarYaw(std::span<const Vec> a_rest, std::span<const Vec> a_phys, std::span<const float> a_weights)
+    {
+        PlanarFit out;
+        const std::size_t n = a_rest.size();
+        if (n == 0 || a_phys.size() != n || a_weights.size() != n) return out;
+        float sum = 0;
+        Vec cp{}, cq{};
+        for (std::size_t i = 0; i < n; ++i) {
+            const float w = a_weights[i];
+            sum += w;
+            cp = { cp.x + a_rest[i].x * w, cp.y + a_rest[i].y * w, cp.z + a_rest[i].z * w };
+            cq = { cq.x + a_phys[i].x * w, cq.y + a_phys[i].y * w, cq.z + a_phys[i].z * w };
+        }
+        if (sum <= std::numeric_limits<float>::epsilon()) return out;
+        cp = { cp.x / sum, cp.y / sum, cp.z / sum };
+        cq = { cq.x / sum, cq.y / sum, cq.z / sum };
+        double a = 0, b = 0;   // the sums of w (dx dx' + dy dy') and w (dx dy' - dy dx')
+        for (std::size_t i = 0; i < n; ++i) {
+            const double w = a_weights[i];
+            const double dx = a_rest[i].x - cp.x, dy = a_rest[i].y - cp.y;
+            const double ex = a_phys[i].x - cq.x, ey = a_phys[i].y - cq.y;
+            a += w * (dx * ex + dy * ey);
+            b += w * (dx * ey - dy * ex);
+        }
+        const float theta = static_cast<float>(std::atan2(b, a));
+        const float c = std::cos(theta), s = std::sin(theta);
+        out.yaw = theta;
+        out.offset = { cq.x - (c * cp.x - s * cp.y), cq.y - (s * cp.x + c * cp.y), 0 };
+        out.restCentroid = cp;
+        out.physCentroid = cq;
+        out.fitted = true;
+        return out;
     }
 
     // After the assault alarm StepAggression asked for: hostile to the player now, they've been assaulted. Not, and the next step asks
