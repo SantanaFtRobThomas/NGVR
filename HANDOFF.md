@@ -6161,7 +6161,7 @@ Diamond City, today's user INI, paced at 120 Hz, means of the last three 600-fra
 | batch-1995 squ0a, squ3a, after the cache-line fix below | 8 cores | 8.52 | 8.92 | measured |
 | batch-1995 sq40a/b, sq43a/b, `pin4.sh` (CPUs 0-3 and 8-11 of the same 5800X3D, its cache unchanged) | 4 cores, 8 threads | 8.68, 8.68 | 9.11, 9.04 | measured |
 | batch-1997 sqv0, sqv3, the code as committed (0afbb3b) | 8 cores | 8.51 | 8.90 | measured |
-| sqo2 against sqh4 (as committed), the rig's eye 2624x2860, the GPU holds the frame | 8 cores | 13.48 to 13.53 | 13.89, 13.89 | measured |
+| sqo2 against sqh4 (as committed), the rig's eye 2624x2860, the GPU holds the frame | 8 cores | 13.48 to 13.53 | 13.84 | measured |
 | The game's CPU from 25 to 45 s (`cpuwin.sh`) | 8 cores | 3.60 to 3.64 cores | 4.30 to 4.44 cores | measured |
 
 The stage 3 runs of batch-1991 and 1995 had Blit's draw as one queued job (below), which isn't in 0afbb3b; batch-1997 is the code as
