@@ -1699,7 +1699,14 @@ namespace ngvr::hands
                 }
                 REX::INFO("camera: screen-space reflections off");
             }
-            if (!GetSettings().ambientOcclusion) {
+            // [Stereo] bAoForRain: with SSR off as well, the game's rain turns every wet surface white, the flat game's too with both off in
+            // Fallout4Prefs.ini (2026-12-02: rn1 and rnf2 white; rn3 with SSR on and rn7 with AO on normal; the user's F10s of 18:41). Keeping
+            // the effect running undrawn didn't do (rn8 with isActive, rn9 with saoEnabled as SSR's sake: both white), so AO stays on then.
+            const bool forRain = GetSettings().aoForRain && !GetSettings().screenSpaceReflections;
+            if (!GetSettings().ambientOcclusion && forRain)
+                REX::WARN("camera: ambient occlusion kept on: with it and screen-space reflections both off, the game's rain turns every wet surface white "
+                          "([Stereo] bAoForRain=1; bScreenSpaceReflections=1 instead lets bAmbientOcclusion=0 take effect)");
+            else if (!GetSettings().ambientOcclusion) {
                 if (auto* manager = RE::ImageSpaceManager::GetSingleton()) {
                     if (auto* sao = static_cast<RE::ImageSpaceEffectScalableAmbientObscuranceCS*>(manager->GetEffect(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_SAO_CS))) {
                         sao->saoToggleState = false;
