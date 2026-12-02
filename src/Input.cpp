@@ -144,7 +144,9 @@ namespace ngvr
 
         // What each control's route is decided by now (RouteLogic.h), from the settings and the game's state. A press keeping the part it
         // went down with (bPowerArmorExitOffHand, bLeaveHoldKeepsButton) is PadFromFrame's, put on after.
-        route::Now RouteNow(const Settings& s)
+        // a_underBox: as the workshop's own controls are under a game box over it (its first-time tutorial), for that box's glyphs
+        // (Prompts.cpp, FixWorkshopBox): the workshop's context, bTwoModes as in workshop mode, and no menu's buttons on the stack.
+        route::Now RouteNow(const Settings& s, bool a_underBox = false)
         {
             route::Now n;
             for (int i = 0; i < 12; ++i) {
@@ -155,13 +157,13 @@ namespace ngvr
                 if (n.activateSlot < 0 && _stricmp(s.map[i].c_str(), "Activate") == 0) n.activateSlot = i;
             }
             for (int j = 0; j < 6; ++j) n.keys[j] = ui::VirtualKey(s.laserKeys[j]);
-            n.context = actions::TopContext();
-            n.mouse = panel::MouseMode();
+            n.context = a_underBox ? 16 : actions::TopContext();   // 16: UserEvents::INPUT_CONTEXT_ID::kWorkshop
+            n.mouse = a_underBox ? false : panel::MouseMode();
             n.gunHand = s.gunHand;
             n.quickHand = input::QuickClickHand(s.quickEnabled, s.quickOpenHand);
             // [Workshop] bTwoModes (WorkshopLogic.h): not with a game menu over the workshop (its first message box, Store's question):
             // every control is as [Input] maps it there.
-            const bool two = workshop::TwoModes() && !panel::Up();
+            const bool two = workshop::TwoModes() && (a_underBox || !panel::Up());
             n.twoModes = two;
             n.pointing = s.workshopPointerHand >= 0 ? s.workshopPointerHand : s.controlHand[0];
             // [Workshop] bTriggerAccepts: in workshop mode the pointing hand's trigger is the pad's A, the workshop's Accept. Not with
@@ -169,7 +171,7 @@ namespace ngvr
             // [Workshop] bLaserTriggerClicks: not while that hand's laser is on a menu's panel, where its trigger clicks what it points at. The
             // scrap and store question (ExamineConfirmMenu) took the pull as A, its Yes, as well as the click on its Cancel (the user, 2026-11-17,
             // item 34: "whether I press cancel or scrap... it scraps it either way").
-            const bool laserClicks = s.workshopLaserTriggerClicks && panel::ClickHand() == n.pointing;
+            const bool laserClicks = !a_underBox && s.workshopLaserTriggerClicks && panel::ClickHand() == n.pointing;
             n.acceptHand = s.workshopTriggerAccepts && workshop::InMode() && !two && !laserClicks ? n.pointing : -1;
             // [Input] bPipboyYIsPadY: in the Pip-Boy the Quest's Y is the pad's Y, as its hints draw it (the perk chart on STAT), not
             // sLeftB's Pause, which shut the Pip-Boy for the pause menu (the user, 2026-11-17).
@@ -211,7 +213,7 @@ namespace ngvr
             n.offPicks = actions::InPlay() && hands::PickFound() && hands::PickHand() == 1 - s.gunHand;
             n.onActivateIdle = n.offPicks;
             // On the panel, or on a terminal's monitor ([Terminal] bLaserOnMonitor), the laser's trigger is a click, not the pad's.
-            n.laserHand = n.mouse ? s.laserHandAt : panel::ClickHand() >= 0 ? panel::ClickHand() : terminal::ClickHand();
+            n.laserHand = a_underBox ? -1 : n.mouse ? s.laserHandAt : panel::ClickHand() >= 0 ? panel::ClickHand() : terminal::ClickHand();
             // [Workshop] bOffTriggerWires: in bTwoModes' General the off hand's trigger is nothing's, and the off hand's upper button, the
             // one play gives the pad's Y, is the modes' tap: the trigger is the pad's Y, the game's Attach Wire (ATTACH WIRE on its bar),
             // pointed at something a wire goes to (the game's own test, Workshop.cpp). Elsewhere the workshop gives the pad's Y to the
@@ -244,7 +246,7 @@ namespace ngvr
             // [Input] bMenuLayout: each control's own button in a menu, by its place, where a menu's context on the stack has it.
             if (s.menuLayout) {
                 for (int p = 0; p < 12; ++p) n.layout[p] = input::PadBitOf(s.menuMap[p]);
-                n.menuButtons = actions::MenuButtons();
+                n.menuButtons = a_underBox ? 0 : actions::MenuButtons();
             }
             return n;
         }
@@ -1403,6 +1405,8 @@ namespace ngvr
         if (a_mouse) return MouseRoute();
         return route::RouteOf(RouteNow(GetSettings()));
     }
+
+    route::Uses input::WorkshopRoute() { return route::RouteOf(RouteNow(GetSettings(), true)); }
 
     input::Axes input::MenuStickWith(const Frame& a_f, StickRole a_role)
     {

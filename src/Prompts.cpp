@@ -23,6 +23,7 @@
 #include "SideLogic.h"
 #include "UiLogic.h"
 #include "Vats.h"
+#include "Workshop.h"
 
 #include <atomic>
 #include <cmath>
@@ -539,12 +540,14 @@ namespace ngvr::prompts
 
         // The mark a hint showing the pad's glyph a_pad would have: through the route Input.cpp presses by, or with bTrueHints=0 [Input]'s
         // map as it's set. Under g_tickMutex.
-        Mark MarkOfGlyph(char a_pad, const Settings& a_s, const Marks& a_marks)
+        // a_route: the route to go by instead of the one now (FixWorkshopBox: the workshop's under its box).
+        Mark MarkOfGlyph(char a_pad, const Settings& a_s, const Marks& a_marks, const route::Uses* a_route = nullptr)
         {
             Shown shown;
             shown.ok = true;
             shown.glyph = true;
             shown.text = std::string(1, a_pad);
+            if (a_route) return RoutedMark(shown, *a_route, input::Route(true), a_marks);
             if (a_s.promptsTrueHints) return RoutedMark(shown, input::Route(false), input::Route(true), a_marks);
             bool moved[12];
             std::string map[12];
@@ -558,16 +561,25 @@ namespace ngvr::prompts
         // [Prompts] bTutorialGlyphs: a tutorial's glyph as the controls press it. The pad's View is the off hand's upper button with
         // [Workshop] bHoldToEnter ("Hold (View) to open the Workshop menu", the user's F10 of 2026-11-20 23:42:47); any other through the
         // route, as a hint's would be. 0 to leave it: nothing presses it, or a word, which a glyph run can't show.
-        char TutorialGlyph(char a_c, const Settings& a_s, const Marks& a_marks)
+        char TutorialGlyph(char a_c, const Settings& a_s, const Marks& a_marks, const route::Uses* a_route = nullptr)
         {
-            if (!a_s.promptsTutorialGlyphs || PadOfGlyph(a_c).empty()) return 0;
+            if (!a_s.promptsTutorialGlyphs) return 0;
+            // The workshop's box (a_route, FixWorkshopBox): its d-pad arrows ("Move between options with (left) and (right). Press (up) to
+            // find the object", the font's t u w as wtb1 read it, T U V W too) are the off hand's stick with bTwoModes, which steps the build
+            // menu as the d-pad does (Spawn): drawn as that stick. Nothing presses the d-pad otherwise: left as the game has them.
+            if (a_route && ((a_c >= 'T' && a_c <= 'W') || (a_c >= 't' && a_c <= 'w'))) {
+                if (!a_s.workshopTwoModes) return 0;
+                const int pointing = a_s.workshopPointerHand >= 0 ? a_s.workshopPointerHand : a_s.controlHand[0];
+                return pointing == 1 ? 'H' : 'M';   // the font's stick clicks: H the left stick, M the right
+            }
+            if (PadOfGlyph(a_c).empty()) return 0;
             if (PadOfGlyph(a_c) == "back" && a_s.workshopHoldToEnter)
                 return a_marks[static_cast<int>(a_s.gunHand == 1 ? Control::LeftB : Control::RightB)].glyph;
-            const Mark mark = MarkOfGlyph(a_c, a_s, a_marks);
+            const Mark mark = MarkOfGlyph(a_c, a_s, a_marks, a_route);
             return mark.hide ? 0 : mark.glyph;
         }
 
-        void FixTutorialFields(GV& a_obj, const std::string& a_path, int a_depth, const Settings& a_s, int a_off)
+        void FixTutorialFields(GV& a_obj, const std::string& a_path, int a_depth, const Settings& a_s, int a_off, const route::Uses* a_route = nullptr)
         {
             GV html;
             if (a_obj.GetMember("htmlText", &html) && html.IsString()) {
@@ -590,10 +602,10 @@ namespace ngvr::prompts
                         std::function<std::string(char, bool)>([&before, &a_s](char a_c, bool a_mark) {
                             return ImageFor(a_mark ? ImageOfGlyph(a_c) : ImageOfGameGlyph(a_c), before, a_s);
                         }) : nullptr;
-                    const auto after = SwapGlyphRuns(before, [a_off, &marks, &a_s](char a_c) {
+                    const auto after = SwapGlyphRuns(before, [a_off, &marks, &a_s, a_route](char a_c) {
                         if (a_off >= 0)
                             if (const char armor = ArmorActivateGlyph(a_c, a_off, &marks)) return armor;
-                        return TutorialGlyph(a_c, a_s, marks);
+                        return TutorialGlyph(a_c, a_s, marks, a_route);
                     }, &changed, image);
                     if (a_s.logPrompts && g_tutorialLogs < 40) {
                         ++g_tutorialLogs;
@@ -615,7 +627,7 @@ namespace ngvr::prompts
             for (int i = 0; i < n; ++i) {
                 GV child;
                 if (!ChildAt(a_obj, i, child)) continue;
-                FixTutorialFields(child, a_path + '.' + (NameOf(child).empty() ? std::to_string(i) : NameOf(child)), a_depth + 1, a_s, a_off);
+                FixTutorialFields(child, a_path + '.' + (NameOf(child).empty() ? std::to_string(i) : NameOf(child)), a_depth + 1, a_s, a_off, a_route);
             }
         }
 
@@ -635,6 +647,27 @@ namespace ngvr::prompts
         {
             if (!a_s.promptsTutorialGlyphs) return;
             FixTutorialFields(a_root, "PromptMenu", 0, a_s, -1);
+        }
+
+        // [Prompts] bTutorialGlyphs: the workshop's first-time box ("Move between options with (LB) and (RB)... press (A) to build it",
+        // the user's F10 of 2026-12-02 18:28:03) showed the pad's glyphs. Its glyphs as the workshop's own controls press them once the
+        // box is gone (input::WorkshopRoute), not the box's: with a box up, every control is as [Input] maps it for the box. Body_tf's
+        // htmlText, as FixLockBox finds it.
+        void FixWorkshopBox(GV& a_root, const Settings& a_s)
+        {
+            if (!a_s.promptsTutorialGlyphs || !workshop::InMode() || lockpick::BoxUp()) return;
+            GV body;
+            if (!a_root.GetMember("Body_tf", &body) || !body.IsDisplayObject()) {
+                bool found = false;
+                const int n = ChildCount(a_root);
+                for (int i = 0; i < n && !found; ++i) {
+                    GV child;
+                    found = ChildAt(a_root, i, child) && child.GetMember("Body_tf", &body) && body.IsDisplayObject();
+                }
+                if (!found) return;
+            }
+            const auto route = input::WorkshopRoute();
+            FixTutorialFields(body, "MessageBoxMenu.Body_tf", 3, a_s, -1, &route);
         }
 
         // [VATS] bCritPrompt: with bFireCrit, in VATS with the meter full and no critical armed yet, the crit meter's label ("CRIT") shows the
@@ -939,7 +972,10 @@ namespace ngvr::prompts
                 }
                 if (name == "LooksMenu") { FixLooks(root, s); looks = true; }
                 if (name == "PromptMenu") FixPromptMessage(root, s);
-                if (name == "MessageBoxMenu") FixLockBox(root, s);
+                if (name == "MessageBoxMenu") {
+                    FixLockBox(root, s);
+                    FixWorkshopBox(root, s);
+                }
                 if (s.smallPanelFits && name == "MessageBoxMenu") NoteShows(movie, root, name);
                 kept[name] = std::move(hints);
             }

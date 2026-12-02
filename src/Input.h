@@ -25,6 +25,9 @@ namespace ngvr
         // go by it (without a press held from before keeping its part), or with a_mouse as the mouse mode sends its keys and click. For
         // the button hints. Main thread.
         route::Uses Route(bool a_mouse);
+        // The route the workshop's own controls have under a game box over it (its first-time tutorial): as Route(false) would be in
+        // workshop mode with no box. For that box's glyphs. Main thread.
+        route::Uses WorkshopRoute();
         // The mouse mode's route alone (Route(true)): the keys and the click each control sends there. Any thread.
         route::Uses MouseRoute();
         // [Input] bMenuLayout: a_buttons (a_hand's, Headset.h's bits) without those whose press went down where a menu has that control
