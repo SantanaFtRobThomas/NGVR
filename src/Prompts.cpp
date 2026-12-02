@@ -587,10 +587,17 @@ namespace ngvr::prompts
             // The workshop's box (a_route, FixWorkshopBox): its d-pad arrows ("Move between options with (left) and (right). Press (up) to
             // find the object", the font's t u w as wtb1 read it, T U V W too) are the off hand's stick with bTwoModes, which steps the build
             // menu as the d-pad does (Spawn): drawn as that stick. Nothing presses the d-pad otherwise: left as the game has them.
+            const int pointing = a_s.workshopPointerHand >= 0 ? a_s.workshopPointerHand : a_s.controlHand[0];   // as input::RouteNow's
             if (a_route && ((a_c >= 'T' && a_c <= 'W') || (a_c >= 't' && a_c <= 'w'))) {
                 if (!a_s.workshopTwoModes) return 0;
-                const int pointing = a_s.workshopPointerHand >= 0 ? a_s.workshopPointerHand : a_s.controlHand[0];
                 return pointing == 1 ? 'H' : 'M';   // the font's stick clicks: H the left stick, M the right
+            }
+            // Its "press (A) to build it": with bTwoModes, Spawn places on a trigger, the pad's A tapped: the off hand's, or the pointing
+            // hand's with bPlaceOnPointingTrigger (the user, 2 December: "It's press RT (or LT if left handed)"). The box comes up in
+            // General, where nothing is pointed at and the route has no trigger for A, so that trigger is named here.
+            if (a_route && a_s.workshopTwoModes && a_c == 'A') {
+                const int hand = a_s.workshopPlaceOnPointing ? pointing : 1 - pointing;
+                return GlyphOfControl(hand == 1 ? Control::RightTrigger : Control::LeftTrigger);
             }
             if (PadOfGlyph(a_c).empty()) return 0;
             if (PadOfGlyph(a_c) == "back" && a_s.workshopHoldToEnter)
