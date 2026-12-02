@@ -622,7 +622,10 @@ namespace ngvr::prompts
                         std::function<std::string(char, bool)>([&before, &a_s](char a_c, bool a_mark) {
                             return ImageFor(a_mark ? ImageOfGlyph(a_c) : ImageOfGameGlyph(a_c), before, a_s);
                         }) : nullptr;
-                    const auto after = SwapGlyphRuns(before, [a_off, &marks, &a_s, a_route](char a_c) {
+                    // The workshop's box with bTwoModes: its d-pad glyphs all become one stick, so each gets its way in words (wtb2's
+                    // still read "Move between options with (LS) and (LS). Press (LS)").
+                    const std::string from = a_route && a_s.workshopTwoModes ? WithDpadWords(before) : before;
+                    const auto after = SwapGlyphRuns(from, [a_off, &marks, &a_s, a_route](char a_c) {
                         if (a_off >= 0)
                             if (const char armor = ArmorActivateGlyph(a_c, a_off, &marks)) return armor;
                         return TutorialGlyph(a_c, a_s, marks, a_route);

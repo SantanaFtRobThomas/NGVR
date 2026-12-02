@@ -80,6 +80,11 @@ int main()
         CHECK(SwapGlyphRuns(words, [](char c) { return ArmorActivateGlyph(c, 0); }, &changed) == words && changed == 0);
         CHECK(ArmorActivateGlyph('B', 0) == 0 && ArmorActivateGlyph('a', 0) == 0 && ArmorActivateGlyph('A', 0) == 'C');
         CHECK(SwapGlyphRuns("no tags", [](char) { return 'Z'; }) == "no tags");
+        // The workshop's box, as the game's sibling runs (wtb3): each d-pad glyph's way at the start of the words' run after it, in their
+        // font; other glyphs, a glyph run after a glyph, a glyph with no run after it and the main font's letters left alone.
+        const std::string box = R"(<FONT FACE="$MAIN_Font">Move with </FONT><FONT FACE="$Controller_Buttons_Inverted" SIZE="26">t</FONT><FONT FACE="$MAIN_Font"> and </FONT><font face="$controller_buttons">U</font><font face="$controller_buttons">A</font><FONT FACE="$MAIN_Font">. Press </FONT><FONT FACE="$Controller_Buttons">w</FONT><FONT FACE="$MAIN_Font" SIZE="18"> to find, <FONT FACE="$MAIN_Font">v</FONT></FONT><FONT FACE="$Controller_Buttons">v</FONT> end)";
+        CHECK(WithDpadWords(box) == R"(<FONT FACE="$MAIN_Font">Move with </FONT><FONT FACE="$Controller_Buttons_Inverted" SIZE="26">t</FONT><FONT FACE="$MAIN_Font"> LEFT and </FONT><font face="$controller_buttons">U</font><font face="$controller_buttons">A</font><FONT FACE="$MAIN_Font">. Press </FONT><FONT FACE="$Controller_Buttons">w</FONT><FONT FACE="$MAIN_Font" SIZE="18"> UP to find, <FONT FACE="$MAIN_Font">v</FONT></FONT><FONT FACE="$Controller_Buttons">v</FONT> end)");
+        CHECK(WithDpadWords("no tags") == "no tags");
         CHECK(SwapGlyphRuns("<FONT FACE=\"$Controller_Buttons\">A", [](char) { return 'Z'; }) == "<FONT FACE=\"$Controller_Buttons\">A");   // unclosed
     }
     {   // bCritPrompt: the crit meter's label with the controls that arm a critical before its word, inside its font tag.

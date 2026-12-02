@@ -429,6 +429,47 @@ namespace ngvr::prompts
         return out;
     }
 
+    // The workshop's first-time box with [Workshop] bTwoModes: its d-pad glyphs become the off hand's stick, one glyph for all four, so
+    // each d-pad run is followed by the way to push it, as [Input] bFlickSkipsLine's SKIP is (its glyph, and DOWN). The font's T U V W (t
+    // u v w too) are left, right, down and up. The word goes at the start of the words' run after the glyph, in their font: a word in no
+    // run of its own after a glyph drawn as NVVR's image ([Prompts] bNvvrGlyphs) was drawn as that image, every letter after it too (wtb3).
+    // A glyph with no words' run after it gets no word. The rest of the html is kept as it is.
+    inline std::string WithDpadWords(std::string_view a_html)
+    {
+        const auto lower = Lower(a_html);
+        std::string out;
+        out.reserve(a_html.size() + 32);
+        std::size_t at = 0;
+        for (;;) {
+            const auto tag = lower.find("<font", at);
+            const auto tagEnd = tag == std::string::npos ? std::string::npos : lower.find('>', tag);
+            if (tagEnd == std::string::npos) break;
+            const auto close = lower.find("</font>", tagEnd);
+            const bool glyph = lower.substr(tag, tagEnd - tag).find("controller_buttons") != std::string::npos;
+            if (glyph && close == tagEnd + 2) {
+                const char c = lower[tagEnd + 1];
+                const char* const word = c == 't' ? "LEFT" : c == 'u' ? "RIGHT" : c == 'v' ? "DOWN" : c == 'w' ? "UP" : nullptr;
+                const auto next = close + 7;
+                const auto nextEnd = lower.compare(next, 5, "<font") != 0 ? std::string::npos : lower.find('>', next);
+                const bool words = nextEnd != std::string::npos && lower.substr(next, nextEnd - next).find("controller_buttons") == std::string::npos;
+                if (word && words) {
+                    out.append(a_html.substr(at, nextEnd + 1 - at));
+                    out += ' ';
+                    out += word;
+                    at = nextEnd + 1;
+                } else {
+                    out.append(a_html.substr(at, next - at));
+                    at = next;
+                }
+            } else {
+                out.append(a_html.substr(at, tagEnd + 1 - at));
+                at = tagEnd + 1;
+            }
+        }
+        out.append(a_html.substr(at));
+        return out;
+    }
+
     // [VATS] bCritPrompt: a label's html (the crit meter's "CRIT") with these marks before its words, each a glyph in a_glyphFont or a word
     // as the game shows a key, then a space. They go inside the label's font tag, so its size and colour are theirs. The html as it is
     // when no mark shows anything or it has no font tag.
