@@ -2505,6 +2505,19 @@ namespace ngvr::reload
             }
             s_cueWas = cue;
         }
+        // [Reload] bMagazineInCue: on a magazine gun, the grip over the shoulder with the magazine still in is answered the same way. The
+        // user's play test of 2 December (the Remington Model 700, 18:29:20 to 18:29:39): eleven presses there, nine with the bolt left
+        // open, the empty magazine never ejected, each refused (Phase::In) with nothing to say so.
+        {
+            static bool s_inCueWas = false;
+            const bool cue = s.reloadMagazineInCue && !g_single && g_gun.phase == Phase::In && atShoulder && grip;
+            if (cue && !s_inCueWas) {
+                if (s.reloadHaptics)
+                    if (auto* const headset = GetHeadset()) headset->Haptic(1 - s.gunHand, s.reloadBoltShutCueSeconds, std::clamp(s.reloadHapticStrength, 0.0f, 1.0f));
+                REX::INFO("reload: a magazine asked for over the shoulder with one in the gun ({} loaded): none given; [Reload] sEject drops it first (bMagazineInCue)", count);
+            }
+            s_inCueWas = cue;
+        }
         // bCollide: only up the well, and nearly home. Otherwise near enough is in.
         // sBoltFedWeapons: the way in is open only with the bolt back.
         in.atWell = g_single ? toNear <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back) && (!g_coverOnEject || !g_coverSeen || g_coverOpen)
