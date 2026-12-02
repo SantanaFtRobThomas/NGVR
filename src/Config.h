@@ -18,6 +18,7 @@ namespace ngvr
         bool        enabled = true;
         bool        harnessOnly = false;   // [General] only the [Debug] test harness: no headset, no other hook or setting
         int         logLevel = 1;          // 0 trace, 1 debug, 2 info, 3 warn, 4 error
+        bool        watchFile = true;      // [General] bWatchFile: NGVR.ini saved while the game runs is read again (WatchSettingsFile)
         // [VR]
         bool        vrEnabled = true;      // open a headset session at all (0 = plain flat game with the plugin loaded)
         std::string backend = "openvr";    // openvr | openxr | none
@@ -1715,4 +1716,10 @@ namespace ngvr
     std::vector<std::string> ChangedSettingNames();
     // NGVR.ini, beside the plugin.
     std::filesystem::path SettingsPath();
+    // [General] bWatchFile: a thread that looks at NGVR.ini's time twice a second and, once a change has held for a look, reads the file
+    // again (ReadFileChanges). From the plugin's load, once.
+    void WatchSettingsFile();
+    // NGVR.ini changed on disk since NGVR last read or wrote it: each key changed in it applied as ApplySetting applies a change (not left
+    // as a change to save), those read only at the start kept for the next one and said. Nothing if the file is as NGVR last knew it.
+    void ReadFileChanges();
 }

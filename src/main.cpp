@@ -532,6 +532,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
         return true;
     }
     F4SE::GetMessagingInterface()->RegisterListener(OnMessage);
+    ngvr::WatchSettingsFile();   // [General] bWatchFile: NGVR.ini saved while the game runs is read again
     ngvr::dxvkconfig::Apply();   // [Game] sDxvkCachedResources; before anything that may make a DXGI factory
     // The headset is opened now, before the renderer exists, so its eye size is known when the render targets are made.
     ngvr::InitHeadset();

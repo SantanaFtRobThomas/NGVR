@@ -76,6 +76,18 @@ namespace ngvr::config
         void set(std::string_view section, std::string_view key, std::string value) { entries[lower(section) + "." + lower(key)] = std::move(value); }
     };
 
+    // [General] bWatchFile: the entries two readings of the file differ in, "section.key" as Values keeps them (lower case): a value
+    // changed, a key added, or a key taken out. In the order of a_now's entries, then those taken out.
+    inline std::vector<std::string> ChangedEntries(const Values& a_was, const Values& a_now)
+    {
+        std::vector<std::string> out;
+        for (const auto& [name, value] : a_now.entries)
+            if (const auto it = a_was.entries.find(name); it == a_was.entries.end() || it->second != value) out.push_back(name);
+        for (const auto& [name, value] : a_was.entries)
+            if (a_now.entries.find(name) == a_now.entries.end()) out.push_back(name);
+        return out;
+    }
+
     // Where a line's comment starts, as Values::parse finds it: ';' or '#' at the start or after whitespace. The line's length if none.
     inline std::size_t CommentStart(std::string_view a_line)
     {

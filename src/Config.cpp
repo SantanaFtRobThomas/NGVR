@@ -6,7 +6,10 @@
 #include "SideLogic.h"
 #include "WorkshopLogic.h"
 
+#include <atomic>
+#include <chrono>
 #include <cstdio>
+#include <thread>
 #include <tuple>
 
 namespace ngvr
@@ -22,6 +25,8 @@ namespace ngvr
         config::Values                               g_values;          // the file as read, with the changes since
         std::vector<config::Record>                  g_records;
         std::vector<std::string>                     g_changed;         // "Section.key" as the code spells it, changed since the file was read
+        config::Values                               g_fileValues;      // [General] bWatchFile: the file as NGVR last read or wrote it
+        std::filesystem::file_time_type              g_fileTime{};      // and its time then
 
         // Settings read only as the game starts: hooks put in or not, render targets made at their size, game settings set once. A change to
         // one is kept and saved, but takes a restart. From where each is read (Install*, Init, OnGameData, the render targets' creation).
@@ -113,6 +118,7 @@ namespace ngvr
             s.enabled = r.getBool("General", "bEnabled", s.enabled);
             s.harnessOnly = r.getBool("General", "bHarnessOnly", s.harnessOnly);
             s.logLevel = r.getInt("General", "iLogLevel", s.logLevel);
+            s.watchFile = r.getBool("General", "bWatchFile", s.watchFile);
             s.vrEnabled = r.getBool("VR", "bEnabled", s.vrEnabled);
             s.backend = r.getString("VR", "sBackend", s.backend);
             s.latePoseWait = r.getBool("VR", "bLatePoseWait", s.latePoseWait);
@@ -2183,6 +2189,8 @@ namespace ngvr
             std::string text((std::istreambuf_iterator<char>(in)), {});
             values.parse(text);
             REX::INFO("config: read {} ({} entries)", path.string(), values.entries.size());
+            std::error_code ec;
+            g_fileTime = std::filesystem::last_write_time(path, ec);
         } else {
             REX::INFO("config: no {} , using defaults", path.string());
         }
@@ -2213,6 +2221,7 @@ namespace ngvr
             if (std::none_of(records.begin(), records.end(), [&](const config::Record& r) { return Named(r, name.substr(0, dot), name.substr(dot + 1)); }))
                 REX::WARN("config: {} is listed as a developer's setting, but there's no such setting", name);
         }
+        g_fileValues = values;
         g_values = std::move(values);
         g_changed.clear();
         Publish(settings, std::move(records));
@@ -2302,7 +2311,97 @@ namespace ngvr
         }
         REX::INFO("config: saved {} changed setting(s) into {}", g_changed.size(), path.string());
         g_changed.clear();
+        config::Values written;   // [General] bWatchFile: NGVR's own write isn't a change to read back
+        written.parse(text);
+        g_fileValues = std::move(written);
+        g_fileTime = std::filesystem::last_write_time(path, ec);
         return true;
+    }
+
+    void ReadFileChanges()
+    {
+        std::scoped_lock l(g_settingsMutex);
+        const auto path = IniPath();
+        std::error_code ec;
+        const auto time = std::filesystem::last_write_time(path, ec);
+        if (ec || time == g_fileTime) return;
+        std::string text;
+        if (std::ifstream in(path, std::ios::binary); in) text.assign(std::istreambuf_iterator<char>(in), {});
+        else return;
+        config::Values now;
+        now.parse(text);
+        g_fileTime = time;
+        const auto changed = config::ChangedEntries(g_fileValues, now);
+        if (changed.empty()) { g_fileValues = std::move(now); return; }
+        config::Values values = g_values;
+        struct Change { std::string section, key, was; };
+        std::vector<Change> applied;
+        int atStart = 0, unknown = 0;
+        for (const auto& name : changed) {
+            const auto dot = name.rfind('.');   // a section may hold dots (HandHud.Health), a key never does
+            const std::string section = name.substr(0, dot), key = name.substr(dot + 1);
+            const auto rec = std::find_if(g_records.begin(), g_records.end(), [&](const config::Record& r) { return Named(r, section, key); });
+            const auto* value = now.find(section, key);
+            if (rec == g_records.end()) { ++unknown; continue; }
+            if (rec->atLoad) {
+                ++atStart;
+                REX::INFO("config: [{}] {} changed in the file to '{}': read at the start, so it takes effect at the next one ([General] bWatchFile)",
+                    rec->section, rec->key, value ? *value : std::string("(taken out)"));
+                continue;
+            }
+            if (value) values.set(section, key, *value);
+            else values.entries.erase(name);
+            applied.push_back({ rec->section, rec->key, rec->valueText });
+        }
+        g_fileValues = std::move(now);
+        if (applied.empty()) {
+            if (unknown) REX::INFO("config: the file changed in {} line(s) that aren't settings; nothing applied ([General] bWatchFile)", unknown);
+            return;
+        }
+        config::Reader reader(values);
+        Settings settings = Read(reader);
+        auto records = reader.records();
+        // A value that doesn't read as its type keeps the one before, as ApplySetting refuses it.
+        bool refused = false;
+        for (const auto& c : applied) {
+            const auto rec = std::find_if(records.begin(), records.end(), [&](const config::Record& r) { return Named(r, c.section, c.key); });
+            if (rec == records.end() || !rec->parseError) continue;
+            REX::WARN("config: [{}] {} = '{}' in the file isn't a {}; left at {} ([General] bWatchFile)", c.section, c.key, rec->badText, rec->type, c.was);
+            if (const auto* old = g_values.find(c.section, c.key)) values.set(c.section, c.key, *old);
+            else values.entries.erase(config::lower(c.section) + "." + config::lower(c.key));
+            refused = true;
+        }
+        if (refused) {
+            config::Reader again(values);
+            settings = Read(again);
+            records = again.records();
+        }
+        for (const auto& c : applied) {
+            const auto rec = std::find_if(records.begin(), records.end(), [&](const config::Record& r) { return Named(r, c.section, c.key); });
+            if (rec != records.end() && !rec->parseError && rec->valueText != c.was)
+                REX::INFO("config: [{}] {} = {}, was {}: changed in the file ([General] bWatchFile)", c.section, c.key, rec->valueText, c.was);
+        }
+        g_values = std::move(values);
+        Publish(std::move(settings), std::move(records));
+        if (atStart || unknown) REX::INFO("config: the file's change read: {} applied, {} at the next start, {} not settings ([General] bWatchFile)", applied.size(), atStart, unknown);
+    }
+
+    void WatchSettingsFile()
+    {
+        static std::atomic<bool> s_started{ false };
+        if (s_started.exchange(true)) return;
+        std::thread([] {
+            std::filesystem::file_time_type seen{};
+            for (;;) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(500));
+                if (!GetSettings().watchFile) continue;
+                std::error_code ec;
+                const auto time = std::filesystem::last_write_time(IniPath(), ec);
+                if (ec) continue;
+                if (time != seen) { seen = time; continue; }   // just written, or still being written: read once it has held for a look
+                ReadFileChanges();
+            }
+        }).detach();
     }
 
     void RevertSettings()

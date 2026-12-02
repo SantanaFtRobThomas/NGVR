@@ -124,6 +124,15 @@ int main()
         CHECK(u[1].name == "melee.btargetinglock" && u[1].elsewhere == "[Scope] bTargetingLock");
         CHECK(u[2].name == "scope.benabled" && u[2].elsewhere.empty());   // two sections have it: neither named
     }
+    {   // ChangedEntries: a changed value, an added key and a key taken out; a comment or spacing change alone is no change
+        Values was, now;
+        was.parse("[DLSS]\nsPreset=K\nfRenderFraction=0.67\n[HandHud.Notifications]\nsOn=lag\n");
+        now.parse("[DLSS]\n; a new comment\nsPreset = E\nfRenderFraction=0.67\nbDynamic=1\n[HandHud.Notifications]\n");
+        const auto c = ChangedEntries(was, now);
+        CHECK(c.size() == 3);
+        CHECK(c[0] == "dlss.bdynamic" && c[1] == "dlss.spreset" && c[2] == "handhud.notifications.son");
+        CHECK(ChangedEntries(was, was).empty());
+    }
     std::puts("ConfigTests: ok");
     return 0;
 }
