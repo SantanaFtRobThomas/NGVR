@@ -1,5 +1,6 @@
 #include "Terminal.h"
 #include "Lockpick.h"
+#include "Minigames.h"
 #include "Forever.h"
 #include "MenuRef.h"
 #include "Blit.h"
@@ -474,7 +475,9 @@ namespace ngvr::terminal
         std::string out = a_list;
         const auto add = [&](const char* a_name) { out += out.empty() ? a_name : std::string(",") + a_name; };
         if (g_on) add("TerminalMenu");
-        if (lockpick::WorldShown()) add("LockpickingMenu");   // [Lockpick] bWorld: its lock's in the world, nothing on the panel
+        // [Lockpick] bWorld: its lock's in the world, nothing on the panel. bSkip: never on the panel, from its first frame (the play log of
+        // 2 December placed the panel 30 ms before the menu's 3D was up); nothing of it is drawn (lockpick::HideForSkip).
+        if (lockpick::WorldShown() || minigames::SkipsLocks()) add("LockpickingMenu");
         return out;
     }
 

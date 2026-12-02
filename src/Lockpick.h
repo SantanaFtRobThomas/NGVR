@@ -39,6 +39,11 @@ namespace ngvr::lockpick
     // body hangs from, the menu's scene placed as FO4VR places it as the menu opened, each frame given the game's own's transforms. The
     // game's own are hidden (its flat picture of them, the same in both eyes) and the panel stays away meanwhile.
     void AfterAdvance(RE::IMenu* a_menu);   // each frame of LockpickingMenu, after the game's own
+    // [Lockpick] bSkip: in AfterAdvance's place for a menu Minigames.cpp skips. Nothing of it drawn: its movie's root hidden, its lock and
+    // pick culled (it draws them into the UI's layer, which goes over the eyes with the panel away), shown again by WorldTick once it's
+    // gone; its freeze flags off as bWorld takes them, so the world is drawn behind it, not the eyes black.
+    void HideForSkip(RE::IMenu* a_menu);
+    void ShowAfterSkip(RE::IMenu* a_menu);   // the skip gave up (Minigames.cpp): the menu's movie, lock and pick shown again
     // At each present, on the thread that advances the menu and draws the world, so never mid-render (the camera's update is a job
     // thread, which can overlap the render; the game's task queue ran on another again, lkw5 and lkw7): the copies taken away once
     // the menu's gone.

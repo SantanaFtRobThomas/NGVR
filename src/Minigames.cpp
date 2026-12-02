@@ -2,6 +2,8 @@
 #include "Config.h"
 #include "Lockpick.h"
 
+#include <atomic>
+#include <chrono>
 #include <cstring>
 #include <format>
 #include <string>
@@ -31,22 +33,47 @@ namespace ngvr::minigames
         constexpr std::uintptr_t kUnlockTime = 0x33130a0;      // the unlock's tick count, 0 till the lock turns all the way
         constexpr std::uintptr_t kLockTarget = 0x33130a8;      // the locked reference
         REL::THookVFT<void(RE::IMenu*, float, std::uint64_t)>* g_advance = nullptr;
+        bool                      g_lockSkipHooked = false;   // [Lockpick] bSkip with the hook in
+        std::atomic<std::int64_t> g_lockSkippedAt{ 0 };       // the last skip, steady ms; 0 once its tutorial box is answered
+        std::int64_t              g_lockStampedAt = 0;        // this menu's unlock stamped, steady ms (the menu's thread)
+        std::atomic<bool>         g_lockGaveUp{ false };      // this menu never closed after its stamp: shown as without bSkip
+
+        std::int64_t NowMs()
+        {
+            return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        }
 
         void HookedLockAdvance(RE::IMenu* a_menu, float a_delta, std::uint64_t a_time)
         {
-            lockpick::OnAdvance(a_menu);   // [Lockpick] bVR, bLog
-            if (GetSettings().lockpickSkip && a_menu) {
-                auto& unlockTime = *reinterpret_cast<std::uint64_t*>(REL::Offset{ kUnlockTime }.address());
+            auto* const target = *reinterpret_cast<RE::TESObjectREFR**>(REL::Offset{ kLockTarget }.address());
+            // [Lockpick] bSkip: the menu opens only for a lock the player can pick, its target set first (OpenLockpickingMenu,
+            // 0x14106b740), so none of it is shown or worked: no bVR, no bWorld copy (made the frame before the skip and left 250 ms in
+            // the world: the play log of 2 December, item 61), its picture and lock hidden, the world drawn behind it (HideForSkip).
+            auto& unlockTime = *reinterpret_cast<std::uint64_t*>(REL::Offset{ kUnlockTime }.address());
+            if (unlockTime == 0) g_lockGaveUp = false;   // a new lock (OpenLockpickingMenu zeroes it, 0x14106b755), or not yet stamped
+            bool skip = GetSettings().lockpickSkip && a_menu && target && !g_lockGaveUp;
+            // The success runs the frame after the stamp. Should the menu still be up 2 s on, it's shown as without bSkip, not left
+            // invisible, modal and pausing.
+            if (skip && unlockTime != 0 && g_lockStampedAt && NowMs() - g_lockStampedAt > 2000) {
+                g_lockGaveUp = true;
+                skip = false;
+                lockpick::ShowAfterSkip(a_menu);
+                REX::WARN("minigames: the lock on {:08X} still up 2 s after its skip: its menu shown ([Lockpick] bSkip)", target->GetFormID());
+            }
+            if (!skip) {
+                lockpick::OnAdvance(a_menu);   // [Lockpick] bVR, bLog
+            } else {
                 const bool ready = *reinterpret_cast<const bool*>(reinterpret_cast<const std::byte*>(a_menu) + 0x1b0);   // its 3D set up
-                auto* const target = *reinterpret_cast<RE::TESObjectREFR**>(REL::Offset{ kLockTarget }.address());
-                if (ready && target && unlockTime == 0) {
+                if (ready && unlockTime == 0) {
                     unlockTime = 1;   // the tick count (GetTickCount64, 0x1424402c8) at boot: past any fUnlockDoorDelay
+                    g_lockSkippedAt = g_lockStampedAt = NowMs();
                     RE::UIUtils::PlayMenuSound("UILockpickingUnlock");
                     REX::INFO("minigames: the lock on {:08X} opened without the minigame: the game's own success follows ([Lockpick] bSkip)", target->GetFormID());
                 }
             }
             (*g_advance)(a_menu, a_delta, a_time);
-            lockpick::AfterAdvance(a_menu);   // [Lockpick] bWorld
+            if (skip) lockpick::HideForSkip(a_menu);   // [Lockpick] bSkip
+            else lockpick::AfterAdvance(a_menu);       // [Lockpick] bWorld
         }
 
         // ---- Hacking ----
@@ -147,6 +174,7 @@ namespace ngvr::minigames
                 const bool ok = advance.Init() && advance.Enable();
                 REX::INFO("minigames: the lockpicking menu's frames ([Lockpick] bSkip {}, bVR {}, bLog {}): {}", s.lockpickSkip ? 1 : 0, s.lockpickVR ? 1 : 0,
                     s.lockpickLog ? 1 : 0, ok ? "hooked" : "FAILED");
+                g_lockSkipHooked = ok && s.lockpickSkip;
                 if (ok) lockpick::Install();
             }
         }
@@ -170,4 +198,14 @@ namespace ngvr::minigames
             }
         }
     }
+
+    bool SkipsLocks() { return g_lockSkipHooked && !g_lockGaveUp.load(); }
+
+    bool LockSkippedRecently()
+    {
+        const auto at = g_lockSkippedAt.load();
+        return at != 0 && NowMs() - at < 5000;
+    }
+
+    void LockTutorialAnswered() { g_lockSkippedAt = 0; }
 }

@@ -14,6 +14,7 @@
 #include "Actions.h"
 #include "Input.h"
 #include "Lockpick.h"
+#include "Minigames.h"
 #include "InputLogic.h"
 #include "PromptsLogic.h"
 #include "GfxValue.h"
@@ -260,7 +261,11 @@ namespace ngvr::prompts
         std::string g_lockBoxMine;
         void FixLockBox(GV& a_root, const Settings& a_s)
         {
-            if (!a_s.lockpickTutorialText || !lockpick::BoxUp()) return;
+            // [Lockpick] bSkip: the same box, opened by the game about a second after a lock's menu even when the skip has closed it
+            // (skl1's still: LOCKPICKING over the container): answered by its own OK, MessageBoxMenu's code object onButtonPress(0), as A
+            // would, and hidden, before it's drawn (the play log of 2 December: its first frame with draws 20 ms after this walk found it).
+            const bool skipped = minigames::LockSkippedRecently();
+            if (!skipped && (!a_s.lockpickTutorialText || !lockpick::BoxUp())) return;
             GV holder = a_root, body, text;
             if (!holder.GetMember("Body_tf", &body) || !body.IsDisplayObject()) {
                 bool found = false;
@@ -273,6 +278,21 @@ namespace ngvr::prompts
             }
             if (!body.GetMember("text", &text) || !text.IsString()) return;
             const std::string before = text.GetString();
+            if (skipped) {
+                if (!before.starts_with("LOCKPICKING")) return;   // another box, or its text not in yet: left as it is
+                GV code, press(std::uint32_t{ 0 }), result;
+                const bool answered = holder.GetMember("BGSCodeObj", &code) && code.IsObject() && code.Invoke("onButtonPress", &result, &press, 1);
+                if (answered) {
+                    GV off(false);
+                    a_root.SetMember("visible", off);
+                    minigames::LockTutorialAnswered();
+                    ++g_writes;
+                }
+                REX::INFO("prompts: the lock's tutorial box after a skipped lock {} ([Lockpick] bSkip)",
+                    answered ? "answered (its OK) and hidden" : "NOT answered: no BGSCodeObj.onButtonPress; left for the player's A");
+                if (!answered) minigames::LockTutorialAnswered();   // once: the box stays the game's
+                return;
+            }
             if (before == g_lockBoxMine) return;
             // Only the tutorial: any other box over the lock keeps its own text. Its header, as the English game has it.
             if (!before.starts_with("LOCKPICKING")) {

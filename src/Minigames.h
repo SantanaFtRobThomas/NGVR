@@ -20,4 +20,11 @@
 namespace ngvr::minigames
 {
     void Install();
+    // [Lockpick] bSkip with its hook in: every LockpickingMenu is a lock skipped, never on the panel (Terminal.cpp WorldMenus).
+    bool SkipsLocks();
+    // A lock skipped in the last 5 s whose tutorial box hasn't been answered: the game opens it 1.05 to 1.15 s after the menu, even with
+    // the menu gone 25 to 45 ms after it opened (skl1, the play log of 2 December; lkb0 and lkb1 with it up). What opens it isn't
+    // known: the menu's own call at its intro's end (0x14106c92c) goes to a bare return. Prompts.cpp FixLockBox answers it.
+    bool LockSkippedRecently();
+    void LockTutorialAnswered();
 }

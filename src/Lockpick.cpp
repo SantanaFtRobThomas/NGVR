@@ -91,6 +91,28 @@ namespace ngvr::lockpick
         std::atomic<bool>         g_worldShown{ false };
         std::atomic<bool>         g_worldFailed{ false };   // the world's cull never reached a copy: the lock's on the panel
         bool                      g_clearedBG = false, g_clearedPause = false;   // the menu's freeze flags this took off
+        // [Lockpick] bSkip: the game's lock and pick culled while a skipped menu was up, and that menu's last frame
+        RE::NiPointer<RE::NiAVObject> g_skipHidden[2];
+        std::atomic<std::int64_t>     g_lastSkipFrame{ 0 };
+
+        // The flat game stops drawing the world behind this menu (its freeze-frame flags: lkw1's world renders stayed at 2210 the whole
+        // time it was up). The flags off, and the UI's counts of menus with them taken back by one, as its close would: the close then
+        // finds them off and takes nothing. Each only while it's on, so a second call takes nothing.
+        void ClearFreezeFlags(RE::IMenu* a_menu)
+        {
+            auto* const ui = RE::UI::GetSingleton();
+            if (!ui) return;
+            if (a_menu->menuFlags.all(RE::UI_MENU_FLAGS::kFreezeFrameBackground) && ui->freezeFrameMenuBG > 0) {
+                a_menu->menuFlags.reset(RE::UI_MENU_FLAGS::kFreezeFrameBackground);
+                --ui->freezeFrameMenuBG;
+                g_clearedBG = true;
+            }
+            if (a_menu->menuFlags.all(RE::UI_MENU_FLAGS::kFreezeFramePause) && ui->freezeFramePause > 0) {
+                a_menu->menuFlags.reset(RE::UI_MENU_FLAGS::kFreezeFramePause);
+                --ui->freezeFramePause;
+                g_clearedPause = true;
+            }
+        }
 
         RE::NiAVObject* MenuModel(RE::IMenu* a_menu, std::ptrdiff_t a_at)
         {
@@ -581,26 +603,11 @@ namespace ngvr::lockpick
             }
         }
         if (!g_scenePlaced) {
-            // The flat game stops drawing the world behind this menu (its freeze-frame flags: lkw1's world renders stayed at 2210 the
-            // whole time it was up), so a lock in the world would never be drawn. The flags off, and the UI's counts of menus with them
-            // taken back by one, as its close would: the close then finds them off and takes nothing.
+            // The world drawn behind the menu, or a lock in the world would never be drawn (ClearFreezeFlags).
             auto* const ui = RE::UI::GetSingleton();
             const auto before = a_menu->menuFlags.underlying();
-            std::uint32_t bg = 0, pause = 0;
-            if (ui) {
-                if (a_menu->menuFlags.all(RE::UI_MENU_FLAGS::kFreezeFrameBackground) && ui->freezeFrameMenuBG > 0) {
-                    a_menu->menuFlags.reset(RE::UI_MENU_FLAGS::kFreezeFrameBackground);
-                    --ui->freezeFrameMenuBG;
-                    g_clearedBG = true;
-                }
-                if (a_menu->menuFlags.all(RE::UI_MENU_FLAGS::kFreezeFramePause) && ui->freezeFramePause > 0) {
-                    a_menu->menuFlags.reset(RE::UI_MENU_FLAGS::kFreezeFramePause);
-                    --ui->freezeFramePause;
-                    g_clearedPause = true;
-                }
-                bg = ui->freezeFrameMenuBG;
-                pause = ui->freezeFramePause;
-            }
+            ClearFreezeFlags(a_menu);
+            const std::uint32_t bg = ui ? ui->freezeFrameMenuBG : 0, pause = ui ? ui->freezeFramePause : 0;
             REX::INFO("lockpick: the menu's flags {:#x} now {:#x}: the world drawn behind it (the UI's freeze counts now {} and {}) ([Lockpick] bWorld)",
                 static_cast<std::uint32_t>(before), static_cast<std::uint32_t>(a_menu->menuFlags.underlying()), bg, pause);
             PlaceScene(lock);
@@ -627,9 +634,50 @@ namespace ngvr::lockpick
         g_worldShown = true;
     }
 
+    void HideForSkip(RE::IMenu* a_menu)
+    {
+        if (!a_menu) return;
+        g_lastSkipFrame = NowMs();
+        // Its movie (the hint bar, the lock's backdrop): with the panel away (Terminal.cpp WorldMenus) it would go over the eyes with the
+        // HUD. On the menu's own advance, the movie's thread; the movie goes with the menu, so nothing is put back.
+        if (auto* const movie = a_menu->uiMovie.get()) {
+            Scaleform::GFx::Value root, off(false);
+            if (movie->GetVariable(&root, "root") && root.IsObject()) root.SetMember("visible", off);
+        }
+        ClearFreezeFlags(a_menu);   // the world drawn behind it: frozen, the eyes went black with the panel (skl1)
+        // Its lock and pick, culled as bWorld culls them for its copies (ShowPiece). Not there till its 3D is set up (the game's first
+        // advance on the main thread), and gone once the success has torn it down (0x14106bd20 clears +0x168 and +0x170).
+        RE::NiAVObject* const models[2]{ MenuModel(a_menu, kLockModel), MenuModel(a_menu, kPickModel) };
+        for (int i = 0; i < 2; ++i) {
+            if (!models[i] || models[i]->GetAppCulled()) continue;
+            models[i]->SetAppCulled(true);
+            g_skipHidden[i] = RE::NiPointer<RE::NiAVObject>(models[i]);
+        }
+    }
+
+    void ShowAfterSkip(RE::IMenu* a_menu)
+    {
+        if (auto* const movie = a_menu ? a_menu->uiMovie.get() : nullptr) {
+            Scaleform::GFx::Value root, on(true);
+            if (movie->GetVariable(&root, "root") && root.IsObject()) root.SetMember("visible", on);
+        }
+        for (auto& node : g_skipHidden) {
+            if (node && node->GetAppCulled()) node->SetAppCulled(false);
+            node.reset();
+        }
+    }
+
     void WorldTick()
     {
         if (g_worldShown && NowMs() - g_lastAdvance.load() > 250) DropWorld("its menu's gone");
+        // [Lockpick] bSkip: the game's lock and pick shown again once the skipped menu's gone, in case the next menu is given them.
+        if ((g_skipHidden[0] || g_skipHidden[1]) && NowMs() - g_lastSkipFrame.load() > 250) {
+            for (auto& node : g_skipHidden) {
+                if (node && node->GetAppCulled()) node->SetAppCulled(false);
+                node.reset();
+            }
+            g_clearedBG = g_clearedPause = false;
+        }
     }
 
     bool WorldShown() { return g_worldShown.load() && !g_worldFailed.load(); }
