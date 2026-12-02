@@ -6117,7 +6117,7 @@ The user asked whether rendering can be split across cores. Boston Common, 2144x
 **The routes, none built:**
 
 1. Fewer calls. Scene-list reuse for the right eye: measured 2026-11-16, below, and not built.
-2. A submission thread: hook the immediate context's vtable and queue every call for one new thread. The stream is nearly one-way, with no read maps, so it fits. The game's code wouldn't change. The cost is lifetimes, the 28 no-overwrite maps, and draining before Present, OpenVR's Submit and Streamline. Estimate, not measured: 1.5 to 2.5 ms off the render thread, since queueing a call isn't free next to DXVK's 43 ns. Worth building only if the headset shows the render thread is the limit.
+2. A submission thread: hook the immediate context's vtable and queue every call for one new thread. The stream is nearly one-way, with no read maps, so it fits. The game's code wouldn't change. The cost is lifetimes, the 28 no-overwrite maps, and draining before Present, OpenVR's Submit and Streamline. Estimate, not measured: 1.5 to 2.5 ms off the render thread, since queueing a call isn't free next to DXVK's 43 ns. Worth building only if the headset shows the render thread is the limit. Built 2026-12-02 and measured slower: see "The submission thread" below.
 3. Deferred contexts, recording draws on the idle workers. The engine has a per-thread context with a global fallback, but the draw path's shared state is unproved. This is the single-pass problem in another form.
 
 Rendering the eyes at the same time isn't on the list: they share one set of render targets, and the game's camera and accumulator are global.
@@ -6128,6 +6128,65 @@ Rendering the eyes at the same time isn't on the list: they share one set of ren
 - `DXVK_CONFIG=d3d11.relaxedBarriers=True`: 10.60 ms against a control of 10.42.
 - Addictol 1.8.0 (`BSMTAManager`, `BSPreCulledObjects`, its allocators, thread priorities), one run each way: 10.65 to 10.90 ms on, 10.30 to 10.39 off. The stages and draw counts match. It also added `fMipBias=-1` to `Fallout4Prefs.ini` through the game's own prefs write, since restored. It's out of the game again.
 - Buffout 4 1.28.6 has no `F4SEPlugin_Version`, and F4SE 0.7.9 refuses a plugin without one. Buffout 4 NG 1.38.5 declares 1.10.984 and VR 1.2.72 with the 1.10.980 layout, so not 1.11.240. Read from the DLLs, not run. Most of Addictol's list is Buffout's list, so the result above covers what they'd share.
+
+**The submission thread (`[Game] iSubmitThread`, `SubmitQueue.cpp`, 2026-12-02, built, parked off).** Route 2 above, built after
+the FO4VR comparison, when the user asked for it: "if we can cut up to 10% of CPU time at 72Hz, then that's a massive game". It
+measured slower everywhere, so it's off and patches nothing at 0.
+
+What it does:
+- Hooks every slot of the immediate context's vtable (`ID3D11DeviceContext4`, 149 slots) before any other hook. It refuses unless
+  every slot points into d3d11.dll and DXVK's extension context answers.
+- Calls that set state or draw go into a 64 MB queue with their arguments copied. Each object they name is held once a frame and let
+  go by a record at the frame's end. Getters, `GetData`, read maps and rare calls empty the queue first and go straight to DXVK.
+- A DISCARD map up to 1 MB gets the queue's own memory, and the unmap queues the copy. A buffer mapped NO_OVERWRITE becomes a ring:
+  DXVK's pointer is kept and handed out without emptying the queue. Diamond City has 241; one not mapped for 600 frames is let go.
+- A query whose `End` is still queued answers not ready without emptying the queue.
+- Present, OpenVR's Submit and DLSS empty the queue first (`submitq::Direct`). DXVK extension calls (depth bounds, the shading rate
+  image) go into the queue (`submitq::Run`).
+- 1 counts every call by slot, thread and caller; 2 replays the queue on the render thread; 3 replays it on a thread named "NGVR
+  submit". Every 600 frames the log gives calls, drains by call and caller, maps by kind and the queue's size. With 2 or 3 it also
+  gives the render thread's queued calls timed by kind (every 16th call, with the processor's counter).
+
+The census at Diamond City (sqc1, sqc2): about 69,000 calls a frame on the render thread and none on other threads outside loading
+screens. 8,400 DISCARD maps a frame of 1.2 KB on average, 390 ring maps, and about 93% of the calls in stretches of 1,024 or more
+between drains. The picture: stage 2 and 3 stills at the rig's eye against off (sqq3 and sqh3 against sqo2) differ by 1.6 to 2.1 a
+pixel on average, 0.3 to 0.7% of pixels by more than 24, mostly at the smoke, the moving people and foliage edges.
+
+Diamond City, today's user INI, paced at 120 Hz, means of the last three 600-frame windows:
+
+| Runs | Processor | Off, ms | Stage 3, ms | Basis |
+|---|---|---|---|---|
+| batch-1991 sqt0a/b, sqt3a/b, eye 1312x1430 so the processor holds the frame | 8 cores | 8.57, 8.56 | 8.96, 8.99 | measured |
+| batch-1995 squ0a, squ3a, after the cache-line fix below | 8 cores | 8.52 | 8.92 | measured |
+| batch-1995 sq40a/b, sq43a/b, `pin4.sh` (CPUs 0-3 and 8-11) | 4 cores, 8 threads | 8.68, 8.68 | 9.11, 9.04 | measured |
+| sqo2 against sqh3, the rig's eye 2624x2860, the GPU holds the frame | 8 cores | 13.48 to 13.53 | 13.95, 13.97 | measured |
+| The game's CPU from 25 to 45 s (`cpuwin.sh`) | 8 cores | 3.60 to 3.64 cores | 4.30 to 4.44 cores | measured |
+
+Where the render thread's time went, from the sampled runs (sqs0 off, sqs3 stage 3, small eye) and stage 3's timing log (squ3a):
+- On the frame's path, DXVK's d3d11.dll fell from 38-41% to 11% and NGVR.dll rose from 2-3% to 36-37% (measured).
+- Queueing costs 1.61 ms a frame: arrays 24,700 a frame at 29 ns, plain calls 15,200 at 19 ns, unmaps 8,700 at 28 ns, maps 8,700 at
+  17 ns, vertex buffers 6,100 at 27 ns. Holding objects is 0.74 ms of it, 46,700 look-ups at 16 ns (measured; each timed call also
+  carries part of a counter read, so these are a little high).
+- The god-ray library (`GFSDK_GodraysLib`) saves the whole pipeline state with getters twice a frame. NGVR's thread is then about
+  440 KB behind, and the render thread makes those calls itself: 0.34 ms a frame (measured).
+- DXVK's D3D11 front end is itself a recorder for its `dxvk-cs` thread, and its work on a call is about what queueing the call costs
+  here. That's why it doesn't pay (inferred from the above).
+
+Tried after the first timing, no gain:
+- The variables both threads write each frame or record moved onto cache lines of their own, and the render thread no longer publishes
+  every record when NGVR's thread waits: 8.92 against 8.96 (squ3a, sqt3a).
+- Holding nothing, a measurement build only: neither run reached its first frame (sqn3a, sqn3b; the crash is in DXVK on the render
+  thread). So objects are released while their calls wait in the queue, and holding is required (inferred).
+
+What's left, not built: answering getters from a copy of the state kept on the render thread would remove the god-ray replay (0.34 ms)
+but adds work to every set call. Cheaper holding could take part of the 0.74 ms. Both together would bring stage 3 near 8.2 ms against
+off's 8.52: about 4%, short of the 10% asked for (inferred).
+
+Bugs fixed on the way: `MapCopyRec`'s own `size` field hid the record header's, so the queue walked off its records (sqq2 crashed at
+the menu). The ring table filled at 16. DXVK calls its own vtable under the lock (`OMGetRenderTargets` is its
+`OMGetRenderTargetsAndUAVs`). NGVR's thread spun on an empty queue. Blit's draw as one queued job (its 19 getters emptied the queue 25
+times a frame) was built and run at stage 3, then left out because it changes the off path too: `shots/work/s1112/submitq/
+blit-submitq-job.patch`, local only.
 
 **Foveated shading through NGVR's own DXVK (`[Stereo] bFoveatedShading`, 2026-11-16, built, off).** D3D11 has no shading rates and
 neither Proton's DXVK nor dxvk-nvapi gives them, so `tools/dxvk/ngvr-vrs.patch` (against Proton Experimental's DXVK, commit a78a467c;

@@ -30,7 +30,7 @@ namespace ngvr
             "DLSS.iLogLevel", "DLSS.sFolder", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bLogExplosions", "Debug.bLogInputEvents", "Debug.bLogListener", "Debug.bLogTextInput", "Debug.bMaskDepthBounds", "Debug.bPlantDrawListFault",
             "Debug.bShaderCensus", "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.iSampleRenderThread", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
             "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.iLogHistory", "Debug.sPixelTrace",
-            "Debug.sShaderReplace", "Debug.sSinglePassShader", "Debug.sSkipStage", "Game.bAlwaysActive", "Game.fAutoAimScreenPercent", "Game.bFixQuitMusicCrash", "Game.bFixQuitVatsCrash", "Game.bFixQuitHang", "Game.bFixDrawListHang", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "Game.iVisQueryJobs", "Game.sDxvkCachedResources", "General.bEnabled", "General.iLogLevel", "Grab.bKnockedDown", "Grab.bKnockedStaysDown",
+            "Debug.sShaderReplace", "Debug.sSinglePassShader", "Debug.sSkipStage", "Game.bAlwaysActive", "Game.fAutoAimScreenPercent", "Game.bFixQuitMusicCrash", "Game.bFixQuitVatsCrash", "Game.bFixQuitHang", "Game.bFixDrawListHang", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "Game.iVisQueryJobs", "Game.iSubmitThread", "Game.sDxvkCachedResources", "General.bEnabled", "General.iLogLevel", "Grab.bKnockedDown", "Grab.bKnockedStaysDown",
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Hands.bViewRecoilEquipped", "Input.bEnabled", "Input.bKeyboard", "Input.bSendActions", "Laser.bEnabled", "Lockpick.bSkip", "Lockpick.bVR", "Melee.bSoftBody", "Melee.bTouch", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bAoDepthView", "Stereo.bFoveatedShading", "Stereo.fFoveatedInner", "Stereo.fFoveatedOuter", "Debug.iFoveatedStages", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bSinglePass", "Stereo.bWaitForUiJob", "Prompts.bFixAfterAdvance", "Subtitles.iDialogue", "Subtitles.iGeneral", "Stereo.bGuardUiLists", "Debug.bTraceUiLists", "Stereo.bZPrePass",
@@ -1511,6 +1511,7 @@ namespace ngvr
             s.fixDrawListHang = r.getBool("Game", "bFixDrawListHang", s.fixDrawListHang);
             s.fastOccluderFill = r.getBool("Game", "bFastOccluderFill", s.fastOccluderFill);
             s.visQueryJobs = std::clamp(r.getInt("Game", "iVisQueryJobs", s.visQueryJobs), 0, 16);
+            s.submitThread = std::clamp(r.getInt("Game", "iSubmitThread", s.submitThread), 0, 3);
             s.guardFirstPersonCull = r.getBool("Game", "bGuardFirstPersonCull", s.guardFirstPersonCull);
             s.occluderFillCheck = r.getBool("Debug", "bOccluderFillCheck", s.occluderFillCheck);
             s.fastEffectClears = r.getBool("Game", "bFastEffectClears", s.fastEffectClears);

@@ -69,6 +69,7 @@
 #include "Where.h"
 #include "Workshop.h"
 #include "SlowWork.h"
+#include "SubmitQueue.h"
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -4038,6 +4039,7 @@ namespace ngvr
         HRESULT __stdcall HookedPresent(IDXGISwapChain* a_sc, UINT a_sync, UINT a_flags)
         {
             if (gputimer::PassTracing()) gputimer::PassMark("present hook");   // [Debug] bTraceGpuPasses: what the game drew after the eyes ends here
+            submitq::OnPresent();
             ++g_frames;
             DebugFrame();
             FinishTurns();
@@ -4141,7 +4143,7 @@ namespace ngvr
                             }
                             DrawMenu(g_eyeTex[0], g_eyeTex[1], menuFrame);
                             g_shown[0] = g_eyeTex[0]; g_shown[1] = g_eyeTex[1];
-                            if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
+                            if (submitq::Direct direct("submit"); !hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else if (worldEyes) {
                             panel::Update(GetLatestFrame(), false, 1.0f, 0, 0, nullptr);
                             for (int i = 0; i < 2; ++i) terminal::Draw(g_context, g_eyeTex[i], i, menuFrame);
@@ -4149,17 +4151,17 @@ namespace ngvr
                             DrawMenu(g_eyeTex[0], g_eyeTex[1], menuFrame);
                             mark("after DrawMenu");
                             g_shown[0] = g_eyeTex[0]; g_shown[1] = g_eyeTex[1];
-                            if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
+                            if (submitq::Direct direct("submit"); !hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else {
                             if (!staleEyes && s.eyesBeforeUI && g_postValid && !WholePictureMenuUp()) g_context->CopyResource(g_eye, g_post);
                             else g_context->CopyResource(g_eye, bb);
                             if (s.flatOnPanel && EnsurePanelEyes() && DrawPanel(g_eye, g_panelEye, true, false)) {
                                 DrawMenu(g_panelEye[0], g_panelEye[1], menuFrame);
                                 g_shown[0] = g_panelEye[0]; g_shown[1] = g_panelEye[1];
-                                if (!hs->Submit(g_panelEye[0], g_panelEye[1], false)) ++g_submitFails;
+                                if (submitq::Direct direct("submit"); !hs->Submit(g_panelEye[0], g_panelEye[1], false)) ++g_submitFails;
                             } else {
                                 g_shown[0] = g_shown[1] = g_eye;
-                                if (!hs->Submit(g_eye, g_eye, false)) ++g_submitFails;
+                                if (submitq::Direct direct("submit"); !hs->Submit(g_eye, g_eye, false)) ++g_submitFails;
                             }
                         }
                         if (g_dumpPending) {
@@ -4345,7 +4347,11 @@ namespace ngvr
             const auto tp0 = std::chrono::steady_clock::now();
             if (hs && !GetSettings().windowVsync) a_sync = 0;   // the headset's WaitGetPoses paces the frame, not the monitor
             if (gputimer::PassTracing()) gputimer::PassMark("present");
-            const HRESULT hr = g_presentOld(a_sc, a_sync, a_flags);
+            HRESULT hr;
+            {
+                submitq::Direct direct("present");   // [Game] iSubmitThread: DXVK presents what the queue has given it
+                hr = g_presentOld(a_sc, a_sync, a_flags);
+            }
             const auto tp1 = std::chrono::steady_clock::now();
             if (gputimer::PassTracing()) gputimer::PassMark("after the present");
             g_tPresent.add(Ms(tp0, tp1));
@@ -5211,7 +5217,7 @@ namespace ngvr
         void DepthBounds(bool a_on)
         {
             if (!g_dxvkExt || a_on == g_boundsOn) return;
-            g_dxvkExt->SetDepthBoundsTest(a_on ? TRUE : FALSE, a_on ? 1e-6f : 0.0f, 1.0f);
+            submitq::Run([ext = g_dxvkExt, a_on] { ext->SetDepthBoundsTest(a_on ? TRUE : FALSE, a_on ? 1e-6f : 0.0f, 1.0f); });   // [Game] iSubmitThread: in the context's order
             g_boundsOn = a_on;
         }
 
@@ -6289,6 +6295,7 @@ namespace ngvr
         }
         g_device = reinterpret_cast<ID3D11Device*>(rd->device);
         g_context = reinterpret_cast<ID3D11DeviceContext*>(rd->context);
+        submitq::Install(g_device, g_context);   // [Game] iSubmitThread: before any other hook on the context, which go on top of its
         auto* sc = reinterpret_cast<IDXGISwapChain*>(rd->renderWindow[0].swapChain);
         // IDXGISwapChain's virtual table: IUnknown 0-2, IDXGIObject 3-6, IDXGIDeviceSubObject 7, Present 8.
         auto** vtable = *reinterpret_cast<void***>(sc);

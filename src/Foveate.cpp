@@ -3,6 +3,7 @@
 #include "Config.h"
 #include "Headset.h"
 #include "MathLogic.h"
+#include "SubmitQueue.h"
 
 #include <d3d11.h>
 #include <algorithm>
@@ -134,7 +135,11 @@ namespace ngvr::foveate
             return true;
         }
 
-        void Set(ID3D11Texture2D* a_tex, UINT a_w, UINT a_h) { g_ext->SetShadingRateImage(a_tex, a_w, a_h); }
+        // In the context's order with [Game] iSubmitThread: the call is DXVK's extension's, past the context's calls.
+        void Set(ID3D11Texture2D* a_tex, UINT a_w, UINT a_h)
+        {
+            submitq::Run([ext = g_ext, a_tex, a_w, a_h] { ext->SetShadingRateImage(a_tex, a_w, a_h); });
+        }
     }
 
     bool Init(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx)

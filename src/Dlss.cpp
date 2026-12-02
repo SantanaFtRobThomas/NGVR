@@ -3,6 +3,7 @@
 #include "Dlss.h"
 #include "Config.h"
 #include "DlssLogic.h"
+#include "SubmitQueue.h"
 #include "Debug.h"
 #include "SkyMotion.h"
 #include <chrono>
@@ -524,6 +525,7 @@ namespace ngvr::dlss
     ID3D11Texture2D* Evaluate(ID3D11DeviceContext* a_context, int a_eye, const EyeFrame& a_f)
     {
         if (!Ready() || a_eye < 0 || a_eye > 1 || !a_f.colour || !a_f.depth || !a_f.motion || !a_f.proj || !a_f.current || !a_f.previous || g_failures > 3) return nullptr;
+        submitq::Direct direct("dlss");   // [Game] iSubmitThread: Streamline reaches DXVK past the context's calls
         D3D11_TEXTURE2D_DESC in{};
         a_f.colour->GetDesc(&in);
         std::uint32_t drawnW = a_f.inputWidth && a_f.inputWidth <= in.Width ? a_f.inputWidth : in.Width;
