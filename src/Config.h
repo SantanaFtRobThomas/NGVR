@@ -852,6 +852,7 @@ namespace ngvr
         bool        grabHeldWalkMotionDriven = true;   // bHeldWalkMotionDriven: switched to motion-driven, as PLANCK does
         bool        grabHeldWalkNormalised = true;     // bHeldWalkNormalised: the planner's speed against the NPC's walk, run, sprint
         float       grabHeldWalkSpeedScale = 1;               // what the planner's given for a unit a second
+        bool        grabHeldWalkThroughClips = true;          // bHeldWalkThroughClips: the game's start and turn clips don't take it over
         float       grabBodyBreak = 40;           // and let go once the held point's further than this from the palm, for grabBreakSeconds
         float       grabBreakSeconds = 0.4f;      // for this long, and it's dropped
         float       grabLeaveSeconds = 0.3f;      // a thing let go passes through you for this long

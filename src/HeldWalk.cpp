@@ -9,6 +9,12 @@
 // fHeldWalkLeastUnitsPerSecond they stand. They keep their facing, and standing they're sent the way they face. Let go, the planner is
 // cleared and their package evaluated again (Papyrus's Actor.EvaluatePackage), as PLANCK does.
 //
+// [Grab] bHeldWalkThroughClips: PLANCK's hook keeps a held one motion-driven, the walk's, unless its graph wants it animation-driven
+// and it isn't about to start moving. Fallout 4's graph wants that for its start and turn clips, which walk it the way it faces, away
+// from a hand pulling it sideways (hwg0, hwg1, 3 December). Here the controller's own switches to animation-driven are hooked and
+// skipped for one NGVR walks, unless it attacks, staggers, is knocked down, sits or is in a paired animation, which play as PLANCK lets
+// an attack. NGVR's own rule, not PLANCK's.
+//
 // [Grab] bLog: what drives a held one is logged as it changes (the controller's movement type, the planner's flag, the graph's
 // bAnimationDriven), its animation graph's events, its travel against where it's sent and its facing, and PLANCK's whole-body fit beside
 // the pull. With bHeldWalks off it's only watched: logged, its planner never taken.
@@ -18,6 +24,11 @@
 #include "GrabLogic.h"
 #include "PlanckLogic.h"
 #include "SoftBody.h"
+
+#include <windows.h>
+#undef far   // minwindef.h's: Update has a local of that name
+#undef near
+#include <intrin.h>
 
 #include <array>
 #include <atomic>
@@ -46,6 +57,8 @@ namespace ngvr::heldwalk
             int                 said = 0;
             std::array<float, 4> speeds{};         // its forward stand, walk, run and sprint, read at the take
             bool                speedsRead = false;
+            void*               kept = nullptr;   // [Grab] bHeldWalkThroughClips: its motion interface, its switches skipped
+            std::string         clipsWhy = "-";   // why its clips play now, empty if held off; "-" before the first frame
             // [Grab] bLog: what its controller and graph say, logged when it changes; its root and the time at the last line; the
             // parts its ragdoll has bodies for, found once, for the whole-body fit logged beside the pull.
             std::string                             drive;
@@ -130,6 +143,135 @@ namespace ngvr::heldwalk
             static const std::uintptr_t motion = REL::ID{ 630620 }.address();
             auto* const at = reinterpret_cast<std::byte*>(controller);
             return *reinterpret_cast<const std::uintptr_t*>(at + 0x128) == motion ? at + 0x128 : nullptr;
+        }
+
+        // [Grab] bHeldWalkThroughClips: the motion interface's two switches to animation-driven, slot 1 (0x140dc82f0, movement type 0)
+        // and slot 3 (0x140dc8360, type 4), hooked in its vtable (630620), which every NPC's controller shares. In 1.11.240 nothing calls
+        // either but through it, the controller's own deferred request (0x140dca4d0) too. The graph's events call them, through the
+        // actor's table of animation event handlers (0x140cc87b3), not the reference's sink, which never sees these: slot 1 from
+        // AnimationDrivenHandler (0x140dfee80, StartAnimationDriven), slot 3 from AllowRotationHandler (0x140dfef40, StartAllowRotation),
+        // as the callers logged in batch-2017 show. For an interface kept here they're skipped unless WhyClipsPlay gave a reason on the
+        // update thread. The game's animation threads call them, so what's kept is in atomics, and the hook reads no actor.
+        using Switch_t = void(void*);
+        Switch_t*                                   g_toAnimationOld = nullptr;
+        Switch_t*                                   g_toRotationOld = nullptr;
+        bool                                        g_switchesTried = false;
+        struct Kept
+        {
+            std::atomic<void*>         iface{ nullptr };
+            std::atomic<bool>          letPlay{ false };
+            std::atomic<std::uint32_t> form{ 0 };   // for the log
+        };
+        std::array<Kept, 4>                         g_kept{};
+        std::atomic<std::uint32_t>                  g_skips{ 0 };      // switches skipped, for the log's travel lines
+        std::array<std::atomic<std::uintptr_t>, 16> g_skipCallers{};  // each caller logged once ([Grab] bLog)
+
+        std::uintptr_t GameBase()
+        {
+            static const auto s_base = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+            return s_base;
+        }
+
+        // An address as re/text.asm has it (the game's preferred base), or 0 if it isn't the game's.
+        std::uintptr_t AsGame(const void* a_at)
+        {
+            const auto at = reinterpret_cast<std::uintptr_t>(a_at);
+            return at >= GameBase() && at < GameBase() + 0x5000000 ? at - GameBase() + 0x140000000 : 0;
+        }
+
+        // Why its clips are let take the walk over, or nullptr: its attack (as PLANCK lets an attack play), a stagger, a knockdown,
+        // furniture, a paired animation the game is running (a placed actor's inSyncAnim can stay set: hwn0 skipped nothing), a kill move.
+        const char* WhyClipsPlay(RE::Actor* a_actor)
+        {
+            if (a_actor->meleeAttackState != 0) return "it attacks";
+            if (a_actor->staggered) return "it's staggered";
+            if (a_actor->knockState != 0) return "it's knocked down";
+            if (a_actor->DoGetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) return "it's sitting or sleeping";
+            if (a_actor->boolFlags.all(RE::Actor::BOOL_FLAGS::kIsInKillMove)) return "it's in a kill move";
+            if (softbody::InPairedAnimation(a_actor)) return "it's in a paired animation";
+            return nullptr;
+        }
+
+        void NoteSkip(int a_slot, std::uint32_t a_form, const void* a_from)
+        {
+            g_skips.fetch_add(1, std::memory_order_relaxed);
+            if (!GetSettings().grabLog) return;
+            const auto from = reinterpret_cast<std::uintptr_t>(a_from);
+            for (auto& c : g_skipCallers) {
+                std::uintptr_t seen = c.load(std::memory_order_relaxed);
+                if (seen == from) return;
+                if (seen == 0 && c.compare_exchange_strong(seen, from)) {
+                    void* frames[8]{};
+                    const USHORT count = RtlCaptureStackBackTrace(2, static_cast<DWORD>(std::size(frames)), frames, nullptr);
+                    std::string chain;
+                    for (USHORT i = 0; i < count; ++i) chain += std::format(" {:#x}", AsGame(frames[i]));
+                    REX::INFO("held walk: {:08X}'s switch to animation-driven (slot {}) skipped, called from {:#x} on thread {}; above it{}", a_form, a_slot,
+                        AsGame(a_from), GetCurrentThreadId(), chain);
+                    return;
+                }
+                if (seen == from) return;
+            }
+        }
+
+        template <int Slot>
+        void HookedSwitch(void* a_iface)
+        {
+            for (auto& k : g_kept) {
+                if (k.iface.load(std::memory_order_acquire) != a_iface) continue;
+                if (!k.letPlay.load(std::memory_order_acquire)) {
+                    NoteSkip(Slot, k.form.load(std::memory_order_relaxed), _ReturnAddress());
+                    return;
+                }
+                break;
+            }
+            (Slot == 1 ? g_toAnimationOld : g_toRotationOld)(a_iface);
+        }
+
+        // Both slots patched once, if they hold 1.11.240's switches; otherwise neither, and it's said once.
+        bool HookSwitches()
+        {
+            if (g_switchesTried) return g_toAnimationOld != nullptr;
+            g_switchesTried = true;
+            auto** const table = reinterpret_cast<void**>(REL::ID{ 630620 }.address());
+            if (reinterpret_cast<std::uintptr_t>(table[1]) != GameBase() + 0xdc82f0 || reinterpret_cast<std::uintptr_t>(table[3]) != GameBase() + 0xdc8360) {
+                REX::WARN("held walk: the motion interface's switches aren't 1.11.240's ({:#x}, {:#x}), so [Grab] bHeldWalkThroughClips does nothing", AsGame(table[1]), AsGame(table[3]));
+                return false;
+            }
+            std::uint32_t old = 0;
+            if (!REX::W32::VirtualProtect(&table[1], 3 * sizeof(void*), 0x04, &old)) return false;
+            g_toAnimationOld = reinterpret_cast<Switch_t*>(table[1]);
+            g_toRotationOld = reinterpret_cast<Switch_t*>(table[3]);
+            table[1] = reinterpret_cast<void*>(&HookedSwitch<1>);
+            table[3] = reinterpret_cast<void*>(&HookedSwitch<3>);
+            REX::W32::VirtualProtect(&table[1], 3 * sizeof(void*), old, &old);
+            REX::INFO("held walk: the motion interface's switches to animation-driven hooked ([Grab] bHeldWalkThroughClips)");
+            return true;
+        }
+
+        // Its motion interface kept, a_letPlay as WhyClipsPlay has it now; the interface, or nullptr if it can't be (four at once).
+        void* Keep(RE::Actor* a_actor, bool a_letPlay)
+        {
+            void* const iface = MotionOf(a_actor);
+            if (!iface || !HookSwitches()) return nullptr;
+            for (auto& k : g_kept)
+                if (k.iface.load() == iface) {
+                    k.letPlay.store(a_letPlay, std::memory_order_release);
+                    return iface;
+                }
+            for (auto& k : g_kept) {
+                if (k.iface.load() != nullptr) continue;
+                k.letPlay.store(a_letPlay, std::memory_order_release);
+                k.form.store(a_actor->GetFormID(), std::memory_order_relaxed);
+                void* expected = nullptr;
+                if (k.iface.compare_exchange_strong(expected, iface)) return iface;
+            }
+            return nullptr;
+        }
+
+        void Unkeep(void* a_iface)
+        {
+            for (auto& k : g_kept)
+                if (k.iface.load() == a_iface) k.iface.store(nullptr, std::memory_order_release);
         }
 
         // Its forward speeds (stand, walk, run, sprint) as its movement type has them now: IMovementState's DoGetCurrentMaxSpeeds, by
@@ -260,6 +402,8 @@ namespace ngvr::heldwalk
         {
             if (!a_w.planner) return;
             a_w.planner = false;
+            if (a_w.kept) Unkeep(a_w.kept);   // before the planner's given back: the game's clips play again
+            a_w.kept = nullptr;
             if (auto* const planner = PlannerOf(a_actor)) planner->ClearPlannerDirectControl();
             EvaluatePackage(a_actor);
             if (GetSettings().grabLog) REX::INFO("held walk: {:08X} given back to its package: {}; its movement type {}", a_actor->GetFormID(), a_why, MovementType(a_actor));
@@ -314,6 +458,7 @@ namespace ngvr::heldwalk
             const bool watchOnly = !s.grabHeldWalks;   // with [Grab] bLog: watched, not walked
             if (!actor || actor->IsDead(false) || actor->knockState != 0 || !heldNow || (watchOnly && !s.grabLog) || (watchOnly && w.planner)) {
                 if (actor) GiveBack(actor, w, !heldNow ? "no hand holds it" : actor->IsDead(false) ? "dead" : actor->knockState != 0 ? "knocked down" : "bHeldWalks is off");
+                if (w.kept) Unkeep(w.kept);   // gone from the world too
                 Unwatch(it->first);
                 it = g_walkers.erase(it);
                 continue;
@@ -382,9 +527,20 @@ namespace ngvr::heldwalk
                     REX::INFO("held walk: {:08X}'s forward speeds {} ([Grab] bHeldWalkNormalised)", it->first,
                         read ? std::format("stand {:.0f}, walk {:.0f}, run {:.0f}, sprint {:.0f} units a second", w.speeds[0], w.speeds[1], w.speeds[2], w.speeds[3]) : std::string("not given: it stands"));
             }
-            const float set = (s.grabHeldWalkNormalised ? grab::PlannerSpeed(speed, w.speeds) : speed) * s.grabHeldWalkSpeedScale;
+            if (s.grabHeldWalkThroughClips) {
+                const char* const why = WhyClipsPlay(actor);
+                if (s.grabLog && w.clipsWhy != (why ? why : "")) {
+                    REX::INFO("held walk: {:08X}'s start and turn clips {}", it->first, why ? std::format("play: {}", why) : std::string("held off ([Grab] bHeldWalkThroughClips)"));
+                    w.clipsWhy = why ? why : "";
+                }
+                w.kept = Keep(actor, why != nullptr);
+            } else if (w.kept) {
+                Unkeep(w.kept);
+                w.kept = nullptr;
+            }
             // Standing, it's sent the way it faces: never given a direction, a taken settler turned in place for 3 s, animation-driven,
             // its held part left behind (hwe1, hwe2, 3 December).
+            const float set = (s.grabHeldWalkNormalised ? grab::PlannerSpeed(speed, w.speeds) : speed) * s.grabHeldWalkSpeedScale;
             planner->SetTargetDirection(RE::NiPoint3{ 0, 0, speed > 0 ? std::atan2(pull.x, pull.y) : heading });
             planner->SetTargetSpeed(set);
             planner->SetTargetAngle(actor->data.angle);
@@ -416,7 +572,9 @@ namespace ngvr::heldwalk
                     ? std::format("the body fit of {} of {} parts: {:.1f} units toward heading {:.0f} deg, turned {:.0f} deg", parts, w.fitBones.size(),
                           std::sqrt(fit.offset.x * fit.offset.x + fit.offset.y * fit.offset.y), std::atan2(fit.offset.x, fit.offset.y) * 57.29578f, fit.yaw * 57.29578f)
                     : std::format("no body fit ({} parts, the animation's pose not known)", w.fitBones.size());
-                REX::INFO("held walk: {:08X} {}; {}", it->first, went, body);
+                const std::uint32_t skips = g_skips.exchange(0, std::memory_order_relaxed);
+                REX::INFO("held walk: {:08X} {}; {}{}", it->first, went, body,
+                    s.grabHeldWalkThroughClips ? std::format("; {} switches to animation-driven skipped since the last line", skips) : std::string{});
             }
             ++it;
         }
@@ -426,5 +584,6 @@ namespace ngvr::heldwalk
     {
         g_walkers.clear();   // the controllers go with the load
         for (auto& w : g_graphWatched) w.store(0);
+        for (auto& k : g_kept) k.iface.store(nullptr);
     }
 }

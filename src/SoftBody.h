@@ -38,6 +38,10 @@ namespace ngvr::softbody
     bool AnimatedBones(RE::Actor* a_actor, std::span<const std::string> a_bones, std::vector<math::Vec3>& a_at, std::vector<std::uint8_t>& a_known,
         float a_newerThan = 0.25f);
 
+    // [Grab] bHeldWalkThroughClips: whether a_actor is in a paired animation the game is running, its inSyncAnim bit confirmed with the
+    // game's sync manager (the bit can stay set, as on an actor just placed). The game's update thread.
+    bool InPairedAnimation(RE::Actor* a_actor);
+
     // [Grab] bFootTrip: a_bone is one of sFootTripBones.
     bool IsTripBone(std::string_view a_bone);
 

@@ -1470,6 +1470,8 @@ namespace ngvr::softbody
         return true;
     }
 
+    bool InPairedAnimation(RE::Actor* a_actor) { return a_actor && a_actor->inSyncAnim && InRunningSync(a_actor); }
+
     bool AnimatedBones(RE::Actor* a_actor, std::span<const std::string> a_bones, std::vector<m::Vec3>& a_at, std::vector<std::uint8_t>& a_known, float a_newerThan)
     {
         a_at.assign(a_bones.size(), m::Vec3{});
