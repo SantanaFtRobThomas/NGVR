@@ -180,7 +180,9 @@ namespace ngvr::heldwalk
         }
 
         // Why its clips are let take the walk over, or nullptr: its attack (as PLANCK lets an attack play), a stagger, a knockdown,
-        // furniture, a paired animation the game is running (a placed actor's inSyncAnim can stay set: hwn0 skipped nothing), a kill move.
+        // furniture, a paired animation the game is running (a placed actor's inSyncAnim can stay set; hwn0 skipped nothing, likely that,
+        // not logged then), a kill move. Worked out once an update: the switches are one-shot events, so one that comes before the gate
+        // opens is skipped for its whole clip and not sent again. None of these came up in a test run.
         const char* WhyClipsPlay(RE::Actor* a_actor)
         {
             if (a_actor->meleeAttackState != 0) return "it attacks";
