@@ -10094,6 +10094,24 @@ images, the mip bias and the overlays' depth tests follow the share (21e4b8d, d9
 
 **Debug settings.** `bTraceStages` (main thread per stage of the world, per eye), `bTraceGpu` (GPU stretches), `bTraceMotion` (motion vectors against the matrices), `bTraceUiBinds` (each render target bind from `iDumpFrame`'s last image-space pass to the next frame's), `bTraceTaa` (needs `bDisableTAA=0` and DLSS off). NGX's updater thread logs an attempted over-the-air update, reported as unavailable.
 
+### Play test of 2 December, the 18:59 answers (`shots/work/playtest-open-2026-12-01.md`)
+
+| Item | Cause | Change | Evidence | Kind |
+|---|---|---|---|---|
+| 17, rain white and smeary | The game's own: rain whitens every wet surface with SSR and AO both off. The user's INI has `bAmbientOcclusion=0`; NGVR's default `bScreenSpaceReflections=0` | `[Stereo] bAoForRain` (51bd218): with SSR off, `bAmbientOcclusion=0` isn't applied, and a WARN says so | Sanctuary, `fw 1CA7E4` (`shots/work/rain.sh`). Lower-half mean of the left eye: rn1 181.7 (white), rn3 SSR on 53.2, rn7 AO on 51.7, rn10 on this build 51.0. The flat game: rnf normal, rnf2 white with both off in Fallout4Prefs.ini. DLSS off, DXVK cache off and `fNormalAwayLimit` 0 stay white (rn4-rn6). Keeping SAO running undrawn doesn't help (rn8 `isActive`, rn9 `saoEnabled`) | measured |
+| 20, 64, settings live | NGVR read NGVR.ini only at the start | `[General] bWatchFile` (98eff9e): the file is checked twice a second, and changed keys apply as the menu applies them. At-load keys wait for the next start | wat1: `sPreset` Default to K applied 4.7 s after the edit, and DLSS took preset K | measured |
+| 7, 8, workshop box glyphs | MessageBoxMenu's body was never glyph-swapped. Under a box, the route is the box's | 5b3d9ba: `input::WorkshopRoute`. The d-pad arrows become the off hand's stick (with bTwoModes) | wtb2: 4 glyphs changed | measured (log); not seen in the headset |
+| 61, lockpick bSkip | bWorld copied the lock the frame before the skip, and the panel was placed. The game's LOCKPICKING box comes about 1 s after the menu opens | ced568b: `HideForSkip`, no bVR or bWorld while skipping. FixLockBox answers the box with its own OK | lks1: no copy, no lock in the stills, the container straight away, the box "answered and hidden", 10 pins. lks0 unchanged | measured |
+| 9, Remington can't reload | Right A (sEject) was never pressed for it. Eleven shoulder grips with the magazine in were refused silently | 54ec381: `[Reload] bMagazineInCue`, a pulse and a log line | the play log 18:29:20-39 | inferred; not run in the harness |
+| 9, hand moves at the cycle's end | Not pinned: grip and arm logging were off. Candidates: the support hand's hold released 2 units off (Hands.cpp, `kHoldBackUnits`), or the gun hand following the bolt animation (`NearHold`) | none | rbs5 (batch-1876) | inferred |
+| 13, held settler floats diagonally | Inferred: the ragdoll is dynamic, driven to the animation pose on a root 70-200 units from the hand. The root walked 126-180 deg off the commanded heading when pulled 85-117 deg off its facing | none yet. Next: log the movement type and travel per line, then try facing the pull (PLANCK's no-strafe turn) | the play log 18:36:53-18:37:36 | inferred |
+| 14, fallen settler pops up | Inferred: in knock state 5, GetUp.cpp lifts the root back onto the ground, while a pose made for the sunken root is drawn on it | none yet. Next: log the lowest bone through states 5 and 6 | the play log 18:39:14 and :21 | inferred |
+| "PS1" textures at 0.5 or below | Not reproduced. The textures are the same at any size; only the mip bias changes (-2 at 0.5, -2.58 at 0.33) | none | Grating crops clean with the head swaying: 0.67, 0.50, 0.33 whole (sw*); the corner path at 0.50 and 0.75 (swd*); model M at 0.50, whole and corner (swm*); walking at 0.50 (wk50, which walked into machinery). The user's bad F10 (1 Dec 18:29:27) was Quality, steady 0.50, walking fast | measured: not reproduced |
+
+Dynamic DLSS in the user's 18:54 session swapped rung 0 and rung 1 (K at 0.70, M at 0.65) every 2-20 s, with probes up. Each swap resets DLSS history.
+
+Rules learnt: NGVR.ini got a key added while a batch ran (rn0 on). The only effect was one unread-key warning, but don't repeat it. tc2.sh's stills land in `shots/t/NAME.png`.
+
 ## State at the end of session 2 and what's open
 
 Installed in the game: F4SE 0.7.9, the Address Library, `NGVR.dll` + `NGVR.ini` (repo defaults), `openvr_api.dll`.
