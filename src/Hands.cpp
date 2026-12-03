@@ -2522,6 +2522,18 @@ namespace ngvr::hands
                     palmOnGun.x, palmOnGun.y, palmOnGun.z, s.twoHandSettings.reach, !s_two.on ? "not taken" : s_two.atPlace ? std::format("taken there, at ({:.1f} {:.1f} {:.1f})", s_two.held.x, s_two.held.y, s_two.held.z) : "taken elsewhere on the gun");
             }
             leftOnGun = s_two.on || OnBarrel(gunNow, barrel, palm).away <= s.twoHandSettings.reach || (boxed && OffBox(gunNow, box, palm) <= s.twoHandSettings.reach);
+            // [Debug] bLogShots: each take, where it took hold against where the palm is on the gun, and how far that turns the gun at full
+            // weight, about the pivot it turns about ([Hands] bTurnsAtWrist): a take with the palm off the barrel's line turns it at once.
+            if (s_two.on && !wasOn && s.logShots) {
+                TwoHand full = s_two;
+                full.weight = 1;
+                const Xform turned = HeldByTwo(gunNow, full, palm, TurnPivot(gunSide, gunWrist));
+                const m::Quat rel = m::QuatOf(m::Mul(m::Transpose(gunNow.r), turned.r));
+                const m::Vec3 palmOnGun = m::Mul(m::Transpose(gunNow.r), m::Sub(palm, gunNow.t));
+                REX::INFO("hands: two hands took hold {}: held at ({:.1f} {:.1f} {:.1f}) on the gun, the palm at ({:.1f} {:.1f} {:.1f}); that turns it {:.1f} degrees at once",
+                    s_two.atPlace ? "at the weapon's own place" : (s_two.held.x == 0 && s_two.held.z == 0) ? "on the barrel's line" : "by the box round the gun",
+                    s_two.held.x, s_two.held.y, s_two.held.z, palmOnGun.x, palmOnGun.y, palmOnGun.z, m::Deg(2 * std::acos(std::clamp(std::fabs(rel.w), 0.0f, 1.0f))));
+            }
             if (s_two.on && !wasOn && s.logShots && (s_two.held.x != 0 || s_two.held.z != 0))
                 REX::INFO("hands: two hands on by the box round the gun ([Hands] bTwoHandReachBox): held at ({:.1f} {:.1f} {:.1f}) on it, the box ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f})",
                     s_two.held.x, s_two.held.y, s_two.held.z, box.lo.x, box.lo.y, box.lo.z, box.hi.x, box.hi.y, box.hi.z);
@@ -2890,6 +2902,11 @@ namespace ngvr::hands
                     s_wristSaid = nowWrist;
                     const m::Vec3 onController = Apply(alone, HandOnHeldGun(i, gun ? gunWrist : m::Vec3{}).t);
                     const m::Quat rel = m::QuatOf(m::Mul(m::Transpose(alone.r), gunAt.r));
+                    const auto degreesOff = [&](const Xform& a_x) { const m::Quat q = m::QuatOf(m::Mul(m::Transpose(alone.r), a_x.r)); return m::Deg(2 * std::acos(std::clamp(std::fabs(q.w), 0.0f, 1.0f))); };
+                    if (gun && s_two.weight > 0)
+                        REX::INFO("hands:   of that, two hands {:.1f} (held at {:.1f} {:.1f} {:.1f}, the palm at {}), the bipod {:.1f}, carried {}", degreesOff(HeldByTwo(alone, s_two, palm, TurnPivot(i, gunWrist))),
+                            s_two.held.x, s_two.held.y, s_two.held.z, [&] { const m::Vec3 p = m::Mul(m::Transpose(alone.r), m::Sub(palm, alone.t)); return std::format("{:.1f} {:.1f} {:.1f}", p.x, p.y, p.z); }(),
+                            degreesOff(Compose(alone, s_bipodDelta)), s_carry.on);
                     REX::INFO("hands: the {} hand's wrist {:.1f} units from where its controller has it; the {} turned {:.1f} degrees off its controller, "
                               "about its wrist {}; the animation's hold {:.1f} units from the hand{}", i == 1 ? "right" : "left", m::Length(m::Sub(handAt.t, onController)),
                         gun ? "gun" : "weapon", m::Deg(2 * std::acos(std::clamp(std::fabs(rel.w), 0.0f, 1.0f))), s.turnsAtWrist ? "on" : "off ([Hands] bTurnsAtWrist)",
