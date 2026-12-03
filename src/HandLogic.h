@@ -194,6 +194,20 @@ namespace ngvr::hands
         return x;
     }
 
+    // [Hands] bTurnsAtWrist: how far to move a gun on its own axes so the hand its animation draws on it (a_drawnHand, the hand bone in the
+    // gun's axes) lands where its controller has the hand (a_handOnGun, the same). Then that place, a_handOnGun's less the move, is what
+    // HeldByTwo and KickAbout turn it about.
+    inline Vec3 WristMove(const Xform& a_handOnGun, const Xform& a_drawnHand) { return Sub(a_handOnGun.t, a_drawnHand.t); }
+
+    // [Hands] bTurnsAtWrist: a kick (KickOf) about a_pivot on the gun, in its axes, not the weapon node's origin. The pivot moves only by
+    // the kick's push back.
+    inline Xform KickAbout(const Xform& a_kick, const Vec3& a_pivot)
+    {
+        Xform out = a_kick;
+        out.t = Add(Sub(a_pivot, Mul(a_kick.r, a_pivot)), a_kick.t);
+        return out;
+    }
+
     // A shot adds a_strength, up to a_most; between shots it dies away, to about a third every a_seconds.
     inline float StepKick(float a_kick, float a_added, float a_most, float a_dt, float a_seconds)
     {
@@ -562,12 +576,15 @@ namespace ngvr::hands
         return OnBarrel(Xform{}, a_length, a_handInWeapon.t).away <= a_most;
     }
 
-    // The gun as two hands hold it.
-    inline Xform HeldByTwo(const Xform& a_gun, const TwoHand& a_two, const Vec3& a_palm)
+    // The gun as two hands hold it: turned so the place the other hand took points at its palm, about a_pivot on the gun (in its axes;
+    // its origin when left out). [Hands] bTurnsAtWrist passes the gun hand's wrist, so that hand stays where its controller has it and
+    // only the wrist bends; about the weapon node's origin, the hand swung round a point 7 to 9 units in front of the wrist.
+    inline Xform HeldByTwo(const Xform& a_gun, const TwoHand& a_two, const Vec3& a_palm, const Vec3& a_pivot = {})
     {
         if (a_two.weight <= 0) return a_gun;
-        const Vec3 from = Mul(a_gun.r, a_two.held);
-        const Vec3 to = Sub(a_palm, a_gun.t);
+        const Vec3 pivot = Add(a_gun.t, Mul(a_gun.r, a_pivot));
+        const Vec3 from = Mul(a_gun.r, Sub(a_two.held, a_pivot));
+        const Vec3 to = Sub(a_palm, pivot);
         if (Length(from) < 1e-3f || Length(to) < 1e-3f) return a_gun;
         const Vec3 f = Normalized(from), n = Normalized(to);
         const Vec3 axis = Cross(f, n);
@@ -577,7 +594,9 @@ namespace ngvr::hands
         const float sh = std::sin(half) / s;
         const math::Quat q{ std::cos(half), axis.x * sh, axis.y * sh, axis.z * sh };
         Xform out = a_gun;
-        out.r = Mul(math::MatOf(q), a_gun.r);
+        const Mat3 turn = math::MatOf(q);
+        out.r = Mul(turn, a_gun.r);
+        out.t = Add(pivot, Mul(turn, Sub(a_gun.t, pivot)));
         return out;
     }
 

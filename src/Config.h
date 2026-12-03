@@ -983,6 +983,7 @@ namespace ngvr
         float       twoHandMeleeLeast = 5;        // [Hands] fTwoHandMeleeLeastUnits: the off hand takes hold no nearer the main hand than this
         hands::TwoHandSettings twoHandSettings;   // the distances in units, from the INI's metres
         float       twoHandPalm = 6;              // the palm, ahead of the hand bone, in units
+        bool        turnsAtWrist = true;          // [Hands] bTurnsAtWrist: a drawn gun's animation hand put on its controller, and two hands and a kick turn it about that wrist
         bool        twoHandAnimationGrip = false; // two hands on a gun: the left hand sits where the game's animation holds the gun, with its fingers
         bool        offHandCarries = false;       // two hands on a gun: the gun hand's grip lets go, the other hand carries it, the gun hand's free
         float       carryRetakeReach = 10.0f;     // the gun hand takes it back within this of the gun's grip along the gun's x, either side, in units

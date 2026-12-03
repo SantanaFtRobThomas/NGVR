@@ -1,6 +1,7 @@
 // HandTests.cpp - controllers into the game's space, the arm solve, launch angles.
 #include "HandLogic.h"
 #include "HandPoseData.h"
+#include "SideLogic.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -167,6 +168,12 @@ int main()
         CHECK(Near(StepKick(1.0f, 0.0f, 2.0f, 0.1f, 0.1f), std::exp(-1.0f)));
         CHECK(Near(StepKick(1.9f, 1.0f, 2.0f, 0.0f, 0.1f), 2.0f));
         CHECK(Near(StepKick(1.0f, 0.0f, 2.0f, 0.1f, 0.0f), 0.0f));
+        // About the wrist, 6 behind and 3 below the origin: the wrist moves only by the push back, the origin swings round it.
+        const m::Vec3 wrist{ 2, -6, -3 };
+        const auto about = KickAbout(kicked, wrist);
+        CHECK(Near(Apply(about, wrist), m::Add(wrist, kicked.t)));
+        CHECK(Near(about.r.m[0][0], kicked.r.m[0][0]) && Near(m::Mul(about.r, m::Vec3{ 0, 1, 0 }), { 0, 0, 1 }));
+        CHECK(Near(KickAbout(kicked, {}).t, kicked.t));
     }
 
     // Per-weapon grips.
@@ -344,6 +351,53 @@ int main()
         CHECK(Near(m::Column(held.r, 1), m::Normalized(palm)));
         // A level turn leaves the gun's up where it was: the main hand's roll stays.
         CHECK(Near(m::Column(held.r, 2), m::Vec3{ 0, 0, 1 }));
+        // [Hands] bTurnsAtWrist: about the wrist, 7 behind the origin, the wrist stays and the held place points at the palm from it.
+        {
+            const m::Vec3 wrist{ 0, -7, -3 };
+            const Xform turned = HeldByTwo(gun, two, palm, wrist);
+            CHECK(Near(Apply(turned, wrist), wrist));
+            CHECK(Near(m::Normalized(m::Sub(Apply(turned, two.held), wrist)), m::Normalized(m::Sub(palm, wrist))));
+            CHECK(!Near(turned.t, gun.t));   // the origin swung round the wrist
+            // Half on (the hold coming in): half the turn, the wrist still where it was.
+            TwoHand half = two;
+            half.weight = 0.5f;
+            CHECK(Near(Apply(HeldByTwo(gun, half, palm, wrist), wrist), wrist));
+            // A gun moved and turned: the wrist, in its axes, still stays put.
+            Xform moved;
+            moved.t = { 10, -4, 30 };
+            moved.r = FromEulerDegrees(10, 30, -20);
+            const m::Vec3 palmThere = Apply(moved, m::Vec3{ 12, 20, 4 });
+            const Xform there = HeldByTwo(moved, two, palmThere, wrist);
+            CHECK(Near(Apply(there, wrist), Apply(moved, wrist)));
+            CHECK(Near(m::Normalized(m::Sub(Apply(there, two.held), Apply(there, wrist))), m::Normalized(m::Sub(palmThere, Apply(moved, wrist)))));
+        }
+        // WristMove: a gun whose animation draws the hand 14 units off a pistol's place (the Steyr AUG), on either hand. Moved by it, the
+        // drawn hand is where the controller has it however the controller's turned, and two hands turning the gun about the moved
+        // pistol place leave it there.
+        for (int side = 0; side < 2; ++side) {
+            Xform pistol;   // the hand bone on the gun as a pistol has it (Hands.cpp HandOnGun), and the AUG's animation's
+            pistol.t = { 2.10f, -6.39f, -3.13f };
+            pistol.r = FromEulerDegrees(0, 0, 90);
+            Xform drawn;
+            drawn.t = { 1.0f, 4.0f, 6.4f };
+            drawn.r = FromEulerDegrees(15, -5, 80);
+            if (side == 0) { pistol = MirrorHandOnGun(pistol); drawn = MirrorHandOnGun(drawn); }
+            const m::Vec3 move = WristMove(pistol, drawn);
+            CHECK(Near(m::Length(move), 14.14f, 0.05f));
+            Xform step;
+            step.t = move;
+            for (const float turn : { 0.0f, 35.0f, -70.0f }) {
+                Xform controller;
+                controller.t = { 30, 5, -12 };
+                controller.r = FromEulerDegrees(turn, turn * 0.5f, -turn);
+                const Xform gunAt = Compose(controller, step);
+                CHECK(Near(Compose(gunAt, drawn).t, Compose(controller, pistol).t));
+                TwoHand on = two;
+                const Xform both = HeldByTwo(gunAt, on, Apply(gunAt, m::Vec3{ 8, 30, -2 }), m::Sub(pistol.t, move));
+                CHECK(Near(Compose(both, drawn).t, Compose(controller, pistol).t));
+                CHECK(Near(Compose(Compose(gunAt, KickAbout(KickOf(1.0f, 4.0f, 0.0f), m::Sub(pistol.t, move))), drawn).t, Compose(controller, pistol).t));
+            }
+        }
         // sTwoHandGrips: a weapon's own place, beside the main hand and off the barrel's line, takes hold there, not where the palm is.
         {
             TwoHand fixed;

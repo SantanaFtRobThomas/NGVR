@@ -191,6 +191,9 @@ namespace ngvr::hands
         Xform g_muzzleChain;
         bool  g_muzzleChainOk = false;
         Grip g_heldGrip;                           // the weapon in hand now
+        // [Hands] bTurnsAtWrist: how far a drawn gun is moved on its own axes so the hand its animation draws on it is where its controller
+        // has the hand (HandOnGun): that place less the animation's hand on the gun, from the hold once it has settled. 0 for anything else.
+        m::Vec3 g_gunWrist{};
         // [Reload] bLearnedHolds: how its magazine and a round for it sit in the hand that isn't the gun's, from where the reload puts them.
         // A set (HeldPoseLogic.h): sMagazine with magpose's sMagazineRight, its fingers, and a fitted magazine mod's own set; the same for sRound.
         struct HeldHolds
@@ -453,6 +456,24 @@ namespace ngvr::hands
             weaponInHand.r = m::FromColumns({ 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, -1 });
             const Xform handInGun = Inverse(weaponInHand);
             return a_side == 0 ? MirrorHandOnGun(handInGun) : handInGun;   // the left hand: the bone's z reversed as well as the mirror (SideLogic.h)
+        }
+
+        // [Hands] bTurnsAtWrist: what NGVR turns a held weapon about (two hands, a gun's kick), in the weapon's axes on this controller: the
+        // hand's wrist where its controller has it, or the weapon node's origin. a_wrist: the drawn gun's move (g_gunWrist), 0 for the rest.
+        m::Vec3 TurnPivot(int a_side, const m::Vec3& a_wrist = {}) { return GetSettings().turnsAtWrist ? m::Sub(HandOnGun(a_side).t, a_wrist) : m::Vec3{}; }
+        // Where its controller has the hand, on a drawn gun moved by a_wrist (g_gunWrist): HandOnGun, less the move.
+        Xform HandOnHeldGun(int a_side, const m::Vec3& a_wrist)
+        {
+            Xform h = HandOnGun(a_side);
+            h.t = m::Sub(h.t, a_wrist);
+            return h;
+        }
+        // A weapon on its controller by a_grip, then moved on its own axes by a_wrist (g_gunWrist for a drawn gun, else 0).
+        Xform GunOn(const Xform& a_controller, int a_side, const Grip& a_grip, const m::Vec3& a_wrist)
+        {
+            Xform moved;
+            moved.t = a_wrist;
+            return Compose(Compose(a_controller, GunOnController(a_side, a_grip)), moved);
         }
 
         // Where the palm is, for a controller, for holding a gun with both hands.
@@ -1148,15 +1169,16 @@ namespace ngvr::hands
             if (side < 0 || !(g_active || a_inUpdate) || !root || !frame.head.valid || !frame.hand[side].tracked) return false;
             const int gun = s.gunHand, off = 1 - gun;
             Grip grip = GunGripDefault();
-            if (side == gun && g_gunDrawn) { std::scoped_lock l(g_gripMutex); grip = g_heldGrip; }
+            m::Vec3 wrist{};
+            if (side == gun && g_gunDrawn) { std::scoped_lock l(g_gripMutex); grip = g_heldGrip; wrist = g_gunWrist; }
             const Xform controller = ControllerNow(frame.hand[side], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
-            Xform aim = Compose(controller, GunOnController(side, grip));
+            Xform aim = GunOn(controller, side, grip, wrist);
             if (side == gun && g_gunDrawn && frame.hand[off].tracked) {
                 TwoHand two;
                 Carry carry;
                 { std::scoped_lock l(g_gripMutex); two = g_twoHand; carry = g_carry; }
                 const Xform offController = ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
-                aim = CarriedGun(HeldByTwo(aim, two, PalmOn(offController, off)), offController, carry);
+                aim = CarriedGun(HeldByTwo(aim, two, PalmOn(offController, off), TurnPivot(side, wrist)), offController, carry);
             }
             if (side == gun && g_gunDrawn) {
                 std::scoped_lock l(g_gripMutex);
@@ -1474,11 +1496,12 @@ namespace ngvr::hands
             Carry carry;
             m::Vec3 push;
             Xform bipod;
-            { std::scoped_lock l(g_gripMutex); held = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; }
-            Xform at = Compose(controller, GunOnController(gunSide, held));
+            m::Vec3 wrist;
+            { std::scoped_lock l(g_gripMutex); held = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; wrist = g_gunWrist; }
+            Xform at = GunOn(controller, gunSide, held, wrist);
             if (frame.hand[offSide].tracked) {
                 const Xform offController = ControllerNow(frame.hand[offSide], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
-                at = CarriedGun(HeldByTwo(at, two, PalmOn(offController, offSide)), offController, carry);
+                at = CarriedGun(HeldByTwo(at, two, PalmOn(offController, offSide), TurnPivot(gunSide, wrist)), offController, carry);
             }
             at = Compose(at, bipod);     // [Physics] bBipod: shots leave the rested gun
             at.t = m::Add(at.t, push);   // shots leave from this side of the wall
@@ -2159,8 +2182,69 @@ namespace ngvr::hands
                     kept > 0.5f ? std::format("; NGVR's kept hold is {:.1f} units from it, at ({:.2f} {:.2f} {:.2f}) ([Hands] fGunHoldMostUnits)", kept, g_animWeapon.t.x, g_animWeapon.t.y, g_animWeapon.t.z) : std::string{});
             }
         }
+        // [Hands] bTurnsAtWrist: a drawn gun moved on its own axes so the hand its animation draws on it is where its controller has the hand,
+        // as a pistol's is: the Steyr AUG's animation drew the hand 14 units from there, the 10mm's 1.2, the Combat Rifle's 2.4 and the
+        // BR55's 3.2 (wwr0, 3 December), and the AUG turned round a point in its stock. Taken from the hold the hand is drawn with once it
+        // has stayed put for half a second with the gun drawn and nearer the hand than 20 units (not the open Pip-Boy's 200), and kept for
+        // that gun: the animation moving it in a shot or a reload clip moves the hand, not the gun. Each gun's is kept for the session, so
+        // drawn again it's there at once; the first time it eases in.
+        m::Vec3 gunWrist{};
+        {
+            static std::map<std::string, m::Vec3> s_wristOf;
+            static std::string s_wristKey;
+            static Xform s_wristHold;
+            static float s_wristStill = 0;
+            static m::Vec3 s_wristTo{}, s_wristUsed{};
+            static auto s_wristLast = std::chrono::steady_clock::now();
+            const auto nowWrist = std::chrono::steady_clock::now();
+            const float dt = std::min(std::chrono::duration<float>(nowWrist - s_wristLast).count(), 0.1f);
+            s_wristLast = nowWrist;
+            if (!s.turnsAtWrist || !gun || !held || bones.weapon < 0) {
+                s_wristUsed = s_wristTo = {};
+                s_wristStill = 0;
+                s_wristKey.clear();
+            } else {
+                if (s_wristKey != s_heldKey) {
+                    s_wristKey = s_heldKey;
+                    s_wristStill = 0;
+                    const auto known = s_wristOf.find(s_heldKey);
+                    s_wristUsed = s_wristTo = known != s_wristOf.end() ? known->second : m::Vec3{};
+                }
+                const Xform hold = g_animWeapon;
+                float moved = m::Length(m::Sub(hold.t, s_wristHold.t));
+                for (int c = 0; c < 3; ++c) moved = std::max(moved, 10.0f * m::Length(m::Sub(m::Column(hold.r, c), m::Column(s_wristHold.r, c))));
+                s_wristHold = hold;
+                s_wristStill = moved < 0.05f ? s_wristStill + dt : 0.0f;
+                // Not in a shot, a reload, a throw or against a wall: the game's gun state then is one of its holds' own.
+                const auto gunState = player->gunState;
+                const bool steady = gunState == RE::GUN_STATE::kDrawn || gunState == RE::GUN_STATE::kRelaxed || gunState == RE::GUN_STATE::kAlert || gunState == RE::GUN_STATE::kSighted;
+                static std::string s_farSaid;
+                if (s_wristStill >= 0.5f && steady && m::Length(hold.t) > 20.0f && s_farSaid != s_heldKey && player->weaponState == RE::WEAPON_STATE::kDrawn) {
+                    s_farSaid = s_heldKey;
+                    REX::INFO("hands: {} '{}': its animation holds it {:.1f} units from the hand, past 20: not moved to put the hand on its controller ([Hands] bTurnsAtWrist)",
+                        s_heldKey, s_heldName, m::Length(hold.t));
+                }
+                if (s_wristStill >= 0.5f && steady && m::Length(hold.t) <= 20.0f && !g_holdForShot && player->weaponState == RE::WEAPON_STATE::kDrawn) {
+                    const int side = s.gunHand;
+                    const bool mirrored = s.leftHanded && bones.arm[1].hand >= 0 && tree->bone[bones.weapon].parent == bones.arm[1].hand;   // as leftGun
+                    const Xform drawnHand = mirrored ? MirrorHandOnGun(Inverse(hold)) : Inverse(hold);
+                    const m::Vec3 to = WristMove(HandOnGun(side), drawnHand);
+                    if (m::Length(m::Sub(to, s_wristTo)) > 0.3f || !s_wristOf.contains(s_heldKey)) {
+                        REX::INFO("hands: {} '{}': its animation draws the hand {:.1f} units from where its controller has it; the gun moved ({:.1f} {:.1f} {:.1f}) "
+                                  "on its axes to put it there ([Hands] bTurnsAtWrist)", s_heldKey, s_heldName, m::Length(to), to.x, to.y, to.z);
+                        s_wristTo = to;
+                        s_wristOf[s_heldKey] = to;
+                    }
+                }
+                // Over about a fifth of a second: the AUG's 14 units at once would be a jump.
+                const m::Vec3 left = m::Sub(s_wristTo, s_wristUsed);
+                const float most = 70.0f * dt;
+                s_wristUsed = m::Length(left) <= most ? s_wristTo : m::Add(s_wristUsed, m::Scale(m::Normalized(left), most));
+            }
+            gunWrist = s_wristUsed;
+        }
         Grip heldGrip;
-        { std::scoped_lock l(g_gripMutex); heldGrip = g_heldGrip; }
+        { std::scoped_lock l(g_gripMutex); heldGrip = g_heldGrip; g_gunWrist = gunWrist; }
 
         // Adjusting: both sticks held in starts and stops it. Sticks change the grip, right A saves, right B puts it back, left A goes to the default.
         static auto s_lastAdjust = std::chrono::steady_clock::now();
@@ -2419,7 +2503,7 @@ namespace ngvr::hands
         if (gun && s.twoHand && a_frame.hand[offSide].tracked && a_frame.hand[gunSide].tracked) {
             offController = ControllerNow(a_frame.hand[offSide], a_frame.head, headAt, yaw, heading);
             palm = PalmOn(offController, offSide);
-            const Xform heldNow = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
+            const Xform heldNow = GunOn(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), gunSide, heldGrip, gunWrist);
             // Carried by the other hand, the gun's where that hand has it, so the two-hand hold is judged from there.
             const Xform gunNow = s_carry.on ? CarriedGun(heldNow, offController, s_carry) : heldNow;
             // [Hands] bTwoHandReachBox: the box round what's held, measured on the weapon node's frame as the gun's here is.
@@ -2443,9 +2527,9 @@ namespace ngvr::hands
                     s_two.held.x, s_two.held.y, s_two.held.z, box.lo.x, box.lo.y, box.lo.z, box.hi.x, box.hi.y, box.hi.z);
             // [Hands] bOffHandCarries: the gun hand's grip lets go with it, and the other hand carries the gun as the two held it. Its palm
             // as it would be holding the gun by its grip, against the gun's grip, says when a press takes it back.
-            const m::Vec3 gripOnGun = Apply(HandOnGun(gunSide), m::Vec3{ s.twoHandPalm, 0, 0 });
-            const m::Vec3 gunPalm = Apply(Compose(heldNow, HandOnGun(gunSide)), m::Vec3{ s.twoHandPalm, 0, 0 });
-            const Xform gunDrawn = CarriedGun(HeldByTwo(heldNow, s_two, palm), offController, s_carry);
+            const m::Vec3 gripOnGun = Apply(HandOnHeldGun(gunSide, gunWrist), m::Vec3{ s.twoHandPalm, 0, 0 });
+            const m::Vec3 gunPalm = Apply(Compose(heldNow, HandOnHeldGun(gunSide, gunWrist)), m::Vec3{ s.twoHandPalm, 0, 0 });
+            const Xform gunDrawn = CarriedGun(HeldByTwo(heldNow, s_two, palm, TurnPivot(gunSide, gunWrist)), offController, s_carry);
             const bool inRetake = s_carry.on && InRetake(gunDrawn, gripOnGun, gunPalm, s.carryRetakeReach, s.carryRetakeRadius);
             g_inRetake = inRetake;
             const CarryStep carry = StepCarry(s_carry, s.offHandCarries, s_two.on, (input::PlayButtons(gunSide, a_frame.hand[gunSide].buttons) & kGrip) != 0 && !input::HammerHasGunGrip(), inRetake, kickDt, s.twoHandSettings.seconds);
@@ -2539,9 +2623,9 @@ namespace ngvr::hands
             if (!gun && held && s.meleeStopsAtWalls) { std::scoped_lock l(g_gripMutex); swungLine = g_weaponLine; }
             if (((gun && s.gunStopsAtWalls) || swungLine.any) && a_frame.hand[gunSide].tracked) {
                 const m::Vec3 world{ player->data.location.x, player->data.location.y, player->data.location.z };   // first-person space to the world's
-                Xform free = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
-                if (gun && a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm), offController, s_carry);
-                if (!gun && s_twoMelee.weight > 0) free = HeldByTwo(free, s_twoMelee, palm);
+                Xform free = GunOn(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), gunSide, heldGrip, gun ? gunWrist : m::Vec3{});
+                if (gun && a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm, TurnPivot(gunSide, gunWrist)), offController, s_carry);
+                if (!gun && s_twoMelee.weight > 0) free = HeldByTwo(free, s_twoMelee, palm, TurnPivot(gunSide));
                 Xform chain;
                 if (gun) for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
                 else chain.t = swungLine.b;
@@ -2583,13 +2667,13 @@ namespace ngvr::hands
                 if (auto* hs = GetHeadset()) hs->Haptic(gunSide, 0.04f, 0.3f);
             };
             if (s.bipod && gun && a_frame.hand[gunSide].tracked) {
-                Xform free = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
-                if (a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm), offController, s_carry);
+                Xform free = GunOn(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), gunSide, heldGrip, gunWrist);
+                if (a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm, TurnPivot(gunSide, gunWrist)), offController, s_carry);
                 Xform freeWorld = free;
                 freeWorld.t = m::Add(free.t, world);
                 Xform drawnWorld = freeWorld;   // as it's drawn, pushed back from a wall or not
                 drawnWorld.t = m::Add(drawnWorld.t, s_push);
-                const m::Vec3 grip = Apply(HandOnGun(gunSide), m::Vec3{ s.twoHandPalm, 0, 0 });   // the gun hand's palm on the gun
+                const m::Vec3 grip = Apply(HandOnHeldGun(gunSide, gunWrist), m::Vec3{ s.twoHandPalm, 0, 0 });   // the gun hand's palm on the gun
                 Xform chain;
                 for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
                 if (s_rest.latched) {
@@ -2711,7 +2795,7 @@ namespace ngvr::hands
                 else if (!a_frame.hand[gunSide].tracked) why = "the hand isn't tracked";
                 else {
                     Xform free = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
-                    if (s_twoMelee.weight > 0) free = HeldByTwo(free, s_twoMelee, palm);
+                    if (s_twoMelee.weight > 0) free = HeldByTwo(free, s_twoMelee, palm, TurnPivot(gunSide));
                     if (s.meleeStopsAtWalls) free.t = m::Add(free.t, pushOut);
                     Xform freeWorld = free;
                     freeWorld.t = m::Add(m::Add(free.t, m::Vec3{ player->data.location.x, player->data.location.y, player->data.location.z }), ViewShift());
@@ -2783,13 +2867,13 @@ namespace ngvr::hands
             if (!hand.tracked || arm.upper < 0) continue;
             const bool gunHand = i == gunSide;
             const Xform controller = ControllerNow(hand, a_frame.head, headAt, yaw, heading);
-            Xform gunAt = Compose(controller, GunOnController(i, gunHand && held ? heldGrip : GunGripDefault()));
+            Xform gunAt = GunOn(controller, i, gunHand && held ? heldGrip : GunGripDefault(), gunHand && gun ? gunWrist : m::Vec3{});
             const Xform alone = gunAt;   // the gun as this hand alone would hold it
-            if (gunHand && !gun && s_twoMelee.weight > 0) gunAt = HeldByTwo(gunAt, s_twoMelee, palm);   // [Hands] bTwoHandMelee
+            if (gunHand && !gun && s_twoMelee.weight > 0) gunAt = HeldByTwo(gunAt, s_twoMelee, palm, TurnPivot(i));   // [Hands] bTwoHandMelee
             if (gunHand && !gun && held && s.meleeStopsAtWalls) gunAt.t = m::Add(gunAt.t, pushOut);   // [Physics] bMeleeStopsAtWalls
             if (gunHand && !gun && held) gunAt = Compose(gunAt, s_stabDelta);   // [Melee] bStab: a stuck blade, where it's held
-            if (gunHand && gun) { gunAt = Compose(CarriedGun(HeldByTwo(gunAt, s_two, palm), offController, s_carry), s_bipodDelta); gunAt.t = m::Add(gunAt.t, pushOut); }
-            if (gunHand && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickOf(s_kick * kickScale * restKick, s.recoilPitchDegrees, s.recoilBack));
+            if (gunHand && gun) { gunAt = Compose(CarriedGun(HeldByTwo(gunAt, s_two, palm, TurnPivot(i, gunWrist)), offController, s_carry), s_bipodDelta); gunAt.t = m::Add(gunAt.t, pushOut); }
+            if (gunHand && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickAbout(KickOf(s_kick * kickScale * restKick, s.recoilPitchDegrees, s.recoilBack), TurnPivot(i, gunWrist)));
             if (gunHand && gun) { rightGun = gunAt; haveRightGun = true; }
             // [Hands] bOffHandCarries: the other hand carrying the gun, the gun hand's free, on its controller as the other hand is.
             const bool freeHand = gunHand && gun && s_carry.on;
@@ -2798,6 +2882,20 @@ namespace ngvr::hands
             else if (gunHand && gun && !s.leftHanded) handAt = Compose(gunAt, Inverse(g_animWeapon));   // wherever the animation holds it against the gun (not what NGVR last wrote there)
             else if (gunHand && gun && leftGun) handAt = Compose(gunAt, MirrorHandOnGun(Inverse(g_animWeapon)));          // that hold, mirrored into the left hand
             else handAt = Compose(gunAt, HandOnGun(i));
+            // [Hands] bLogGrip: the drawn gun hand's wrist against where its controller has the hand, twice a second, with how far NGVR has
+            // turned the weapon off its controller (two hands, the kick) and how far the animation holds it from the hand.
+            if (gunHand && held && s.logGrip) {
+                static auto s_wristSaid = std::chrono::steady_clock::now();
+                if (const auto nowWrist = std::chrono::steady_clock::now(); nowWrist - s_wristSaid >= std::chrono::milliseconds(500)) {
+                    s_wristSaid = nowWrist;
+                    const m::Vec3 onController = Apply(alone, HandOnHeldGun(i, gun ? gunWrist : m::Vec3{}).t);
+                    const m::Quat rel = m::QuatOf(m::Mul(m::Transpose(alone.r), gunAt.r));
+                    REX::INFO("hands: the {} hand's wrist {:.1f} units from where its controller has it; the {} turned {:.1f} degrees off its controller, "
+                              "about its wrist {}; the animation's hold {:.1f} units from the hand{}", i == 1 ? "right" : "left", m::Length(m::Sub(handAt.t, onController)),
+                        gun ? "gun" : "weapon", m::Deg(2 * std::acos(std::clamp(std::fabs(rel.w), 0.0f, 1.0f))), s.turnsAtWrist ? "on" : "off ([Hands] bTurnsAtWrist)",
+                        m::Length(g_animWeapon.t), gun && s_two.weight > 0 ? std::format(", two hands {:.2f}", s_two.weight) : !gun && s_twoMelee.weight > 0 ? std::format(", two hands {:.2f}", s_twoMelee.weight) : std::string{});
+                }
+            }
             if (gunHand && gun && ride > 0) {
                 handAt = Blend(handAt, Compose(alone, Compose(Inverse(gunAt), handAt)), ride);
                 if (!s.leftHanded && bones.weapon >= 0 && i == 1) { rodeRight = true; weaponAt = gunAt; }
@@ -3782,15 +3880,16 @@ namespace ngvr::hands
         Xform bipod;
         // The gun hand holds the gun by its grip, unless the other hand carries it ([Hands] bOffHandCarries): then it's free, as the other is.
         const bool onGun = a_side == gun && g_gunDrawn && !g_carried;
-        if (onGun) { std::scoped_lock l(g_gripMutex); grip = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; }
+        m::Vec3 wrist{};
+        if (onGun) { std::scoped_lock l(g_gripMutex); grip = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; wrist = g_gunWrist; }
         const Xform controller = ControllerNow(frame.hand[a_side], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
-        Xform at = Compose(controller, GunOnController(a_side, grip));
+        Xform at = GunOn(controller, a_side, grip, wrist);
         if (onGun && frame.hand[off].tracked) {
             const Xform offController = ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
-            at = CarriedGun(HeldByTwo(at, two, PalmOn(offController, off)), offController, carry);
+            at = CarriedGun(HeldByTwo(at, two, PalmOn(offController, off), TurnPivot(a_side, wrist)), offController, carry);
         }
         if (onGun) at = Compose(at, bipod);
-        a_out = Compose(at, HandOnGun(a_side));
+        a_out = Compose(at, HandOnHeldGun(a_side, wrist));
         a_out.t = m::Add(m::Add(m::Add(a_out.t, push), m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z }), ViewShift());
         return true;
     }
@@ -3824,19 +3923,20 @@ namespace ngvr::hands
         Carry carry;
         m::Vec3 push;
         Xform bipod, stabbed;
-        { std::scoped_lock l(g_gripMutex); a_line = g_weaponLine; grip = g_heldGrip; two = g_twoHand; twoMelee = g_twoMelee; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; stabbed = g_stabDelta; }
+        m::Vec3 wrist;   // 0 unless a gun's drawn
+        { std::scoped_lock l(g_gripMutex); a_line = g_weaponLine; grip = g_heldGrip; two = g_twoHand; twoMelee = g_twoMelee; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; stabbed = g_stabDelta; wrist = g_gunWrist; }
         if (!a_line.any || g_laserHidden) return false;   // hidden while a laser shows: no body, no hits (the line's still there, so no fists either)
-        a_out = Compose(ControllerNow(frame.hand[gun], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), GunOnController(gun, grip));
+        a_out = GunOn(ControllerNow(frame.hand[gun], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), gun, grip, g_gunDrawn ? wrist : m::Vec3{});
         if (g_gunDrawn) {
             if (frame.hand[off].tracked) {
                 const Xform offController = ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
-                a_out = CarriedGun(HeldByTwo(a_out, two, PalmOn(offController, off)), offController, carry);
+                a_out = CarriedGun(HeldByTwo(a_out, two, PalmOn(offController, off), TurnPivot(gun, wrist)), offController, carry);
             }
             a_out = Compose(a_out, bipod);
             a_out.t = m::Add(a_out.t, push);
         } else {
             if (twoMelee.weight > 0 && frame.hand[off].tracked)   // [Hands] bTwoHandMelee
-                a_out = HeldByTwo(a_out, twoMelee, PalmOn(ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), off));
+                a_out = HeldByTwo(a_out, twoMelee, PalmOn(ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), off), TurnPivot(gun));
             if (GetSettings().meleeStopsAtWalls) a_out.t = m::Add(a_out.t, push);   // [Physics] bMeleeStopsAtWalls
             a_out = Compose(a_out, stabbed);   // [Melee] bStab: a stuck blade, where it's held
         }
