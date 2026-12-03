@@ -44,4 +44,6 @@ namespace ngvr
 
     // [Camera] fDeathGreySeconds: how far the eyes have gone to grey since the player died, 0 to 1; 0 while alive or with it 0.
     float DeathGrey();
+    // [Camera] bFadeIntoSitting: how black the eyes are now, 0 to 1, fading into or out of a seat. Any thread.
+    float SeatFadeAlpha();
 }

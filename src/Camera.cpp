@@ -23,6 +23,7 @@
 #include "Config.h"
 #include "Throw.h"
 #include "MathLogic.h"
+#include "SeatLogic.h"
 #include "Panel.h"
 #include "MenuRef.h"
 #include "Holsters.h"
@@ -288,6 +289,38 @@ namespace ngvr
         }
         const char* KeptKey(int a_kind) { return a_kind == 2 ? "[UI] bBenchKeepPlace" : a_kind == 3 ? "[Camera] bKeepPlaceInFurniture" : "[Terminal] bKeepPlace"; }
         const char* KeptName(int a_kind) { return a_kind == 2 ? "bench" : a_kind == 3 ? "furniture" : "terminal"; }
+
+        // [Camera] bSeatMovesView: the player is sitting, getting into or out of a seat: kind 3 furniture whose base has any of
+        // [Camera] sSeatKeywords, keyword editor ids or form ids in hex. Fallout4.esm marks 155 of its furniture (chairs, stools,
+        // couches, benches, picnic tables) FurnitureClassRelaxation, and two more chairs only AnimFurnChairSitAnims. Vault 118's door console (NPCPipBoyPlugin:
+        // AnimFurnPipBoyPlugin, FurnitureForce1stPerson) and the beds (IsSleepFurniture) have neither, so those stay kept.
+        bool IsSeat(RE::PlayerCharacter* a_player)
+        {
+            const auto& s = GetSettings();
+            if (!s.seatMovesView) return false;
+            const auto state = a_player->DoGetSitSleepState();
+            if (state == RE::SIT_SLEEP_STATE::kNormal || state >= RE::SIT_SLEEP_STATE::kWantToSleep) return false;
+            if (KeptFurniture(a_player) != 3) return false;
+            auto* const middle = a_player->currentProcess ? a_player->currentProcess->middleHigh : nullptr;
+            const auto furniture = middle ? middle->occupiedFurniture.get() : RE::NiPointer<RE::TESObjectREFR>{};
+            auto* const base = furniture ? furniture->GetObjectReference() : nullptr;
+            auto* const keywords = base ? base->As<RE::BGSKeywordForm>() : nullptr;
+            if (!keywords) return false;
+            for (std::size_t at = 0; at <= s.seatKeywords.size();) {
+                auto end = s.seatKeywords.find(',', at);
+                if (end == std::string::npos) end = s.seatKeywords.size();
+                std::string name = s.seatKeywords.substr(at, end - at);
+                at = end + 1;
+                name.erase(0, name.find_first_not_of(" \t"));
+                name.erase(name.find_last_not_of(" \t") + 1);
+                if (name.empty()) continue;
+                if (keywords->HasKeywordString(name)) return true;
+                char* stop = nullptr;
+                const auto id = std::strtoul(name.c_str(), &stop, 16);
+                if (stop && *stop == 0 && id != 0 && keywords->HasKeywordID(static_cast<RE::TESFormID>(id))) return true;
+            }
+            return false;
+        }
         // [Camera] bKeepPlaceInFurniture: furniture that carries the player off (a vertibird's seat) lets the view go once it has moved them
         // this far from where it sat them, and isn't kept again till they're out of it.
         constexpr float kFurnitureRideUnits = 50.0f;
@@ -364,6 +397,7 @@ namespace ngvr
                 };
                 if (in) {
                     if (!Keeps(kind) || g_rideLetGo) { release("the walk was to furniture not kept"); return; }
+                    if (kind == 3 && IsSeat(a_player)) { release("the walk was to a seat ([Camera] bSeatMovesView)"); return; }
                     g_termPending = false;
                     g_termKind = kind;
                     REX::INFO("camera: {}: the view kept at ({:.1f} {:.1f} {:.1f}) heading {:.1f}, from before the game's walk, as the {}'s way in moved the "
@@ -386,6 +420,7 @@ namespace ngvr
             }
             if (in && !g_termOn) {
                 if (!Keeps(kind) || g_rideLetGo || !g_freeSeen || a_player->parentCell != g_free.cell) return;
+                if (kind == 3 && IsSeat(a_player)) return;   // [Camera] bSeatMovesView: the seat view has it (UpdateSeat)
                 g_term = g_free;
                 g_termKind = kind;
                 g_termOn = true;
@@ -626,11 +661,151 @@ namespace ngvr
             return true;
         }
 
+        // [Camera] bSeatMovesView: in a seat (IsSeat) the view goes where the body's head goes. The way in walks the body from where the
+        // game put it, turns it and sits it (camera state 9; fur0: the head from 145 units over the feet to 104.6 in 3.4 s), and the way
+        // out stands it up. The feet under the view are the head's place less the head's height over the feet as the seat began. Seated,
+        // in first person, the third-person head isn't updated (fur0: left 38 units from the seat), so the feet the way in ended on are
+        // kept against the player's place. The game's jumps (the way in's first frame moved the player and body 48 units at once, the way
+        // out's first frame had the stale head) go into an offset eased out at fSeatGlideUnitsPerSecond (SeatLogic.h), and so does the
+        // step back to the player's own place once out. bSeatTurnsView: seated, the view faces the way the seat does, turned at once
+        // as a snap turn is. bFadeIntoSitting: still while it fades out, moved in the black, faded back in; the same standing up.
+        struct SeatView
+        {
+            bool       on = false;
+            float      standHeight = 145.0f;   // the head over the feet as the seat began
+            seat::Glide glide;
+            math::Vec3 shown{};                // the feet shown
+            bool       latched = false;        // the way in's last feet, against the player's place, for the seated time
+            math::Vec3 latch{};
+            bool       seated = false;         // seated in first person once: the way out's state 9 is after it
+            bool       turned = false;         // bSeatTurnsView done
+            int        fade = 0;               // bFadeIntoSitting: 0 none, 1 out into the seat, 2 back in, 3 out of it, 4 back in
+            std::chrono::steady_clock::time_point fadeAt{}, lastAt{};
+        };
+        SeatView           g_seatView;
+        HeldPlace          g_seat;             // the feet and heading PlaceCamera takes while g_seatOn; written before it
+        std::atomic<bool>  g_seatOn{ false };
+        std::atomic<float> g_seatFade{ 0 };
+
+        void UpdateSeat(const RE::PlayerCamera* a_cam, RE::PlayerCharacter* a_player)
+        {
+            const auto& s = GetSettings();
+            auto& v = g_seatView;
+            const auto now = std::chrono::steady_clock::now();
+            const bool isSeat = IsSeat(a_player);
+            const auto sit = a_player->DoGetSitSleepState();
+            const bool first = a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson;
+            const auto& at = a_player->data.location;
+            const math::Vec3 here{ at.x, at.y, at.z };
+            if (isSeat && !v.on && !g_looksOn) {
+                v = {};
+                v.on = true;
+                v.lastAt = now;
+                // Where the view was: the last update out of furniture, as the way in's first frame has already moved the player.
+                v.shown = g_freeSeen ? math::Vec3{ g_free.view.x, g_free.view.y, g_free.view.z } : here;
+                g_seat.heading = g_freeSeen ? g_free.view.heading : g_updateHeading;
+                if (RE::NiPoint3 head; BodyHeadAt(a_player, head) && head.z - at.z > 60.0f && head.z - at.z < 250.0f) v.standHeight = head.z - at.z;
+                v.fade = s.fadeIntoSitting ? 1 : 0;
+                v.fadeAt = now;
+                REX::INFO("camera: a seat ([Camera] bSeatMovesView): the view from ({:.1f} {:.1f} {:.1f}) heading {:.1f}, the head {:.1f} over the feet{}", v.shown.x, v.shown.y,
+                    v.shown.z, math::Deg(g_seat.heading), v.standHeight, v.fade ? "; fading out ([Camera] bFadeIntoSitting)" : "");
+            }
+            if (!v.on) {
+                g_seatOn = false;
+                g_seatFade = 0;
+                return;
+            }
+            const float dt = std::min(0.1f, std::chrono::duration<float>(now - v.lastAt).count());
+            v.lastAt = now;
+            // The feet the body gives: its head's, outside first person; seated in first person, the way in's last, with the player.
+            math::Vec3 target = here;
+            RE::NiPoint3 head;
+            if (isSeat && !first && BodyHeadAt(a_player, head)) {
+                target = { head.x, head.y, head.z - v.standHeight };
+                if (!v.seated) { v.latch = math::Sub(target, here); v.latched = true; }
+            } else if (isSeat && v.latched) {
+                target = math::Add(here, v.latch);
+            }
+            const bool seatedNow = isSeat && first && sit == RE::SIT_SLEEP_STATE::kIsSitting;
+            if (seatedNow && !v.seated) {
+                v.seated = true;
+                REX::INFO("camera: seated ([Camera] bSeatMovesView): the feet at ({:.1f} {:.1f} {:.1f}), {:.1f} under the player's", target.x, target.y, target.z, here.z - target.z);
+            }
+            // bSeatTurnsView: once seated, the way the game sits the player (at once, or in the black of bFadeIntoSitting).
+            const auto turn = [&] {
+                if (!s.seatTurnsView || v.turned || !v.seated) return;
+                v.turned = true;
+                REX::INFO("camera: seated: the view turned {:.1f} degrees to face the way the seat does ([Camera] bSeatTurnsView)", math::Deg(math::WrapPi(a_player->data.angle.z - g_seat.heading)));
+                g_seat.heading = a_player->data.angle.z;
+            };
+            bool jumped = false;
+            const math::Vec3 glided = seat::Step(v.glide, target, v.shown, dt, s.seatGlideUnitsPerSecond, &jumped);
+            const float fadeFor = std::chrono::duration<float>(now - v.fadeAt).count();
+            const auto phase = [&](int a_to) { v.fade = a_to; v.fadeAt = now; };
+            switch (v.fade) {
+            case 1:   // into the seat: still till black and seated, then there at once
+                if (!isSeat) { v.glide = {}; seat::Step(v.glide, here, here, 0, 1); v.shown = here; phase(4); break; }
+                if (fadeFor >= s.sitFadeSeconds && v.seated) {
+                    v.glide = {};
+                    v.shown = seat::Step(v.glide, target, target, 0, 1);
+                    turn();
+                    phase(2);
+                    REX::INFO("camera: seated in the black: the view moved there, fading back in ([Camera] bFadeIntoSitting)");
+                }
+                break;
+            case 3:   // out of the seat: still till black and out, then at the player's place
+                if (fadeFor >= s.sitFadeSeconds && !isSeat) {
+                    v.glide = {};
+                    v.shown = seat::Step(v.glide, here, here, 0, 1);
+                    phase(4);
+                    REX::INFO("camera: out of the seat in the black: the view at the player's place, fading back in ([Camera] bFadeIntoSitting)");
+                }
+                break;
+            default:
+                v.shown = glided;
+                if (jumped) REX::INFO("camera: the seat's feet jumped to ({:.1f} {:.1f} {:.1f}): eased out at {:.0f} units a second ([Camera] fSeatGlideUnitsPerSecond)",
+                    target.x, target.y, target.z, s.seatGlideUnitsPerSecond);
+                turn();
+                // bFadeIntoSitting: the way out begins (the camera leaves first person, or the sit state moves on): fade out where seated.
+                if (s.fadeIntoSitting && v.seated && v.fade != 4 && (!first || !isSeat || sit != RE::SIT_SLEEP_STATE::kIsSitting)) {
+                    phase(3);
+                    REX::INFO("camera: the way out of the seat: fading out ([Camera] bFadeIntoSitting)");
+                }
+                if (v.fade == 2 && fadeFor >= s.sitFadeSeconds) v.fade = 0;
+                break;
+            }
+            const float inPhase = std::chrono::duration<float>(now - v.fadeAt).count();   // since a phase set above, if one was
+            if (v.fade == 4 && inPhase >= s.sitFadeSeconds) v.fade = 0;
+            g_seatFade = seat::FadeAlpha(v.fade, inPhase, s.sitFadeSeconds);
+            // Out of the seat, eased back to the player's place and not fading: over. The player's heading is the view's, so it doesn't turn.
+            if (!isSeat && v.fade == 0 && math::Length(v.glide.offset) == 0) {
+                v.on = false;
+                g_seatOn = false;
+                REX::INFO("camera: out of the seat ([Camera] bSeatMovesView): the view at the player's place, the player's heading {:.1f} to the view's {:.1f}",
+                    math::Deg(a_player->data.angle.z), math::Deg(g_seat.heading));
+                a_player->data.angle.z = g_seat.heading;
+                return;
+            }
+            g_seat.x = v.shown.x;
+            g_seat.y = v.shown.y;
+            g_seat.z = v.shown.z;
+            g_seatOn = true;
+            static auto s_logAt = std::chrono::steady_clock::time_point{};
+            if (now >= s_logAt) {
+                s_logAt = now + std::chrono::milliseconds(250);
+                REX::INFO("camera: the seat's view: feet ({:.1f} {:.1f} {:.1f}), the target ({:.1f} {:.1f} {:.1f}), {:.1f} still to ease; sit state {}, {}, fade {} {:.2f}",
+                    v.shown.x, v.shown.y, v.shown.z, target.x, target.y, target.z, math::Length(v.glide.offset), static_cast<int>(sit), first ? "first person" : "camera state 9 or other",
+                    v.fade, g_seatFade.load());
+            }
+        }
+
         // [Camera] sFirstPersonStates: the game's camera is in a state listed there, other than first person; or in sFollowStates.
         bool HeldOverPlayer(const RE::PlayerCamera* a_cam)
         {
             const auto& s = GetSettings();
             if (g_looksOn) return false;   // [Looks] bThirdPerson: the body shown, the view in front of it
+            // [Camera] bSeatMovesView: the view's at the body's head, so the body isn't drawn but in first person
+            if (g_seatOn && a_cam->currentState && a_cam->currentState->id.get() != RE::CameraState::kFirstPerson) return true;
             if (FollowsBody(a_cam) || armorspeed::Active()) return true;
             if (s.firstPersonStates.empty() || !a_cam->currentState) return false;
             const auto state = a_cam->currentState->id.get();
@@ -649,12 +824,44 @@ namespace ngvr
                     s_state = state;
                 }
             }
+            {   // Furniture, for the logs: each change of the player's sit or sleep state, or of the camera's while in furniture, then every
+                // quarter second for 6 s: the furniture, where the player and the body's head are, and whether the body is culled.
+                static int s_sit = 0, s_cam = -2;
+                static std::chrono::steady_clock::time_point s_until{}, s_next{};
+                if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
+                    const int sit = static_cast<int>(player->DoGetSitSleepState());
+                    const int cam = a_cam->currentState ? static_cast<int>(a_cam->currentState->id.get()) : -1;
+                    const auto now = std::chrono::steady_clock::now();
+                    if (sit != s_sit || (cam != s_cam && (sit != 0 || s_sit != 0))) {
+                        s_until = now + std::chrono::seconds(6);
+                        s_next = now;
+                    }
+                    s_sit = sit;
+                    s_cam = cam;
+                    if (now < s_until && now >= s_next) {
+                        s_next = now + std::chrono::milliseconds(250);
+                        auto* const middle = player->currentProcess ? player->currentProcess->middleHigh : nullptr;
+                        const auto furniture = middle ? middle->occupiedFurniture.get() : RE::NiPointer<RE::TESObjectREFR>{};
+                        auto* const base = furniture ? furniture->GetObjectReference() : nullptr;
+                        auto* const third = player->Get3D(false);
+                        RE::NiPoint3 head{};
+                        const bool seen = BodyHeadAt(player, head);
+                        const auto& at = player->data.location;
+                        REX::INFO("camera: furniture: sit state {}, camera state {}; {}; the player at ({:.1f} {:.1f} {:.1f}) heading {:.1f}; the body's head {}{}", sit, cam,
+                            base ? std::format("in {:08X} (base {:08X}, kind {})", furniture->GetFormID(), base->GetFormID(), KeptFurniture(player)) : std::string("no furniture"),
+                            at.x, at.y, at.z, math::Deg(player->data.angle.z),
+                            seen ? std::format("at ({:.1f} {:.1f} {:.1f}), {:.1f} above the player", head.x, head.y, head.z, head.z - at.z) : std::string("not found"),
+                            third && third->GetAppCulled() ? ", the body culled" : "");
+                    }
+                }
+            }
             const auto& s = GetSettings();
             if (!s.headTracking) return;
             if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
                 QuickStand(player);
                 KeepPlaceAtTerminal(player);
                 HideInFurniture(player);   // [Camera] sHideInFurniture
+                UpdateSeat(a_cam, player);   // [Camera] bSeatMovesView
                 LooksPlace(a_cam, player);
             }
             {   // [Camera] sFirstPersonStates: in those states the view's held over the player (PlaceCamera), so the player's own body isn't
@@ -745,7 +952,7 @@ namespace ngvr
             const math::CameraAxes axes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis };
             bool keptFromVats = false;
             if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
-                if (g_vatsHeld.exchange(false) && s.vatsKeepHeading && !g_termOn && !g_looksOn && !g_heldOn) {
+                if (g_vatsHeld.exchange(false) && s.vatsKeepHeading && !g_termOn && !g_looksOn && !g_heldOn && !g_seatOn) {
                     REX::INFO("camera: VATS turned the player {:.1f} degrees and pitched {:.1f}; both put back, heading {:.1f}, as the view kept them ([VATS] bKeepHeading)",
                         math::Deg(math::WrapPi(player->data.angle.z - g_updateHeading)), math::Deg(player->data.angle.x - g_updatePitch), math::Deg(g_updateHeading));
                     player->data.angle.z = g_updateHeading;
@@ -773,7 +980,7 @@ namespace ngvr
             // fHeadingFromPlayerMaxDegrees: a draw's or a reload's animation turns the first-person camera a little off the player (0.15
             // degrees and back over 0.6 s for the 10mm, wsd1), and that turn came into the view. A turn past that still turns the view, less
             // those degrees, so nothing jumps where it crosses them.
-            if (s.headingFromPlayer && !keptFromVats && !g_termOn && !g_looksOn && !g_heldOn) {
+            if (s.headingFromPlayer && !keptFromVats && !g_termOn && !g_looksOn && !g_heldOn && !g_seatOn) {
                 auto* const player = RE::PlayerCharacter::GetSingleton();
                 if (player && a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson) {
                     const float off = math::WrapPi(gameHeading - player->data.angle.z);
@@ -796,7 +1003,7 @@ namespace ngvr
             // wrote, with the head's turn off the anchor in it. While the heading doesn't follow the head (a menu's open) the anchor stays,
             // so reading that back as the game's adds the head's turn again each such update: as a locker's menu opened with the head
             // turning, frames swung up to 78 degrees and back (lkrf, play-test item 27). The heading the last update used is the game's.
-            if (s.unwrittenRootKeepsHeading && !g_termOn && !g_looksOn && !g_heldOn) {
+            if (s.unwrittenRootKeepsHeading && !g_termOn && !g_looksOn && !g_heldOn && !g_seatOn) {
                 bool unwritten;
                 { std::scoped_lock l(g_rootWroteMutex); unwritten = g_rootWroteSet && std::memcmp(&g_rootWrote, &root->local.rotate, sizeof g_rootWrote) == 0; }
                 static int s_kept = 0, s_moved = 0, s_updates = 0;
@@ -816,7 +1023,7 @@ namespace ngvr
                     s_kept = 0; s_moved = 0; s_updates = 0; s_most = 0; s_since = now;
                 }
             }
-            PlaceCamera(a_cam, frame, g_looksOn ? g_looks.heading : g_termOn ? g_term.view.heading : g_heldOn ? g_held.heading : gameHeading, true);
+            PlaceCamera(a_cam, frame, g_looksOn ? g_looks.heading : g_seatOn ? g_seat.heading : g_termOn ? g_term.view.heading : g_heldOn ? g_held.heading : gameHeading, true);
             // [Debug] bLogCamera, [Terminal] bKeepPlace: the view's yaw in the world (the heading with the head's turn off the anchor)
             // and the player's heading, while the player's being put back and for ten updates after: the hand back from the kept heading.
             if (s.logCamera && (g_termRestoring || g_termLogUpdates > 0)) {
@@ -851,7 +1058,9 @@ namespace ngvr
             // a menu.
             const bool kept = g_termOn || g_looksOn;
             const HeldPlace& keptView = g_looksOn ? g_looks : g_term.view;
-            if (s.headingFollowsHead && player && firstPerson && !panel::HoldsPlayer() && !kept) {
+            // [Camera] bSeatMovesView: the seat's feet and heading, the heading turned only by your own head, as kept.
+            const bool seated = g_seatOn && !kept;
+            if (s.headingFollowsHead && player && firstPerson && !panel::HoldsPlayer() && !kept && !seated) {
                 const float headYaw = math::TrackingYaw(hmd);
                 const float delta = math::WrapPi(headYaw - anchor.yaw);
                 anchor.yaw = headYaw;
@@ -916,7 +1125,7 @@ namespace ngvr
                     s_sneakWas = dropWant > 0;
                     REX::INFO("camera: {} sneaking: the view {:.0f} cm under the headset's height", s_sneakWas ? "started" : "stopped", s_sneakWas ? s.sneakDropCm : 0.0f);
                 }
-                const float feet = kept ? keptView.z : g_heldOn && HeldOverPlayer(a_cam) ? g_held.z : player->data.location.z;
+                const float feet = seated ? g_seat.z : kept ? keptView.z : g_heldOn && HeldOverPlayer(a_cam) ? g_held.z : player->data.location.z;
                 root->local.translate.z = feet + (pose.pos[1] + s.heightOffset + armor - s_drop) * units;
                 // A lift changed while playing (the Calibrate page's steps): the eyes' new height over the feet, as written.
                 static float s_lift = s.heightOffset;
@@ -935,7 +1144,8 @@ namespace ngvr
                 // Walking, the game has the root some way behind the player (23 units at a run in 1.11.240), and swaying with its animation:
                 // fine on a flat screen, but the view has to be over the body. In a scene or VATS, the game's place stands, unless
                 // [Camera] sFirstPersonStates holds that state over the player too.
-                if (kept) { at.x = keptView.x; at.y = keptView.y; }   // [Terminal] bKeepPlace, [Looks] bThirdPerson
+                if (seated) { at.x = g_seat.x; at.y = g_seat.y; }   // [Camera] bSeatMovesView
+                else if (kept) { at.x = keptView.x; at.y = keptView.y; }   // [Terminal] bKeepPlace, [Looks] bThirdPerson
                 else if (player && firstPerson) { at.x = player->data.location.x; at.y = player->data.location.y; }
                 else if (g_heldOn && HeldOverPlayer(a_cam)) { at.x = g_held.x; at.y = g_held.y; }
                 s_applied = math::OffsetInWorld(anchor, pose.pos[0], pose.pos[2], heading, units);
@@ -1262,6 +1472,7 @@ namespace ngvr
     }
     Frame GetLatestFrame() { std::scoped_lock l(g_poseMutex); return g_frame; }
     float DeathGrey() { return g_deathGrey.load(); }
+    float SeatFadeAlpha() { return g_seatFade.load(); }
 
     bool HeadsetRootOffPlayer(float a_out[3])
     {

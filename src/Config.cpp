@@ -1538,6 +1538,12 @@ namespace ngvr
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
             s.furnitureKeepPlace = r.getBool("Camera", "bKeepPlaceInFurniture", s.furnitureKeepPlace);
             s.hideInFurniture = r.getString("Camera", "sHideInFurniture", s.hideInFurniture);
+            s.seatMovesView = r.getBool("Camera", "bSeatMovesView", s.seatMovesView);
+            s.seatKeywords = r.getString("Camera", "sSeatKeywords", s.seatKeywords);
+            s.seatTurnsView = r.getBool("Camera", "bSeatTurnsView", s.seatTurnsView);
+            s.fadeIntoSitting = r.getBool("Camera", "bFadeIntoSitting", s.fadeIntoSitting);
+            s.sitFadeSeconds = std::clamp(r.getFloat("Camera", "fSitFadeSeconds", s.sitFadeSeconds), 0.05f, 2.0f);
+            s.seatGlideUnitsPerSecond = std::max(1.0f, r.getFloat("Camera", "fSeatGlideUnitsPerSecond", s.seatGlideUnitsPerSecond));
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
             s.unwrittenRootKeepsHeading = r.getBool("Camera", "bUnwrittenRootKeepsHeading", s.unwrittenRootKeepsHeading);
             s.headingFromPlayer = r.getBool("Camera", "bHeadingFromPlayer", s.headingFromPlayer);

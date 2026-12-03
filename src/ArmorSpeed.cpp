@@ -1,6 +1,7 @@
 #include "ArmorSpeed.h"
 
 #include "Config.h"
+#include "Camera.h"
 
 #include <atomic>
 #include <chrono>
@@ -72,7 +73,17 @@ namespace ngvr::armorspeed
         double Seconds(std::int64_t a_ticks) { return std::chrono::duration<double>(Clock::duration(a_ticks)).count(); }
     }
 
+    float ArmorFadeAlpha();
+
     float FadeAlpha()
+    {
+        // [Camera] bFadeIntoSitting: a seat's fade (Camera.cpp) and the armor's, whichever is blacker.
+        const float seat = SeatFadeAlpha();
+        const float armor = ArmorFadeAlpha();
+        return seat > armor ? seat : armor;
+    }
+
+    float ArmorFadeAlpha()
     {
         const float fade = GetSettings().powerArmorFadeSeconds;
         if (fade <= 0) return 0;

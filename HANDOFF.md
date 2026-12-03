@@ -10151,6 +10151,22 @@ took hold ...: held at ... that turns it N degrees at once"), the same grip afte
 drawn fore-end is unaffected, as the drawn gun and its line moved together; a hand at a fixed place on the controller isn't. A `[HandHud.X]` section for a piece not in sPieces warns of every key: give a new piece built-in
 defaults (Config.cpp kPieces) rather than a section in NGVR.ini.
 
+### Play test of 3 December, the 16:09 answers (`shots/work/playtest-open-2026-12-03.md`)
+
+The user answered the questions (12-16) only; the tests are carried to `shots/work/playtest-open-2026-12-03b.md`.
+
+| Item | Cause | Change | Evidence | Kind |
+|---|---|---|---|---|
+| 12, sitting moves the view | Seats were kept where you stood (bKeepPlaceInFurniture). The chair's way in is camera state 9 for 3.4 s: its first frame moves the player and the body 48 units at once, then the body walks, turns 180 and sits (the head from 145.4 to 104.6 units over the feet); seated it's first person and the third-person head isn't updated (left 38 units off the seat). The way out is state 9 for 2.1 s, its first frame with that stale head (fur0, the "camera: furniture:" lines) | `[Camera] bSeatMovesView` (1): furniture with any of `sSeatKeywords` (FurnitureClassRelaxation, AnimFurnChairSitAnims: 157 of Fallout4.esm's 598 furniture records) isn't kept; the view's feet follow the head less its standing height, kept against the player while seated, jumps eased at `fSeatGlideUnitsPerSecond` (SeatLogic.h). `bSeatTurnsView` (1) faces the seat's way once seated. `bFadeIntoSitting` (0) and `fSitFadeSeconds`: still while fading out, moved in the black, faded in, both ways | sit0 (user INI): camera root 147.5 standing, 106.4 seated at the seat, 147.5 after; the 48-unit jump eased over 0.75 s; the view turned 180 seated, the player's heading matched at the end. sit1 (repo INI): seated 31.7 units lower. sit4 (fade): black before the move both ways, back in over 0.3 s. SeatTests | measured in the harness, not played |
+| 12, beds | A bed's activation opens SleepWaitMenu at once (0.04 s, fur1); sleeping an hour changed no sit or sleep state and moved nothing (fur3, saves isolated by saveiso.sh: the rest autosave went to NGVRTestSaves and was deleted) | none | fur1, fur3 | measured (one bed, NpcBedMilitaryCotMattressLay01) |
+| 13, 14 | | left as they are, as the user asked | | |
+| 15, the arm bending back | | a test in list 12-03b with `[Hands] bOffHandCarries=0` | | |
+| 16, a pull from behind walks backwards | Out of combat the game moves a settler with NPC_DefaultScreenspace_MT: forward 80/370/500 and no sideways or backward speed, the speeds the held walk logs ("left 0, right 0, forward 80, back 0"). The game's code takes the movement type from the NPC's animation graph before its default; NPC_Default_MT (back 72) and NPC_Gun_MT (back 101) are the drawn-weapon and combat ones | none: asked in list 12-03b (keep the turn round, or stand) | hwq/hwr logs; the ESM's MOVT rows | measured (speeds), read in the game's code (the graph's choice) |
+
+The vault console (NPCPipBoyPlugin) has neither seat keyword, so it stays kept (fur2: its way in is all first person, the player moved
+105 units at once). A stand-up press in the harness missed once in five chair runs (sit3; sit4's same press worked): not looked into.
+The furniture log (Camera.cpp, "camera: furniture:") runs for 6 s after any sit, sleep or camera state change in furniture.
+
 ## State at the end of session 2 and what's open
 
 Installed in the game: F4SE 0.7.9, the Address Library, `NGVR.dll` + `NGVR.ini` (repo defaults), `openvr_api.dll`.

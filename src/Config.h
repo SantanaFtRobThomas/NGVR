@@ -1314,6 +1314,12 @@ namespace ngvr
         bool        positionalTracking = true;   // moving the head sideways moves the view
         bool        furnitureKeepPlace = true;   // [Camera] bKeepPlaceInFurniture: the view stays where you stood in any furniture but power armor (Camera.cpp)
         std::string hideInFurniture = "AnimObjects\\pipboyPlugAnimObject.nif";   // [Camera] sHideInFurniture: the game's objects hidden while the view's kept
+        bool        seatMovesView = true;        // [Camera] bSeatMovesView: in a seat (sSeatKeywords) the view goes where the body's head does, not kept
+        std::string seatKeywords = "FurnitureClassRelaxation,AnimFurnChairSitAnims";   // [Camera] sSeatKeywords: a furniture with any of these is a seat
+        bool        seatTurnsView = true;        // [Camera] bSeatTurnsView: seated, the view faces the way the seat does
+        bool        fadeIntoSitting = false;     // [Camera] bFadeIntoSitting: fade out, move into the seat (or out of it), fade in
+        float       sitFadeSeconds = 0.3f;       // [Camera] fSitFadeSeconds: each fade of bFadeIntoSitting
+        float       seatGlideUnitsPerSecond = 70.0f;   // [Camera] fSeatGlideUnitsPerSecond: a jump of the game's in a seat eased out at this speed
         bool        headingFollowsHead = true;   // the player's heading turns with the head
         bool        unwrittenRootKeepsHeading = true;   // [Camera] an update where the game didn't turn the root keeps NGVR's heading
         bool        headingFromPlayer = true;           // [Camera] bHeadingFromPlayer: in first person, the player's heading, not the root's animated one
