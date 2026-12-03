@@ -1491,7 +1491,7 @@ namespace ngvr
         float       subtitlesLagMin = 2.5f, subtitlesLagMax = 45.0f, subtitlesLagAccel = 20.0f, subtitlesLagSpeed = 45.0f;   // [Subtitles] fLag*: FO4VR's
         bool        pipboyYIsPadY = true;   // [Input] bPipboyYIsPadY: in the Pip-Boy the Quest's Y (the left hand's upper button) is the pad's Y
         bool        heldIntoMenuLetGo = true;   // [Input] bHeldIntoMenuLetGo: a press held from play into a menu is let go there till released
-        std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu,PromptMenu,GenericMenu";
+        std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu,PromptMenu,GenericMenu,SitWaitMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size
         std::vector<int> windowSizeTargets{ 16, 17, 18, 63 };  // render targets kept at the window's size (the UI's); not 15, the highlight's mask
         // [Menu] NGVR's own menu in the headset, its settings while the game runs
