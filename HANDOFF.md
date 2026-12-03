@@ -10144,9 +10144,11 @@ LA0,40,.1,-.2,-.6, now on its muzzle) pressed the trigger twice and the game nev
 and wfc5 (bTurnsAtWrist=0, the muzzle 20 cm past that hand) fired. A recipe for a moved gun must move its hand places with it.
 The Combat Rifle turned 25 degrees at once when taken with two hands in wwr2 (0 in wwr0): tc2.sh pitches the head at STILL-1 s, after
 which the script's left hand sat 8.9 units under the moved barrel's line, in its 10.5-unit reach, so the grip took it on the line and
-turned the barrel through the palm, as `fTwoHandReachMetres` describes. Under the old placement the same hand was 11.2 units off,
-out of reach, and the box (bTwoHandReachBox) held the gun where the hand closed. wwr6: a take with the palm 1.7 units off the line
-turns it 4.1 degrees (the new take line under [Debug] bLogShots, "two hands took hold ...: held at ... that turns it N degrees at once"). A `[HandHud.X]` section for a piece not in sPieces warns of every key: give a new piece built-in
+turned the barrel through the palm, as `fTwoHandReachMetres` describes. Measured by the take line under [Debug] bLogShots ("two hands
+took hold ...: held at ... that turns it N degrees at once"), the same grip after the pitch: wws0 (on) "on the barrel's line: held at
+(0.0 12.2 0.0), the palm at (-1.7 12.2 -8.9)", 25.5 degrees; wws1 (bTurnsAtWrist=0) "by the box round the gun: held at (-2.1 12.7
+-11.3)", the palm itself, 0.0. wwr6: a take with the palm 1.7 units off the line turns it 4.1 degrees. A real hand reaching for the
+drawn fore-end is unaffected, as the drawn gun and its line moved together; a hand at a fixed place on the controller isn't. A `[HandHud.X]` section for a piece not in sPieces warns of every key: give a new piece built-in
 defaults (Config.cpp kPieces) rather than a section in NGVR.ini.
 
 ## State at the end of session 2 and what's open
