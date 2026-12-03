@@ -853,6 +853,11 @@ namespace ngvr
         bool        grabHeldWalkNormalised = true;     // bHeldWalkNormalised: the planner's speed against the NPC's walk, run, sprint
         float       grabHeldWalkSpeedScale = 1;               // what the planner's given for a unit a second
         bool        grabHeldWalkThroughClips = true;          // bHeldWalkThroughClips: the game's start and turn clips don't take it over
+        bool        grabHeldWalkTurns = true;                 // bHeldWalkTurns: pulled to one side, it turns to face the pull before it walks
+        float       grabHeldWalkTurnStartDegrees = 45.0f;     // fHeldWalkTurnStartDegrees: the pull this far off its facing
+        float       grabHeldWalkTurnStartUnits = 12.0f;       // fHeldWalkTurnStartUnits: and this long
+        float       grabHeldWalkTurnStopDegrees = 15.0f;      // fHeldWalkTurnStopDegrees: it walks again once it faces the pull this near
+        float       grabHeldWalkTurnDegreesPerSecond = 180.0f; // fHeldWalkTurnDegreesPerSecond
         float       grabBodyBreak = 40;           // and let go once the held point's further than this from the palm, for grabBreakSeconds
         float       grabBreakSeconds = 0.4f;      // for this long, and it's dropped
         float       grabLeaveSeconds = 0.3f;      // a thing let go passes through you for this long
@@ -987,7 +992,7 @@ namespace ngvr
         float       twoHandWristBackMost = 180.0f; // [Hands] fTwoHandWristBackMostDegrees: the off hand there bent back no further from its forearm
         float       twoHandWristInMost = 180.0f;   // [Hands] fTwoHandWristInMostDegrees: nor in, towards the palm
         float       twoHandWristSideMost = 180.0f; // [Hands] fTwoHandWristSideMostDegrees: nor to either side (180 = no limit, each)
-        std::string twoHandGrips = "fallout4.esm|01f669:-20.7 1.8 0.7 -20.7 11.8 0.7";   // [Hands] sTwoHandGrips: plugin|id:x y z[ x y z], a weapon's own place (or stretch) for the off hand, on its node
+        std::string twoHandGrips = "fallout4.esm|01f669:-9.9 -6.0 6.5 -9.9 -1.0 5.0";   // [Hands] sTwoHandGrips: plugin|id:x y z[ x y z], a weapon's own place (or stretch) for the off hand, on its node
         bool        twoHandGripKeptInReload = true; // [Hands] bTwoHandGripKeptInReload: and not taken while the game reloads: the hold before it's kept
         float       twoHandHoldAfterShotSeconds = 2.5f; // [Hands] fTwoHandHoldAfterShotSeconds: nor after a shot till the animation's hand is back (0 = off)
         float       gunHoldMost = 0;       // [Hands] fGunHoldMostUnits: the animation's hold of the gun farther from the hand than this is passed over for the last near one; 0 off
@@ -1724,5 +1729,9 @@ namespace ngvr
     void WatchSettingsFile();
     // NGVR.ini changed on disk since NGVR last read or wrote it: each key changed in it applied as ApplySetting applies a change (not left
     // as a change to save), those read only at the start kept for the next one and said. Nothing if the file is as NGVR last knew it.
+    // Before NoteGameDataReady, a change is the file's new state but applies nothing: a launcher puts back the file it started the game
+    // with (tools/quickload.sh, ~1.5 s after the plugin's load), and that run's settings stay.
     void ReadFileChanges();
+    // F4SE's GameDataReady (about when the main menu comes up): from here a change to NGVR.ini applies ([General] bWatchFile).
+    void NoteGameDataReady();
 }

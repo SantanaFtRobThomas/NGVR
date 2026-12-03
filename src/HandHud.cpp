@@ -1327,23 +1327,39 @@ namespace ngvr::handhud
     // the hand HUD's Rest piece). FallUI's HUD shows a torch while the Pip-Boy light's on, RightMeters_mc.FlashLightWidget_mc (in its
     // HUDMenu.swf), which no piece takes, so it was on the body's HUD with the rest: "remove the torch icon from the body HUD, it's
     // obvious when it's on" (the user's play test of 27 November). One the movie doesn't have, as with the game's own HUD, is passed over.
-    void HideListedElements()
+    // Its visible is set false as well. FallUI fades the torch in and shows it again in the HUD's own advance, after this runs as a UI
+    // task: it was drawn dimmed but there (tor1's still, green 63-94 against the ground's 53; the user's play test of 3 December, F10
+    // 12:35:55: "still there but right on the edge of the view"), and with visible set false too (tor2: 90 two seconds after the light
+    // came on). So it's done again after the HUD's advance ([Prompts] bFixAfterAdvance's hook), the movie captured again. True if it
+    // wrote anything.
+    bool HideListedIn(Scaleform::GFx::Movie* a_hud)
     {
         const auto& s = GetSettings();
-        if (s.hideHudElements.empty()) return;
-        Movies movies;
-        auto* hud = movies.Of("HUDMenu").movie;
-        if (!hud) return;
+        if (s.hideHudElements.empty() || !a_hud) return false;
+        auto* const hud = a_hud;
+        bool wrote = false;
         static std::vector<std::string> s_said;
         for (const auto& path : s.hideHudElements) {
-            GV element, alpha;
-            if (!hud->GetVariable(&element, ("root." + path).c_str()) || !element.IsObject() || !element.GetMember("alpha", &alpha) || Num(alpha) <= 0) continue;
-            element.SetMember("alpha", GV(0.0));
+            GV element, alpha, visible;
+            if (!hud->GetVariable(&element, ("root." + path).c_str()) || !element.IsObject()) continue;
+            const bool lit = element.GetMember("alpha", &alpha) && Num(alpha) > 0;
+            const bool shown = element.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean();
+            if (!lit && !shown) continue;
+            if (lit) element.SetMember("alpha", GV(0.0));
+            if (shown) element.SetMember("visible", GV(false));
+            wrote = true;
             if (s_said.size() < 20 && std::ranges::find(s_said, path) == s_said.end()) {
                 s_said.push_back(path);
-                REX::INFO("hud: '{}' faded out, its alpha was {:.2f} ([UI] sHideHudElements)", path, Num(alpha));
+                REX::INFO("hud: '{}' hidden, its alpha was {:.2f}, visible {} ([UI] sHideHudElements)", path, Num(alpha), shown);
             }
         }
+        return wrote;
+    }
+
+    void HideListedElements()
+    {
+        Movies movies;
+        HideListedIn(movies.Of("HUDMenu").movie);
     }
 
     void HideElements()

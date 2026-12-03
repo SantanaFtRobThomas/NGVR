@@ -2446,6 +2446,7 @@ namespace ngvr::reload
             if (Eject(g_tap, button, target, dt, s.reloadTapSeconds) && g_coverOnEject && g_coverSeen) {
                 g_coverOpen = !g_coverOpen;
                 g_coverFlick = {};
+                Play(g_coverOpen ? g_sounds.boltOpen : g_sounds.boltClose);   // silent before (the user's play test of 3 December, the Railway Rifle)
                 REX::INFO("reload: the cover {} by the eject button ([Reload] bCoverOnEject)", g_coverOpen ? "opened" : "shut");
             }
             // [Reload] bCoverFlickShuts: an open cover shuts with a flick of the muzzle up too, as a breech does (fFlickDegrees within
@@ -2455,6 +2456,7 @@ namespace ngvr::reload
                 const float elevation = std::asin(std::clamp(muzzle.z, -1.0f, 1.0f)) * 57.29578f;
                 if (StepFlick(g_coverFlick, dt, elevation, s.reloadFlickSeconds, s.reloadFlickDegrees)) {
                     g_coverOpen = false;
+                    Play(g_sounds.boltClose);
                     REX::INFO("reload: the cover shut by a flick, the muzzle up to {:.0f} degrees ([Reload] bCoverFlickShuts)", elevation);
                 }
             } else {

@@ -30,6 +30,11 @@
 //   ultra rung straight to that ratio when the span measured there, grown as the ultra rung's has since the descent reached it, fits:
 //   the dearer model's least ratio can cost more than the cheaper one's above it (lad4: M at 0.50 16.3 ms, K at 0.70 13.5), so a load
 //   between them would otherwise stay at a third, trying the floor every hold.
+// - The rung above can cost more than this one's whole span, wherever its ratio: a DLSS made for a larger input costs about what it would
+//   at that input (the play test of 3 December: Default, M in Performance, at 0.70 of rung 0 15.3 ms of GPU, as at 1.0; M at 0.65 of
+//   rung 1 8.5 ms). When the descent left the rung above late, the way back into it is a step up to see once the hold is over (back if
+//   late, the hold doubling), the hold starting where the descent ended in this rung; not the plain steps up, which crossed back every
+//   judgement (a rung switch, and DLSS's history started again, every 1.5 to 3 s).
 #include <algorithm>
 #include <utility>
 
@@ -187,7 +192,13 @@ namespace ngvr::dynres
                 start = best = ratio;
                 startMean = lastMean = bestMean = mean;
                 lastGpu = gpu;
-                if (!isLate) { descending = false; ended = 0; ResetBase(); return Step::kNone; }
+                if (!isLate) {
+                    descending = false;
+                    ended = 0;
+                    if (Rung() == 1 && AboveLate(std::min(1.0f, ratio + t.step), a_periodMs)) { hold = t.holdFrames; holdMean = mean; }
+                    ResetBase();
+                    return Step::kNone;
+                }
                 if (CanDown()) {
                     StepDown(gpu);
                     return Step::kDown;
@@ -258,7 +269,15 @@ namespace ngvr::dynres
             if (!isLate && ratio < 1.0f - 1e-4f && !AtUltra()) {
                 const float next = std::min(1.0f, ratio + t.step);
                 const double grown = gpu * (next / ratio) * (next / ratio);   // as if all of it went with the pixels: errs high
-                if (grown < t.upShare * a_periodMs) { SetRatio(next); ended = 0; return Step::kUp; }
+                if (Rung(next) < Rung() && AboveLate(next, a_periodMs)) {   // into a rung the descent left late: a step up to see
+                    if (hold == 0) {
+                        probing = true;
+                        probeFrom = ratio;
+                        probeMean = mean;
+                        SetRatio(next);
+                        return Step::kProbe;
+                    }
+                } else if (grown < t.upShare * a_periodMs) { SetRatio(next); ended = 0; return Step::kUp; }
                 // In t.modelBelow's rung: up into the cheaper model as a step up to see, when the span without what this one adds fits there.
                 if (Rung() == 1 && hold == 0 && modelCost >= 0 && crossFrom > ratio + 1e-4f &&
                     (gpu - modelCost) * (crossFrom / ratio) < t.upShare * a_periodMs) {
@@ -274,6 +293,13 @@ namespace ngvr::dynres
         }
 
     private:
+        // The top rung's span where a descent last left it for t.modelBelow's, at a_ratio, over the step up's share: it was late there.
+        bool AboveLate(float a_ratio, float a_periodMs) const
+        {
+            if (crossGpu < 0 || crossFrom <= 0) return false;
+            const double r = a_ratio / crossFrom;
+            return crossGpu * r * r >= t.upShare * a_periodMs;
+        }
         // A descent's step, noting a crossing into a lower rung, and where it left the top one for t.modelBelow's.
         void StepDown(double a_gpu)
         {

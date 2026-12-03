@@ -92,7 +92,7 @@ namespace ngvr_weaponmods
         const char* like;       // the game's gun, plugin|id
         const char* likeName;
     };
-    inline constexpr std::array<Following, 25> kFollowing{ {
+    inline constexpr std::array<Following, 26> kFollowing{ {
         { { "Reload", "sCellWeapons", "laer.esp|000f99:FusionCell", "LAER" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|00cf52:FusionCell", "LAERiachi" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|001f00:FusionCell", "LAER (Institute unique)" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
@@ -103,10 +103,13 @@ namespace ngvr_weaponmods
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|08acb3:P-Mag", "Assault Phaser" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|0909f0:Minigun_AmmoDrum:0.06 -0.86 0.51", "Rockwell CZ53-V" }, "Reload", "sCellWeapons", "fallout4.esm|01f669", "the Minigun" },
         { { "Reload", "sNearEnoughWeapons", "weaponsmith extended 2.esp|0909f0", "Rockwell CZ53-V" }, "Reload", "sNearEnoughWeapons", "fallout4.esm|01f669", "the Minigun" },
-        { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0909f0:-20.7 1.8 0.7 -20.7 11.8 0.7", "Rockwell CZ53-V" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
+        { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0909f0:-9.9 -6.0 6.5 -9.9 -1.0 5.0", "Rockwell CZ53-V" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
         { { "Melee", "sStabWeapons", "weaponsmith extended 2.esp|088ddf", "Super Mutant Shishkebab" }, "Melee", "sStabWeapons", "fallout4.esm|0fa2fb", "the Shishkebab" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08b047:WeaponMagazineChild3:all", "Atomic Annie" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|0ddb7c", "the Gamma Gun" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|087bd5:WeaponMagazineChild1", "Kids Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
+        // Its toy rocket's origin is at its base, 12 units below the middle the gate is at, and the held round is measured by its origin:
+        // no try of the user's came within fGateCm of the gate (the play test of 3 December). The gate moved down onto the base.
+        { { "Reload", "sGateShifts", "weaponsmith extended 2.esp|087bd5:0/0/-12", "Kids Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08a546:WeaponMagazineChild1", "Red Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08804c:WeaponMagazineChild1", "Bean Baller" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08a53f:WeaponMagazineChild1", "Meloncider" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|0fd11b", "the Broadsider" },

@@ -1,0 +1,5 @@
+player.setpos x 4000
+player.setpos y -1300
+player.setpos z 0
+player.setangle z 0
+player.placeatme 237B66 1

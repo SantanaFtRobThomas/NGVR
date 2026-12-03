@@ -44,12 +44,12 @@ The cell:
 The arena    The yard's east end (x 3200 to 6000, y -1760 to -800) has the cell's only navmesh, so an actor there walks. It's
                   two islands, none from x 4880 to 5160, so the grenadier can't back off out of its range.
                   `bat ngvr-raider` (tools/testcell/ngvr-raider.txt) puts the player there with a melee raider that comes at
-                  them, and `bat ngvr-settler` (tools/testcell/ngvr-settler.txt) with a ghoul settler standing free, out of any
+                  them, and `bat ngvr-settler-arena` (tools/testcell/ngvr-settler-arena.txt) with a ghoul settler standing free, out of any
                   furniture, for NGVR's PLANCK keys (the dummies stand in T-pose furniture, which those leave alone). For grenades: `bat ngvr-crate` (tools/testcell/ngvr-crate.txt) puts the player on the west one of four shipping
                   crates east of it, 176 high, in a corner of two more stacked on them; from there each `bat ngvr-grenadier` places a raider with frag grenades and no gun ahead of them.
                   It can't reach the crates, so it stands off and throws. Everywhere else the dummies stand where they are put, and a companion brought here won't walk.
-                  Outside the cell: `bat ngvr-sanctuary` (coc SanctuaryExt), `bat ngvr-settler-here` (the farmer settler 237B66 where the player
-                  stands) and `bat ngvr-localleader` (Local Leader 1, 4D88D, and a workshop settler, WorkshopNPC 20593: the farmer has no
+                  Outside the cell: `bat ngvr-sanctuary` (coc SanctuaryExt), `bat ngvr-settler-here` or `bat ngvr-settler` (the farmer settler
+                  237B66 where the player stands: the arena one's position is under DebugRange's floor, the play test of 3 December) and `bat ngvr-localleader` (Local Leader 1, 4D88D, and a workshop settler, WorkshopNPC 20593: the farmer has no
                   WorkshopNPCScript. Added to a workshop by `cqf WorkshopParent "WorkshopParentScript.AddActorToWorkshopPUBLIC" REF 250FE`, sjr2).
                   `bat ngvr-rain`: fw 1CA7E4 (CommonwealthRain) rains at once (pud6); setweather did not for the user (30b 21).
 

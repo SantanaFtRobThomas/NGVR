@@ -59,6 +59,10 @@ namespace ngvr::heldwalk
             bool                speedsRead = false;
             void*               kept = nullptr;   // [Grab] bHeldWalkThroughClips: its motion interface, its switches skipped
             std::string         clipsWhy = "-";   // why its clips play now, empty if held off; "-" before the first frame
+            bool                turning = false;  // [Grab] bHeldWalkTurns: standing, turning to face the pull
+            std::uintptr_t      turnAt = 0;       // the address its turn is kept by, to clear it if its reference goes
+            float               turnTo = 0;       // the pull's heading when the turn began, radians: kept, as the pull swings with the body
+            bool                halted = false;   // [Grab] bHeldWalkTurns: the pull behind it, so the hook keeps it where it stands
             // [Grab] bLog: what its controller and graph say, logged when it changes; its root and the time at the last line; the
             // parts its ragdoll has bodies for, found once, for the whole-body fit logged beside the pull.
             std::string                             drive;
@@ -250,6 +254,87 @@ namespace ngvr::heldwalk
             return true;
         }
 
+        // [Grab] bHeldWalkTurns: an NPC that can't strafe (a settler's left, right and back walks are 0) turns to face a pull from one side
+        // before it walks, as PLANCK's walk for one turns it (refs/planck, Character_ModifyMovementData_Hook, GPL-3.0): the turn is set in
+        // Actor::ModifyMovementData's angle delta (the Actor vtable's slot 0x125, which NPCs use), after the game's own, so the angle
+        // controller doesn't hold back a small turn a frame (the planner's target angle moved a little each frame stalled it: hwj0-2,
+        // 3 December). The turning actor and its target heading are kept in atomics: the hook may run on the game's movement threads, and
+        // it compares the actor's address only.
+        using Modify_t = void(RE::Actor*, float, RE::NiPoint3&, RE::NiPoint3&);
+        REL::THookVFT<Modify_t>* g_modifyHook = nullptr;
+        struct Turning
+        {
+            std::atomic<std::uintptr_t> actor{ 0 };
+            std::atomic<float>          to{ 0 };      // the heading it turns to
+            std::atomic<float>          rate{ 0 };    // radians a second
+        };
+        std::array<Turning, 4>     g_turning{};
+        std::atomic<std::uint32_t> g_turnFrames{ 0 };   // frames the hook turned one, for the log's travel lines
+
+        float Wrap(float a_angle)   // to -pi..pi
+        {
+            constexpr float kPi = 3.14159265f;
+            while (a_angle > kPi) a_angle -= 2 * kPi;
+            while (a_angle < -kPi) a_angle += 2 * kPi;
+            return a_angle;
+        }
+
+        // A rate of 0 is a halt: no turn and no step, so a walk given speed 0 stops where it is instead of coasting on (hwq4-6).
+        void HookedModify(RE::Actor* a_this, float a_delta, RE::NiPoint3& a_move, RE::NiPoint3& a_angle)
+        {
+            (*g_modifyHook)(a_this, a_delta, a_move, a_angle);
+            const auto self = reinterpret_cast<std::uintptr_t>(a_this);
+            for (auto& t : g_turning) {
+                if (t.actor.load(std::memory_order_acquire) != self) continue;
+                const float most = t.rate.load(std::memory_order_relaxed) * std::max(a_delta, 0.0f);
+                a_angle.z = std::clamp(Wrap(t.to.load(std::memory_order_relaxed) - a_this->data.angle.z), -most, most);
+                a_move = RE::NiPoint3{ 0, 0, 0 };   // it turns where it stands
+                g_turnFrames.fetch_add(1, std::memory_order_relaxed);
+                return;
+            }
+        }
+
+        bool HookModify()
+        {
+            static bool s_tried = false;
+            if (std::exchange(s_tried, true)) return g_modifyHook != nullptr;
+            const auto* const table = reinterpret_cast<void* const*>(RE::VTABLE::Actor[0].address());
+            if (AsGame(table[0x125]) == 0) {
+                REX::WARN("held walk: Actor's slot 0x125 (ModifyMovementData) isn't in the game's code ({:#x}), so [Grab] bHeldWalkTurns does nothing",
+                    reinterpret_cast<std::uintptr_t>(table[0x125]));
+                return false;
+            }
+            static REL::THookVFT<Modify_t> hook{ "Actor::ModifyMovementData, for the held walk's turn", REL::Offset{ RE::VTABLE::Actor[0].offset() }, 0x125, &HookedModify };
+            g_modifyHook = &hook;
+            hook.Init();
+            hook.Enable();
+            REX::INFO("held walk: Actor::ModifyMovementData ({:#x}) hooked ([Grab] bHeldWalkTurns)", AsGame(table[0x125]));
+            return true;
+        }
+
+        // a_actor turned to a_to (radians) at a_rate a second, or not turned (a_on false). False if it can't be (four at once, no hook).
+        bool SetTurn(RE::Actor* a_actor, bool a_on, float a_to, float a_rate)
+        {
+            const auto self = reinterpret_cast<std::uintptr_t>(a_actor);
+            for (auto& t : g_turning)
+                if (t.actor.load(std::memory_order_acquire) == self) {
+                    if (!a_on) { t.actor.store(0, std::memory_order_release); return true; }
+                    t.to.store(a_to, std::memory_order_relaxed);
+                    t.rate.store(a_rate, std::memory_order_relaxed);
+                    return true;
+                }
+            if (!a_on) return true;
+            if (!HookModify()) return false;
+            for (auto& t : g_turning) {
+                if (t.actor.load() != 0) continue;
+                t.to.store(a_to, std::memory_order_relaxed);
+                t.rate.store(a_rate, std::memory_order_relaxed);
+                std::uintptr_t expected = 0;
+                if (t.actor.compare_exchange_strong(expected, self, std::memory_order_acq_rel)) return true;
+            }
+            return false;
+        }
+
         // Its motion interface kept, a_letPlay as WhyClipsPlay has it now; the interface, or nullptr if it can't be (four at once).
         void* Keep(RE::Actor* a_actor, bool a_letPlay)
         {
@@ -406,6 +491,8 @@ namespace ngvr::heldwalk
             a_w.planner = false;
             if (a_w.kept) Unkeep(a_w.kept);   // before the planner's given back: the game's clips play again
             a_w.kept = nullptr;
+            if (std::exchange(a_w.turning, false) | std::exchange(a_w.halted, false)) SetTurn(a_actor, false, 0, 0);
+            a_w.turnAt = 0;
             if (auto* const planner = PlannerOf(a_actor)) planner->ClearPlannerDirectControl();
             EvaluatePackage(a_actor);
             if (GetSettings().grabLog) REX::INFO("held walk: {:08X} given back to its package: {}; its movement type {}", a_actor->GetFormID(), a_why, MovementType(a_actor));
@@ -461,6 +548,8 @@ namespace ngvr::heldwalk
             if (!actor || actor->IsDead(false) || actor->knockState != 0 || !heldNow || (watchOnly && !s.grabLog) || (watchOnly && w.planner)) {
                 if (actor) GiveBack(actor, w, !heldNow ? "no hand holds it" : actor->IsDead(false) ? "dead" : actor->knockState != 0 ? "knocked down" : "bHeldWalks is off");
                 if (w.kept) Unkeep(w.kept);   // gone from the world too
+                for (auto& t : g_turning)      // by the address it was turned by, whatever's left of it
+                    if (w.turnAt && t.actor.load() == w.turnAt) t.actor.store(0, std::memory_order_release);
                 Unwatch(it->first);
                 it = g_walkers.erase(it);
                 continue;
@@ -540,6 +629,43 @@ namespace ngvr::heldwalk
                 Unkeep(w.kept);
                 w.kept = nullptr;
             }
+            // [Grab] bHeldWalkTurns: pulled more than fHeldWalkTurnStartDegrees off the way it faces, by fHeldWalkTurnStartUnits or more, it
+            // stands and turns to face the pull, and walks once it faces it within fHeldWalkTurnStopDegrees. With the pull behind it, it
+            // never walks: it can't step back, so it walked on forward, away from the hand, after overshooting a sideways pull (hwq0, hwq3:
+            // the pull swung behind it, 28 units, and the arm was let go 3.4 s after the take). The units keep a small overshoot from
+            // turning it round. The heading it turns to is the pull's when the turn began: the held part moves as the body turns, so the
+            // pull swung after it, and the turn stopped 13 deg short of a pull that had moved 70 deg (hwq0).
+            const float pullHeading = std::atan2(pull.x, pull.y);
+            const float offDeg = std::abs(Wrap(pullHeading - heading)) * 57.29578f;
+            const float toDeg = std::abs(Wrap(w.turnTo - heading)) * 57.29578f;
+            const bool pulledOff = w.walking && offDeg > s.grabHeldWalkTurnStartDegrees && far >= s.grabHeldWalkTurnStartUnits;
+            const bool turnNow = s.grabHeldWalkTurns && w.walking && (w.turning ? toDeg > s.grabHeldWalkTurnStopDegrees : pulledOff);
+            if (turnNow != w.turning) {
+                if (turnNow) w.turnTo = pullHeading;
+                if (s.grabLog)
+                    REX::INFO("held walk: {:08X} {} (the pull {:.0f} deg off its facing {:.0f}, {:.1f} units; turning to {:.0f})", it->first,
+                        turnNow ? "stands and turns to face the pull ([Grab] bHeldWalkTurns)" : "faces the pull or isn't pulled: walks", offDeg, heading * 57.29578f,
+                        far, w.turnTo * 57.29578f);
+                w.turning = turnNow;
+            }
+            // Behind it and short of a turn, the pull halts it: given speed 0, its walk coasted on some 20 units past the hand stopped
+            // beside it, which put the pull behind it, turned it round, and it rocked back and forth (hwq4-6). From 95 deg off and the
+            // walk's stop distance, kept to 60 deg and half that: kept to 85, it went on and off every few frames (hwq8, hwr2).
+            const bool halt = s.grabHeldWalkTurns && !w.turning && offDeg > (w.halted ? 60.0f : 95.0f) && far >= (w.halted ? stop * 0.5f : stop);
+            if (halt != w.halted && s.grabLog)
+                REX::INFO("held walk: {:08X} {} (the pull {:.0f} deg off its facing {:.0f}, {:.1f} units)", it->first,
+                    halt ? "halts where it stands: the pull behind it ([Grab] bHeldWalkTurns)" : "no longer halted", offDeg, heading * 57.29578f, far);
+            w.halted = halt;
+            if (const bool on = w.turning || w.halted; on || w.turnAt != 0) {
+                const bool set = SetTurn(actor, on, w.turning ? w.turnTo : heading, w.turning ? s.grabHeldWalkTurnDegreesPerSecond / 57.29578f : 0.0f);
+                static int s_cant = 0;
+                if (on && !set && s.grabLog && s_cant < 10 && ++s_cant) REX::INFO("held walk: {:08X} can't be turned or halted (four at once, or no hook)", it->first);
+                w.turnAt = on && set ? reinterpret_cast<std::uintptr_t>(actor) : 0;
+                if (!w.turnAt) w.turning = w.halted = false;
+            }
+            // More than fHeldWalkTurnStartDegrees off, short of a turn, it stands: walking on along its facing took it sideways past the
+            // hand (hwr2, 85 deg off at 7 units).
+            if (w.turning || w.halted || (s.grabHeldWalkTurns && offDeg > s.grabHeldWalkTurnStartDegrees)) speed = 0;
             // Standing, it's sent the way it faces: never given a direction, a taken settler turned in place for 3 s, animation-driven,
             // its held part left behind (hwe1, hwe2, 3 December).
             const float set = (s.grabHeldWalkNormalised ? grab::PlannerSpeed(speed, w.speeds) : speed) * s.grabHeldWalkSpeedScale;
@@ -575,8 +701,10 @@ namespace ngvr::heldwalk
                           std::sqrt(fit.offset.x * fit.offset.x + fit.offset.y * fit.offset.y), std::atan2(fit.offset.x, fit.offset.y) * 57.29578f, fit.yaw * 57.29578f)
                     : std::format("no body fit ({} parts, the animation's pose not known)", w.fitBones.size());
                 const std::uint32_t skips = g_skips.exchange(0, std::memory_order_relaxed);
-                REX::INFO("held walk: {:08X} {}; {}{}", it->first, went, body,
-                    s.grabHeldWalkThroughClips ? std::format("; {} switches to animation-driven skipped since the last line", skips) : std::string{});
+                const std::uint32_t turned = g_turnFrames.exchange(0, std::memory_order_relaxed);
+                REX::INFO("held walk: {:08X} {}; {}{}{}", it->first, went, body,
+                    s.grabHeldWalkThroughClips ? std::format("; {} switches to animation-driven skipped since the last line", skips) : std::string{},
+                    s.grabHeldWalkTurns ? std::format("; turned by the hook in {} frames", turned) : std::string{});
             }
             ++it;
         }
@@ -587,5 +715,6 @@ namespace ngvr::heldwalk
         g_walkers.clear();   // the controllers go with the load
         for (auto& w : g_graphWatched) w.store(0);
         for (auto& k : g_kept) k.iface.store(nullptr);
+        for (auto& t : g_turning) t.actor.store(0);
     }
 }

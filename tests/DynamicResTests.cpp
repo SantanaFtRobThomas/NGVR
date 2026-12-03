@@ -259,6 +259,35 @@ namespace
         CHECK(h.HasUltra());
     }
 
+    // The rung above dearer at any ratio (the play test of 3 December: Default, M in Performance, made at the whole input, 15.3 ms at
+    // 0.70 as at 1.0; M's rung made at half 8.5 at 0.65): the descent ends in the lower rung, and the way back up is a try once a hold,
+    // the holds doubling, not a crossing every judgement (it switched every 1.5 to 3 s). A lighter scene later: back in the top rung.
+    void LadderDearerAbove()
+    {
+        Controller c;
+        c.t.floor = 0.5f;
+        c.t.modelBelow = 0.667f;
+        int switches = 0, late = 0, lastRung = c.Rung();
+        auto gpuOf = [&](float a_base) { return a_base + 4.0f * c.ratio * c.ratio + (c.Rung() == 0 ? 6.0f : 1.0f); };
+        for (int i = 0; i < 12000; ++i) {
+            const float gpu = gpuOf(4.0f);   // rung 0: 10 + 4 r^2, late at any ratio; rung 1: 5 + 4 r^2
+            const float f = FrameMs(gpu, 6.0f);
+            c.Add(f, gpu, kPeriod);
+            if (i >= 3000) { switches += c.Rung() != lastRung; late += f > kPeriod; }
+            lastRung = c.Rung();
+        }
+        std::printf("ladder, the rung above dearer: ratio %.2f, rung %d, %d rung switches and %d late in the last 9000 frames\n", c.ratio, c.Rung(), switches, late);
+        CHECK((c.Rung() == 1 || c.probing) && switches <= 8 && late < 500);   // a try may be under way at the end
+        int back = -1;
+        for (int i = 0; i < 20000 && back < 0; ++i) {
+            const float gpu = gpuOf(0.5f);   // rung 0 now fits at 0.70 (6.5 + 1.96)
+            c.Add(FrameMs(gpu, 6.0f), gpu, kPeriod);
+            if (c.Rung() == 0 && !c.probing) back = i;
+        }
+        std::printf("ladder, the rung above dearer, then lighter: back in rung 0 after %d frames\n", back);
+        CHECK(back >= 0);
+    }
+
     // [DLSS] fDynamicModelBelow: a model under 0.667 that costs 4 ms more than the one above (M against K, lad1). K at 0.70 is late, M late
     // to the floor, the ultra rung fits. It goes on down to the ultra rung, not back and forth across 0.667 (lad1: every 15 s).
     void Ladder()
@@ -378,6 +407,7 @@ int main()
     Heavier();
     Ultra();
     Ladder();
+    LadderDearerAbove();
     UltraOnlyFromHalf();
     for (unsigned seed : { 1u, 2u, 3u }) { Noisy('a', seed); Noisy('b', seed); }
     std::printf("DynamicResTests: all passed\n");

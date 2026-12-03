@@ -20,6 +20,7 @@
 #include "GfxValue.h"
 #include "Config.h"
 #include "Headset.h"
+#include "HandHud.h"
 #include "HintImages.h"
 #include "SideLogic.h"
 #include "UiLogic.h"
@@ -925,6 +926,20 @@ namespace ngvr::prompts
             return any;
         }
 
+        // A menu named in [UI] sSmallPanelMenus (an entry "Menu:" or "Menu@Other:"), so bSmallPanelFits grows its part to what of it
+        // shows: MessageBoxMenu alone was, and Supply Line's Workshop_CaravanMenu has no measured part (the user's play test of 3 December).
+        bool SmallPanelListed(std::string_view a_list, std::string_view a_name)
+        {
+            while (!a_list.empty()) {
+                const auto end = a_list.find(';');
+                auto entry = a_list.substr(0, end);
+                a_list.remove_prefix(end == std::string_view::npos ? a_list.size() : end + 1);
+                while (!entry.empty() && entry.front() == ' ') entry.remove_prefix(1);
+                if (entry.size() > a_name.size() && entry.starts_with(a_name) && (entry[a_name.size()] == ':' || entry[a_name.size()] == '@')) return true;
+            }
+            return false;
+        }
+
         void NoteShows(Scaleform::GFx::Movie* a_movie, GV& a_root, const std::string& a_name)
         {
             Scaleform::GFx::Viewport vp;
@@ -1006,7 +1021,7 @@ namespace ngvr::prompts
                     FixLockBox(root, s);
                     FixWorkshopBox(root, s);
                 }
-                if (s.smallPanelFits && name == "MessageBoxMenu") NoteShows(movie, root, name);
+                if (s.smallPanelFits && (name == "MessageBoxMenu" || SmallPanelListed(s.smallPanelMenus, name))) NoteShows(movie, root, name);
                 kept[name] = std::move(hints);
             }
             g_menus = std::move(kept);
@@ -1126,6 +1141,8 @@ namespace ngvr::prompts
             const auto& s = GetSettings();
             auto* movie = a_menu ? a_menu->uiMovie.get() : nullptr;
             if (!movie || !s.promptsEnabled) return;
+            // [UI] sHideHudElements again here: FallUI shows its torch in this advance, after the UI task's hide (tor2).
+            if (a_menu->menuName == "HUDMenu" && handhud::HideListedIn(movie)) movie->Capture(true);
             const auto start = Clock::now();
             std::scoped_lock tickLock(g_tickMutex);
             const auto at = g_menus.find(a_menu->menuName.c_str());

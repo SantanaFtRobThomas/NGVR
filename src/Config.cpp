@@ -27,6 +27,7 @@ namespace ngvr
         std::vector<std::string>                     g_changed;         // "Section.key" as the code spells it, changed since the file was read
         config::Values                               g_fileValues;      // [General] bWatchFile: the file as NGVR last read or wrote it
         std::filesystem::file_time_type              g_fileTime{};      // and its time then
+        std::atomic<bool>                            g_gameDataReady{ false };   // NoteGameDataReady: before it, a change applies nothing
 
         // Settings read only as the game starts: hooks put in or not, render targets made at their size, game settings set once. A change to
         // one is kept and saved, but takes a restart. From where each is read (Install*, Init, OnGameData, the render targets' creation).
@@ -853,6 +854,11 @@ namespace ngvr
             s.grabHeldWalkMostUnitsPerSecond = std::clamp(r.getFloat("Grab", "fHeldWalkMostUnitsPerSecond", s.grabHeldWalkMostUnitsPerSecond), 0.0f, 10000.0f);
             s.grabHeldWalkSpeedScale = std::clamp(r.getFloat("Grab", "fHeldWalkSpeedScale", s.grabHeldWalkSpeedScale), 0.0f, 100.0f);
             s.grabHeldWalkThroughClips = r.getBool("Grab", "bHeldWalkThroughClips", s.grabHeldWalkThroughClips);
+            s.grabHeldWalkTurns = r.getBool("Grab", "bHeldWalkTurns", s.grabHeldWalkTurns);
+            s.grabHeldWalkTurnStartDegrees = std::clamp(r.getFloat("Grab", "fHeldWalkTurnStartDegrees", s.grabHeldWalkTurnStartDegrees), 5.0f, 89.0f);
+            s.grabHeldWalkTurnStartUnits = std::clamp(r.getFloat("Grab", "fHeldWalkTurnStartUnits", s.grabHeldWalkTurnStartUnits), 0.0f, 100.0f);
+            s.grabHeldWalkTurnStopDegrees = std::clamp(r.getFloat("Grab", "fHeldWalkTurnStopDegrees", s.grabHeldWalkTurnStopDegrees), 1.0f, 89.0f);
+            s.grabHeldWalkTurnDegreesPerSecond = std::clamp(r.getFloat("Grab", "fHeldWalkTurnDegreesPerSecond", s.grabHeldWalkTurnDegreesPerSecond), 10.0f, 1080.0f);
             s.grabHeldWalkMotionDriven = r.getBool("Grab", "bHeldWalkMotionDriven", s.grabHeldWalkMotionDriven);
             s.grabHeldWalkNormalised = r.getBool("Grab", "bHeldWalkNormalised", s.grabHeldWalkNormalised);
             s.grabKnockedPullUnitsPerSecond = std::clamp(r.getFloat("Grab", "fKnockedPullUnitsPerSecond", s.grabKnockedPullUnitsPerSecond), 0.0f, 5000.0f);
@@ -1150,6 +1156,8 @@ namespace ngvr
                 // the empty bar's box framed a slice of FallUI's, ") EX" on the wrist (the user's play test, 2026-11-19, item 8; wfu3, wfu2).
                 { "WorkshopHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "ButtonBarHolder_mc.ButtonHintBar_mc", 0, "ButtonBarMenu", "WorkshopMenu" },
                 { "WorkshopHintsFallUI", "WorkshopBase_mc.BetterButtonBar", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "WorkshopBase_mc.BetterButtonBar", 0, "WorkshopMenu" },
+                // The hint while you sit (WAIT), with SitWaitMenu among [UI] sWorldMenus (the user's play test of 3 December, F10 12:31:57).
+                { "SitWaitHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "ButtonBarHolder_mc.ButtonHintBar_mc", 0, "ButtonBarMenu", "SitWaitMenu" },
                 // [VATS] bFloatChance's: the part box VATS has selected, hung above the target. Added to sPieces by that setting.
                 { "VatsChance", "MenuInstance.PartInfos[GraphicInstance.TintedContainer.AnimationInstance.Name]", "vats", "0,0,0,0,0,0", 0.004f, "", 0, "VATSMenu" },
                 // The enemy's name and health bar, hung above that enemy (sOn=enemy), as FO4VR's world_enemyBar. Not in sPieces by default.
@@ -2336,6 +2344,14 @@ namespace ngvr
         g_fileTime = time;
         const auto changed = config::ChangedEntries(g_fileValues, now);
         if (changed.empty()) { g_fileValues = std::move(now); return; }
+        // A launcher's file put back as the game starts (quickload.sh, ~1.5 s after the load: on 3 Dec its run's start and settings were
+        // undone 5 s in, 254 of them): the file's state from here, so a later save applies only what was changed in it.
+        if (!g_gameDataReady.load(std::memory_order_acquire)) {
+            REX::INFO("config: NGVR.ini changed in {} entries before the game's data was ready: taken as the file as it is now, nothing applied, so this "
+                "run keeps the settings it started with (a launcher putting its file back) ([General] bWatchFile)", changed.size());
+            g_fileValues = std::move(now);
+            return;
+        }
         config::Values values = g_values;
         struct Change { std::string section, key, was; };
         std::vector<Change> applied;
@@ -2388,6 +2404,8 @@ namespace ngvr
         Publish(std::move(settings), std::move(records));
         if (atStart || unknown) REX::INFO("config: the file's change read: {} applied, {} at the next start, {} not settings ([General] bWatchFile)", applied.size(), atStart, unknown);
     }
+
+    void NoteGameDataReady() { g_gameDataReady.store(true, std::memory_order_release); }
 
     void WatchSettingsFile()
     {

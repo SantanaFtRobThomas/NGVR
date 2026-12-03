@@ -438,6 +438,7 @@ namespace
             if (rd) ngvr::dlss::OnDevice(reinterpret_cast<ID3D11Device*>(rd->device), reinterpret_cast<void**>(const_cast<decltype(rd->renderWindow[0].swapChain)*>(&rd->renderWindow[0].swapChain)));
             ApplyGameSettings();
             ApplyAlwaysActive();
+            ngvr::NoteGameDataReady();   // [General] bWatchFile: a change to NGVR.ini from here applies
             ApplyAutoAimWindow();
             ApplyPipboyEffects();
             ApplyCrosshair();

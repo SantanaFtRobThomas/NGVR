@@ -8,6 +8,10 @@
 struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
+namespace Scaleform::GFx
+{
+    class Movie;
+}
 
 namespace ngvr::handhud
 {
@@ -15,6 +19,9 @@ namespace ngvr::handhud
     void DumpMovie(const std::string& a_menu, int a_maxDepth);
     // [Debug] sMovieSet: once a frame, the members it names set in their open menus' movies, on the UI thread.
     void SetMovieValues();
+    // [UI] sHideHudElements in the HUD's movie, on the UI thread: also after the HUD's advance, where FallUI shows its torch again. True if
+    // it wrote anything, so the movie's picture is captured again.
+    bool HideListedIn(Scaleform::GFx::Movie* a_hud);
     // On the UI thread: an element of an open menu's movie (a path below its root) visible and not faded right out.
     bool ElementShowing(const std::string& a_menu, const std::string& a_element);
     // [Activate] bCardPrompt: the HUD's rollover (CenterGroup_mc.RolloverWidget_mc) as the game has it now.
