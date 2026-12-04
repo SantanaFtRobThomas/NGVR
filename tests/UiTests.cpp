@@ -419,8 +419,9 @@ int main()
         CHECK((ui::PointedMenus(S{ "HUDMenu", "SitWaitMenu", "PauseMenu", "ButtonBarMenu" }, passive, worldMenus) == S{ "ButtonBarMenu", "PauseMenu" }));
         // The message box over the workshop: the box; the workshop below isn't reached.
         CHECK((ui::PointedMenus(S{ "HUDMenu", "WorkshopMenu", "MessageBoxMenu", "CursorMenu" }, passive, worldMenus) == S{ "MessageBoxMenu" }));
-        // Only world menus: nothing in use.
-        CHECK((ui::PointedMenus(S{ "HUDMenu", "SitWaitMenu", "ButtonBarMenu" }, passive, worldMenus) == S{ "ButtonBarMenu" }));
+        // Only world menus: the top one is in use, as before (seated alone; the workshop).
+        CHECK((ui::PointedMenus(S{ "HUDMenu", "SitWaitMenu", "ButtonBarMenu" }, passive, worldMenus) == S{ "ButtonBarMenu", "SitWaitMenu" }));
+        CHECK((ui::PointedMenus(S{ "HUDMenu", "WorkshopMenu", "CursorMenu" }, passive, worldMenus) == S{ "WorkshopMenu" }));
     }
     return 0;
 }
