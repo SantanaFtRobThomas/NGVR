@@ -54,6 +54,8 @@
 #include "FirstPersonCull.h"
 #include "EffectClears.h"
 #include "DxvkConfig.h"
+#include <algorithm>
+#include <cmath>
 
 F4SE_PLUGIN_VERSION = []() noexcept {
     F4SE::PluginVersionData v{};
@@ -94,6 +96,23 @@ namespace
             else if (name[0] == 'u' && ngvr::config::parseInt(value, i)) { setting->SetUInt(static_cast<std::uint32_t>(i)); ok = true; }
             if (ok) REX::INFO("game setting {} = {}", name, value);
             else REX::WARN("game setting {}: can't set it to '{}'", name, value);
+        }
+        // fSunUpdateThreshold:Display is read once, as the sun's shadow light is first made, into the cosine its turn is compared with
+        // (ID 4784981, -1 till then; the constructor at ID 2319332 sets it from the setting, clamped to 0..90 degrees). That's before
+        // GameDataReady, so the threshold set here never counted: the sun's shadows still stepped each half degree, and with
+        // fSunShadowUpdateTime 0 each step was a jump (the user's play test of 4 December, "they lurch every few seconds": at the
+        // game's timescale 20 the sun turns half a degree in 6 s). The cosine follows the setting.
+        if (auto* threshold = RE::GetINISetting("fSunUpdateThreshold:Display")) {
+            static REL::Relocation<float*> s_cos{ REL::ID{ 4784981 } };
+            const float was = *s_cos;
+            const float now = std::cos(std::clamp(threshold->GetFloat(), 0.0f, 90.0f) * 0.017453292f);
+            if (was < 0.0f)
+                REX::INFO("game setting fSunUpdateThreshold:Display: the sun's light isn't made yet, so it reads the setting itself");
+            else if (std::fabs(now - was) > 1e-7f) {
+                *s_cos = now;
+                REX::INFO("game setting fSunUpdateThreshold:Display {}: the sun's shadows turn past cosine {:.7f} now, not {:.7f} as it was read at the start",
+                    threshold->GetFloat(), now, was);
+            }
         }
     }
 

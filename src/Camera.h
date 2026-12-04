@@ -46,4 +46,7 @@ namespace ngvr
     float DeathGrey();
     // [Camera] bFadeIntoSitting: how black the eyes are now, 0 to 1, fading into or out of a seat. Any thread.
     float SeatFadeAlpha();
+    // [Camera] bFadeIntoSitting: the way into or out of a seat is under way behind the fade (fading out, or black till the game has you
+    // seated or standing), for fSitTransitionSpeed. Any thread.
+    bool SeatWayInBlack();
 }

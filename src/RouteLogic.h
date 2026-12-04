@@ -86,7 +86,7 @@ namespace ngvr::route
     {
         Setting,          // as [Input] has it
         WorkshopAccept,   // [Workshop] bTriggerAccepts: the pointing hand's trigger is the pad's A
-        PipboyY,          // [Input] bPipboyYIsPadY: in the Pip-Boy the left B is the pad's Y
+        PipboyY,          // [Input] bPipboyYIsPadY: in the Pip-Boy the left B is the pad's Y; bSitYIsPadY: so too while you sit
         QuickMenu,        // [Quick] sOpen: that stick's click opens the quick menu, never the game's
         TwoModes,         // [Workshop] bTwoModes: the grips give the sticks back, the triggers and the pointing A tap the pad
         WorkshopBack,     // [Workshop] bOffHandBack: the off hand's upper button puts back what's held; held, it leaves
@@ -107,7 +107,7 @@ namespace ngvr::route
         WorkshopSupply,   // [Workshop] sSupplyLineControl: with bTwoModes an off hand's control is the pad's RB, Supply Line
         ConversationA,    // [Input] bFlickSkipsLine: in a conversation (and fConversationGraceSeconds after) the pad's A is nobody's: a flick skips
     };
-    inline constexpr std::string_view kWhyNames[]{ "its setting", "bTriggerAccepts", "bPipboyYIsPadY", "the quick menu", "bTwoModes", "bOffHandBack",
+    inline constexpr std::string_view kWhyNames[]{ "its setting", "bTriggerAccepts", "bPipboyYIsPadY or bSitYIsPadY", "the quick menu", "bTwoModes", "bOffHandBack",
         "bPowerArmorExitOffHand", "the laser's click", "the mouse mode", "bMenuLayout", "bNudgeBLeaves", "bFireCrit", "bEitherHand", "the lock (bVR)",
         "bDoneOnRightGrip", "bNoFaceScreen", "bNextOnLeftGrip", "sGripTriggerMenus", "sTriggerPadMenus", "bOffTriggerWires", "sSupplyLineControl", "bFlickSkipsLine" };
 
@@ -140,7 +140,7 @@ namespace ngvr::route
         int  gunHand = 1;
         int  quickHand = -1;       // [Quick] sOpen's stick
         int  acceptHand = -1;      // [Workshop] bTriggerAccepts
-        bool pipboyY = false;      // [Input] bPipboyYIsPadY with the Pip-Boy open
+        bool pipboyY = false;      // [Input] bPipboyYIsPadY with the Pip-Boy open, or bSitYIsPadY while you sit
         bool looksDone = false;    // [Looks] bDoneOnRightGrip with LooksMenu up
         bool looksNoFace = false;  // [Looks] bNoFaceScreen with LooksMenu on its first screen (prompts::LooksFaceUp)
         bool looksNext = false;    // [Looks] bNextOnLeftGrip with LooksMenu up

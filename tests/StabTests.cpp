@@ -26,6 +26,15 @@ namespace
         CHECK(!IsThrust(m::Sub(tip, { std::sin(d50), std::cos(d50), 0 }), hilt, tip, 35));
         CHECK(!IsThrust({ 0, 40, 0 }, hilt, tip, 35));   // pulled back
         CHECK(!IsThrust(tip, hilt, tip, 35));             // no move
+        // bStabByHilt: a 137-unit blade (the Super Mutant Shishkebab) pushed 2 units along its way while the wrist turns it 1.5 degrees
+        // down: the tip goes 3.6 down and 2 along, 61 degrees off, not a thrust; the hilt went straight along it, which is one.
+        const m::Vec3 longTip{ 0, 139, 0 }, wasHilt{ 0, -2, 0 };
+        const float turn = 1.5f * 3.14159265f / 180;
+        const m::Vec3 wasTip{ 0, -2 + 137 * std::cos(turn), 137 * std::sin(turn) };
+        CHECK(!IsThrust(wasTip, { 0, 0, 0 }, { 0, 137, 0 }, 35));
+        CHECK(IsThrust(wasHilt, { 0, 0, 0 }, { 0, 137, 0 }, 35, true));
+        CHECK(!IsThrust({ 0, 2, 0 }, { 0, 0, 0 }, longTip, 35, true));   // the hilt pulled back
+        CHECK(!IsThrust({ 3, 0, 0 }, { 0, 0, 0 }, longTip, 35, true));   // the hilt across
     }
 
     // A 30-unit blade, hilt at the weapon's origin, going 5 in at a node 25 along.

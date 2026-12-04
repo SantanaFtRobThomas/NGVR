@@ -686,6 +686,7 @@ namespace ngvr
         HeldPlace          g_seat;             // the feet and heading PlaceCamera takes while g_seatOn; written before it
         std::atomic<bool>  g_seatOn{ false };
         std::atomic<float> g_seatFade{ 0 };
+        std::atomic<bool>  g_seatWayInBlack{ false };   // fade 1 or 3: SeatWayInBlack
 
         void UpdateSeat(const RE::PlayerCamera* a_cam, RE::PlayerCharacter* a_player)
         {
@@ -713,6 +714,7 @@ namespace ngvr
             if (!v.on) {
                 g_seatOn = false;
                 g_seatFade = 0;
+                g_seatWayInBlack = false;
                 return;
             }
             const float dt = std::min(0.1f, std::chrono::duration<float>(now - v.lastAt).count());
@@ -777,10 +779,12 @@ namespace ngvr
             const float inPhase = std::chrono::duration<float>(now - v.fadeAt).count();   // since a phase set above, if one was
             if (v.fade == 4 && inPhase >= s.sitFadeSeconds) v.fade = 0;
             g_seatFade = seat::FadeAlpha(v.fade, inPhase, s.sitFadeSeconds);
+            g_seatWayInBlack = v.fade == 1 || v.fade == 3;
             // Out of the seat, eased back to the player's place and not fading: over. The player's heading is the view's, so it doesn't turn.
             if (!isSeat && v.fade == 0 && math::Length(v.glide.offset) == 0) {
                 v.on = false;
                 g_seatOn = false;
+                g_seatWayInBlack = false;
                 REX::INFO("camera: out of the seat ([Camera] bSeatMovesView): the view at the player's place, the player's heading {:.1f} to the view's {:.1f}",
                     math::Deg(a_player->data.angle.z), math::Deg(g_seat.heading));
                 a_player->data.angle.z = g_seat.heading;
@@ -1473,6 +1477,7 @@ namespace ngvr
     Frame GetLatestFrame() { std::scoped_lock l(g_poseMutex); return g_frame; }
     float DeathGrey() { return g_deathGrey.load(); }
     float SeatFadeAlpha() { return g_seatFade.load(); }
+    bool SeatWayInBlack() { return g_seatWayInBlack.load(); }
 
     bool HeadsetRootOffPlayer(float a_out[3])
     {

@@ -370,19 +370,6 @@ namespace ngvr::panel
             });
         }
 
-        // [Laser] bPadAndLaser: the menus the laser points into, top first: the one in use (the top one that isn't only decoration,
-        // [Pipboy] sPassiveMenus) and the decorations above it, such as ButtonBarMenu's clickable hints. Not the HUD.
-        std::vector<std::string> PointedMenus(const std::vector<std::string>& a_stack, std::string_view a_passive)
-        {
-            std::vector<std::string> out;
-            for (auto it = a_stack.rbegin(); it != a_stack.rend(); ++it) {
-                if (*it == "HUDMenu" || *it == "CursorMenu") continue;
-                out.push_back(*it);
-                if (!ui::NameInList(a_passive, *it)) break;
-            }
-            return out;
-        }
-
         // Whether the element at a_path under a_at shows, it and each step to it visible and not see-through. A step "*" is any child of the
         // one before (getChildAt): the Pip-Boy's page is an instance the movie names itself (pdg2: Menu_mc.instance105, a Pipboy_MapPage).
         // On the UI thread.
@@ -1127,7 +1114,7 @@ namespace ngvr::panel
         // [Laser] sMouseMenus: a menu that takes the mouse only on a PC's platform gets the mouse mode instead, while it's the one in
         // use. The perk chart's script picks its input by uiPlatform (onVBMouseOver, onLeftStickInput): with the pad connected
         // the laser's hover and click did nothing there (lz19), in the mouse mode they chose a perk (lz20).
-        const auto pointed = PointedMenus(stack, s.pipboyPassive);
+        const auto pointed = ui::PointedMenus(stack, s.pipboyPassive, terminal::WorldMenus(s.worldMenus));   // UiLogic.h
         const std::string top = pointed.empty() ? std::string{} : pointed.back();
         // A menu.path entry puts it in the mouse mode only while that element shows: the Pip-Boy's map, dragged by the mouse only on a PC's
         // platform (pdg0: with the pad connected the laser's drag didn't move it, and its release placed a marker; pdg1, the mouse mode: it moved).

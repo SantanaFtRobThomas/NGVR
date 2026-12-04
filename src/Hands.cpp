@@ -2930,6 +2930,24 @@ namespace ngvr::hands
             const float onGun = !gunHand && haveRightGun && s.twoHandAnimationGrip && s_hold.ok ? s_two.weight : 0.0f;
             if (onGun > 0) {
                 Xform hold = Compose(rightGun, s.leftHanded ? MirrorHandOnGun(s_hold.inWeapon) : s_hold.inWeapon);
+                // [Hands] fTwoHandSlideMetres: the hold slid back along the barrel (the gun's y) to the palm's place along it, by up to that,
+                // never nearer the grip than fTwoHandSlideNearestMetres. The Remington's hold is 17 units beyond a palm held as the user held
+                // it, so the arm was drawn straight from the shoulder past the eyes (the user's play test of 4 December, F10 12:28; rmc0).
+                if (s.twoHandSlide > 0) {
+                    const m::Vec3 palmOn{ s.reloadPalm, 0, 0 };
+                    const Xform toGun = Inverse(rightGun);
+                    const float holdY = Apply(toGun, Apply(hold, palmOn)).y;
+                    const float handY = Apply(toGun, Apply(handAt, palmOn)).y;
+                    const float y = std::clamp(handY, std::min(holdY, std::max(holdY - s.twoHandSlide, s.twoHandSlideNearest)), holdY);
+                    if (y < holdY) {
+                        hold.t = m::Add(hold.t, m::Sub(Apply(rightGun, m::Vec3{ 0, y, 0 }), Apply(rightGun, m::Vec3{ 0, holdY, 0 })));
+                        static bool s_slideSaid = false;
+                        if (s.logGrip && !s_slideSaid && onGun >= 1.0f) {
+                            s_slideSaid = true;
+                            REX::INFO("hands: two hands: the animation's hold slid back {:.1f} units along the barrel to the hand, {:.1f} from the grip ([Hands] fTwoHandSlideMetres)", holdY - y, y);
+                        }
+                    }
+                }
                 // [Hands] fTwoHandAnimationTurn: the hand takes this share of the animation's turn on the gun and the rest of its controller's,
                 // its palm kept on the animation's place. With all of it the arm came from the controller and the hand from the animation:
                 // on the Lever Action the wrist bent back with the fingers pointing up (the user's weapon test of 27 November, F10 23:37:33).
@@ -2949,6 +2967,22 @@ namespace ngvr::hands
                     hold.t = m::Sub(holdPalm, m::Mul(hold.r, palmOn));
                 }
                 handAt = Blend(handAt, hold, onGun);
+            }
+            // bTwoHandAnimationGrip on a weapon with its own place ([Hands] sTwoHandGrips), which has no animation's hold: the hand's palm kept
+            // on the point of the place it took, turned as its controller is. It was left at the controller, so moving the hand off the
+            // Minigun's and the CZ53-V's rear handle took it off the handle while the two still held the gun (the user's play test of 4
+            // December: "I can move my hand away and it doesn't stay wrapped around the handle").
+            const float onPlace = !gunHand && haveRightGun && placed && s.twoHandAnimationGrip && s_two.atPlace ? s_two.weight : 0.0f;
+            if (onPlace > 0) {
+                const m::Vec3 palmOn{ s.twoHandPalm, 0, 0 };
+                Xform kept = handAt;
+                kept.t = m::Add(handAt.t, m::Sub(Apply(rightGun, s_two.held), Apply(handAt, palmOn)));
+                if (static bool s_said = false; s.logGrip && !s_said && onPlace >= 1.0f) {
+                    s_said = true;
+                    REX::INFO("hands: two hands on the weapon's own place: the off hand kept on it, {:.1f} units from its controller ([Hands] bTwoHandAnimationGrip)",
+                        m::Length(m::Sub(kept.t, handAt.t)));
+                }
+                handAt = Blend(handAt, kept, onPlace);
             }
             // [Reload] bHandOnBolt: holding the bolt, the hand's carried with it, its palm kept where it was on the bolt as it took it, turned
             // as its controller is (the bolt turning up shouldn't roll the hand); let go, it's back on its controller. The hand that isn't the

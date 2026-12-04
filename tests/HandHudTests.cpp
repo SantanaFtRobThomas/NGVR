@@ -167,6 +167,31 @@ int main()
         CHECK(ClaimOf("RightMeters_mc.ActionPointMeter_mcX", claimed) == Claim::Taken);
     }
 
+    {   // bFaceEyes: the user's notices of 4 December, 0.7 m left, 0.14 down and 1.85 ahead of the eyes, facing the body's forward, were
+        // seen 20.7 degrees side-on. Turned, the front points across the floor at the eyes; its lean is kept.
+        using namespace ngvr;
+        const math::Mat3 level = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+        auto fp = handhud::PieceOn({ 0, 0, 0 }, level, handhud::Mount{ -0.7f, -0.14f, -1.85f, 0, 0, 0 }, 0.4f, 0.2f);
+        auto front = math::Cross(fp.right, fp.up);
+        CHECK(std::fabs(math::Deg(std::atan2(front.x, front.z))) < 0.01f);
+        handhud::TurnToFace(fp, { 0, 0, 0 });
+        front = math::Cross(fp.right, fp.up);
+        CHECK(std::fabs(math::Deg(std::atan2(front.x, front.z)) - 20.73f) < 0.05f);
+        CHECK(std::fabs(fp.centre.x + 0.7f) < 1e-5f && std::fabs(fp.centre.z + 1.85f) < 1e-5f);   // it turns where it is
+        CHECK(std::fabs(fp.up.y - 1.0f) < 1e-5f);   // still upright
+        // Leant back 10 degrees: the same turn, the lean kept.
+        auto q = handhud::PieceOn({ 0, 0, 0 }, level, handhud::Mount{ -0.7f, -0.14f, -1.85f, 10, 0, 0 }, 0.4f, 0.2f);
+        const float leanBefore = math::Cross(q.right, q.up).y;
+        handhud::TurnToFace(q, { 0, 0, 0 });
+        const auto qf = math::Cross(q.right, q.up);
+        CHECK(std::fabs(qf.y - leanBefore) < 1e-5f);
+        CHECK(std::fabs(math::Deg(std::atan2(qf.x, qf.z)) - 20.73f) < 0.05f);
+        // Straight ahead: no turn.
+        auto r = handhud::PieceOn({ 0, 0, 0 }, level, handhud::Mount{ 0, -0.35f, -1.85f, 0, 0, 0 }, 0.4f, 0.2f);
+        handhud::TurnToFace(r, { 0, 0, 0 });
+        CHECK(std::fabs(r.right.x - 1.0f) < 1e-5f && std::fabs(r.right.z) < 1e-5f);
+    }
+
     std::printf("HandHud tests passed\n");
     return 0;
 }

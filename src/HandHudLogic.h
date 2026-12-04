@@ -156,6 +156,22 @@ namespace ngvr::handhud
     // In the frame it hangs from: x right, y up, z back towards you; metres and degrees; Ry(yaw) * Rx(pitch) * Rz(roll).
     struct Mount { float x = 0, y = 0, z = 0, pitch = 0, yaw = 0, roll = 0; };
 
+    // [HandHud] bFaceEyes: a_p turned about the room's up (y) through its centre so its front (right x up, back towards the viewer) faces
+    // a_eye across the floor, as the curved panel's middle faces you. Its lean (pitch, roll) is kept. A piece hung 0.7 m left of the eyes
+    // and 1.85 m ahead, facing the body's forward, was seen 21 degrees side-on: "it seems to not be on the 'curve'" (the user's play
+    // test of 4 December). Unchanged if it or the eye's direction to it is straight up or down.
+    inline void TurnToFace(ui::PanelPose& a_p, const math::Vec3& a_eye)
+    {
+        const math::Vec3 front = math::Cross(a_p.right, a_p.up);
+        const math::Vec3 to = math::Sub(a_eye, a_p.centre);
+        if (std::hypot(front.x, front.z) < 1e-4f || std::hypot(to.x, to.z) < 1e-4f) return;
+        const float turn = std::atan2(to.x, to.z) - std::atan2(front.x, front.z);
+        const float c = std::cos(turn), s = std::sin(turn);
+        const auto about = [&](const math::Vec3& a_v) { return math::Vec3{ a_v.x * c + a_v.z * s, a_v.y, -a_v.x * s + a_v.z * c }; };
+        a_p.right = about(a_p.right);
+        a_p.up = about(a_p.up);
+    }
+
     inline ui::PanelPose PieceOn(const math::Vec3& a_pos, const math::Mat3& a_rot, const Mount& a_m, float a_width, float a_height)
     {
         const float cp = std::cos(math::Rad(a_m.pitch)), sp = std::sin(math::Rad(a_m.pitch)), cy = std::cos(math::Rad(a_m.yaw)), sy = std::sin(math::Rad(a_m.yaw)),

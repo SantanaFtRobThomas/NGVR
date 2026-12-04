@@ -407,5 +407,20 @@ int main()
         const float none[4]{ 0, 0, 0, 0 };
         CHECK(!ui::GrowPart(same, none, 0.01f) && same[0] == 0.3f && same[3] == 0.7f);
     }
+    {   // The laser's menus: seated at Power Noodles (the user's log of 4 December, 12:23:06) the stack was HUDMenu DialogueMenu SitWaitMenu
+        // ButtonBarMenu. SitWaitMenu is a world menu, so the laser passes over it to the conversation, with the hints above.
+        const std::string_view passive = "ButtonBarMenu,CursorMenu,FaderMenu,HUDMessagesMenu,VignetteMenu,PromptMenu";
+        const std::string_view worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu,PromptMenu,GenericMenu,SitWaitMenu";
+        using S = std::vector<std::string>;
+        CHECK((ui::PointedMenus(S{ "HUDMenu", "DialogueMenu", "SitWaitMenu", "ButtonBarMenu" }, passive, worldMenus) == S{ "ButtonBarMenu", "DialogueMenu" }));
+        // Without SitWaitMenu among the world menus, as before: it stops the list.
+        CHECK((ui::PointedMenus(S{ "HUDMenu", "DialogueMenu", "SitWaitMenu", "ButtonBarMenu" }, passive, "HUDMenu,ButtonBarMenu") == S{ "ButtonBarMenu", "SitWaitMenu" }));
+        // A menu in use on top: it alone, with nothing below.
+        CHECK((ui::PointedMenus(S{ "HUDMenu", "SitWaitMenu", "PauseMenu", "ButtonBarMenu" }, passive, worldMenus) == S{ "ButtonBarMenu", "PauseMenu" }));
+        // The message box over the workshop: the box; the workshop below isn't reached.
+        CHECK((ui::PointedMenus(S{ "HUDMenu", "WorkshopMenu", "MessageBoxMenu", "CursorMenu" }, passive, worldMenus) == S{ "MessageBoxMenu" }));
+        // Only world menus: nothing in use.
+        CHECK((ui::PointedMenus(S{ "HUDMenu", "SitWaitMenu", "ButtonBarMenu" }, passive, worldMenus) == S{ "ButtonBarMenu" }));
+    }
     return 0;
 }

@@ -1836,6 +1836,8 @@ namespace ngvr::handhud
                 return p;
             };
             auto pose = poseAt(grow, 1.0f);
+            // [HandHud] bFaceEyes: a piece ahead of the body turned to face the eyes (HandHudLogic.h).
+            if (s.handHudFaceEyes && (piece.on == "body" || piece.on == "lag")) TurnToFace(pose, headPos);
             // [HandHud] fTargetMinDegrees: a target piece far off grows till it's that wide as the eyes see it, as FO4VR's dynamic scale
             // grows its world-placed bars with distance (its loot list rides on the hand instead, so is always near).
             if (piece.on == "target" && s.handHudTargetMinDegrees > 0) {

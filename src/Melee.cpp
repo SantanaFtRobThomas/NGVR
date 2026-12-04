@@ -839,7 +839,12 @@ namespace ngvr::melee
                 }
                 if (!g_cooldowns.Take(target->GetFormID(), now, s.meleeCooldownSeconds)) continue;
                 // [Melee] bStab: a thrust with a blade on the list goes in and stays (StabLogic.h).
-                const bool stabbing = s.stab && i == 1 && line.any && stab::IsThrust(carried.b, now_[i].a, now_[i].b, s.stabConeDegrees) && StabWeaponOut(me);
+                // [Melee] bStabByHilt: or the hilt's move. On a long blade a little turn of the wrist moves the tip across its way: the Super Mutant
+                // Shishkebab is 137 units long, and its tip went down and back at 1.7 to 1.8 m/s on each thrust, three blows and no stab (the
+                // user's play test of 4 December, 12:34:52 to 12:34:56).
+                const bool thrust = stab::IsThrust(carried.b, now_[i].a, now_[i].b, s.stabConeDegrees) ||
+                                    (s.stabByHilt && stab::IsThrust(carried.a, now_[i].a, now_[i].b, s.stabConeDegrees, true));
+                const bool stabbing = s.stab && i == 1 && line.any && thrust && StabWeaponOut(me);
 
                 const auto* const health = RE::ActorValue::GetSingleton()->health;
                 const float before = health ? target->GetActorValue(*health) : 0;

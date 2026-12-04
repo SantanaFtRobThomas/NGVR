@@ -134,6 +134,7 @@ namespace ngvr::reload
             bool          cell = false;          // [Reload] sCellWeapons: the magazine is a cell, core or drum with no chamber behind it
             bool          ammoModel = false;     // [Reload] sAmmoModelWeapons: single rounds, the round in the hand its ammo's model, no lever
             bool          ammoWhole = false;     // sAmmoModelWeapons' "all": the one in the hand is as many as there's room for
+            bool          ammoAny = false;       // [Reload] bHandReloadAll: on no list, loaded so, taken anywhere near the gun
             std::shared_ptr<const Geometry> geometry;   // bMeasureShapes: the parts and the magazine as boxes, if they could be had
             // [Reload] bSingleRounds: a gun with a loading gate, a lever, a bolt and a round, by their node names. On the same frame.
             bool          single = false;
@@ -702,6 +703,7 @@ namespace ngvr::reload
             bool          boltHeld = false; // bWorkBolt: the bolt's in the left hand (BoltHeld)
             std::uint32_t boltShots = 0;    // bWorkBolt: g_boltShots, for fBoltLearnSeconds
             std::uint32_t inserts = 0;      // bShowGunRound: rounds in by hand on a sAmmoModelWeapons gun so far, whatever the gun
+            bool          gunEmpty = false; // bHideEmptyGate: a sAmmoModelWeapons gun with nothing loaded
             float         breech = 0;       // bBreeches: how far the opener's turned, in degrees about breechAxis of its own (TurnOf); magazine is the load
             m::Vec3       breechAxis{ 0, 1, 0 };
             m::Vec3       breechShift;      // and how far its origin's moved
@@ -942,7 +944,25 @@ namespace ngvr::reload
             if (!*s_caster) return false;
             RE::ObjectRefHandle handle;
             s_target(*s_caster, reinterpret_cast<std::uint32_t*>(&handle));
-            return static_cast<bool>(handle.get());
+            const auto ref = handle.get();
+            if (!ref) return false;
+            // [Reload] bEjectAtEnemies: a living enemy isn't something to activate: the game's activate does nothing there (ejh2: two
+            // presses on a hostile raider, nothing). The AUG's eject went to the game twice, aimed at the test cell's raider 60 units off,
+            // and the third press ejected only once the line was off it (the user's play test of 4 December, 12:36:13.985 to 12:36:15.346);
+            // that raider is neutral, so the game offered Talk and still has the press. Sneaking it's left to the game, for a pocket to pick.
+            if (GetSettings().reloadEjectAtEnemies && ref->IsActor() && !ref->IsDead(false)) {
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                auto* actor = static_cast<RE::Actor*>(ref.get());
+                if (player && actor != player && !player->IsSneaking() && actor->GetHostileToActor(player)) {
+                    static RE::TESFormID s_said = 0;
+                    if (s_said != ref->GetFormID() && GetSettings().reloadLog) {
+                        s_said = ref->GetFormID();
+                        REX::INFO("reload: the game's pick meets {:08X}, an enemy: nothing to activate ([Reload] bEjectAtEnemies)", ref->GetFormID());
+                    }
+                    return false;
+                }
+            }
+            return true;
         }
 
         void Publish(Wanted a_wanted)
@@ -1279,7 +1299,7 @@ namespace ngvr::reload
             if (!g_manual) g_ammoWhole = false;
             if (g_ammoModel) REX::INFO("reload: '{}': loaded {} with its ammo's model (sAmmoModelWeapons), ready as it goes in", key,
                 g_ammoWhole ? "all at once, as many as there's room for" : "a round at a time");
-            g_nearGun = g_ammoModel && OnKeys(s.reloadGateNearGun, key);
+            g_nearGun = g_ammoModel && (OnKeys(s.reloadGateNearGun, key) || a_parts.ammoAny);
             // [Reload] bCoverOnEject: the Prototype Railway Rifle's lid, opened by the eject button before a spike goes in (the user's weapon
             // test of 27 November: "the top doesn't open on A"). Not a bolt-fed gun's: its bolt is the way in.
             {
@@ -2883,6 +2903,7 @@ namespace ngvr::reload
 
         // What's drawn where.
         Wanted out;
+        out.gunEmpty = g_ammoModel && countNow <= 0;
         out.pull = g_slide.pull;
         out.well = s_well;
         out.pullOffset = g_pullOffset;
@@ -3038,6 +3059,7 @@ namespace ngvr::reload
         static RE::NiTransform s_boltGateRest;
         static std::uint32_t s_insertsSeen = 0;
         static bool s_insertsKnown = false;
+        static bool s_gateHidden = false;   // bHideEmptyGate culled s_gate: shown again when a round's in
         static RE::NiAVObject* s_round = nullptr;
         static RE::NiAVObject* s_lever = nullptr;
         static RE::NiTransform s_roundRest, s_leverRest;
@@ -3095,6 +3117,7 @@ namespace ngvr::reload
             s_single = s_leverMoved = s_ammoModel = s_pump = s_pumpShown = false;
             s_gate = s_boltGate = nullptr;
             s_insertsKnown = false;
+            s_gateHidden = false;
             s_breech = s_breechMoved = false;
             s_opener = nullptr;
             s_hammer = nullptr;
@@ -3617,7 +3640,29 @@ namespace ngvr::reload
             std::string ammoGate;
             bool ammoWhole = false;
             bool ammoFromGun = false;   // the entry's "gun": the round is a copy of the gate as the gun's model has it
-            if (!parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && AmmoModelOf(s.reloadAmmoModelWeapons, key, ammoGate, &ammoWhole, &ammoFromGun)) {
+            bool ammoTaken = !parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && AmmoModelOf(s.reloadAmmoModelWeapons, key, ammoGate, &ammoWhole, &ammoFromGun);
+            // [Reload] bHandReloadAll: a gun on no list that lacks what a reload by hand needs is loaded as an "all" entry is, at the first of
+            // sHandReloadAllGates it has, its ammo's model taken anywhere near the gun (as sGateNearGun). The user's play test of 4 December:
+            // "Everything that can use a hand reload, should"; five guns in the play logs had the game's reload.
+            bool ammoAny = false;
+            if (!ammoTaken && s.reloadHandReloadAll && !parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && !OnKeys(s.reloadSkipWeapons, key)) {
+                std::string_view names = s.reloadHandReloadAllGates;
+                while (!names.empty() && !ammoTaken) {
+                    const auto comma = names.find(',');
+                    std::string name(names.substr(0, comma));
+                    names.remove_prefix(comma == std::string_view::npos ? names.size() : comma + 1);
+                    while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+                    while (!name.empty() && name.back() == ' ') name.pop_back();
+                    auto* const node = name.empty() ? nullptr : a_held->GetObjectByName(RE::BSFixedString{ name.c_str() });
+                    if (node && node != a_held && node->IsNode()) {
+                        ammoGate = name;
+                        ammoWhole = ammoTaken = ammoAny = true;
+                    }
+                }
+                if (s.reloadLog) REX::INFO("reload: '{}': on no list and short of a hand reload's parts: {} ([Reload] bHandReloadAll)", key,
+                    ammoAny ? std::format("loaded all at once at '{}' with its ammo's model, anywhere near the gun", ammoGate) : std::string("none of sHandReloadAllGates, the game's reload"));
+            }
+            if (ammoTaken) {
                 auto* const gateNode = a_held->GetObjectByName(RE::BSFixedString{ ammoGate.c_str() });
                 auto* const gate = gateNode ? gateNode->IsNode() : nullptr;
                 auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -3700,6 +3745,7 @@ namespace ngvr::reload
                     parts.single = parts.ammoModel = s_single = s_ammoModel = true;
                     s_gate = gate;
                     parts.ammoWhole = ammoWhole;
+                    parts.ammoAny = ammoAny;
                     auto* const slide = bolt ? bolt : gate;
                     s_bolt = slide;
                     s_boltRest = slide->local;
@@ -4219,6 +4265,22 @@ namespace ngvr::reload
                     if (s.reloadShowGunRound && s_gate->GetAppCulled()) {
                         s_gate->SetAppCulled(false);
                         if (s.reloadLog) REX::INFO("reload: the round in; '{}', hidden since the gun fired, shown again (bShowGunRound)", s_gate->name.c_str());
+                    }
+                }
+            }
+            // [Reload] bHideEmptyGate: the game shows the gate (the round in the gun) till its own reload, unless the gun's fire hides it as the
+            // Fat Man's does. The Kids Rocket Launcher's doesn't: it still had its rocket in after the shot (the user's play test of 4 December).
+            // Hidden while the gun's empty; shown again as a round goes in, if hidden here.
+            if (s_ammoModel && s_gate && wanted.serial && s.reloadHideEmptyGate) {
+                if (wanted.gunEmpty && !s_gate->GetAppCulled()) {
+                    s_gate->SetAppCulled(true);
+                    s_gateHidden = true;
+                    if (s.reloadLog) REX::INFO("reload: the gun's empty: '{}' hidden ([Reload] bHideEmptyGate)", s_gate->name.c_str());
+                } else if (!wanted.gunEmpty && s_gateHidden) {
+                    s_gateHidden = false;
+                    if (s_gate->GetAppCulled()) {
+                        s_gate->SetAppCulled(false);
+                        if (s.reloadLog) REX::INFO("reload: loaded again: '{}' shown ([Reload] bHideEmptyGate)", s_gate->name.c_str());
                     }
                 }
             }

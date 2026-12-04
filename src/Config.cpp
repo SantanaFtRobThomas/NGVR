@@ -456,6 +456,7 @@ namespace ngvr
             s.stab = r.getBool("Melee", "bStab", s.stab);
             s.stabWeapons = r.getString("Melee", "sStabWeapons", s.stabWeapons);
             s.stabConeDegrees = std::clamp(r.getFloat("Melee", "fStabConeDegrees", s.stabConeDegrees), 0.0f, 90.0f);
+            s.stabByHilt = r.getBool("Melee", "bStabByHilt", s.stabByHilt);
             s.stabDepth = std::clamp(r.getFloat("Melee", "fStabDepth", s.stabDepth), 0.0f, 1.0f);
             s.stabDamageDepth = std::clamp(r.getFloat("Melee", "fStabDamageDepth", s.stabDamageDepth), 0.0f, 1.0f);
             s.stabBreakUnits = std::max(0.0f, r.getFloat("Melee", "fStabBreakUnits", s.stabBreakUnits));
@@ -538,6 +539,7 @@ namespace ngvr
             s.reloadTapSeconds = r.getFloat("Reload", "fTapSeconds", s.reloadTapSeconds);
             s.reloadPullOut = r.getBool("Reload", "bPullOut", s.reloadPullOut);
             s.reloadEjectKeepsPress = r.getBool("Reload", "bEjectKeepsPress", s.reloadEjectKeepsPress);
+            s.reloadEjectAtEnemies = r.getBool("Reload", "bEjectAtEnemies", s.reloadEjectAtEnemies);
             s.reloadPullReachCm = std::max(0.0f, r.getFloat("Reload", "fPullReachCm", s.reloadPullReachCm));
             s.reloadLoseDropped = r.getBool("Reload", "bLoseDropped", s.reloadLoseDropped);
             s.reloadQuietRounds = r.getBool("Reload", "bQuietRounds", s.reloadQuietRounds);
@@ -551,7 +553,10 @@ namespace ngvr
             s.reloadGateNearGun = r.getString("Reload", "sGateNearGun", s.reloadGateNearGun);
             s.reloadGameCountWeapons = r.getString("Reload", "sGameCountWeapons", s.reloadGameCountWeapons);
             s.reloadAmmoModelWeapons = r.getString("Reload", "sAmmoModelWeapons", s.reloadAmmoModelWeapons);
+            s.reloadHandReloadAll = r.getBool("Reload", "bHandReloadAll", s.reloadHandReloadAll);
+            s.reloadHandReloadAllGates = r.getString("Reload", "sHandReloadAllGates", s.reloadHandReloadAllGates);
             s.reloadShowGunRound = r.getBool("Reload", "bShowGunRound", s.reloadShowGunRound);
+            s.reloadHideEmptyGate = r.getBool("Reload", "bHideEmptyGate", s.reloadHideEmptyGate);
             s.reloadEjectSpeed = std::clamp(r.getFloat("Reload", "fEjectSpeed", s.reloadEjectSpeed), 0.0f, 20.0f);
             s.reloadSingleRounds = r.getBool("Reload", "bSingleRounds", s.reloadSingleRounds);
             s.reloadSingleWeapons = r.getString("Reload", "sSingleWeapons", s.reloadSingleWeapons);
@@ -1028,6 +1033,8 @@ namespace ngvr
             s.gunHoldEaseSeconds = r.getFloat("Hands", "fGunHoldEaseSeconds", s.gunHoldEaseSeconds);
             s.twoHandAnimationGripMost = std::clamp(r.getFloat("Hands", "fTwoHandAnimationGripMostUnits", s.twoHandAnimationGripMost), 0.0f, 100.0f);
             s.twoHandAnimationTurn = std::clamp(r.getFloat("Hands", "fTwoHandAnimationTurn", s.twoHandAnimationTurn), 0.0f, 1.0f);
+            s.twoHandSlide = std::clamp(r.getFloat("Hands", "fTwoHandSlideMetres", s.twoHandSlide / 70.0f), 0.0f, 2.0f) * 70.0f;
+            s.twoHandSlideNearest = std::clamp(r.getFloat("Hands", "fTwoHandSlideNearestMetres", s.twoHandSlideNearest / 70.0f), 0.0f, 2.0f) * 70.0f;
             s.twoHandWristBackMost = std::clamp(r.getFloat("Hands", "fTwoHandWristBackMostDegrees", s.twoHandWristBackMost), 0.0f, 180.0f);
             s.twoHandWristInMost = std::clamp(r.getFloat("Hands", "fTwoHandWristInMostDegrees", s.twoHandWristInMost), 0.0f, 180.0f);
             s.twoHandWristSideMost = std::clamp(r.getFloat("Hands", "fTwoHandWristSideMostDegrees", s.twoHandWristSideMost), 0.0f, 180.0f);
@@ -1109,6 +1116,7 @@ namespace ngvr
             s.handHudFusionCoreLabel = r.getString("HandHud", "sFusionCoreLabel", s.handHudFusionCoreLabel);
             floatsInto(r.getString("HandHud", "sFusionCoreOffset", "-150,-46"), s.handHudFusionCoreOffset, 2);
             s.handHudGlance = r.getBool("HandHud", "bGlance", s.handHudGlance);
+            s.handHudFaceEyes = r.getBool("HandHud", "bFaceEyes", s.handHudFaceEyes);
             s.handHudGlanceEnter = r.getFloat("HandHud", "fGlanceEnterDegrees", s.handHudGlanceEnter);
             s.handHudGlanceLeave = r.getFloat("HandHud", "fGlanceLeaveDegrees", s.handHudGlanceLeave);
             s.handHudLook = r.getFloat("HandHud", "fLookDegrees", s.handHudLook);
@@ -1157,8 +1165,10 @@ namespace ngvr
                 // the empty bar's box framed a slice of FallUI's, ") EX" on the wrist (the user's play test, 2026-11-19, item 8; wfu3, wfu2).
                 { "WorkshopHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "ButtonBarHolder_mc.ButtonHintBar_mc", 0, "ButtonBarMenu", "WorkshopMenu" },
                 { "WorkshopHintsFallUI", "WorkshopBase_mc.BetterButtonBar", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "WorkshopBase_mc.BetterButtonBar", 0, "WorkshopMenu" },
-                // The hint while you sit (WAIT), with SitWaitMenu among [UI] sWorldMenus (the user's play test of 3 December, F10 12:31:57).
-                { "SitWaitHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "ButtonBarHolder_mc.ButtonHintBar_mc", 0, "ButtonBarMenu", "SitWaitMenu" },
+                // The hint while you sit (WAIT), with SitWaitMenu among [UI] sWorldMenus (the user's play test of 3 December, F10 12:31:57). Twice
+                // the workshop hints' size: the bar is 94 units across, 2.4 cm at theirs, "too small" (the user's play test of 4 December), 4.7
+                // cm now (sitw0); 0.0005 is the user's own choice for [HandHud.WorkshopHints].
+                { "SitWaitHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.0005f, "ButtonBarHolder_mc.ButtonHintBar_mc", 0, "ButtonBarMenu", "SitWaitMenu" },
                 // [VATS] bFloatChance's: the part box VATS has selected, hung above the target. Added to sPieces by that setting.
                 { "VatsChance", "MenuInstance.PartInfos[GraphicInstance.TintedContainer.AnimationInstance.Name]", "vats", "0,0,0,0,0,0", 0.004f, "", 0, "VATSMenu" },
                 // The enemy's name and health bar, hung above that enemy (sOn=enemy), as FO4VR's world_enemyBar. Not in sPieces by default.
@@ -1543,6 +1553,7 @@ namespace ngvr
             s.seatTurnsView = r.getBool("Camera", "bSeatTurnsView", s.seatTurnsView);
             s.fadeIntoSitting = r.getBool("Camera", "bFadeIntoSitting", s.fadeIntoSitting);
             s.sitFadeSeconds = std::clamp(r.getFloat("Camera", "fSitFadeSeconds", s.sitFadeSeconds), 0.05f, 2.0f);
+            s.sitTransitionSpeed = std::clamp(r.getFloat("Camera", "fSitTransitionSpeed", s.sitTransitionSpeed), 1.0f, 8.0f);
             s.seatGlideUnitsPerSecond = std::max(1.0f, r.getFloat("Camera", "fSeatGlideUnitsPerSecond", s.seatGlideUnitsPerSecond));
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
             s.unwrittenRootKeepsHeading = r.getBool("Camera", "bUnwrittenRootKeepsHeading", s.unwrittenRootKeepsHeading);
@@ -1756,6 +1767,7 @@ namespace ngvr
             s.promptsController = r.getString("Prompts", "sController", s.promptsController);
             s.promptsMarks = r.getString("Prompts", "sMarks", s.promptsMarks);
             s.pipboyYIsPadY = r.getBool("Input", "bPipboyYIsPadY", s.pipboyYIsPadY);
+            s.sitYIsPadY = r.getBool("Input", "bSitYIsPadY", s.sitYIsPadY);
             s.heldIntoMenuLetGo = r.getBool("Input", "bHeldIntoMenuLetGo", s.heldIntoMenuLetGo);
             s.laserColor[0] = r.getFloat("Laser", "fRed", s.laserColor[0]);
             s.laserColor[1] = r.getFloat("Laser", "fGreen", s.laserColor[1]);

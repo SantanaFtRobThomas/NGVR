@@ -392,6 +392,7 @@ namespace ngvr
         std::string stabWeapons = "fallout4.esm|0913ca,fallout4.esm|062aa3,fallout4.esm|0fdc81,fallout4.esm|033fe0,fallout4.esm|147be4,fallout4.esm|143ab5,"
                                   "fallout4.esm|0fa2fb,dlcnukaworld.esm|01aabc";   // sStabWeapons: weapons, or keywords they carry, as plugin|id
         float       stabConeDegrees = 35;         // fStabConeDegrees: a thrust is the tip moving within this of the blade's way
+        bool        stabByHilt = true;            // [Melee] bStabByHilt: or the hilt moving within it
         float       stabDepth = 0.5f;             // fStabDepth: how deep it goes at most, a share of the blade's length
         float       stabDamageDepth = 0.5f;       // fStabDamageDepth: the stab's blow lands once the blade's this share of fStabDepth in; 0 at contact
         float       stabBreakUnits = 20;          // fStabBreakUnits: the hand this far from the stuck hilt pulls the blade out
@@ -456,6 +457,7 @@ namespace ngvr
         float       reloadTapSeconds = 0.4f;      // how long the button can be held and still eject
         bool        reloadPullOut = false;        // the eject button held frees the magazine for the other hand to pull out; let go, it drops
         bool        reloadEjectKeepsPress = true; // bEjectKeepsPress: a press of the eject button that ejects doesn't reach the game too
+        bool        reloadEjectAtEnemies = true;  // [Reload] bEjectAtEnemies: a living enemy on the game's pick isn't something to activate
         float       reloadPullReachCm = 15;       // with bPullOut: how near the loose magazine the hand takes it
         bool        reloadLoseDropped = false;    // a magazine's rounds leave the inventory with it, so a dropped one's are lost
         bool        reloadMagazineOnPlug = false; // P-Mag is the magazine moved when WeaponMagazine holds nothing to see and P-Mag isn't under it
@@ -470,7 +472,10 @@ namespace ngvr
         // plugin|id[:gate], comma-separated: loaded a round at a time with the ammo's own model (bSingleRounds). The user's list, made NGVR's
         // default on 2026-12-01 with the Prototype Railway Rifle's entry, 221235 (playtest 30c Q2).
         std::string reloadAmmoModelWeapons = "fallout4.esm|14d09e,fallout4.esm|0bd56f:WeaponMagazineChild2:gun,fallout4.esm|03f6f8:WeaponMagazineChild1,fallout4.esm|0fe268:WeaponMagazineChild5,fallout4.esm|0ddb7c:WeaponMagazineChild3:all,dlccoast.esm|010b81:WeaponExtra1,fallout4.esm|0fd11b:WeaponMagazineChild1,ccbgsfo4046-tescan.esl|000f99:CoreLight:all,dlcrobot.esm|0100b7:Panel02:all,fallout4.esm|221235:WeaponMagazineChild5";
+        bool        reloadHandReloadAll = true;   // [Reload] bHandReloadAll: a gun on no list, short of a hand reload's parts, loaded as sAmmoModelWeapons' "all"
+        std::string reloadHandReloadAllGates = "WeaponMagazine,WeaponMagazineChild1,WeaponMagazineChild2,WeaponExtra1";   // sHandReloadAllGates: its gate, the first it has
         bool        reloadShowGunRound = false;   // [Reload] bShowGunRound: a round in by hand shows those guns' gate again, which the game hides as it fires
+        bool        reloadHideEmptyGate = true;   // [Reload] bHideEmptyGate: a sAmmoModelWeapons gun's gate hidden while it's empty
         bool        reloadQuietRounds = false;    // rounds the reload takes from or gives back to the inventory put nothing on the HUD
         float       reloadEjectSpeed = 1.5f;      // m/s: a magazine let go of the gun slides out along the well, then falls; 0 = straight down
         bool        reloadSingleRounds = false;   // sSingleWeapons are loaded a round at a time through their gate, and chambered with the lever
@@ -990,6 +995,8 @@ namespace ngvr
         float       carryRetakeRadius = 3.0f;     // and within this of that line, in units
         float       twoHandAnimationGripMost = 15; // and only if the animation's left hand is this near the barrel's line, in units
         float       twoHandAnimationTurn = 0.5f;   // [Hands] fTwoHandAnimationTurn: the share of the animation's turn the hand takes there
+        float       twoHandSlide = 21.0f;          // [Hands] fTwoHandSlideMetres: that hold slides back along the barrel to the hand by up to this, in units
+        float       twoHandSlideNearest = 7.0f;    // [Hands] fTwoHandSlideNearestMetres: never nearer the gun hand's grip than this, in units
         float       twoHandWristBackMost = 180.0f; // [Hands] fTwoHandWristBackMostDegrees: the off hand there bent back no further from its forearm
         float       twoHandWristInMost = 180.0f;   // [Hands] fTwoHandWristInMostDegrees: nor in, towards the palm
         float       twoHandWristSideMost = 180.0f; // [Hands] fTwoHandWristSideMostDegrees: nor to either side (180 = no limit, each)
@@ -1049,6 +1056,7 @@ namespace ngvr
         std::string handHudFusionCoreLabel = "FC";   // [HandHud] sFusionCoreLabel: its label, before the count
         float       handHudFusionCoreOffset[2]{ -150, -46 };   // [HandHud] sFusionCoreOffset: its place from the AP meter's, stage units
         bool        handHudGlance = false;      // pieces on a hand show only while it's turned towards the eyes
+        bool        handHudFaceEyes = true;     // [HandHud] bFaceEyes: sOn=body and lag pieces turned to face the eyes
         float       handHudGlanceEnter = 35, handHudGlanceLeave = 50, handHudLook = 35, handHudFade = 0.15f;
         struct HudPiece
         {
@@ -1319,6 +1327,7 @@ namespace ngvr
         bool        seatTurnsView = true;        // [Camera] bSeatTurnsView: seated, the view faces the way the seat does
         bool        fadeIntoSitting = false;     // [Camera] bFadeIntoSitting: fade out, move into the seat (or out of it), fade in
         float       sitFadeSeconds = 0.3f;       // [Camera] fSitFadeSeconds: each fade of bFadeIntoSitting
+        float       sitTransitionSpeed = 2.5f;   // [Camera] fSitTransitionSpeed: with bFadeIntoSitting, the game's clock this fast while a seat's way is in the black
         float       seatGlideUnitsPerSecond = 70.0f;   // [Camera] fSeatGlideUnitsPerSecond: a jump of the game's in a seat eased out at this speed
         bool        headingFollowsHead = true;   // the player's heading turns with the head
         bool        unwrittenRootKeepsHeading = true;   // [Camera] an update where the game didn't turn the root keeps NGVR's heading
@@ -1497,6 +1506,7 @@ namespace ngvr
         float       subtitlesBackdrop = 0.45f;   // [Subtitles] fBackdrop: how dark the panel is behind the words, 0..1
         float       subtitlesLagMin = 2.5f, subtitlesLagMax = 45.0f, subtitlesLagAccel = 20.0f, subtitlesLagSpeed = 45.0f;   // [Subtitles] fLag*: FO4VR's
         bool        pipboyYIsPadY = true;   // [Input] bPipboyYIsPadY: in the Pip-Boy the Quest's Y (the left hand's upper button) is the pad's Y
+        bool        sitYIsPadY = true;      // [Input] bSitYIsPadY: while you sit (SitWaitMenu) the left hand's upper button is the pad's Y, the game's Wait
         bool        heldIntoMenuLetGo = true;   // [Input] bHeldIntoMenuLetGo: a press held from play into a menu is let go there till released
         std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu,PromptMenu,GenericMenu,SitWaitMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size

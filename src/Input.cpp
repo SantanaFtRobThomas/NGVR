@@ -175,8 +175,11 @@ namespace ngvr
             n.acceptHand = s.workshopTriggerAccepts && workshop::InMode() && !two && !laserClicks ? n.pointing : -1;
             // [Input] bPipboyYIsPadY: in the Pip-Boy the Quest's Y is the pad's Y, as its hints draw it (the perk chart on STAT), not
             // sLeftB's Pause, which shut the Pip-Boy for the pause menu (the user, 2026-11-17).
+            // [Input] bSitYIsPadY: so too while you sit, where the pad's Y is the game's Wait (the user's play test of 4 December: "Y opens up
+            // pause menu so suppress that whilst sitting").
             static const RE::BSFixedString& s_pipboyName = Forever<RE::BSFixedString>("PipboyMenu");
-            n.pipboyY = s.pipboyYIsPadY && menus::IsOpen(RE::UI::GetSingleton(), s_pipboyName);
+            static const RE::BSFixedString& s_sitName = Forever<RE::BSFixedString>("SitWaitMenu");
+            n.pipboyY = (s.pipboyYIsPadY && menus::IsOpen(RE::UI::GetSingleton(), s_pipboyName)) || (s.sitYIsPadY && menus::IsOpen(RE::UI::GetSingleton(), s_sitName));
             // [Looks] bDoneOnRightGrip: in the looks menu (the mirror, the barber, the surgeon) the right grip is its Done, the pad's Start
             // (the user's play test of 2026-11-21: "it shows the menu button for 'done'. Make it rgrab").
             static const RE::BSFixedString& s_looksName = Forever<RE::BSFixedString>("LooksMenu");
@@ -554,7 +557,7 @@ namespace ngvr
             const bool pipY = routeNow.pipboyY;
             if (static bool s_said = false; pipY != s_said) {
                 s_said = pipY;
-                REX::INFO("input: {}", pipY ? "the Pip-Boy open: the left hand's upper button (Y) is the pad's Y ([Input] bPipboyYIsPadY)" : "the left hand's upper button as mapped again");
+                REX::INFO("input: {}", pipY ? "the Pip-Boy open, or seated: the left hand's upper button (Y) is the pad's Y ([Input] bPipboyYIsPadY, bSitYIsPadY)" : "the left hand's upper button as mapped again");
             }
             // The route the presses go by: as RouteNow has it, with a press kept to the part it went down with.
             routeNow.armorExit = offActivates;

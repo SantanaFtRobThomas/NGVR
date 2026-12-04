@@ -146,6 +146,23 @@ namespace ngvr::ui
         return up;
     }
 
+    // [Laser] bPadAndLaser: the menus the laser points into, top first: the one in use and the decorations above it (a_passive, [Pipboy]
+    // sPassiveMenus, such as ButtonBarMenu's clickable hints). Never the HUD or the cursor. A world menu (a_worldMenus) above the one in use
+    // is passed over: it isn't what brought up the panel. Seated at Power Noodles, SitWaitMenu sat above the conversation, so the laser's
+    // clicks went into it and not into XDI's list (the user's play test of 4 December, 12:23:13).
+    inline std::vector<std::string> PointedMenus(const std::vector<std::string>& a_stack, std::string_view a_passive, std::string_view a_worldMenus)
+    {
+        std::vector<std::string> out;
+        for (auto it = a_stack.rbegin(); it != a_stack.rend(); ++it) {
+            if (*it == "HUDMenu" || *it == "CursorMenu") continue;
+            const bool passive = NameInList(a_passive, *it);
+            if (!passive && NameInList(a_worldMenus, *it)) continue;
+            out.push_back(*it);
+            if (!passive) break;
+        }
+        return out;
+    }
+
     // [UI] bConsoleSmallPanel: the console is up and nothing else on the stack needs the panel, so the panel can be the console's part alone.
     inline bool OnlyConsoleNeedsPanel(const std::vector<MenuUp>& a_menus, std::string_view a_worldMenus, bool a_onlyInput)
     {

@@ -13,9 +13,10 @@ namespace ngvr::stab
 
     // A thrust: the far end moved within a_coneDegrees of the blade's own way, hilt to tip, from where it was carried to (MeleeLogic's
     // Carried) to where it is. a_carriedTip, a_hilt and a_tip are in the same space; a slash moves the tip across the blade's way.
-    inline bool IsThrust(const m::Vec3& a_carriedTip, const m::Vec3& a_hilt, const m::Vec3& a_tip, float a_coneDegrees)
+    // a_byHilt: a_carriedTip is the hilt as it was, and the hilt's move (a_hilt from it) is judged instead of the tip's.
+    inline bool IsThrust(const m::Vec3& a_carriedTip, const m::Vec3& a_hilt, const m::Vec3& a_tip, float a_coneDegrees, bool a_byHilt = false)
     {
-        const m::Vec3 move = m::Sub(a_tip, a_carriedTip);
+        const m::Vec3 move = m::Sub(a_byHilt ? a_hilt : a_tip, a_carriedTip);
         const m::Vec3 blade = m::Sub(a_tip, a_hilt);
         const float lm = m::Length(move), lb = m::Length(blade);
         if (lm < 1e-4f || lb < 1e-4f) return false;

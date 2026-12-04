@@ -18,6 +18,9 @@
 // being entered or occupied, and only with the multiplier and its target both at 1, so never in VATS or another slow time. It ends,
 // back to 1, when the state does, after kMaxSeconds of real time whatever happens (not to start again until the state is over), or if
 // anything else changed the multiplier meanwhile (then it's left as that set it).
+// [Camera] fSitTransitionSpeed does the same for a seat, with bFadeIntoSitting, while the way into or out of it is behind the black
+// (Camera.cpp's SeatWayInBlack): the user's play test of 4 December, "if fadeIntoSitting is active, increase the animation speed by 150%".
+// The way in was 3.8 s from the press to seated at Power Noodles (12:23:02.1 to 05.9 in the user's log).
 namespace ngvr::armorspeed
 {
     namespace
@@ -27,8 +30,10 @@ namespace ngvr::armorspeed
         Clock::time_point g_since{};
         float g_set = 1.0f;
         bool g_capped = false;   // the time limit ended it: not again until camera state 9 is over, else it starts again the next frame
+        bool g_seat = false;     // the faster clock is a seat's (fSitTransitionSpeed), not the armor's
         constexpr RE::TESFormID kFurnitureTypePowerArmor = 0x3430B;
         constexpr double kMaxSeconds = 2.5;
+        constexpr double kSeatMaxSeconds = 4.0;
 
         bool InArmorFurniture(RE::PlayerCharacter* a_player)
         {
@@ -52,12 +57,12 @@ namespace ngvr::armorspeed
             if (a_reset && timer) timer->SetGlobalTimeMultiplier(1.0f, true);
             g_active = false;
             const double held = std::chrono::duration<double>(Clock::now() - g_since).count();
-            REX::INFO("armor speed: {} after {:.2f} s: the game's time multiplier {:.2f} -> {:.2f}{}", a_why, held, was,
+            REX::INFO("armor speed: {}{} after {:.2f} s: the game's time multiplier {:.2f} -> {:.2f}{}", g_seat ? "the seat's: " : "", a_why, held, was,
                 RE::BSTimer::QGlobalTimeMultiplier(), a_reset ? "" : " (left as something else set it)");
         }
     }
 
-    bool Active() { return g_active.load(std::memory_order_relaxed); }
+    bool Active() { return g_active.load(std::memory_order_relaxed) && !g_seat; }
 
     namespace
     {
@@ -111,6 +116,9 @@ namespace ngvr::armorspeed
     void Update(const RE::PlayerCamera* a_cam)
     {
         const float speed = GetSettings().powerArmorTransitionSpeed;
+        // [Camera] fSitTransitionSpeed: a seat's way in or out, behind bFadeIntoSitting's black.
+        const float seatSpeed = GetSettings().sitTransitionSpeed;
+        const bool seatWay = GetSettings().fadeIntoSitting && seatSpeed > 1.0f && SeatWayInBlack();
         const bool furniture = a_cam && a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFurniture;
         // [Camera] fPowerArmorFadeSeconds: the way in or out, whatever its speed.
         if (GetSettings().powerArmorFadeSeconds > 0) {
@@ -146,31 +154,34 @@ namespace ngvr::armorspeed
         if (g_active) {
             if (std::abs(RE::BSTimer::QGlobalTimeMultiplier() - g_set) > 0.001f || std::abs(RE::BSTimer::QGlobalTimeMultiplierTarget() - g_set) > 0.001f)
                 Release("the multiplier changed by something else", false);
-            else if (!furniture)
-                Release("camera state 9 over", true);
-            else if (std::chrono::duration<double>(Clock::now() - g_since).count() > kMaxSeconds) {
+            else if (g_seat ? !seatWay : !furniture)
+                Release(g_seat ? "the way into or out of the seat is out of the black" : "camera state 9 over", true);
+            else if (std::chrono::duration<double>(Clock::now() - g_since).count() > (g_seat ? kSeatMaxSeconds : kMaxSeconds)) {
                 Release("the time limit", true);
                 g_capped = true;
             }
             return;
         }
-        if (!furniture) g_capped = false;
-        if (speed <= 1.0f || !furniture || g_capped) return;
+        if (!furniture && !seatWay) g_capped = false;
+        if (g_capped || !(seatWay || (speed > 1.0f && furniture))) return;
         if (std::abs(RE::BSTimer::QGlobalTimeMultiplier() - 1.0f) > 0.001f || std::abs(RE::BSTimer::QGlobalTimeMultiplierTarget() - 1.0f) > 0.001f) {
             static bool s_said = false;
-            if (!s_said) REX::INFO("armor speed: camera state 9 with the game's time multiplier at {:.2f} (target {:.2f}), not 1: left alone",
+            if (!s_said) REX::INFO("armor speed: {} with the game's time multiplier at {:.2f} (target {:.2f}), not 1: left alone", seatWay ? "a seat's way" : "camera state 9",
                 RE::BSTimer::QGlobalTimeMultiplier(), RE::BSTimer::QGlobalTimeMultiplierTarget());
             s_said = true;
             return;
         }
-        if (!InArmorFurniture(RE::PlayerCharacter::GetSingleton())) return;
+        const bool armor = speed > 1.0f && furniture && InArmorFurniture(RE::PlayerCharacter::GetSingleton());
+        if (!armor && !seatWay) return;
         auto* timer = RE::BSTimer::GetSingleton();
         if (!timer) return;
-        timer->SetGlobalTimeMultiplier(speed, true);
-        g_set = speed;
+        const float to = armor ? speed : seatSpeed;
+        timer->SetGlobalTimeMultiplier(to, true);
+        g_set = to;
+        g_seat = !armor;
         g_since = Clock::now();
         g_active = true;
-        REX::INFO("armor speed: into or out of power armor, the game's time multiplier 1 -> {:.2f} ([Camera] fPowerArmorTransitionSpeed)",
-            RE::BSTimer::QGlobalTimeMultiplier());
+        REX::INFO("armor speed: {}, the game's time multiplier 1 -> {:.2f} ([Camera] {})", armor ? "into or out of power armor" : "into or out of a seat in the black",
+            RE::BSTimer::QGlobalTimeMultiplier(), armor ? "fPowerArmorTransitionSpeed" : "fSitTransitionSpeed");
     }
 }
