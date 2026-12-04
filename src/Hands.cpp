@@ -2110,8 +2110,9 @@ namespace ngvr::hands
                 }
             }
         }
-        // [Hands] bStrayWeaponInHand: the drawn weapon's models, first-person and the body's, off the skeletons' roots and into the hand.
-        if (s.strayWeaponInHand && drawn) {
+        // [Hands] bStrayWeaponInHand: the weapon's models, first-person and the body's, off the skeletons' roots and into the hand. Not only
+        // drawn: equipped and put away, a weapon stays on its bone, where the game hides it, but a stray one stayed on the floor (xbt5).
+        if (s.strayWeaponInHand) {
             if (weaponNode && weaponNode->children.empty()) RehangStrayWeapon(fp, weaponNode, "first-person");
             RehangStrayWeapon(player->Get3D(false), nullptr, "body's");
         }
