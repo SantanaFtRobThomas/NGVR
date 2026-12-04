@@ -3,10 +3,13 @@
 #include "ApiLogic.h"
 #include "ConfigDev.h"
 #include "InputLogic.h"
+#include "RouteLogic.h"
 #include "SideLogic.h"
 #include "WorkshopLogic.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <thread>
@@ -1768,6 +1771,21 @@ namespace ngvr
             s.promptsMarks = r.getString("Prompts", "sMarks", s.promptsMarks);
             s.pipboyYIsPadY = r.getBool("Input", "bPipboyYIsPadY", s.pipboyYIsPadY);
             s.sitYIsPadY = r.getBool("Input", "bSitYIsPadY", s.sitYIsPadY);
+            {
+                const std::string name = r.getString("Input", "sPadYControl", "LeftB");
+                const auto same = [](std::string_view a_a, std::string_view a_b) {
+                    return a_a.size() == a_b.size() && std::equal(a_a.begin(), a_a.end(), a_b.begin(),
+                        [](char a_x, char a_y) { return std::tolower(static_cast<unsigned char>(a_x)) == std::tolower(static_cast<unsigned char>(a_y)); });
+                };
+                int slot = -1;
+                for (int i = 0; i < 12; ++i)
+                    if (same(name, route::kSlotNames[i])) slot = i;
+                if (slot < 0 && !name.empty() && !same(name, "none")) {
+                    REX::WARN("config: [Input] sPadYControl={} isn't a control (RightTrigger ... LeftMenu) or none: LeftB", name);
+                    slot = 7;
+                }
+                s.padYSlot = slot;
+            }
             s.heldIntoMenuLetGo = r.getBool("Input", "bHeldIntoMenuLetGo", s.heldIntoMenuLetGo);
             s.laserColor[0] = r.getFloat("Laser", "fRed", s.laserColor[0]);
             s.laserColor[1] = r.getFloat("Laser", "fGreen", s.laserColor[1]);

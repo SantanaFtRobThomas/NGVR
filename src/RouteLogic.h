@@ -141,6 +141,7 @@ namespace ngvr::route
         int  quickHand = -1;       // [Quick] sOpen's stick
         int  acceptHand = -1;      // [Workshop] bTriggerAccepts
         bool pipboyY = false;      // [Input] bPipboyYIsPadY with the Pip-Boy open, or bSitYIsPadY while you sit
+        int  padYSlot = 7;         // [Input] sPadYControl: the control that's the pad's Y then (Settings::map's order, LeftB), -1 none
         bool looksDone = false;    // [Looks] bDoneOnRightGrip with LooksMenu up
         bool looksNoFace = false;  // [Looks] bNoFaceScreen with LooksMenu on its first screen (prompts::LooksFaceUp)
         bool looksNext = false;    // [Looks] bNextOnLeftGrip with LooksMenu up
@@ -202,7 +203,9 @@ namespace ngvr::route
             // trigger; the panel has no laser there, so neither is a click (the user, 26 November: "trigger squeeze to skip").
             if (k == Kind::Trigger && a_n.triggerPad != 0) { x.pad = a_n.triggerPad; x.why = Why::TriggerPad; x.nearHead = false; }
             else if (k == Kind::Trigger && h == a_n.acceptHand) { x.pad = kA; x.why = Why::WorkshopAccept; }
-            else if (k == Kind::B && h == 0 && a_n.pipboyY) { x.pad = kY; x.why = Why::PipboyY; }
+            // [Input] sPadYControl: a control, not a place, so it's on whichever hand its own left-handed switch puts it, and any
+            // controller's: a Vive wand has no upper button, an Index's left one is B.
+            else if (i == a_n.padYSlot && a_n.pipboyY) { x.pad = kY; x.why = Why::PipboyY; }
             else if (k == Kind::Grip && h == 1 && a_n.looksDone) { x.pad = kStart; x.why = Why::LooksDone; }
             else if (k == Kind::Grip && h == 0 && a_n.looksNext) { x.pad = kRT; x.why = Why::LooksNext; }
             // [Input] sGripTriggerMenus: the left grip the pad's LT, the right its RT; the trigger that isn't the laser's presses nothing,

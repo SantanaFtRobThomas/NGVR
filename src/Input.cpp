@@ -180,6 +180,7 @@ namespace ngvr
             static const RE::BSFixedString& s_pipboyName = Forever<RE::BSFixedString>("PipboyMenu");
             static const RE::BSFixedString& s_sitName = Forever<RE::BSFixedString>("SitWaitMenu");
             n.pipboyY = (s.pipboyYIsPadY && menus::IsOpen(RE::UI::GetSingleton(), s_pipboyName)) || (s.sitYIsPadY && menus::IsOpen(RE::UI::GetSingleton(), s_sitName));
+            n.padYSlot = s.padYSlot;   // [Input] sPadYControl
             // [Looks] bDoneOnRightGrip: in the looks menu (the mirror, the barber, the surgeon) the right grip is its Done, the pad's Start
             // (the user's play test of 2026-11-21: "it shows the menu button for 'done'. Make it rgrab").
             static const RE::BSFixedString& s_looksName = Forever<RE::BSFixedString>("LooksMenu");
@@ -557,7 +558,9 @@ namespace ngvr
             const bool pipY = routeNow.pipboyY;
             if (static bool s_said = false; pipY != s_said) {
                 s_said = pipY;
-                REX::INFO("input: {}", pipY ? "the Pip-Boy open, or seated: the left hand's upper button (Y) is the pad's Y ([Input] bPipboyYIsPadY, bSitYIsPadY)" : "the left hand's upper button as mapped again");
+                const std::string_view control = routeNow.padYSlot >= 0 && routeNow.padYSlot < 12 ? route::kSlotNames[routeNow.padYSlot] : std::string_view{ "no control" };
+                if (pipY) REX::INFO("input: the Pip-Boy open, or seated: {} is the pad's Y ([Input] sPadYControl, bPipboyYIsPadY, bSitYIsPadY)", control);
+                else REX::INFO("input: {} as mapped again", control);
             }
             // The route the presses go by: as RouteNow has it, with a press kept to the part it went down with.
             routeNow.armorExit = offActivates;

@@ -67,6 +67,19 @@ int main()
         const auto u = RouteOf(n);
         CHECK(u[LB_].via == Via::Pad && u[LB_].pad == kY && u[LB_].why == Why::PipboyY && u[LB_].nominal == kStart);
         CHECK(SlotOfPad(u, kY) == LB_ && SlotOfPad(u, kStart) == LM);
+        // [Input] sPadYControl: a control, so left-handed it goes where its own switch puts it, the right hand here; the B now on the
+        // left stays as play maps it.
+        Now l = n;
+        l.hand[5] = 0;
+        l.hand[7] = 1;
+        const auto lu = RouteOf(l);
+        CHECK(lu[LB_].pad == kY && lu[LB_].why == Why::PipboyY && lu[RB_].why != Why::PipboyY);
+        // Another control (a Vive wand's left menu button), or none.
+        l = n;
+        l.padYSlot = LM;
+        CHECK(RouteOf(l)[LM].pad == kY && RouteOf(l)[LB_].why != Why::PipboyY && SlotOfPad(RouteOf(l), kY) == LM);
+        l.padYSlot = -1;
+        CHECK(SlotOfPad(RouteOf(l), kY) == -1);
     }
     // The mouse mode (aud3, aud16): keys and the click; nothing through the pad.
     {
