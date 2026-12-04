@@ -217,6 +217,21 @@ int main()
         roll.roll = 10;
         CHECK(Near(angleBetween(turnOf(held), turnOf(TurnedGrip(held, pitch)), axis), 10, 0.05f) && Near(std::fabs(axis.x), 1, 1e-3f));
         CHECK(Near(angleBetween(turnOf(held), turnOf(TurnedGrip(held, roll)), axis), 10, 0.05f) && Near(std::fabs(axis.z), 1, 1e-3f));
+
+        // TurnedInHand: no turn leaves the hold; the pivot stays put; a pitch of 90 about the controller's right takes what's along its up
+        // to its back (x right, y up, z back), wherever the controller's axes sit in the bone's; the frame turns by the same turn.
+        const GripHold hold{ FromEulerDegrees(90.98f, -6.04f, -179.07f), { 4.51f, -2.63f, 31.75f } };
+        const math::Mat3 c = FromEulerDegrees(-40, 15, 70);
+        const GripHold none = TurnedInHand(hold, c, 0, 0, 0, kFistOnHand);
+        CHECK(Near(angleBetween(hold.r, none.r, axis), 0, 0.05f) && Near(none.t, hold.t));
+        const GripHold onPivot{ math::Mat3{}, kFistOnHand };
+        CHECK(Near(TurnedInHand(onPivot, c, 30, -20, 45, kFistOnHand).t, kFistOnHand));
+        const math::Vec3 upInBone = math::Mul(c, math::Vec3{ 0, 1, 0 }), backInBone = math::Mul(c, math::Vec3{ 0, 0, 1 });
+        const GripHold above{ math::Mat3{}, math::Add(kFistOnHand, math::Scale(upInBone, 10)) };
+        const GripHold tipped = TurnedInHand(above, c, 90, 0, 0, kFistOnHand);
+        CHECK(Near(tipped.t, math::Add(kFistOnHand, math::Scale(backInBone, 10)), 1e-3f));
+        CHECK(Near(angleBetween(hold.r, TurnedInHand(hold, c, 0, 0, 25, kFistOnHand).r, axis), 25, 0.05f));
+        CHECK(Near(std::fabs(math::Dot(axis, math::Mul(c, math::Vec3{ 0, 0, 1 }))), 1, 1e-3f));   // a roll turns about the controller's length
     }
     // The saved-grips file's settings the writer doesn't make: magpose's keys survive a grip saved in the game.
     {

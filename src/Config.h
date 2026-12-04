@@ -253,6 +253,7 @@ namespace ngvr
         float       untrackedSide = 0.4f, untrackedDown = 0.72f, untrackedForward = 0.0f;   // fUntrackedSide, fUntrackedDown, fUntrackedForward (m)
         float       handDampingRotation = 0.6f, handDampingTranslation = 0.6f;   // how much of last frame's turn and place each keeps, at 90 Hz
         float       meleePitch = -40, meleeYaw = 0, meleeRoll = 0, meleeX = 0, meleeY = 0, meleeZ = 0;   // the hand on the controller with something swung
+        float       swungTurnPitch = 0, swungTurnYaw = 0, swungTurnRoll = 0;   // [Hands] fSwungTurn{Pitch,Yaw,Roll}Degrees: every melee weapon turned in the hand
         float       adjustHoldSeconds = 2.0f;    // holding both sticks in this long starts and stops adjusting; 0: never
         float       adjustDegreesPerSecond = 15.0f, adjustMetresPerSecond = 0.03f;
         bool        fingers = true;               // the fingers follow the controller

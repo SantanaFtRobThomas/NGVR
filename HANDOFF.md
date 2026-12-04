@@ -10190,7 +10190,15 @@ needs no lines.
 Also from this list: the seated XDI fix has only the unit test and the play log; the WAIT hint and Y were run seated (sit6, sitw0,
 sitw1). The new keys are all on in the repo; the user's INI needs none.
 
-## State at the end of session 2 and what's open
+### 4 December afternoon: melee holds measured, a turn in the hand for every melee weapon
+
+| Ask | Change | Evidence | Kind |
+|---|---|---|---|
+| "measure the holds for all the weapons not measured yet" (magpose's "!") | batch-2059/2060 (mel0-mel2) logged "the animation holds it at" for 67 more melee weapons (65 Weaponsmith Extended 2, the wana_sa58 Machete, LAER's Tesla Baton); merged into shots/work/magpose/swung-start.json (98 keys) and held.json rebuilt (only start/startFrom differ). tools/magpose (not in git): holds.py's log pattern takes plugins with spaces | Each on one of the game's five holds (53 one-handed, 7 two-handed, 4 bats, 3 fists); the Sledgehammer, Combat Knife and Baseball Bat controls matched swh2 to 0.001 | measured |
+| The 2076 World Series bat "on the floor between the player's feet" | It's DN070WorldSeriesBat_OBSOLETE (fallout4.esm 0E9A43), console only; the bat met in play is the Baseball Bat's template. Its model has nothing hanging it on the hand: the game puts BSFadeNode 'Weapon  (000E9A43)' on the first-person skeleton's root, and the Weapon node (the bat's hold, 4.94 -2.22 4.89) stays empty, so NGVR logs "bare fists out". magpose's build.py NOT_PLAYERS now has _OBSOLETE$ | wsb0's tree dump | measured |
+| "a universal 'turn in hand' modifier for melee weapons (i.e. the pose calibration in the ngvr menu)" | `[Hands] fSwungTurnPitchDegrees`, `fSwungTurnYawDegrees`, `fSwungTurnRollDegrees` (0): every melee weapon turned in the fist after its own hold (sSwungHold or the animation's), about the controller's axes as the weapon's grip puts the hand, pivot HandLogic.h kFistOnHand; Calibrate page step 6 (Tip forward/back, Swing out/in, Lean out/in, 5 degrees a click) | trn0-trn3 (batch-2062): the Combat Knife (sSwungHold) and the Machete (the animation's) each turned within 0.1-1.7 degrees of +30 about the controller's own right, up and length axes (-30 would be 18-60 off); the hand stays in the stills. tcm1 (batch-2064): the menu's "Tip back" clicked twice set 5 then 10 and the Machete turned live. HandTests | measured; left-handed not run |
+
+
 
 Installed in the game: F4SE 0.7.9, the Address Library, `NGVR.dll` + `NGVR.ini` (repo defaults), `openvr_api.dll`.
 `Fallout4Prefs.ini` and `Fallout4Custom.ini` are at their originals.

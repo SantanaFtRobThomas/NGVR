@@ -289,6 +289,22 @@ namespace ngvr::hands
         return out;
     }
 
+    // [Hands] fSwungTurnPitchDegrees, fSwungTurnYawDegrees, fSwungTurnRollDegrees: something swung turned in the hand, after its own hold
+    // (a_hold: the weapon node's frame on the hand bone, sSwungHold's or the animation's). The turn is about the controller's own axes (a_c:
+    // those axes in the bone's, as HoldFromGrip has them; pitch about its right, yaw about its up, roll about its length) and about a_pivot,
+    // a point on the bone, which stays where it is.
+    inline GripHold TurnedInHand(const GripHold& a_hold, const Mat3& a_c, float a_pitch, float a_yaw, float a_roll, const Vec3& a_pivot)
+    {
+        const Mat3 turn = math::Mul(math::Mul(a_c, FromEulerDegrees(a_pitch, a_yaw, a_roll)), math::Transpose(a_c));
+        GripHold out;
+        out.r = math::Mul(turn, a_hold.r);
+        out.t = math::Add(a_pivot, math::Mul(turn, math::Sub(a_hold.t, a_pivot)));
+        return out;
+    }
+    // The fist, on the right hand bone: where the game's own one-handed melee hold puts the weapon node (Knife, Machete and the rest, swh2), so
+    // the middle of what the hand closes on. A two-handed weapon's node sits 32 units further along the same line.
+    inline constexpr Vec3 kFistOnHand{ 5.28f, -2.16f, -0.37f };
+
     inline std::string GripText(const Grip& a_g)
     {
         char buf[128];

@@ -256,7 +256,8 @@ namespace ngvr::menu
         std::string_view section, key;
     };
     inline constexpr Named kCalibrated[]{ { "Body", "fScale" }, { "Body", "bEnabled" }, { "Camera", "fHeightOffset" },
-        { "Camera", "bHeightFromHeadset" }, { "Hands", "fArmScale" }, { "Camera", "fWorldScale" } };
+        { "Camera", "bHeightFromHeadset" }, { "Hands", "fArmScale" }, { "Camera", "fWorldScale" }, { "Hands", "fSwungTurnPitchDegrees" },
+        { "Hands", "fSwungTurnYawDegrees" }, { "Hands", "fSwungTurnRollDegrees" } };
 
     // A step of a calibration button, kept within a_least and a_most and to the thousandth, so steps of 0.02 don't drift.
     inline float Stepped(float a_value, float a_step, float a_least, float a_most)

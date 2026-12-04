@@ -277,6 +277,9 @@ namespace ngvr
             s.meleeX = r.getFloat("Hands", "fMeleeGripRight", s.meleeX);
             s.meleeY = r.getFloat("Hands", "fMeleeGripUp", s.meleeY);
             s.meleeZ = r.getFloat("Hands", "fMeleeGripBack", s.meleeZ);
+            s.swungTurnPitch = std::clamp(r.getFloat("Hands", "fSwungTurnPitchDegrees", s.swungTurnPitch), -180.0f, 180.0f);
+            s.swungTurnYaw = std::clamp(r.getFloat("Hands", "fSwungTurnYawDegrees", s.swungTurnYaw), -180.0f, 180.0f);
+            s.swungTurnRoll = std::clamp(r.getFloat("Hands", "fSwungTurnRollDegrees", s.swungTurnRoll), -180.0f, 180.0f);
             s.adjustHoldSeconds = r.getFloat("Hands", "fAdjustHoldSeconds", s.adjustHoldSeconds);
             s.adjustDegreesPerSecond = r.getFloat("Hands", "fAdjustDegreesPerSecond", s.adjustDegreesPerSecond);
             s.adjustMetresPerSecond = r.getFloat("Hands", "fAdjustMetresPerSecond", s.adjustMetresPerSecond);

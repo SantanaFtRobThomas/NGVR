@@ -238,6 +238,7 @@ namespace ngvr::hands
         float    g_holdLive = 0, g_holdUsed = 0; // [Debug] iTraceAfterPause: how far the animation's hold and the one used are from the hand
         // [Hands] bSwungHolds: what's swung in the hand now, held where its sSwungHold says (on the hand bone, as the animation's hold is).
         Xform    g_swungSaved;
+        Xform    g_swungPlace;                   // where NGVR puts something swung on the hand: g_swungSaved or the animation's, turned by fSwungTurn*
         Xform    g_animLive;                     // the animation's own hold of the weapon node, as it last wrote it (not NearHold's)
         bool     g_swungSavedOn = false;
         bool  g_wroteWeapon = false;
@@ -2154,10 +2155,36 @@ namespace ngvr::hands
         }
         // [Hands] bSwungHolds: the saved hold goes in while the animation has the weapon in the hand, not the open Pip-Boy's 224 units off
         // ([Physics] fWeaponLineMostUnits). The drawn node, the left hand's copy of it and the weapon's line all take it from here.
-        const bool swungSaved = g_swungSavedOn && held && !muzzle && bones.weapon >= 0 && (s.weaponLineMost <= 0 || g_holdLive <= s.weaponLineMost);
+        // [Hands] fSwungTurn*Degrees: every melee weapon turned in the fist, after its own hold, about the controller's axes as the weapon's
+        // grip puts the hand on it. With no saved hold, the animation's turned, as it moves.
+        const bool swungTurnOn = s.swungTurnPitch != 0 || s.swungTurnYaw != 0 || s.swungTurnRoll != 0;
+        const bool swungSaved = (g_swungSavedOn || swungTurnOn) && held && !muzzle && bones.weapon >= 0 && (s.weaponLineMost <= 0 || g_holdLive <= s.weaponLineMost);
         if (static bool s_swungSaid = false; swungSaved != s_swungSaid) {
             s_swungSaid = swungSaved;
             if (g_swungSavedOn) REX::INFO("hands: the saved hold in the hand {} (the animation's {:.1f} units from it)", swungSaved ? "in" : "out", g_holdLive);
+        }
+        if (swungSaved) {
+            g_swungPlace = g_swungSavedOn ? g_swungSaved : s.leftHanded ? g_animWeapon : g_animLive;
+            if (swungTurnOn) {
+                Grip onController;
+                { std::scoped_lock l(g_gripMutex); onController = g_heldGrip; }
+                const m::Mat3 axes = Inverse(Compose(GunOnController(1, onController), HandOnGun(1))).r;   // the right controller's in the right hand's
+                const GripHold turned = TurnedInHand(GripHold{ g_swungPlace.r, g_swungPlace.t }, axes, s.swungTurnPitch, s.swungTurnYaw, s.swungTurnRoll, kFistOnHand);
+                g_swungPlace.r = turned.r;
+                g_swungPlace.t = turned.t;
+            }
+        }
+        static std::string s_turnSaidFor;
+        if (static float s_turnSaid[3]{}; swungSaved && swungTurnOn && (s_turnSaidFor != s_heldKey || s_turnSaid[0] != s.swungTurnPitch || s_turnSaid[1] != s.swungTurnYaw || s_turnSaid[2] != s.swungTurnRoll)) {
+            s_turnSaidFor = s_heldKey;
+            s_turnSaid[0] = s.swungTurnPitch;
+            s_turnSaid[1] = s.swungTurnYaw;
+            s_turnSaid[2] = s.swungTurnRoll;
+            float tp, ty, tr;
+            ToEulerDegrees(g_swungPlace.r, tp, ty, tr);
+            REX::INFO("hands: {} turned in the hand by pitch {:.0f}, yaw {:.0f}, roll {:.0f}: on the hand at {:.3f},{:.3f},{:.3f},{:.2f},{:.2f},{:.2f}, from {} ([Hands] fSwungTurn*Degrees)",
+                s_heldKey, s.swungTurnPitch, s.swungTurnYaw, s.swungTurnRoll, g_swungPlace.t.x, g_swungPlace.t.y, g_swungPlace.t.z, tp, ty, tr,
+                g_swungSavedOn ? "its sSwungHold" : "the animation's hold");
         }
         // The animation's own hold of something swung, as sSwungHold would have it, where magpose starts: logged when it has stayed within
         // half a unit for a second, and again if it settles somewhere else (a draw that pauses on the way), so the last line is the hold.
@@ -2922,7 +2949,7 @@ namespace ngvr::hands
                 gunHeld = gunAt;
                 gunHandAt = handAt;
                 // A gun's frame is where the gun's drawn; something swung hangs off the hand as the animation has it against the right, mirrored.
-                weaponAt = gun ? gunAt : Compose(handAt, Inverse(MirrorHandOnGun(Inverse(swungSaved ? g_swungSaved : g_animWeapon))));
+                weaponAt = gun ? gunAt : Compose(handAt, Inverse(MirrorHandOnGun(Inverse(swungSaved ? g_swungPlace : g_animWeapon))));
                 haveGunHeld = true;
             }
             // Two hands on the gun: the other swings to where the game's animation holds it, as the hold swings in. The hold is the left hand's;
@@ -3147,9 +3174,9 @@ namespace ngvr::hands
             g_wroteWeapon = true;
             g_wroteForShot = true;
         } else if (swungSaved && !s.leftHanded) {
-            // [Hands] bSwungHolds: the saved hold in the hand in place of the animation's.
-            PutLocal(tree, bones.weapon, g_swungSaved);
-            g_weaponWrote = g_swungSaved;
+            // [Hands] bSwungHolds: the saved hold in the hand in place of the animation's; fSwungTurn*Degrees turned.
+            PutLocal(tree, bones.weapon, g_swungPlace);
+            g_weaponWrote = g_swungPlace;
             g_wroteWeapon = true;
             swungWrote = true;
         }
@@ -3546,7 +3573,7 @@ namespace ngvr::hands
             static m::Vec3 s_holdAnchor{};
             static auto s_anchorAt = std::chrono::steady_clock::now();
             const auto nowHold = std::chrono::steady_clock::now();
-            swungHold = swungSaved ? g_swungSaved : s.leftHanded ? g_animWeapon : LocalOf(tree, bones.weapon);   // [Hands] bSwungHolds
+            swungHold = swungSaved ? g_swungPlace : s.leftHanded ? g_animWeapon : LocalOf(tree, bones.weapon);   // [Hands] bSwungHolds, fSwungTurn*
             if (m::Length(m::Sub(swungHold.t, s_holdAnchor)) > 0.5f) { s_holdAnchor = swungHold.t; s_anchorAt = nowHold; }
             s_holdStill = std::chrono::duration<float>(nowHold - s_anchorAt).count();
             const float moved = m::Length(m::Sub(swungHold.t, s_lineHold));

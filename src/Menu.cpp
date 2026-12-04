@@ -692,6 +692,13 @@ namespace ngvr::menu
             }
             Hovered("Adjust this weapon's grip");
 
+            // [Hands] fSwungTurn*Degrees: every melee weapon at once, where the grip above is one weapon's (and moves the hand with it).
+            ImGui::SeparatorText("6. Melee weapons in the hand");
+            ImGui::TextUnformatted("With a melee weapon drawn: turn every melee weapon in your fist at once. The hand stays where it is.");
+            Steppers("Tip forward", "Tip back", "Hands", "fSwungTurnPitchDegrees", 5.0f, -90.0f, 90.0f);
+            Steppers("Swing out", "Swing in", "Hands", "fSwungTurnYawDegrees", 5.0f, -90.0f, 90.0f);   // in: across the body
+            Steppers("Lean out", "Lean in", "Hands", "fSwungTurnRollDegrees", 5.0f, -90.0f, 90.0f);
+
             ImGui::PopTextWrapPos();
             ImGui::EndChild();
         }
