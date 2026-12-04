@@ -280,6 +280,7 @@ namespace ngvr
             s.swungTurnPitch = std::clamp(r.getFloat("Hands", "fSwungTurnPitchDegrees", s.swungTurnPitch), -180.0f, 180.0f);
             s.swungTurnYaw = std::clamp(r.getFloat("Hands", "fSwungTurnYawDegrees", s.swungTurnYaw), -180.0f, 180.0f);
             s.swungTurnRoll = std::clamp(r.getFloat("Hands", "fSwungTurnRollDegrees", s.swungTurnRoll), -180.0f, 180.0f);
+            s.strayWeaponInHand = r.getBool("Hands", "bStrayWeaponInHand", s.strayWeaponInHand);
             s.adjustHoldSeconds = r.getFloat("Hands", "fAdjustHoldSeconds", s.adjustHoldSeconds);
             s.adjustDegreesPerSecond = r.getFloat("Hands", "fAdjustDegreesPerSecond", s.adjustDegreesPerSecond);
             s.adjustMetresPerSecond = r.getFloat("Hands", "fAdjustMetresPerSecond", s.adjustMetresPerSecond);

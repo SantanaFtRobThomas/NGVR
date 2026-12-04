@@ -386,6 +386,32 @@ namespace ngvr::hands
         }
 
         // Where the weapon's own node says which form it is, so nothing depends on the layout of the process data.
+        // [Hands] bStrayWeaponInHand: a weapon's model whose NiStringExtraData 'Prn' names a parent the skeleton hasn't got (the 2076 World
+        // Series bat's is "WeaponUnyielding = 0") is hung by the game on the skeleton's root, on the floor at the player's feet. Moved onto
+        // a_bone, else the skeleton's "Weapon" bone, if nothing's on it.
+        void RehangStrayWeapon(RE::NiAVObject* a_root, RE::NiAVObject* a_bone, const char* a_which)
+        {
+            auto* const root = a_root ? a_root->IsNode() : nullptr;
+            if (!root) return;
+            for (auto& child : root->children) {
+                auto* const stray = child.get();
+                std::uint32_t id = 0;
+                if (!stray || !std::string_view(stray->name.c_str()).starts_with("Weapon") || !FormIdFromNodeName(stray->name.c_str(), id)) continue;
+                auto* const form = RE::TESForm::GetFormByID(id);
+                if (!form || !form->Is(RE::ENUM_FORM_ID::kWEAP)) continue;
+                static const RE::BSFixedString& kWeapon = Forever<RE::BSFixedString>("Weapon");
+                auto* const found = a_bone ? a_bone : a_root->GetObjectByName(kWeapon);
+                auto* const bone = found && found != stray ? found->IsNode() : nullptr;
+                if (!bone || !bone->children.empty()) return;
+                RE::NiPointer<RE::NiAVObject> keep{ stray };
+                root->DetachChild(stray);
+                bone->AttachChild(stray, true);
+                REX::INFO("hands: the {} '{}' was on the skeleton's root, not its weapon bone (its model names a parent the skeleton hasn't got): moved "
+                          "onto '{}' ([Hands] bStrayWeaponInHand)", a_which, stray->name.c_str(), bone->name.c_str());
+                return;
+            }
+        }
+
         std::string KeyOfWeapon(RE::NiAVObject* a_child, std::string& a_name, RE::TESForm*& a_form)
         {
             a_form = nullptr;
@@ -2084,6 +2110,11 @@ namespace ngvr::hands
                 }
             }
         }
+        // [Hands] bStrayWeaponInHand: the drawn weapon's models, first-person and the body's, off the skeletons' roots and into the hand.
+        if (s.strayWeaponInHand && drawn) {
+            if (weaponNode && weaponNode->children.empty()) RehangStrayWeapon(fp, weaponNode, "first-person");
+            RehangStrayWeapon(player->Get3D(false), nullptr, "body's");
+        }
         // Which weapon is out, and how it sits.
         RE::NiAVObject* held = drawn && weaponNode && !weaponNode->children.empty() ? weaponNode->children[0].get() : nullptr;
         g_swungDrawn = held && !muzzle;
@@ -2157,7 +2188,10 @@ namespace ngvr::hands
         // ([Physics] fWeaponLineMostUnits). The drawn node, the left hand's copy of it and the weapon's line all take it from here.
         // [Hands] fSwungTurn*Degrees: every melee weapon turned in the fist, after its own hold, about the controller's axes as the weapon's
         // grip puts the hand on it. With no saved hold, the animation's turned, as it moves.
-        const bool swungTurnOn = s.swungTurnPitch != 0 || s.swungTurnYaw != 0 || s.swungTurnRoll != 0;
+        // Not a weapon worn on the fist, the game's hand-to-hand type: gloves, knuckles, the Power Fist, the Deathclaw Gauntlet, the Meat Hook.
+        auto* const heldWeapon = s_heldForm ? s_heldForm->As<RE::TESObjectWEAP>() : nullptr;
+        const bool worn = heldWeapon && heldWeapon->weaponData.type.get() == RE::WEAPON_TYPE::kHandToHand;
+        const bool swungTurnOn = !worn && (s.swungTurnPitch != 0 || s.swungTurnYaw != 0 || s.swungTurnRoll != 0);
         const bool swungSaved = (g_swungSavedOn || swungTurnOn) && held && !muzzle && bones.weapon >= 0 && (s.weaponLineMost <= 0 || g_holdLive <= s.weaponLineMost);
         if (static bool s_swungSaid = false; swungSaved != s_swungSaid) {
             s_swungSaid = swungSaved;
