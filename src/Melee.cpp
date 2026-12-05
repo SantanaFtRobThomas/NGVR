@@ -71,6 +71,7 @@ namespace ngvr::melee
         Cooldowns g_cooldowns;
         Cooldowns g_shoves;   // [Melee] bShove's, by fShoveCooldownSeconds; a hand letting go of someone starts it too (LetGoOf)
         Cooldowns g_shoveLogs;   // bLog's "no shove" lines, one a target each fShoveCooldownSeconds
+        Cooldowns g_thrustLogs;  // [Melee] bLogThrusts' lines of a touch too slow to hit, or within the cooldown, one a target at a time
 
         // [Melee] bShove's speed: each hand's tip over the last kShoveWindowSeconds or a little more, its places carried along with the
         // camera root and its turns. One frame's can be a step of a centimetre in a frame of a millisecond or two, which reads as metres a
@@ -505,6 +506,14 @@ namespace ngvr::melee
         }
         bool StabWeaponOut(RE::Actor* a_me) { return WeaponOnList(a_me, GetSettings().stabWeapons); }
 
+        // [Melee] bLogThrusts: the drawn weapon's name and plugin|id, for its lines.
+        std::string WeaponNamed(RE::Actor* a_me)
+        {
+            const auto w = equipped::First(a_me);
+            if (!w || !w.form) return "no weapon";
+            return std::format("{} ({})", RE::TESFullName::GetFullName(*w.form), KeyOf(w.form));
+        }
+
         std::atomic<bool> g_triggerWeapon{ false };   // [Melee] sTriggerWeapons: the drawn weapon is on it, for the input thread
 
         // Whoever that ray ended on, if it's someone living who isn't you.
@@ -802,7 +811,22 @@ namespace ngvr::melee
             // [Melee] fGunBashSlowestMetresPerSecond: a gun's muzzle is far from the wrist, so a flick of it is past fSlowestMetresPerSecond
             // (the play test of 28 Nov: blows at 1.6 to 1.8 m/s as the barrel was moved slowly into someone).
             const bool gun = !fists && i == 1 && hands::GunOut();
-            if (speed < (shoving ? s.meleeShoveMetresPerSecond * 70.0f : gun ? std::max(slowest, s.meleeGunBashSlowestMetres * 70.0f) : slowest)) continue;
+            const float least = shoving ? s.meleeShoveMetresPerSecond * 70.0f : gun ? std::max(slowest, s.meleeGunBashSlowestMetres * 70.0f) : slowest;
+            // [Melee] bLogThrusts: a blade touching someone too slowly to hit: the blade's own line, once a second a target, if it's on
+            // sStabWeapons. A push of a blade into someone is no hit at all, stab or blow, under fSlowestMetresPerSecond.
+            const bool logThrusts = s.stab && s.stabLogThrusts && i == 1 && !shoving && !fists && !gun && line.any;
+            if (speed < least) {
+                if (logThrusts && speed >= 0.2f * 70.0f) {
+                    const auto touch = rays::Cast(now_[i].a, now_[i].b, static_cast<std::uint32_t>(s.meleeRayLayer));
+                    if (auto* const target = ActorHit(touch, me); target && g_thrustLogs.Take(target->GetFormID(), now, 1.0f) && StabWeaponOut(me)) {
+                        REX::INFO("melee: thrust check: {} touches {:X} at {:.2f} m/s, under the {:.2f} a hit takes ([Melee] fSlowestMetresPerSecond): no hit. "
+                                  "Its tip moved {:.0f} degrees off the blade's way, its hilt {:.0f}",
+                            WeaponNamed(me), target->GetFormID(), speed / 70.0f, least / 70.0f, stab::ThrustDegrees(carried.b, now_[i].a, now_[i].b),
+                            stab::ThrustDegrees(carried.a, now_[i].a, now_[i].b, true));
+                    }
+                }
+                continue;
+            }
 
             const Segment lines[] = { { Along(carried, 1), Along(now_[i], 1) }, { Along(carried, 0.6f), Along(now_[i], 0.6f) }, now_[i] };
             for (const Segment& ray : lines) {
@@ -837,14 +861,37 @@ namespace ngvr::melee
                     if (s.meleeLog) REX::INFO("melee: no blow on {:X}: the blade's coming out of them", target->GetFormID());
                     continue;
                 }
-                if (!g_cooldowns.Take(target->GetFormID(), now, s.meleeCooldownSeconds)) continue;
+                if (!g_cooldowns.Take(target->GetFormID(), now, s.meleeCooldownSeconds)) {
+                    // [Melee] bLogThrusts: only a hit's first frame is judged; the frames after it, within the cooldown, are none.
+                    if (logThrusts && g_thrustLogs.Take(target->GetFormID(), now, s.meleeCooldownSeconds)) {
+                        REX::INFO("melee: thrust check: {} meets {:X} again at {:.2f} m/s within {:.2f} s of a hit on them ([Melee] fCooldownSeconds): no hit. "
+                                  "Its tip moved {:.0f} degrees off the blade's way, its hilt {:.0f}",
+                            WeaponNamed(me), target->GetFormID(), speed / 70.0f, s.meleeCooldownSeconds, stab::ThrustDegrees(carried.b, now_[i].a, now_[i].b),
+                            stab::ThrustDegrees(carried.a, now_[i].a, now_[i].b, true));
+                    }
+                    continue;
+                }
                 // [Melee] bStab: a thrust with a blade on the list goes in and stays (StabLogic.h).
                 // [Melee] bStabByHilt: or the hilt's move. On a long blade a little turn of the wrist moves the tip across its way: the Super Mutant
                 // Shishkebab is 137 units long, and its tip went down and back at 1.7 to 1.8 m/s on each thrust, three blows and no stab (the
                 // user's play test of 4 December, 12:34:52 to 12:34:56).
                 const bool thrust = stab::IsThrust(carried.b, now_[i].a, now_[i].b, s.stabConeDegrees) ||
                                     (s.stabByHilt && stab::IsThrust(carried.a, now_[i].a, now_[i].b, s.stabConeDegrees, true));
-                const bool stabbing = s.stab && i == 1 && line.any && thrust && StabWeaponOut(me);
+                const bool listed = s.stab && i == 1 && line.any && StabWeaponOut(me);
+                const bool stabbing = listed && thrust;
+                // [Melee] bLogThrusts: each gate of the stab, as this hit met it.
+                if (logThrusts) {
+                    const float tipDegrees = stab::ThrustDegrees(carried.b, now_[i].a, now_[i].b);
+                    const float hiltDegrees = stab::ThrustDegrees(carried.a, now_[i].a, now_[i].b, true);
+                    const float hiltSpeed = dt > 1e-5f ? m::Length(m::Sub(now_[i].a, carried.a)) / dt / 70.0f : 0;
+                    std::string why;
+                    if (!thrust) why += std::format(", the tip's move {}past fStabConeDegrees", s.stabByHilt ? "and the hilt's " : "");
+                    if (!listed) why += ", the weapon not on sStabWeapons";
+                    REX::INFO("melee: thrust check: {} on {:X}, ray {}: {}. The tip moved {:.0f} degrees off the blade's way at {:.2f} m/s, the hilt {:.0f} at {:.2f} m/s "
+                              "(fStabConeDegrees {:.0f}, bStabByHilt {}); the blade {:.0f} units{}",
+                        WeaponNamed(me), target->GetFormID(), &ray - lines, stabbing ? std::string("a stab") : "a blow" + why, tipDegrees, speed / 70.0f, hiltDegrees, hiltSpeed,
+                        s.stabConeDegrees, s.stabByHilt ? 1 : 0, m::Length(m::Sub(now_[i].b, now_[i].a)), listed ? ", on sStabWeapons" : "");
+                }
 
                 const auto* const health = RE::ActorValue::GetSingleton()->health;
                 const float before = health ? target->GetActorValue(*health) : 0;

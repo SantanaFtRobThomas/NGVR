@@ -26,6 +26,11 @@ namespace
         CHECK(!IsThrust(m::Sub(tip, { std::sin(d50), std::cos(d50), 0 }), hilt, tip, 35));
         CHECK(!IsThrust({ 0, 40, 0 }, hilt, tip, 35));   // pulled back
         CHECK(!IsThrust(tip, hilt, tip, 35));             // no move
+        // bLogThrusts: the same tests as angles.
+        CHECK(Near(ThrustDegrees(m::Sub(tip, { std::sin(d20), std::cos(d20), 0 }), hilt, tip), 20, 0.01f));
+        CHECK(Near(ThrustDegrees({ 0, 40, 0 }, hilt, tip), 180, 0.01f));
+        CHECK(Near(ThrustDegrees({ 0, -2, 0 }, hilt, tip, true), 0, 0.01f));
+        CHECK(ThrustDegrees(tip, hilt, tip) < 0);
         // bStabByHilt: a 137-unit blade (the Super Mutant Shishkebab) pushed 2 units along its way while the wrist turns it 1.5 degrees
         // down: the tip goes 3.6 down and 2 along, 61 degrees off, not a thrust; the hilt went straight along it, which is one.
         const m::Vec3 longTip{ 0, 139, 0 }, wasHilt{ 0, -2, 0 };

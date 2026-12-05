@@ -23,6 +23,17 @@ namespace ngvr::stab
         return m::Dot(move, blade) / (lm * lb) >= std::cos(a_coneDegrees * std::numbers::pi_v<float> / 180.0f);
     }
 
+    // [Melee] bLogThrusts: IsThrust's angle, in degrees from the blade's way (0 straight along it, 180 straight back), or -1 when the
+    // move or the blade is too short to have a way.
+    inline float ThrustDegrees(const m::Vec3& a_carried, const m::Vec3& a_hilt, const m::Vec3& a_tip, bool a_byHilt = false)
+    {
+        const m::Vec3 move = m::Sub(a_byHilt ? a_hilt : a_tip, a_carried);
+        const m::Vec3 blade = m::Sub(a_tip, a_hilt);
+        const float lm = m::Length(move), lb = m::Length(blade);
+        if (lm < 1e-4f || lb < 1e-4f) return -1;
+        return std::acos(std::clamp(m::Dot(move, blade) / (lm * lb), -1.0f, 1.0f)) * 180.0f / std::numbers::pi_v<float>;
+    }
+
     // A blade stuck in: the weapon's frame on the struck node's frame as it went in, the blade's hilt and tip on the weapon's frame,
     // and how deep the tip was then and can go, in units along the blade from where it went in.
     struct Pin

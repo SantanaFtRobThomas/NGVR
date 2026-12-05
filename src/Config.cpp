@@ -467,6 +467,7 @@ namespace ngvr
             s.stabWeapons = r.getString("Melee", "sStabWeapons", s.stabWeapons);
             s.stabConeDegrees = std::clamp(r.getFloat("Melee", "fStabConeDegrees", s.stabConeDegrees), 0.0f, 90.0f);
             s.stabByHilt = r.getBool("Melee", "bStabByHilt", s.stabByHilt);
+            s.stabLogThrusts = r.getBool("Melee", "bLogThrusts", s.stabLogThrusts);
             s.stabDepth = std::clamp(r.getFloat("Melee", "fStabDepth", s.stabDepth), 0.0f, 1.0f);
             s.stabDamageDepth = std::clamp(r.getFloat("Melee", "fStabDamageDepth", s.stabDamageDepth), 0.0f, 1.0f);
             s.stabBreakUnits = std::max(0.0f, r.getFloat("Melee", "fStabBreakUnits", s.stabBreakUnits));
