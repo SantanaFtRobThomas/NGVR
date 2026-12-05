@@ -2220,9 +2220,11 @@ namespace ngvr::hands
         const bool swungTurnOn = !worn && (s.swungTurnPitch != 0 || s.swungTurnYaw != 0 || s.swungTurnRoll != 0);
         // [Hands] sSwungHoldTwoHanded: a two-handed weapon with no saved hold is held there while it's out. The game's animations hold
         // one 31.7 units up the weapon at rest and at the bats' 4.9 in a blow, so the Shishkebab and the Chinese Greatsword slid 27 units
-        // along the hand with each blow and rested with the hand on the blade (the user's play test of 5 December, F10 15:13:33). Two-handed
-        // is the game's type (swords and axes), or the animation's hold past kTwoHandedHoldUnits for 0.3 s (a mod's weapon of another type).
-        constexpr float kTwoHandedHoldUnits = 25;
+        // along the hand with each blow and rested with the hand on the blade (the user's play test of 5 December, F10 15:13:33). A weapon
+        // is two-handed once the animation has held it at that rest for 0.3 s: not by its type, as the boards' own hold (14.8 units up)
+        // and the bats' are steady, nor by a long hold alone, as the Pip-Boy's moves anything held 224 units.
+        constexpr m::Vec3 kTwoHandedRest{ 4.511f, -2.634f, 31.748f };   // the five holds measured 17 November (swh2)
+        constexpr float kTwoHandedNearUnits = 3;
         static Xform s_twoHold;
         static bool s_twoHoldOn = false;
         static std::string s_twoHoldKey;
@@ -2234,20 +2236,18 @@ namespace ngvr::hands
             s_longSince = {};
         }
         if (twoHoldWanted && !s_twoHoldOn) {
-            const auto type = heldWeapon ? heldWeapon->weaponData.type.get() : RE::WEAPON_TYPE::kNone;
-            const bool twoType = type == RE::WEAPON_TYPE::kTwoHandSword || type == RE::WEAPON_TYPE::kTwoHandAxe;
             const auto nowTwo = std::chrono::steady_clock::now();
-            if (m::Length(g_animLive.t) <= kTwoHandedHoldUnits) s_longSince = {};
+            if (m::Length(m::Sub(g_animLive.t, kTwoHandedRest)) > kTwoHandedNearUnits) s_longSince = {};
             else if (s_longSince == std::chrono::steady_clock::time_point{}) s_longSince = nowTwo;
-            const bool longHold = s_longSince != std::chrono::steady_clock::time_point{} && nowTwo - s_longSince >= std::chrono::milliseconds(300);
+            const bool atRest = s_longSince != std::chrono::steady_clock::time_point{} && nowTwo - s_longSince >= std::chrono::milliseconds(300);
             float f[6]{};
-            if ((twoType || longHold) && std::sscanf(s.swungHoldTwoHanded.c_str(), "%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) == 6) {
+            if (atRest && std::sscanf(s.swungHoldTwoHanded.c_str(), "%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) == 6) {
                 s_twoHold.t = { f[0], f[1], f[2] };
                 s_twoHold.r = FromEulerDegrees(f[3], f[4], f[5]);
                 s_twoHold.s = 1;
                 s_twoHoldOn = true;
-                REX::INFO("hands: {} ({}) held at {} in the hand, the animation's hold {:.1f} units out ([Hands] sSwungHoldTwoHanded)", s_heldKey,
-                    twoType ? "a two-handed type" : "the animation's hold past 25 units", s.swungHoldTwoHanded, m::Length(g_animLive.t));
+                REX::INFO("hands: {} (the animation's two-handed hold, {:.1f} units up it) held at {} in the hand ([Hands] sSwungHoldTwoHanded)", s_heldKey,
+                    g_animLive.t.z, s.swungHoldTwoHanded);
             }
         }
         const bool swungSteady = twoHoldWanted && s_twoHoldOn;
