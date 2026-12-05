@@ -505,8 +505,43 @@ namespace ngvr::grab
             float                from = 0, until = 0, quietUntil = 0;   // from: the let-go
             bool                 hurt = false;   // [Grab] bThrownHurts: it's hit someone, by this or by the game's own
             bool                 pushed = false; // [Grab] bThrownPushes: it's pushed someone's body part
+            bool                 byWeight = false;   // [Grab] bThrownByWeight: it hurts by its weight, the player's Strength and the share paid
+            float                weight = 0, strength = grab::kThrowStrength, paid = 1;
         };
         std::vector<Landing>   g_landing;
+
+        // [Grab] bThrownByWeight: the game's own physics damage (the character controller's collision handler, 2230727, its damage by mass and
+        // speed, 2208698) leaves a weighed throw to this. The handler's mass of the thing (2277946, from its collision object) is 0 for one in
+        // flight, under fPhysicsDamage1Mass, so the game's damage is 0 and it makes no hit. Without it the typewriter (70 kg to Havok, 5
+        // pounds) hit the raider eight times in 20 ms for 5.5 each beside the weight's 12.5 (twt3). The handler runs on Havok's threads.
+        std::array<std::atomic<const void*>, 8> g_weighed{};
+        std::atomic<int>       g_weighedHeld{ 0 };   // its hits held off, for the log
+        using PhysicsMass_t = float(const void*);
+        REL::THook<PhysicsMass_t>* g_massHook = nullptr;
+        bool                   g_massHookOn = false;
+
+        float HookedPhysicsMass(const void* a_collision)
+        {
+            const float mass = (*g_massHook)(a_collision);
+            if (a_collision)
+                for (const auto& weighed : g_weighed)
+                    if (weighed.load(std::memory_order_relaxed) == a_collision) {
+                        g_weighedHeld.fetch_add(1, std::memory_order_relaxed);
+                        return 0.0f;
+                    }
+            return mass;
+        }
+
+        void PublishWeighed()
+        {
+            std::size_t n = 0;
+            for (const auto& l : g_landing) {
+                if (!l.byWeight || n == g_weighed.size()) continue;
+                const auto ref = l.ref.get();
+                if (auto* const collision = ref ? CollisionOf(ref->Get3D(), 4) : nullptr) g_weighed[n++] = collision;
+            }
+            for (; n < g_weighed.size(); ++n) g_weighed[n] = nullptr;
+        }
 
         // [Grab] bThrownBreaks, for the log: what was damaged, looked at again a second later.
         struct Damaged { RE::ObjectRefHandle ref; float at = 0; const void* model = nullptr; float damage = 0; };
@@ -1156,6 +1191,7 @@ namespace ngvr::grab
             g_leaving.clear();
             g_player = {};
             g_landing.clear();
+            PublishWeighed();
             g_damaged.clear();
             for (auto& owns : g_owns) owns = false;
             for (auto& owns : g_ownsTrigger) owns = false;
@@ -1739,6 +1775,23 @@ namespace ngvr::grab
 
         // [Grab] bThrownNoise: a thing let go is watched till it lands. Its velocity to start with is what Let has just set, so the jump from
         // the hold's to the throw's isn't taken for a landing.
+        // [Grab] bThrownByWeight: a thing's weight, the game's (TESWeightForm::GetFormWeight, what the Pip-Boy shows) for an item a
+        // base of which can be carried, else its physics mass, fThrownWeightPerKg a kilogram (a movable static's). a_what says which.
+        float ThrownWeight(RE::TESObjectREFR* a_ref, float a_kg, const char*& a_what)
+        {
+            auto* const base = a_ref ? a_ref->GetObjectReference() : nullptr;
+            using enum RE::ENUM_FORM_ID;
+            const auto type = base ? base->GetFormType() : kNONE;
+            const bool carried = type == kMISC || type == kWEAP || type == kARMO || type == kALCH || type == kAMMO || type == kBOOK || type == kKEYM ||
+                                 type == kNOTE || type == kINGR || type == kCMPO;
+            if (carried) {
+                a_what = "the game's";
+                return RE::TESWeightForm::GetFormWeight(base, nullptr);
+            }
+            a_what = "its physics mass, fThrownWeightPerKg";   // a movable static's weight function says -1 (twt4)
+            return a_kg * GetSettings().grabThrownWeightPerKg;
+        }
+
         void WatchLanding(RE::hknpBSWorld* a_world, const Held& a_held, const m::Vec3& a_v, float a_now)
         {
             const auto& s = GetSettings();
@@ -1758,6 +1811,32 @@ namespace ngvr::grab
             l.from = a_now;
             l.until = a_now + s.grabLandWatchSeconds;
             g_landing.push_back(l);
+        }
+
+        // [Grab] bThrownByWeight: a throw of the hand's, fast enough to hurt (fHurtLeastSpeed), hurts by the thing's weight and the player's
+        // Strength, and costs action points by them (fThrownActionPointsPerWeight). Short of them, it takes what's left and hurts by their
+        // share of the cost. A slower let-go (a put-down) costs nothing and hurts as bThrownHurts does alone.
+        void ChargeThrow(Landing& a_l, float a_speed)
+        {
+            const auto& s = GetSettings();
+            if (!s.grabThrownHurts || !s.grabThrownByWeight || a_speed < s.grabHurtLeastSpeed) return;
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            auto* const avs = RE::ActorValue::GetSingleton();
+            if (!me || !avs || !avs->actionPoints) return;
+            const char* what = "";
+            const auto ref = a_l.ref.get();
+            a_l.byWeight = true;
+            a_l.weight = ThrownWeight(ref.get(), a_l.kg, what);
+            a_l.strength = avs->strength ? me->GetActorValue(*avs->strength) : grab::kThrowStrength;
+            const float cost = grab::ThrowCost(a_l.weight, a_l.strength, s.grabThrownPointsPerWeight);
+            const float have = me->GetActorValue(*avs->actionPoints);
+            a_l.paid = grab::CostPaid(cost, have);
+            const float take = std::min(cost, std::max(have, 0.0f));
+            if (take > 0) me->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *avs->actionPoints, -take);
+            PublishWeighed();
+            REX::INFO("grab: body {} thrown at {:.2f} m/s, weight {:.2f} ({}), Strength {:.0f}: {:.1f} action points of {:.1f}, from {:.1f} to {:.1f}, so it hurts {:.1f} "
+                      "({:.0f} % paid) ([Grab] bThrownByWeight)", a_l.body, a_speed, a_l.weight, what, a_l.strength, take, cost, have, me->GetActorValue(*avs->actionPoints),
+                grab::ThrownDamage(a_l.weight, a_l.strength, s.grabThrownDamagePerWeight) * a_l.paid, a_l.paid * 100);
         }
 
         // What it landed on: a ray from its centre last frame along the way it was going, as far as it went in the frame twice over and
@@ -2012,7 +2091,7 @@ namespace ngvr::grab
                 if (s.grabLog) REX::INFO("grab: body {} on {:08X}: dead already, no hurt", a_l.body, a_target->GetFormID());
                 return false;
             }
-            if (a_l.kg < s.grabHurtLeastKg || a_speed < s.grabHurtLeastSpeed) {
+            if ((a_l.byWeight ? !(a_l.weight > 0) : a_l.kg < s.grabHurtLeastKg) || a_speed < s.grabHurtLeastSpeed) {
                 if (s.grabLog) REX::INFO("grab: body {} on {:08X} at {:.2f} m/s, {:.2f} kg: under [Grab] fHurtLeastSpeed {:.2f} or fHurtLeastKg {:.2f}, no hurt", a_l.body,
                     a_target->GetFormID(), a_speed, a_l.kg, s.grabHurtLeastSpeed, s.grabHurtLeastKg);
                 return false;
@@ -2029,12 +2108,28 @@ namespace ngvr::grab
             // The game's own goes by its own reading of the hit: its speed against them or its own, whichever is more, so as never to
             // hurt twice (trf1: 448 against the falling raider, 585 its own, and the game's own had hit).
             const float ownUnits = std::max(units, m::Length(a_l.v) / kHavokPerUnit);
-            if (a_l.kg >= mass1 && ownUnits > least) {
+            const float heavy = a_l.kg >= mass3 ? damage3 : a_l.kg >= mass2 ? damage2 : damage1;
+            const float speedBase = setting("fPhysicsDamageSpeedBase", 1), speedMult = setting("fPhysicsDamageSpeedMult", 0.0001f);
+            const bool gameOwn = a_l.kg >= mass1 && ownUnits > least;
+            if (gameOwn && !a_l.byWeight) {
                 if (s.grabLog) REX::INFO("grab: body {} on {:08X} at {:.0f} units a second, {:.1f} kg: the game's own hurts with it ([Grab] bThrownHurts adds nothing)", a_l.body, a_target->GetFormID(), ownUnits, a_l.kg);
                 return true;
             }
-            const float heavy = a_l.kg >= mass3 ? damage3 : a_l.kg >= mass2 ? damage2 : damage1;
-            const float damage = planck::ThrownDamage(a_l.kg, units, mass1, damage1, heavy, setting("fPhysicsDamageSpeedBase", 1), setting("fPhysicsDamageSpeedMult", 0.0001f), least);
+            // [Grab] bThrownByWeight: by its weight and the thrower's Strength, times the share of the throw's cost paid, less what the game's
+            // own physics damage does where it hurts too (by the physics mass, so the two add up to the weight's).
+            float damage = 0;
+            if (a_l.byWeight) {
+                const float byWeight = grab::ThrownDamage(a_l.weight, a_l.strength, s.grabThrownDamagePerWeight) * a_l.paid;
+                // Without the hook on the game's own (above), it hurts too, a hit at least this much each frame they touch.
+                const float own = gameOwn && !g_massHookOn ? planck::ThrownDamage(a_l.kg, ownUnits, mass1, damage1, heavy, speedBase, speedMult, least) : 0.0f;
+                damage = byWeight - own;
+                if (own > 0 && s.grabLog)
+                    REX::INFO("grab: body {} on {:08X} at {:.0f} units a second, {:.1f} kg: the game's own hurts {:.2f} of the weight's {:.2f} ([Grab] bThrownByWeight)", a_l.body,
+                        a_target->GetFormID(), ownUnits, a_l.kg, own, byWeight);
+                if (!(damage > 0)) return own > 0;
+            } else {
+                damage = planck::ThrownDamage(a_l.kg, units, mass1, damage1, heavy, speedBase, speedMult, least);
+            }
             auto* const collision = CollisionOf(a_thing->Get3D(), 4);
             if (!collision || !(damage > 0)) return false;
 
@@ -2081,8 +2176,9 @@ namespace ngvr::grab
             }
             if (health > 0) take(a_target, hit);
             unmake(hit);
-            if (s.grabLog) REX::INFO("grab: body {} ({:.2f} kg) hurts {:08X} at {:.0f} units a second: {:.3f} of the game's physics damage, {:.3f} of health in the hit; it had {:.2f} ([Grab] bThrownHurts)",
-                a_l.body, a_l.kg, a_target->GetFormID(), units, damage, health, before);
+            if (s.grabLog) REX::INFO("grab: body {} ({:.2f} kg) hurts {:08X} at {:.0f} units a second: {:.3f} of {}, {:.3f} of health in the hit; it had {:.2f} ([Grab] bThrownHurts)",
+                a_l.body, a_l.kg, a_target->GetFormID(), units, damage, a_l.byWeight ? std::format("damage by its weight {:.2f}, Strength {:.0f}, {:.0f} % paid", a_l.weight, a_l.strength, a_l.paid * 100) : std::string{ "the game's physics damage" },
+                health, before);
             return true;
         }
 
@@ -2338,6 +2434,7 @@ namespace ngvr::grab
             }
             if (StillThere(a_world, held.body, held.shape, held.ourFilter)) {
                 m::Vec3 v;
+                bool handThrow = false;   // [Grab] bThrownByWeight: the hand's own throw, which may cost action points
                 // Either way it's set: what it's been told last may be the top speed, pressing it into the floor, and that would go with it.
                 m::Vec3 spin{};
                 // [Grab] bPullForgetsSpeed: let go within fThrowSeconds of a pull reaching the hand, it drops beside the player. A throw reads
@@ -2349,6 +2446,7 @@ namespace ngvr::grab
                     if (g_player.Known()) v = m::Scale(g_player.velocity, kHavokPerUnit);
                     if (s.grabLog) REX::INFO("grab: hand {} let go {:.2f} s after body {} reached it: it drops ([Grab] bPullForgetsSpeed)", a_side, a_now - held.arrivedAt, held.body);
                 } else if (a_throw && !held.pulling) {
+                    handThrow = true;
                     // [Grab] bThrowLikeGrenades: [Throw] fStrength, the grenades' multiplier, in place of fThrowScale. bThrowEased: less of it
                     // below [Throw] fFullSpeed, as a grenade's (0.1 of it at rest), so a gentle let-go isn't three times the hand's speed.
                     // bThrowFromPlayer: the multiplier on the hand's speed beside the player's, the player's own added back as it is, so a
@@ -2398,7 +2496,10 @@ namespace ngvr::grab
                 g_leaving.push_back({ held.body, held.shape, held.filter, held.ourFilter, a_now + s.grabLeaveSeconds, true });
                 LeaveSiblings(held.siblings, a_now + s.grabLeaveSeconds, true);
                 REX::INFO("grab: hand {} let go of body {}{}, at {:.0f} units a second", a_side, held.body, a_throw ? "" : ", no throw", m::Length(v) / kHavokPerUnit);
-                if (s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts || s.grabThrownPushes || s.grabSmashGlass) WatchLanding(a_world, held, v, a_now);
+                if (s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts || s.grabThrownPushes || s.grabSmashGlass) {
+                    WatchLanding(a_world, held, v, a_now);
+                    if (handThrow) ChargeThrow(g_landing.back(), m::Length(v));
+                }
             }
             held = {};
         }
@@ -2784,6 +2885,17 @@ namespace ngvr::grab
     void InstallHooks()
     {
         const auto& s = GetSettings();
+        if (s.grabThrownHurts && s.grabThrownByWeight) {
+            // bThrownByWeight: the collision handler's mass of the thing it's met, before its physics damage (above HookedPhysicsMass).
+            if (!callsite::CallsTo(2230727, 0x155, 2277946)) {
+                REX::WARN("grab: the collision handler's mass call isn't as expected, so the game's own physics damage adds to [Grab] bThrownByWeight's");
+            } else {
+                static REL::THook<PhysicsMass_t> mass{ "the collision handler's mass of a thing, for bThrownByWeight", REL::ID{ 2230727 }, 0x155, &HookedPhysicsMass };
+                g_massHook = &mass;
+                g_massHookOn = mass.Init() && mass.Enable();
+                REX::INFO("grab: the game's own physics damage {} weighed throws ([Grab] bThrownByWeight)", g_massHookOn ? "leaves out" : "couldn't be kept off");
+            }
+        }
         if (!s.grabKnockedDown || !s.grabKnockedStaysDown) return;
         // bKnockedStaysDown: the knock-state update's call to its "slow enough to get up?", and the down time's setting, by its name.
         static REL::Relocation<const char* const*> downTimeName{ REL::ID{ 620845 }, 0x10 };
@@ -2885,6 +2997,8 @@ namespace ngvr::grab
             it = g_leaving.erase(it);
         }
         WatchLandings(world, me, now, dt);
+        PublishWeighed();
+        if (const int held = g_weighedHeld.exchange(0); held && s.grabLog) REX::INFO("grab: the game's own physics damage held off {} times ([Grab] bThrownByWeight)", held);
         LookAtDamaged(now);
         // bKeepUpWithPlayer: the player's movement this frame, as the camera root's place, which the hands are placed from
         // (hands::WorldHand), as HIGGS takes the room node's. This early in the frame it isn't the player's place: the game has the root

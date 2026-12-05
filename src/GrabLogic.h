@@ -46,6 +46,21 @@ namespace ngvr::grab
         return std::clamp(a_lightKg / a_kg, std::clamp(a_least, 0.0f, 1.0f), 1.0f);
     }
 
+    // [Grab] bThrownByWeight: a thrown thing's damage and the throw's action points, by its weight (the game's, as the Pip-Boy shows it)
+    // and the player's Strength, against Strength 5: a_perWeight damage a pound times Strength / 5, and a_pointsPerWeight action points a
+    // pound times 5 / Strength. Strength under 1 counts as 1; no weight, nothing.
+    inline constexpr float kThrowStrength = 5;
+    inline float ThrownDamage(float a_weight, float a_strength, float a_perWeight)
+    {
+        return std::max(a_weight, 0.0f) * std::max(a_perWeight, 0.0f) * std::max(a_strength, 1.0f) / kThrowStrength;
+    }
+    inline float ThrowCost(float a_weight, float a_strength, float a_pointsPerWeight)
+    {
+        return std::max(a_weight, 0.0f) * std::max(a_pointsPerWeight, 0.0f) * kThrowStrength / std::max(a_strength, 1.0f);
+    }
+    // The share of a throw's cost a_have action points pay: all of it with enough (or a free throw), else theirs.
+    inline float CostPaid(float a_cost, float a_have) { return a_cost > 0 ? std::clamp(a_have / a_cost, 0.0f, 1.0f) : 1.0f; }
+
     // How far a hand is from a body's surface, as near as a sphere round its centre of mass can say. Inside it counts as nothing.
     inline float Gap(const math::Vec3& a_palm, const math::Vec3& a_centre, float a_radius)
     {

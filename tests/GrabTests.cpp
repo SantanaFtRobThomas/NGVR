@@ -498,6 +498,23 @@ namespace
     }
 
     // [Grab] bKeepUpWithPlayer and bCarryContents.
+    void ThrownByWeight()
+    {
+        // Damage grows with weight and Strength; the cost grows with weight and falls with Strength. At Strength 5, as the keys say.
+        CHECK(Near(ThrownDamage(8, 5, 2.5f), 20));         // the bowling ball
+        CHECK(Near(ThrownDamage(16, 5, 2.5f), 40));
+        CHECK(Near(ThrownDamage(8, 10, 2.5f), 40));
+        CHECK(Near(ThrowCost(8, 5, 2), 16));
+        CHECK(Near(ThrowCost(16, 5, 2), 32));
+        CHECK(Near(ThrowCost(8, 10, 2), 8));
+        CHECK(ThrowCost(8, 10, 2) < ThrowCost(8, 5, 2) && ThrownDamage(8, 10, 2.5f) > ThrownDamage(8, 5, 2.5f));
+        CHECK(Near(ThrownDamage(8, 0, 2.5f), 4) && Near(ThrowCost(8, -3, 2), 80));   // Strength under 1 counts as 1
+        CHECK(ThrownDamage(0, 5, 2.5f) == 0 && ThrowCost(0, 5, 2) == 0 && ThrownDamage(-1, 5, 2.5f) == 0);
+        CHECK(ThrowCost(8, 5, 0) == 0);                    // a free throw
+        // Short of points: their share of the cost; enough or free: all of it.
+        CHECK(Near(CostPaid(16, 8), 0.5f) && Near(CostPaid(16, 40), 1) && Near(CostPaid(16, 0), 0) && Near(CostPaid(0, 0), 1));
+    }
+
     void Carry()
     {
         // The player's change of speed: nothing for the first two steps, then the change; a jump starts it over.
@@ -628,6 +645,7 @@ int main()
     Lost();
     Heavy();
     Filters();
+    ThrownByWeight();
     Carry();
     std::printf("grab tests passed\n");
     return 0;
