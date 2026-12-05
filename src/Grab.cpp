@@ -1815,16 +1815,21 @@ namespace ngvr::grab
 
         // [Grab] bThrownByWeight: a throw of the hand's, fast enough to hurt (fHurtLeastSpeed), hurts by the thing's weight and the player's
         // Strength, and costs action points by them (fThrownActionPointsPerWeight). Short of them, it takes what's left and hurts by their
-        // share of the cost. A slower let-go (a put-down) costs nothing and hurts as bThrownHurts does alone.
+        // share of the cost. A slower let-go (a put-down) costs nothing and hurts as bThrownHurts does alone, as does a body or part of
+        // someone (no weight of the game's; its parts' masses are Havok's).
         void ChargeThrow(Landing& a_l, float a_speed)
         {
             const auto& s = GetSettings();
             if (!s.grabThrownHurts || !s.grabThrownByWeight || a_speed < s.grabHurtLeastSpeed) return;
             auto* const me = RE::PlayerCharacter::GetSingleton();
             auto* const avs = RE::ActorValue::GetSingleton();
-            if (!me || !avs || !avs->actionPoints) return;
-            const char* what = "";
             const auto ref = a_l.ref.get();
+            if (!me || !avs || !avs->actionPoints || !ref) return;
+            if (ref->IsActor()) {
+                if (s.grabLog) REX::INFO("grab: body {} of {:08X} thrown at {:.2f} m/s: someone, not weighed ([Grab] bThrownByWeight)", a_l.body, ref->GetFormID(), a_speed);
+                return;
+            }
+            const char* what = "";
             a_l.byWeight = true;
             a_l.weight = ThrownWeight(ref.get(), a_l.kg, what);
             a_l.strength = avs->strength ? me->GetActorValue(*avs->strength) : grab::kThrowStrength;
