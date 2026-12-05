@@ -2229,6 +2229,10 @@ namespace ngvr::hands
         static bool s_twoHoldOn = false;
         static std::string s_twoHoldKey;
         static auto s_longSince = std::chrono::steady_clock::time_point{};
+        // Each weapon found two-handed this session: held there from its next draw's first frame. The first time, the hand was on the
+        // blade from the draw till the 0.3 s were up, then jumped to the hilt (drw0: 10.4 to 10.9 s, and again on equipping it again).
+        // The 0.3 s stay: a weapon swapped in has the last one's hold a moment.
+        static std::set<std::string> s_twoKeys;
         const bool twoHoldWanted = !s.swungHoldTwoHanded.empty() && !g_swungSavedOn && !worn && held && !muzzle && bones.weapon >= 0;
         if (s_twoHoldKey != s_heldKey || !twoHoldWanted) {
             s_twoHoldOn = false;
@@ -2240,14 +2244,18 @@ namespace ngvr::hands
             if (m::Length(m::Sub(g_animLive.t, kTwoHandedRest)) > kTwoHandedNearUnits) s_longSince = {};
             else if (s_longSince == std::chrono::steady_clock::time_point{}) s_longSince = nowTwo;
             const bool atRest = s_longSince != std::chrono::steady_clock::time_point{} && nowTwo - s_longSince >= std::chrono::milliseconds(300);
+            const bool known = s_twoKeys.contains(s_heldKey);
             float f[6]{};
-            if (atRest && std::sscanf(s.swungHoldTwoHanded.c_str(), "%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) == 6) {
+            if ((known || atRest) && std::sscanf(s.swungHoldTwoHanded.c_str(), "%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) == 6) {
                 s_twoHold.t = { f[0], f[1], f[2] };
                 s_twoHold.r = FromEulerDegrees(f[3], f[4], f[5]);
                 s_twoHold.s = 1;
                 s_twoHoldOn = true;
-                REX::INFO("hands: {} (the animation's two-handed hold, {:.1f} units up it) held at {} in the hand ([Hands] sSwungHoldTwoHanded)", s_heldKey,
-                    g_animLive.t.z, s.swungHoldTwoHanded);
+                if (!known) {
+                    s_twoKeys.insert(s_heldKey);
+                    REX::INFO("hands: {} (the animation's two-handed hold, {:.1f} units up it) held at {} in the hand, and from each draw after "
+                              "([Hands] sSwungHoldTwoHanded)", s_heldKey, g_animLive.t.z, s.swungHoldTwoHanded);
+                }
             }
         }
         const bool swungSteady = twoHoldWanted && s_twoHoldOn;
