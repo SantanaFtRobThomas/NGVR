@@ -21,6 +21,9 @@
 // [Camera] fSitTransitionSpeed does the same for a seat, with bFadeIntoSitting, while the way into or out of it is behind the black
 // (Camera.cpp's SeatWayInBlack): the user's play test of 4 December, "if fadeIntoSitting is active, increase the animation speed by 150%".
 // The way in was 3.8 s from the press to seated at Power Noodles (12:23:02.1 to 05.9 in the user's log).
+// [Camera] bSitSpeedAnimationOnly (on): a seat's way is the player's own animation, so the player's animation delta alone at 2.5 takes
+// it as fast as the clock did, 1.39 s in and 0.85 s out (sat0, as sit6 with the clock; sit7 at 1: 3.45 s and 2.11 s), with the clock,
+// voices and the world as ever (the user's play test of 5 December: voice lines sped up).
 namespace ngvr::armorspeed
 {
     namespace
@@ -34,6 +37,44 @@ namespace ngvr::armorspeed
         constexpr RE::TESFormID kFurnitureTypePowerArmor = 0x3430B;
         constexpr double kMaxSeconds = 2.5;
         constexpr double kSeatMaxSeconds = 4.0;
+
+        // [Camera] bSitSpeedAnimationOnly: fSitTransitionSpeed speeds the player's animation, not the game's clock, so voices and the
+        // world keep their speed (the user's play test of 5 December: "voice lines speed up ... can you speed up the animation without
+        // speeding up the time clock?"). The player's TESObjectREFR::UpdateAnimation (slot 0x9F) with its delta multiplied: the way
+        // into a seat is the player's own furniture animation, where power armor's is timed by the frame's (pat4, pat8).
+        using UpdateAnimation_t = void(RE::TESObjectREFR*, float);
+        UpdateAnimation_t* g_updateAnimationOld = nullptr;
+        std::atomic<float> g_animationSpeed{ 1.0f };
+        std::atomic<bool> g_animationSeen{ false };
+        bool g_animationOn = false;
+        Clock::time_point g_animationSince{};
+        bool g_animationCapped = false;
+
+        void HookedUpdateAnimation(RE::TESObjectREFR* a_this, float a_delta)
+        {
+            const float speed = g_animationSpeed.load(std::memory_order_relaxed);
+            if (speed != 1.0f && a_this == RE::PlayerCharacter::GetSingleton()) {
+                if (!g_animationSeen.exchange(true)) REX::INFO("armor speed: the player's animation delta {:.4f} s x {:.2f} ([Camera] bSitSpeedAnimationOnly)", a_delta, speed);
+                a_delta *= speed;
+            }
+            g_updateAnimationOld(a_this, a_delta);
+        }
+
+        void HookUpdateAnimation(RE::PlayerCharacter* a_player)
+        {
+            static bool s_tried = false;
+            if (s_tried || !a_player) return;
+            s_tried = true;
+            auto** const vtable = *reinterpret_cast<void***>(a_player);
+            constexpr std::size_t kSlot = 0x9F;
+            std::uint32_t old = 0;
+            if (!REX::W32::VirtualProtect(&vtable[kSlot], sizeof(void*), 0x04, &old)) { REX::WARN("armor speed: couldn't hook the player's animation update ([Camera] bSitSpeedAnimationOnly)"); return; }
+            g_updateAnimationOld = reinterpret_cast<UpdateAnimation_t*>(vtable[kSlot]);
+            vtable[kSlot] = reinterpret_cast<void*>(&HookedUpdateAnimation);
+            REX::W32::VirtualProtect(&vtable[kSlot], sizeof(void*), old, &old);
+            REX::INFO("armor speed: the player's animation update hooked ({:#x}) ([Camera] bSitSpeedAnimationOnly)",
+                reinterpret_cast<std::uintptr_t>(g_updateAnimationOld) - REX::FModule::GetExecutingModule().GetBaseAddress());
+        }
 
         bool InArmorFurniture(RE::PlayerCharacter* a_player)
         {
@@ -118,7 +159,29 @@ namespace ngvr::armorspeed
         const float speed = GetSettings().powerArmorTransitionSpeed;
         // [Camera] fSitTransitionSpeed: a seat's way in or out, behind bFadeIntoSitting's black.
         const float seatSpeed = GetSettings().sitTransitionSpeed;
-        const bool seatWay = GetSettings().fadeIntoSitting && seatSpeed > 1.0f && SeatWayInBlack();
+        const bool seatWayAny = GetSettings().fadeIntoSitting && seatSpeed > 1.0f && SeatWayInBlack();
+        // [Camera] bSitSpeedAnimationOnly: the seat's way faster by the player's animation alone; the clock left to the armor.
+        const bool animationOnly = GetSettings().sitSpeedAnimationOnly;
+        if (animationOnly || g_animationOn) {
+            if (animationOnly && seatWayAny) HookUpdateAnimation(RE::PlayerCharacter::GetSingleton());   // only once a seat's way needs it
+            const bool want = animationOnly && seatWayAny && g_updateAnimationOld && !g_animationCapped;
+            if (want && !g_animationOn) {
+                g_animationOn = true;
+                g_animationSince = Clock::now();
+                g_animationSeen = false;
+                g_animationSpeed = seatSpeed;
+                REX::INFO("armor speed: into or out of a seat in the black: the player's animation x{:.2f}, the game's clock as it was ([Camera] fSitTransitionSpeed, bSitSpeedAnimationOnly)", seatSpeed);
+            } else if (g_animationOn && (!want || std::chrono::duration<double>(Clock::now() - g_animationSince).count() > kSeatMaxSeconds)) {
+                const bool capped = want;
+                g_animationOn = false;
+                g_animationSpeed = 1.0f;
+                g_animationCapped = capped;
+                REX::INFO("armor speed: the seat's animation back to x1 after {:.2f} s: {}", std::chrono::duration<double>(Clock::now() - g_animationSince).count(),
+                    capped ? "the time limit" : "the way into or out of the seat is out of the black");
+            }
+        }
+        if (!seatWayAny) g_animationCapped = false;
+        const bool seatWay = seatWayAny && !animationOnly;
         const bool furniture = a_cam && a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFurniture;
         // [Camera] fPowerArmorFadeSeconds: the way in or out, whatever its speed.
         if (GetSettings().powerArmorFadeSeconds > 0) {

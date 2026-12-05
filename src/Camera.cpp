@@ -753,6 +753,14 @@ namespace ngvr
                     turn();
                     phase(2);
                     REX::INFO("camera: seated in the black: the view moved there, fading back in ([Camera] bFadeIntoSitting)");
+                } else if (g_looksOn || fadeFor >= s.sitFadeMostSeconds) {
+                    // Never seated in first person: Doc Crocker's chair opens the looks menu in camera state 9 (the user's play test of
+                    // 5 December, black till they left). The menu's view, or the seat's at the time limit.
+                    v.glide = {};
+                    v.shown = seat::Step(v.glide, target, target, 0, 1);
+                    phase(2);
+                    REX::INFO("camera: {} in the black, sit state {}: fading back in ([Camera] bFadeIntoSitting{})", g_looksOn ? "the looks menu has the view" : "not seated",
+                        static_cast<int>(sit), g_looksOn ? "" : ", fSitFadeMostSeconds");
                 }
                 break;
             case 3:   // out of the seat: still till black and out, then at the player's place
@@ -761,6 +769,11 @@ namespace ngvr
                     v.shown = seat::Step(v.glide, here, here, 0, 1);
                     phase(4);
                     REX::INFO("camera: out of the seat in the black: the view at the player's place, fading back in ([Camera] bFadeIntoSitting)");
+                } else if (fadeFor >= s.sitFadeMostSeconds) {
+                    v.glide = {};
+                    v.shown = seat::Step(v.glide, here, here, 0, 1);
+                    phase(4);
+                    REX::INFO("camera: still in the seat in the black, sit state {}: the view at the player's place, fading back in ([Camera] fSitFadeMostSeconds)", static_cast<int>(sit));
                 }
                 break;
             default:

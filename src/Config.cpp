@@ -1566,7 +1566,9 @@ namespace ngvr
             s.seatTurnsView = r.getBool("Camera", "bSeatTurnsView", s.seatTurnsView);
             s.fadeIntoSitting = r.getBool("Camera", "bFadeIntoSitting", s.fadeIntoSitting);
             s.sitFadeSeconds = std::clamp(r.getFloat("Camera", "fSitFadeSeconds", s.sitFadeSeconds), 0.05f, 2.0f);
+            s.sitFadeMostSeconds = std::clamp(r.getFloat("Camera", "fSitFadeMostSeconds", s.sitFadeMostSeconds), 1.0f, 60.0f);
             s.sitTransitionSpeed = std::clamp(r.getFloat("Camera", "fSitTransitionSpeed", s.sitTransitionSpeed), 1.0f, 8.0f);
+            s.sitSpeedAnimationOnly = r.getBool("Camera", "bSitSpeedAnimationOnly", s.sitSpeedAnimationOnly);
             s.seatGlideUnitsPerSecond = std::max(1.0f, r.getFloat("Camera", "fSeatGlideUnitsPerSecond", s.seatGlideUnitsPerSecond));
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
             s.unwrittenRootKeepsHeading = r.getBool("Camera", "bUnwrittenRootKeepsHeading", s.unwrittenRootKeepsHeading);

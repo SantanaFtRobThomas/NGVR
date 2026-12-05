@@ -1335,7 +1335,9 @@ namespace ngvr
         bool        seatTurnsView = true;        // [Camera] bSeatTurnsView: seated, the view faces the way the seat does
         bool        fadeIntoSitting = false;     // [Camera] bFadeIntoSitting: fade out, move into the seat (or out of it), fade in
         float       sitFadeSeconds = 0.3f;       // [Camera] fSitFadeSeconds: each fade of bFadeIntoSitting
-        float       sitTransitionSpeed = 2.5f;   // [Camera] fSitTransitionSpeed: with bFadeIntoSitting, the game's clock this fast while a seat's way is in the black
+        float       sitFadeMostSeconds = 6.0f;   // [Camera] fSitFadeMostSeconds: bFadeIntoSitting's black lifts after this whatever
+        float       sitTransitionSpeed = 2.5f;   // [Camera] fSitTransitionSpeed: with bFadeIntoSitting, a seat's way this fast while it's in the black
+        bool        sitSpeedAnimationOnly = true;   // [Camera] bSitSpeedAnimationOnly: fSitTransitionSpeed speeds the player's animation, not the clock
         float       seatGlideUnitsPerSecond = 70.0f;   // [Camera] fSeatGlideUnitsPerSecond: a jump of the game's in a seat eased out at this speed
         bool        headingFollowsHead = true;   // the player's heading turns with the head
         bool        unwrittenRootKeepsHeading = true;   // [Camera] an update where the game didn't turn the root keeps NGVR's heading
