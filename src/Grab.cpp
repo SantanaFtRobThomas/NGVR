@@ -475,6 +475,15 @@ namespace ngvr::grab
         RE::hkRefPtr<RE::hknpBSWorld>& g_world = Forever<RE::hkRefPtr<RE::hknpBSWorld>>();   // held by reference, so its bodies can still be seen to after the player's left it
         Held                   g_held[2];
         Locked                 g_locked[2];
+        // [Grab] bOutOfFurniture: someone a press found held by its furniture, freed by the game's quick stop, and taken while the grip
+        // stays held, up to fOutOfFurnitureSeconds.
+        struct OutOf
+        {
+            RE::ObjectRefHandle ref;
+            std::uint32_t       form = 0;
+            float               at = 0;
+        };
+        OutOf                  g_outOf[2];
         Launched               g_launched[2];   // by the hand that flicked
         float                  g_pressAt[2]{ -1e9f, -1e9f };   // when each grip was last pressed, for fPullCatchLeewaySeconds
         std::vector<Leaving>   g_leaving;
@@ -833,6 +842,37 @@ namespace ngvr::grab
             const auto life = a_actor->lifeState;
             return knock != 0 && knock != kQueued && knock != kGetUp && knock != kLeglessCrawl && life != static_cast<std::uint32_t>(RE::ACTOR_LIFE_STATE::kEssentialDown) &&
                    life != static_cast<std::uint32_t>(RE::ACTOR_LIFE_STATE::kBleedout);
+        }
+
+        // [Grab] bOutOfFurniture: the nearest within fReachUnits of the palm of those only their furniture keeps from being held (sitting,
+        // leaning, reading at a marker; softbody::HeldByFurniture), by its bodies, whatever their mass: in furniture they're keyframed.
+        RE::Actor* HeldByFurnitureNear(RE::hknpBSWorld* a_world, const m::Vec3& a_palm, float& a_gap)
+        {
+            const auto& s = GetSettings();
+            auto* const tes = RE::TES::GetSingleton();
+            if (!tes) return nullptr;
+            std::vector<RE::NiPointer<RE::TESObjectREFR>> near;
+            tes->ForEachReferenceInRange(RE::NiPoint3{ a_palm.x, a_palm.y, a_palm.z }, s.grabReach + s.grabSearchMargin, [&](RE::TESObjectREFR* a_ref) {
+                if (a_ref && a_ref->IsActor() && !a_ref->IsDeleted() && !a_ref->IsDisabled() && !a_ref->IsDead(false)) near.emplace_back(a_ref);
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+            const m::Vec3 palm = m::Scale(a_palm, kHavokPerUnit);
+            constexpr float kLimbUnits = 3;   // as NearestLimb
+            RE::Actor* best = nullptr;
+            a_gap = 1e9f;
+            for (const auto& ref : near) {
+                auto* const actor = static_cast<RE::Actor*>(ref.get());
+                if (!softbody::HeldByFurniture(actor)) continue;
+                ForEachBodyOf(a_world, ref->Get3D(), 64, [&](std::uint32_t a_id, RE::NiAVObject* a_bone) {
+                    const m::Vec3 centre = CentreOf(MotionOf(a_world, *BodyOf(a_world, a_id)));
+                    const auto& j = a_bone->world.translate;
+                    const m::Vec3 joint = m::Scale({ j.x, j.y, j.z }, kHavokPerUnit);
+                    const m::Vec3 point = NearestOnSegment(palm, joint, m::Add(centre, m::Sub(centre, joint)));
+                    const float gap = std::max(m::Length(m::Sub(point, palm)) / kHavokPerUnit - kLimbUnits, 0.0f);
+                    if (gap <= s.grabReach && gap < a_gap) { a_gap = gap; best = actor; }
+                });
+            }
+            return best;
         }
 
         Candidate NearestLimb(RE::hknpBSWorld* a_world, const m::Vec3& a_palm, bool a_say)
@@ -3124,6 +3164,34 @@ namespace ngvr::grab
                         continue;
                     }
                 }
+                // [Grab] bOutOfFurniture: someone in reach that only its furniture keeps from being held is let out of it at once, by the
+                // game's own quick stop (Actor::StopInteractingQuick, as for an actor whose chair unloads), on the game's thread; the grip
+                // held takes them as they come free.
+                if (s.grabStanding && s.grabOutOfFurniture && (!what.ref || what.pulled)) {
+                    float gap = 0;
+                    if (auto* const sitter = HeldByFurnitureNear(world, palm, gap)) {
+                        auto& out = g_outOf[side];
+                        out.ref = sitter->GetHandle();
+                        out.form = sitter->GetFormID();
+                        out.at = now;
+                        const int sit = static_cast<int>(sitter->DoGetSitSleepState());
+                        REX::INFO("grab: hand {} pressed {:.1f} units from {:08X}, kept in its furniture (sit state {}): stopped at once, and taken as it comes free "
+                                  "within {:.1f} s ([Grab] bOutOfFurniture)", side, gap, out.form, sit, s.grabOutOfFurnitureSeconds);
+                        if (auto* const task = F4SE::GetTaskInterface()) {
+                            task->AddTask([handle = out.ref, form = out.form] {
+                                const auto ref = handle.get();
+                                auto* const actor = ref && ref->IsActor() ? static_cast<RE::Actor*>(ref.get()) : nullptr;
+                                if (!actor || !softbody::HeldByFurniture(actor)) return;
+                                const int was = static_cast<int>(actor->DoGetSitSleepState());
+                                actor->StopInteractingQuick(true, false, true);
+                                REX::INFO("grab: {:08X} out of its furniture (the game's quick stop): sit state {} to {}", form, was, static_cast<int>(actor->DoGetSitSleepState()));
+                            });
+                        }
+                        g_owns[side] = true;
+                        Unmark(side);
+                        continue;
+                    }
+                }
                 if (what.ref && what.pulled && s.grabPullMode >= 2) {
                     // Locked: the dot stays on it, and a flick pulls it.
                     auto& pending = g_locked[side];
@@ -3144,7 +3212,28 @@ namespace ngvr::grab
                 Unmark(side);
                 continue;
             }
-            if (down) { Unmark(side); continue; }   // held since before there was anything here: it stays the game's, and doesn't change hands halfway
+            if (down) {
+                // [Grab] bOutOfFurniture: the one this press let out of its furniture, taken once its body's solid.
+                if (auto& out = g_outOf[side]; out.form) {
+                    const auto ref = out.ref.get();
+                    auto* const actor = ref && ref->IsActor() ? static_cast<RE::Actor*>(ref.get()) : nullptr;
+                    if (!actor || now - out.at > s.grabOutOfFurnitureSeconds) {
+                        REX::INFO("grab: hand {}: {:08X} not free to hold {:.1f} s after its furniture's stop ([Grab] fOutOfFurnitureSeconds){}", side, out.form, now - out.at,
+                            actor && softbody::HeldByFurniture(actor) ? ": still in it" : "");
+                        out = {};
+                    } else {
+                        softbody::Hold(actor);
+                        if (const Candidate limb = NearestLimb(world, palm, false); limb.ref && TakeLimb(world, side, limb, hand)) {
+                            REX::INFO("grab: hand {} took {:08X}'s {} {:.2f} s after its furniture's stop ([Grab] bOutOfFurniture)", side, out.form, limb.part, now - out.at);
+                            out = {};
+                            g_owns[side] = true;
+                        }
+                    }
+                }
+                Unmark(side);
+                continue;   // held since before there was anything here: it stays the game's, and doesn't change hands halfway
+            }
+            g_outOf[side] = {};
 
             // While it's up, whether a press would pick something up, so that the game doesn't see that press at all.
             if (++g_scan[side] >= s.grabScanFrames) {

@@ -808,6 +808,8 @@ namespace ngvr
         bool        grabKnockedDown = false;      // [Grab] bKnockedDown: with bBodies, a live one's too while it's knocked down
         bool        grabKnockedStaysDown = true;  // [Grab] bKnockedStaysDown: with bKnockedDown, one held doesn't get up (PLANCK)
         bool        grabStanding = false;         // [Grab] bStanding: with bBodies, a part of a living one on its feet whose body is solid ([Melee] bTouch)
+        bool        grabOutOfFurniture = true;       // [Grab] bOutOfFurniture: a press on someone in furniture lets them out, the held grip takes them
+        float       grabOutOfFurnitureSeconds = 1.5f;   // [Grab] fOutOfFurnitureSeconds: how long the held grip waits for them to come free
         bool        grabYank = false;             // [Grab] bYank: a standing one let go by a fast hand is knocked down along the pull (PLANCK)
         float       grabYankMetresPerSecond = 4;  // the hand's speed in the room past which a let-go is a yank
         float       grabYankSpeedSeconds = 0.06f; // the hand's speed is its movement over this long

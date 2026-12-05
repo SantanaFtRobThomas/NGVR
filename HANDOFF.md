@@ -10200,6 +10200,12 @@ sitw1). The new keys are all on in the repo; the user's INI needs none.
 | The turn's edges (the advisor's checks) | Weapons of the game's hand-to-hand type (Boxing Glove, Knuckles, Power Fist, Deathclaw Gauntlet, the Meat Hook) aren't turned: worn on the fist | batch-2065/2066: glv1 turned the glove by pitch 30 before the change, glv2 none after. lhd1 (left-handed, yaw 30): the knife and the Machete turned within 0.3 and 1.9 degrees of -30 about the left controller's up axis, to the right, across the body as the INI says. rdf1 (the repo's INI, bSwungHolds 0, pitch 30): within 0.6 and 0.2 degrees of +30. The menu's Save writes a key the file hasn't got under its section (ConfigTests), so the user's INI needs no lines | measured |
 | Posed weapons too? (the Combat Knife's pose is the game's angle tipped 30 degrees forward, so a tip doubles there) | The user, 4 December: "It should apply to every weapon, I'll revert the turn in magpose". No change: the turn stays after every weapon's own hold | answer |
 
+### 5 December: grabbing someone in furniture
+
+| Ask | Change | Evidence | Kind |
+|---|---|---|---|
+| "In Diamond City, the man reading the paper: I couldn't grab him" | He's 2CEC (base 365E; worldspace DiamondCity, cell DiamondCityWall), sitting to read (sit state 3). The soft body refuses anyone in furniture ("2CEC doesn't react: it's in furniture" in their 22:57 log, archived as `logs/play/NGVR-20261204-225759.log`), because the engine snaps them out of a ragdoll, so `bStanding` never had him solid: "2 standing, 0 of them solid". `[Grab] bOutOfFurniture` (1, with bStanding): a press with nothing else to take and someone in reach whom only their furniture keeps (`softbody::HeldByFurniture`: alive, humanoid, not in power armor, not in a paired animation or kill move) runs the game's quick stop on the game's thread (`Actor::StopInteractingQuick(true, false, true)`, as NGVR's bBenchQuickStand; the way-out move off, so they stand where they sat), and the grip held takes them as they come free, up to `fOutOfFurnitureSeconds` (1.5) | batch-2071, from where the user stood (1661.1 326.0, heading 332.1): dcf0 (off) as their log, nothing taken; dcf1: "sit state 3 to 0", his head taken 0.01 s after the stop, the still shows him stood up and held, grunting. dcf2 (repo INI, bStanding 0): the press took nothing and left him sitting, as before | measured |
+
 
 
 Installed in the game: F4SE 0.7.9, the Address Library, `NGVR.dll` + `NGVR.ini` (repo defaults), `openvr_api.dll`.

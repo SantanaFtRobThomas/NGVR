@@ -227,18 +227,18 @@ namespace ngvr::softbody
         }
 
         // Why a living actor isn't to be moved, or nothing: what the reaction and [Melee] bShove both ask. Where its animation is locked
-        // (furniture, a paired animation, a kill move) the engine snaps it out of any ragdoll.
-        const char* WhyNotLiving(RE::Actor* a_actor)
+        // (furniture, a paired animation, a kill move) the engine snaps it out of any ragdoll. Without a_furniture, its furniture isn't asked.
+        const char* WhyNotLiving(RE::Actor* a_actor, bool a_furniture = true)
         {
             if (a_actor->IsDead(false) || a_actor->lifeState != static_cast<std::uint32_t>(RE::ACTOR_LIFE_STATE::kAlive)) return "it isn't alive";
             if (a_actor->knockState != 0) return "it's knocked down";
             auto* const middle = a_actor->currentProcess ? a_actor->currentProcess->middleHigh : nullptr;
             if (!middle) return "it isn't fully processed";
             if (!Humanoid(a_actor)) return "it isn't a human, ghoul or super mutant";
-            if (middle->occupiedFurniture.get()) return "it's in furniture";
-            if (a_actor->DoGetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) return "it's sitting or sleeping";
+            if (a_furniture && middle->occupiedFurniture.get()) return "it's in furniture";
+            if (a_furniture && a_actor->DoGetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) return "it's sitting or sleeping";
             if (a_actor->inSyncAnim && InRunningSync(a_actor)) return "it's in a paired animation";
-            if (a_actor->interactingState != static_cast<RE::INTERACTING_STATE>(0)) return "it's interacting";
+            if (a_furniture && a_actor->interactingState != static_cast<RE::INTERACTING_STATE>(0)) return "it's interacting";
             if (a_actor->boolFlags.all(RE::Actor::BOOL_FLAGS::kIsInKillMove)) return "it's in a kill move";
             return nullptr;
         }
@@ -1437,6 +1437,14 @@ namespace ngvr::softbody
         aggression::KnockedDown(a_actor);
         std::erase_if(g_yanks, [&](const YankLeft& a_y) { return a_y.form == a_actor->GetFormID(); });
         g_yanks.push_back({ a_actor->GetFormID(), a_held, m::Scale(a_handUnits, kHavokPerUnit), Now() + 0.3f });
+    }
+
+    bool HeldByFurniture(RE::Actor* a_actor)
+    {
+        if (!a_actor || RE::PowerArmor::ActorInPowerArmor(*a_actor) || !WhyNotLiving(a_actor)) return false;
+        auto* const middle = a_actor->currentProcess ? a_actor->currentProcess->middleHigh : nullptr;
+        const bool furniture = middle && (middle->occupiedFurniture.get() || a_actor->DoGetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal);
+        return furniture && !WhyNotLiving(a_actor, false);
     }
 
     const char* WhyNotShoved(RE::Actor* a_actor)

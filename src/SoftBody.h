@@ -24,6 +24,10 @@ namespace ngvr::softbody
     // refuses a ghost, a ragdoll, one in furniture, a child and a large race.
     const char* WhyNotShoved(RE::Actor* a_actor);
 
+    // [Grab] bOutOfFurniture: a_actor is a living human, ghoul or super mutant that bTouch and bStanding refuse only for its furniture
+    // (sitting, sleeping, leaning or reading at a marker), not in power armor: the game's quick stop of the furniture would free it.
+    bool HeldByFurniture(RE::Actor* a_actor);
+
     // [Grab] bStanding: a living actor's ragdoll is in the world now, its bodies moved by physics, by [Melee] bTouch or a blow, so a hand
     // can hold a part of it.
     bool Solid(RE::Actor* a_actor);
