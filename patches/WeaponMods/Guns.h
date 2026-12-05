@@ -92,7 +92,7 @@ namespace ngvr_weaponmods
         const char* like;       // the game's gun, plugin|id
         const char* likeName;
     };
-    inline constexpr std::array<Following, 26> kFollowing{ {
+    inline constexpr std::array<Following, 27> kFollowing{ {
         { { "Reload", "sCellWeapons", "laer.esp|000f99:FusionCell", "LAER" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|00cf52:FusionCell", "LAERiachi" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|001f00:FusionCell", "LAER (Institute unique)" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
@@ -110,6 +110,9 @@ namespace ngvr_weaponmods
         // Its toy rocket's origin is at its base, 12 units below the middle the gate is at, and the held round is measured by its origin:
         // no try of the user's came within fGateCm of the gate (the play test of 3 December). The gate moved down onto the base.
         { { "Reload", "sGateShifts", "weaponsmith extended 2.esp|087bd5:0/0/-12", "Kids Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
+        // Even so two of three rockets went in after about 3 s of looking, held 15 to 22 cm from the gate meanwhile (the play test of
+        // 5 December: "make the snap in area more forgiving").
+        { { "Reload", "sGateCmWeapons", "weaponsmith extended 2.esp|087bd5:18", "Kids Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08a546:WeaponMagazineChild1", "Red Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08804c:WeaponMagazineChild1", "Bean Baller" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08a53f:WeaponMagazineChild1", "Meloncider" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|0fd11b", "the Broadsider" },

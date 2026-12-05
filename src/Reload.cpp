@@ -795,6 +795,7 @@ namespace ngvr::reload
         int           g_gameKept = -1;     // sGameCountWeapons: the count as the core came out, given back as it's seated
         bool          g_ammoModel = false; // sAmmoModelWeapons: single rounds of the ammo's model, ready as each goes in
         bool          g_nearGun = false;   // sGateNearGun: its round goes in within fGateCm of anywhere on the gun
+        float         g_gateCm = 0;        // sGateCmWeapons: this gun's fGateCm, 0 = fGateCm's
         bool          g_ammoWhole = false; // sAmmoModelWeapons' "all": the one in the hand is as many as there's room for
         std::uint32_t g_ammoInserts = 0;   // bShowGunRound: rounds in by hand on a sAmmoModelWeapons gun so far, for PoseParts
         bool          g_pump = false;      // [Reload] bWorkPump: a pump gun, its forend drawn back by the off hand after every shot
@@ -1202,6 +1203,7 @@ namespace ngvr::reload
             g_gameKept = -1;
             g_ammoModel = false;
             g_nearGun = false;
+            g_gateCm = 0;
             g_boltFed = false;
             g_pump = false;
             g_pumpGunNow = false;
@@ -1309,6 +1311,10 @@ namespace ngvr::reload
                 if (g_coverOnEject) REX::INFO("reload: '{}': its cover '{}' opened and shut by the eject button, a round in only while it's open, once it's found on the gun ([Reload] bCoverOnEject)", key, coverEntry.node);
             }
             if (g_nearGun) REX::INFO("reload: '{}': its round goes in near anywhere on the gun (sGateNearGun)", key);
+            // [Reload] sGateCmWeapons: two of the user's three Kids Rocket Launcher rockets went in after about 3 s of looking, held 15 to
+            // 22 cm from the gate meanwhile (the play test of 5 December: "make the snap in area more forgiving").
+            g_gateCm = g_single ? PerGunNumber(s.reloadGateCmWeapons, key) : 0;
+            if (g_gateCm > 0) REX::INFO("reload: '{}': its round goes in within {:.1f} cm of the gate (sGateCmWeapons), not fGateCm's {:.1f}", key, g_gateCm, s.reloadGateCm);
             // [Reload] sNoExtraRoundAmmo: no round past the magazine's capacity for the energy weapons (the user's answer, 23 Nov: the
             // Gauss Rifle held 8 of its 7 after a reload with a round left).
             const std::string ammoKey = g_ammo ? hands::FormKey(g_ammo) : std::string();
@@ -2542,7 +2548,7 @@ namespace ngvr::reload
         }
         // bCollide: only up the well, and nearly home. Otherwise near enough is in.
         // sBoltFedWeapons: the way in is open only with the bolt back.
-        in.atWell = g_single ? toNear <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back) && (!g_coverOnEject || !g_coverSeen || g_coverOpen)
+        in.atWell = g_single ? toNear <= (g_gateCm > 0 ? g_gateCm : s.reloadGateCm) * kUnitsPerCm && (!g_boltFed || g_bolt.back) && (!g_coverOnEject || !g_coverSeen || g_coverOpen)
                   : !g_pulling && !gunHidden && !latchShut && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= insertUnits);
         // sLatches: a magazine that would have gone in but for the shut latch is answered, once a time it's there.
         {
