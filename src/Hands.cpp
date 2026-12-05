@@ -2229,13 +2229,46 @@ namespace ngvr::hands
         auto* const heldWeapon = s_heldForm ? s_heldForm->As<RE::TESObjectWEAP>() : nullptr;
         const bool worn = heldWeapon && heldWeapon->weaponData.type.get() == RE::WEAPON_TYPE::kHandToHand;
         const bool swungTurnOn = !worn && (s.swungTurnPitch != 0 || s.swungTurnYaw != 0 || s.swungTurnRoll != 0);
-        const bool swungSaved = (g_swungSavedOn || swungTurnOn) && held && !muzzle && bones.weapon >= 0 && (s.weaponLineMost <= 0 || g_holdLive <= s.weaponLineMost);
+        // [Hands] sSwungHoldTwoHanded: a two-handed weapon with no saved hold is held there while it's out. The game's animations hold
+        // one 31.7 units up the weapon at rest and at the bats' 4.9 in a blow, so the Shishkebab and the Chinese Greatsword slid 27 units
+        // along the hand with each blow and rested with the hand on the blade (the user's play test of 5 December, F10 15:13:33). Two-handed
+        // is the game's type (swords and axes), or the animation's hold past kTwoHandedHoldUnits for 0.3 s (a mod's weapon of another type).
+        constexpr float kTwoHandedHoldUnits = 25;
+        static Xform s_twoHold;
+        static bool s_twoHoldOn = false;
+        static std::string s_twoHoldKey;
+        static auto s_longSince = std::chrono::steady_clock::time_point{};
+        const bool twoHoldWanted = !s.swungHoldTwoHanded.empty() && !g_swungSavedOn && !worn && held && !muzzle && bones.weapon >= 0;
+        if (s_twoHoldKey != s_heldKey || !twoHoldWanted) {
+            s_twoHoldOn = false;
+            s_twoHoldKey = s_heldKey;
+            s_longSince = {};
+        }
+        if (twoHoldWanted && !s_twoHoldOn) {
+            const auto type = heldWeapon ? heldWeapon->weaponData.type.get() : RE::WEAPON_TYPE::kNone;
+            const bool twoType = type == RE::WEAPON_TYPE::kTwoHandSword || type == RE::WEAPON_TYPE::kTwoHandAxe;
+            const auto nowTwo = std::chrono::steady_clock::now();
+            if (m::Length(g_animLive.t) <= kTwoHandedHoldUnits) s_longSince = {};
+            else if (s_longSince == std::chrono::steady_clock::time_point{}) s_longSince = nowTwo;
+            const bool longHold = s_longSince != std::chrono::steady_clock::time_point{} && nowTwo - s_longSince >= std::chrono::milliseconds(300);
+            float f[6]{};
+            if ((twoType || longHold) && std::sscanf(s.swungHoldTwoHanded.c_str(), "%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) == 6) {
+                s_twoHold.t = { f[0], f[1], f[2] };
+                s_twoHold.r = FromEulerDegrees(f[3], f[4], f[5]);
+                s_twoHold.s = 1;
+                s_twoHoldOn = true;
+                REX::INFO("hands: {} ({}) held at {} in the hand, the animation's hold {:.1f} units out ([Hands] sSwungHoldTwoHanded)", s_heldKey,
+                    twoType ? "a two-handed type" : "the animation's hold past 25 units", s.swungHoldTwoHanded, m::Length(g_animLive.t));
+            }
+        }
+        const bool swungSteady = twoHoldWanted && s_twoHoldOn;
+        const bool swungSaved = (g_swungSavedOn || swungTurnOn || swungSteady) && held && !muzzle && bones.weapon >= 0 && (s.weaponLineMost <= 0 || g_holdLive <= s.weaponLineMost);
         if (static bool s_swungSaid = false; swungSaved != s_swungSaid) {
             s_swungSaid = swungSaved;
             if (g_swungSavedOn) REX::INFO("hands: the saved hold in the hand {} (the animation's {:.1f} units from it)", swungSaved ? "in" : "out", g_holdLive);
         }
         if (swungSaved) {
-            g_swungPlace = g_swungSavedOn ? g_swungSaved : s.leftHanded ? g_animWeapon : g_animLive;
+            g_swungPlace = g_swungSavedOn ? g_swungSaved : swungSteady ? s_twoHold : s.leftHanded ? g_animWeapon : g_animLive;
             if (swungTurnOn) {
                 Grip onController;
                 { std::scoped_lock l(g_gripMutex); onController = g_heldGrip; }
