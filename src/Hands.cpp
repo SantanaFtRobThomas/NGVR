@@ -388,21 +388,55 @@ namespace ngvr::hands
         // Where the weapon's own node says which form it is, so nothing depends on the layout of the process data.
         // [Hands] bStrayWeaponInHand: a weapon's model whose NiStringExtraData 'Prn' names a parent the skeleton hasn't got (the 2076 World
         // Series bat's is "WeaponUnyielding = 0") is hung by the game on the skeleton's root, on the floor at the player's feet. Moved onto
-        // a_bone, else the skeleton's "Weapon" bone, if nothing's on it.
-        void RehangStrayWeapon(RE::NiAVObject* a_root, RE::NiAVObject* a_bone, const char* a_which)
+        // a_bone, else the skeleton's "Weapon" bone. Only the equipped weapon's (a_equipped), and only if the bone hasn't its model already:
+        // the user's play test of 5 December swapped the Chinese Greatsword for the bat, the greatsword's old model was on the body's root
+        // that frame, went onto the bone, and the bat's, the bone no longer empty, stayed on the floor. Another weapon's model on the root
+        // is hidden there, and shown again if it's the equipped one's later or the game hangs it on the weapon bone.
+        std::vector<const RE::NiAVObject*> g_strayHidden;   // compared, never followed: one may be gone
+        void RehangStrayWeapon(RE::NiAVObject* a_root, RE::NiAVObject* a_bone, std::uint32_t a_equipped, const char* a_which)
         {
             auto* const root = a_root ? a_root->IsNode() : nullptr;
-            if (!root) return;
+            if (!root || !a_equipped) return;
+            static const RE::BSFixedString& kWeapon = Forever<RE::BSFixedString>("Weapon");
+            // One hidden here and hung on the weapon bone since, by the game, is shown again.
+            if (!g_strayHidden.empty()) {
+                auto* const found = a_bone ? a_bone : a_root->GetObjectByName(kWeapon);
+                if (auto* const bone = found ? found->IsNode() : nullptr) {
+                    for (auto& on : bone->children) {
+                        if (const auto was = std::ranges::find(g_strayHidden, on.get()); was != g_strayHidden.end()) {
+                            on->SetAppCulled(false);
+                            g_strayHidden.erase(was);
+                            REX::INFO("hands: the {} '{}', hidden on the skeleton's root, is on '{}' now: shown ([Hands] bStrayWeaponInHand)", a_which, on->name.c_str(), bone->name.c_str());
+                            break;
+                        }
+                    }
+                }
+            }
             for (auto& child : root->children) {
                 auto* const stray = child.get();
                 std::uint32_t id = 0;
                 if (!stray || !std::string_view(stray->name.c_str()).starts_with("Weapon") || !FormIdFromNodeName(stray->name.c_str(), id)) continue;
-                auto* const form = RE::TESForm::GetFormByID(id);
-                if (!form || !form->Is(RE::ENUM_FORM_ID::kWEAP)) continue;
-                static const RE::BSFixedString& kWeapon = Forever<RE::BSFixedString>("Weapon");
+                if (auto* const form = RE::TESForm::GetFormByID(id); !form || !form->Is(RE::ENUM_FORM_ID::kWEAP)) continue;
+                if (id != a_equipped) {
+                    if (!stray->GetAppCulled()) {
+                        stray->SetAppCulled(true);
+                        if (std::ranges::find(g_strayHidden, stray) == g_strayHidden.end()) g_strayHidden.push_back(stray);
+                        if (g_strayHidden.size() > 16) g_strayHidden.erase(g_strayHidden.begin());
+                        REX::INFO("hands: the {} '{}' is on the skeleton's root, not the equipped weapon's ({:08X}): hidden there ([Hands] bStrayWeaponInHand)", a_which, stray->name.c_str(), a_equipped);
+                    }
+                    continue;
+                }
+                if (const auto was = std::ranges::find(g_strayHidden, stray); was != g_strayHidden.end()) {
+                    stray->SetAppCulled(false);
+                    g_strayHidden.erase(was);
+                }
                 auto* const found = a_bone ? a_bone : a_root->GetObjectByName(kWeapon);
                 auto* const bone = found && found != stray ? found->IsNode() : nullptr;
-                if (!bone || !bone->children.empty()) return;
+                if (!bone) return;
+                for (auto& on : bone->children) {
+                    std::uint32_t onId = 0;
+                    if (on && FormIdFromNodeName(on->name.c_str(), onId) && onId == a_equipped) return;
+                }
                 RE::NiPointer<RE::NiAVObject> keep{ stray };
                 root->DetachChild(stray);
                 bone->AttachChild(stray, true);
@@ -2113,8 +2147,10 @@ namespace ngvr::hands
         // [Hands] bStrayWeaponInHand: the weapon's models, first-person and the body's, off the skeletons' roots and into the hand. Not only
         // drawn: equipped and put away, a weapon stays on its bone, where the game hides it, but a stray one stayed on the floor (xbt5).
         if (s.strayWeaponInHand) {
-            if (weaponNode && weaponNode->children.empty()) RehangStrayWeapon(fp, weaponNode, "first-person");
-            RehangStrayWeapon(player->Get3D(false), nullptr, "body's");
+            const auto equippedWeapon = equipped::First(player);
+            const std::uint32_t equippedId = equippedWeapon ? equippedWeapon.form->GetFormID() : 0;
+            if (weaponNode) RehangStrayWeapon(fp, weaponNode, equippedId, "first-person");
+            RehangStrayWeapon(player->Get3D(false), nullptr, equippedId, "body's");
         }
         // Which weapon is out, and how it sits.
         RE::NiAVObject* held = drawn && weaponNode && !weaponNode->children.empty() ? weaponNode->children[0].get() : nullptr;
