@@ -858,7 +858,9 @@ namespace ngvr::melee
                     break;
                 }
                 if (i == 1 && g_clearUntil >= 0 && target->GetFormID() == g_stuckIn) {   // [Melee] bStab: still coming out of them
-                    if (s.meleeLog) REX::INFO("melee: no blow on {:X}: the blade's coming out of them", target->GetFormID());
+                    // [Melee] bLogThrusts: a thrust here is refused too, once a second a target.
+                    if (s.meleeLog || (logThrusts && g_thrustLogs.Take(target->GetFormID(), now, 1.0f)))
+                        REX::INFO("melee: no blow on {:X}: the blade's coming out of them (a stab's blade strikes them again once it's clear of them)", target->GetFormID());
                     continue;
                 }
                 if (!g_cooldowns.Take(target->GetFormID(), now, s.meleeCooldownSeconds)) {

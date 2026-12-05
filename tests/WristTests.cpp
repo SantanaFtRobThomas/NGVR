@@ -130,7 +130,10 @@ int main()
         CHECK(ElbowWay(0, sh, under, handL, forward, right, way, weight) && way > -s.elbowInMostDegrees && way < 0);
         CHECK(ElbowCost(0, sh, under, handL, forward, right, s) == 0);
         // Out and up 30 degrees past straight out (the trigger arm's raised elbow) is within them too; straight up isn't.
-        CHECK(ElbowCost(0, sh, ElbowToward(sh, handL, 18, 18.5f, TurnedElbow({}, { -1, 0, 0 }, math::Normalized(handL), math::Rad(20))), handL, forward, right, s) >= 0);
+        const Vec3 raised = ElbowToward(sh, handL, 18, 18.5f, { -1, 0, 0.3f });   // the left elbow out and a little up
+        CHECK(ElbowWay(0, sh, raised, handL, forward, right, way, weight) && way > 95 && way < s.elbowOutMostDegrees);
+        std::printf("raised elbow: %.0f degrees out from under the line\n", way);
+        CHECK(ElbowCost(0, sh, raised, handL, forward, right, s) == 0);
         const Vec3 up = ElbowToward(sh, handL, 18, 18.5f, { 0, -0.4f, 1 });
         CHECK(ElbowWay(0, sh, up, handL, forward, right, way, weight) && std::fabs(way) > 150 && ElbowCost(0, sh, up, handL, forward, right, s) > 100);
 
