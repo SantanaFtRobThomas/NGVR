@@ -285,6 +285,21 @@ namespace ngvr::holsters
             int                           frames = 0;
         };
         std::vector<Retired>& g_retired = Forever<std::vector<Retired>>();
+        // Every copy above while it's kept, for IsBodyCopy on the game's thread: hands' bStrayWeaponInHand took the side's copy of the
+        // Chinese Greatsword, on the body's root and named as the weapon's own model, for a stray and hung it on the empty Weapon bone (the
+        // user's play test of 5 December, 15:18:30). Compared, never followed; each one's held by g_onBody or g_retired while it's here.
+        std::mutex                                 g_copyMutex;
+        std::vector<const RE::NiAVObject*>&        g_copyList = Forever<std::vector<const RE::NiAVObject*>>();
+        void NoteCopy(const RE::NiAVObject* a_copy)
+        {
+            std::scoped_lock l(g_copyMutex);
+            g_copyList.push_back(a_copy);
+        }
+        void ForgetCopy(const RE::NiAVObject* a_copy)
+        {
+            std::scoped_lock l(g_copyMutex);
+            std::erase(g_copyList, a_copy);
+        }
 
         // Whether a_object is one of a_root's children. The copy's own parent isn't read: a root it was on may be gone.
         bool Under(RE::NiNode* a_root, const RE::NiAVObject* a_object)
@@ -303,7 +318,9 @@ namespace ngvr::holsters
         }
         void Age()
         {
-            for (auto& r : g_retired) --r.frames;
+            for (auto& r : g_retired) {
+                if (--r.frames <= 0) ForgetCopy(r.copy.get());
+            }
             std::erase_if(g_retired, [](const Retired& a_r) { return a_r.frames <= 0; });
         }
 
@@ -895,6 +912,7 @@ namespace ngvr::holsters
                     on.copies.erase(on.copies.begin());
                 }
                 on.copies.emplace_back(copy);
+                NoteCopy(copy);   // before it's on the root, where the game's thread may look
                 root->AttachChild(copy, true);
                 shown = copy;
                 if (s.holstersLog) REX::INFO("holsters: the {}'s weapon shown on the body ({} copies)", SlotName(i), on.copies.size());
@@ -939,6 +957,12 @@ namespace ngvr::holsters
                     SlotName(i), shapes, off.empty() ? "all" : "not" + off, worst);
             }
         }
+    }
+
+    bool IsBodyCopy(const RE::NiAVObject* a_object)
+    {
+        std::scoped_lock l(g_copyMutex);
+        return a_object && std::ranges::find(g_copyList, a_object) != g_copyList.end();
     }
 
     void HideOnBody()
