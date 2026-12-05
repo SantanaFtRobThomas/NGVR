@@ -204,9 +204,11 @@ namespace ngvr::arm
         twistMax = std::max(twistMax, twistMin + Rad(a_s.twistWindowMinDegrees));
         const float twistLimit = twistMin + (twist + math::kPi / 2) / math::kPi * (twistMax - twistMin);
 
-        // The way the elbow points: the body's forward tipped down by that, then swung round behind and out, less so across the chest or
-        // behind the head.
-        const Vec3 bendDown = RotateAbout(forward, rightOfBody, -twistLimit);
+        // The way the elbow points: the body's forward tipped by that about the body's right, up for more (FRIK's
+        // getRotationAxisAngle(right, twistLimitAngle), whose transpose turns a vector the right-handed way), so the low end of the
+        // range points it down; then swung round behind and out, less so across the chest or behind the head. Turned the other way, a
+        // palm held up lifted the elbow above the line to the hand, the arm bent backwards (item 4 of 4 December, the Remington).
+        const Vec3 bendDown = RotateAbout(forward, rightOfBody, twistLimit);
         const Vec3 xDir = math::Normalized(handToShoulder);
         const float sideD = -(sideways.x * a_collar.x + sideways.y * a_collar.y) - 8.0f * size;
         float across = -(a_hand.x * sideways.x + a_hand.y * sideways.y + sideD) / (16.0f * size);

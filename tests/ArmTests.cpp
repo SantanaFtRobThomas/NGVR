@@ -113,7 +113,8 @@ int main()
         CHECK(Near(twistL.angle, twist.angle));
     }
 
-    // The wrist steers the elbow. Rolled about the hand's own x so its -y side points up, the elbow lifts; rolled the other way, it drops.
+    // The wrist steers the elbow. Rolled about the hand's own x so its -y side (the palm) points up, the elbow drops; rolled the other
+    // way, it lifts. FRIK turns its forward about the body's right by the twist the right-handed way, up for more.
     {
         const float c = std::cos(math::Rad(45)), sn = std::sin(math::Rad(45));
         const Mat3 sideUp = math::FromColumns({ 0, 1, 0 }, { c, 0, -sn }, math::Cross({ 0, 1, 0 }, { c, 0, -sn }));
@@ -123,13 +124,37 @@ int main()
         const arm::Elbow down = arm::FrikElbow(1, shoulderR, collarR, sideDown, handR, upper, fore, forward, chestZ, 1.0f / 90, t2, s);
         CHECK(up.ok && down.ok);
         CHECK(t1.angle < twist.angle && twist.angle < t2.angle);
-        CHECK(up.at.z > e.at.z + 1 && down.at.z < e.at.z - 1);
+        CHECK(up.at.z < e.at.z - 1 && down.at.z > e.at.z + 1);
         std::printf("wrist side up: elbow at %.2f, level %.2f, side down %.2f\n", up.at.z, e.at.z, down.at.z);
 
         // The turn is smoothed: from level to side up in one 90 Hz frame goes a quarter of the way.
         arm::Twist t3 = twist;
         arm::FrikElbow(1, shoulderR, collarR, sideUp, handR, upper, fore, forward, chestZ, 1.0f / 90, t3, s);
         CHECK(Near(t3.angle, twist.angle + (t1.angle - twist.angle) * 0.25f));
+    }
+
+    // The off hand under a rifle's forend at shoulder height, palm up (the Remington of 4 December's item 4, run rmc7): the elbow hangs
+    // under the line to the hand, within reach and past it. Palm down, it points out to the side.
+    {
+        const Vec3 shoulderL = Mirror(shoulderR), collarL = Mirror(collarR);
+        const Vec3 along = math::Normalized({ 0.3f, 0.95f, 0.1f });
+        const Vec3 palmUp = math::Normalized(math::Sub({ 0, 0, 1 }, math::Scale(along, along.z)));
+        for (const Vec3 reach : { Vec3{ 4, 30, 3 }, Vec3{ 3.8f, 41.9f, 8.2f } }) {
+            const Vec3 hand = math::Add(shoulderL, reach);
+            for (const float palm : { 1.0f, -1.0f }) {
+                const Vec3 y = math::Scale(palmUp, -palm);   // the palm is the hand's -y
+                arm::Twist t;
+                const arm::Elbow l = arm::FrikElbow(0, shoulderL, collarL, math::FromColumns(along, y, math::Cross(along, y)), hand, upper, fore, forward, chestZ,
+                    1.0f / 90, t, s);
+                CHECK(l.ok);
+                const Vec3 line = math::Normalized(math::Sub(hand, shoulderL));
+                const Vec3 off = math::Normalized(math::Sub(math::Sub(l.at, shoulderL), math::Scale(line, math::Dot(math::Sub(l.at, shoulderL), line))));
+                std::printf("left hand ahead at (%.1f %.1f %.1f), palm %s: the elbow's way off the line up %.2f, out %.2f\n", reach.x, reach.y, reach.z,
+                    palm > 0 ? "up" : "down", off.z, -off.x);
+                if (palm > 0) CHECK(off.z < -0.7f);
+                else CHECK(-off.x > 0.8f && std::fabs(off.z) < 0.5f);
+            }
+        }
     }
 
     // A hand at the arm's full length: the bones stretch so the elbow stays bent by the floor, 10 degrees.

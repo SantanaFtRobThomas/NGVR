@@ -104,6 +104,40 @@ int main()
         const Bent both = BentOf(math::Mul(turn, sideAndIn));
         CHECK(Near(both.back, BentOf(sideAndIn).back, 1e-1f) && Near(both.side, 25, 1e-1f));   // only the side past its limit is moved
     }
+    {   // fElbowInMostDegrees: run elf2's left hand on a forend, palm in, pointing ahead and a little down, 34 units out. Its wrist is
+        // eased most with the elbow pointing in at the chest, which is where the turn put it with no body given; with the body's axes it
+        // stays within fElbowInMostDegrees (30) in of hanging under the line, a little past it at most (the limit costs, it isn't a wall).
+        const Vec3 sh{ 0, 0, 0 }, handL{ 8.1f, 29.7f, 13.3f }, forward{ 0, 1, 0 }, right{ 1, 0, 0 };
+        const Vec3 x = math::Normalized({ 0.20f, 0.92f, -0.33f });
+        const Vec3 palm = math::Normalized(math::Sub({ 0.98f, -0.22f, -0.01f }, math::Scale(x, math::Dot(x, { 0.98f, -0.22f, -0.01f }))));
+        const Vec3 y = math::Scale(palm, -1);
+        const Mat3 palmIn = math::FromColumns(x, y, math::Cross(x, y));
+        const Vec3 inward = ElbowToward(sh, handL, 18, 18.5f, { 1, 0, -0.15f });   // the elbow at the chest, as elf2 drew it
+        float way = 0, weight = 0;
+        CHECK(ElbowWay(0, sh, inward, handL, forward, right, way, weight));
+        CHECK(way < -60 && Near(weight, 1, 1e-3f));
+        const float free = BestTurn(0, sh, inward, handL, palmIn, 0, s);
+        float freeWay = 0;
+        CHECK(ElbowWay(0, sh, TurnedElbow(sh, inward, handL, free), handL, forward, right, freeWay, weight) && freeWay < -60);
+        const float held = BestTurn(0, sh, inward, handL, palmIn, 0, s, forward, right);
+        float heldWay = 0;
+        CHECK(ElbowWay(0, sh, TurnedElbow(sh, inward, handL, held), handL, forward, right, heldWay, weight));
+        std::printf("elf2's palm-in forend: the elbow %.0f degrees from under the line, %.0f with the body's limits\n", freeWay, heldWay);
+        CHECK(heldWay >= -s.elbowInMostDegrees - 3 && heldWay <= s.elbowOutMostDegrees + 3);
+
+        // The same arm with a palm-up hand: the elbow hangs under it, within the limits, which cost nothing there.
+        const Vec3 under = ElbowToward(sh, handL, 18, 18.5f, { 0.2f, 0, -1 });
+        CHECK(ElbowWay(0, sh, under, handL, forward, right, way, weight) && way > -s.elbowInMostDegrees && way < 0);
+        CHECK(ElbowCost(0, sh, under, handL, forward, right, s) == 0);
+        // Out and up 30 degrees past straight out (the trigger arm's raised elbow) is within them too; straight up isn't.
+        CHECK(ElbowCost(0, sh, ElbowToward(sh, handL, 18, 18.5f, TurnedElbow({}, { -1, 0, 0 }, math::Normalized(handL), math::Rad(20))), handL, forward, right, s) >= 0);
+        const Vec3 up = ElbowToward(sh, handL, 18, 18.5f, { 0, -0.4f, 1 });
+        CHECK(ElbowWay(0, sh, up, handL, forward, right, way, weight) && std::fabs(way) > 150 && ElbowCost(0, sh, up, handL, forward, right, s) > 100);
+
+        // A hand behind the head has no limit: the line points back.
+        const Vec3 behind{ 10, -15, 30 };
+        CHECK(ElbowWay(0, sh, ElbowToward(sh, behind, 18, 18.5f, { 0, 1, 0.3f }), behind, forward, right, way, weight) && weight == 0);
+    }
     std::printf("Wrist tests passed\n");
     return 0;
 }

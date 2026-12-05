@@ -172,7 +172,7 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
         // bWristAwareElbow: turned round the line from the shoulder to the hand for a wrist that can be made (WristLogic.h). Not for an
         // elbow given from elsewhere, which had it there, nor a folded arm, which isn't seen.
         if (s.wristAwareElbow && !a_elbow && !a_fold) {
-            const float best = arm::wrist::BestTurn(a_side, shoulder, elbow, hand.t, hand.r, a_ik ? a_ik->turn : 0.0f, s.wrist);
+            const float best = arm::wrist::BestTurn(a_side, shoulder, elbow, hand.t, hand.r, a_ik ? a_ik->turn : 0.0f, s.wrist, m::Column(a_body, 1), m::Column(a_body, 0));
             float turn = best;
             if (a_ik) {
                 const auto now = std::chrono::steady_clock::now();

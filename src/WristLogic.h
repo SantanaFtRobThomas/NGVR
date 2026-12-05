@@ -22,6 +22,12 @@ namespace ngvr::arm::wrist
         float rollWeight = 0.5f;      // a degree of roll past that against a degree of bend past its own
         float stayWeight = 0.02f;     // per degree squared of turn from the solved elbow, and from last frame's turn
         float retention = 0.8f;       // how much of last frame's turn is kept each frame at 90 Hz, against a jump
+        // [Hands] fElbowInMostDegrees, fElbowOutMostDegrees, fElbowPastWeight: for a hand ahead of the body, the way the elbow may point
+        // round the line from the shoulder to the hand, from hanging straight under it: this far in towards the body, this far out and
+        // on up (90 straight out to the side, 120 a third of the way up from there). Past either costs this per degree squared, against
+        // the wrist's own. Without it the turn put an elbow pointing in at the chest, or up, wherever that eased the wrist (run elf2).
+        float elbowInMostDegrees = 30, elbowOutMostDegrees = 120;
+        float elbowPastWeight = 3;
     };
 
     // a_v turned about the unit a_axis by a_radians.
@@ -76,15 +82,54 @@ namespace ngvr::arm::wrist
         return math::Add(a_shoulder, Turned(math::Sub(a_elbow, a_shoulder), math::Scale(line, 1.0f / length), a_radians));
     }
 
+    // Where an elbow points round the line from the shoulder to the hand, in degrees from hanging straight under it: + out to the side
+    // (a_right is the body's right, a_side 0 left, 1 right), 180 straight up, - in towards the body. And how much that counts, 0 to 1, in
+    // a_weight: all of it for a hand ahead of the body (a_forward), none for one beside or behind it, nor for a line near upright, which
+    // has no under. False with no body given.
+    inline bool ElbowWay(int a_side, const Vec3& a_shoulder, const Vec3& a_elbow, const Vec3& a_hand, const Vec3& a_forward, const Vec3& a_right,
+        float& a_degrees, float& a_weight)
+    {
+        const Vec3 toHand = math::Sub(a_hand, a_shoulder);
+        const float length = math::Length(toHand);
+        if (!(length > 1e-3f) || !(math::Length(a_forward) > 1e-3f) || !(math::Length(a_right) > 1e-3f)) return false;
+        const Vec3 line = math::Scale(toHand, 1.0f / length);
+        const Vec3 down = math::Sub(Vec3{ 0, 0, -1 }, math::Scale(line, -line.z));
+        const float downLength = math::Length(down);
+        const Vec3 toElbow = math::Sub(a_elbow, a_shoulder);
+        const Vec3 off = math::Sub(toElbow, math::Scale(line, math::Dot(toElbow, line)));
+        if (downLength < 1e-3f || math::Length(off) < 1e-4f) return false;
+        const Vec3 under = math::Scale(down, 1.0f / downLength);
+        Vec3 out = math::Cross(line, under);
+        if (math::Dot(out, math::Scale(math::Normalized(a_right), a_side == 1 ? 1.0f : -1.0f)) < 0) out = math::Scale(out, -1);
+        a_degrees = math::Deg(std::atan2(math::Dot(off, out), math::Dot(off, under)));
+        a_weight = std::clamp(math::Dot(line, math::Normalized(a_forward)) / 0.5f, 0.0f, 1.0f) * std::clamp((downLength - 0.3f) / 0.4f, 0.0f, 1.0f);
+        return true;
+    }
+
+    // ElbowWay's degrees past fElbowInMostDegrees or fElbowOutMostDegrees, the shorter way round to the nearer, times its weight, squared
+    // and weighed (fElbowPastWeight). 0 within them.
+    inline float ElbowCost(int a_side, const Vec3& a_shoulder, const Vec3& a_elbow, const Vec3& a_hand, const Vec3& a_forward, const Vec3& a_right, const Settings& a_s)
+    {
+        float degrees = 0, weight = 0;
+        if (a_s.elbowPastWeight <= 0 || !ElbowWay(a_side, a_shoulder, a_elbow, a_hand, a_forward, a_right, degrees, weight)) return 0;
+        if (degrees >= -a_s.elbowInMostDegrees && degrees <= a_s.elbowOutMostDegrees) return 0;
+        const auto around = [](float a_from, float a_to) { return std::fabs(std::remainder(a_to - a_from, 360.0f)); };
+        const float past = std::min(around(degrees, a_s.elbowOutMostDegrees), around(degrees, -a_s.elbowInMostDegrees)) * weight;
+        return a_s.elbowPastWeight * past * past;
+    }
+
     // The turn, in radians from -pi to pi, that leaves the wrist least past what it can do, held near none and near a_last, last frame's.
-    inline float BestTurn(int a_side, const Vec3& a_shoulder, const Vec3& a_elbow, const Vec3& a_hand, const Mat3& a_handRot, float a_last, const Settings& a_s)
+    // a_forward and a_right, the body's, keep the elbow within fElbowInMostDegrees and fElbowOutMostDegrees (ElbowCost); none given, no such limit.
+    inline float BestTurn(int a_side, const Vec3& a_shoulder, const Vec3& a_elbow, const Vec3& a_hand, const Mat3& a_handRot, float a_last, const Settings& a_s,
+        const Vec3& a_forward = {}, const Vec3& a_right = {})
     {
         if (!(math::Length(math::Sub(a_hand, a_shoulder)) > 1e-3f)) return 0;
         float best = 0, bestCost = std::numeric_limits<float>::max();
         const auto consider = [&](float a_turn) {
             const float t = Wrapped(a_turn);
             const float deg = math::Deg(t), fromLast = math::Deg(Wrapped(t - a_last));
-            const float c = Cost(WristAt(a_side, a_shoulder, TurnedElbow(a_shoulder, a_elbow, a_hand, t), a_hand, a_handRot), a_s) +
+            const Vec3 turned = TurnedElbow(a_shoulder, a_elbow, a_hand, t);
+            const float c = Cost(WristAt(a_side, a_shoulder, turned, a_hand, a_handRot), a_s) + ElbowCost(a_side, a_shoulder, turned, a_hand, a_forward, a_right, a_s) +
                             a_s.stayWeight * (deg * deg + fromLast * fromLast);
             if (c < bestCost) { bestCost = c; best = t; }
         };
