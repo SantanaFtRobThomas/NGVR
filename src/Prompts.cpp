@@ -1197,7 +1197,9 @@ namespace ngvr::prompts
         };
 
         // The menus hints have been found in (the play logs and the harness's, 2026-11-20). Not LockpickingMenu: Minigames.cpp hooks its
-        // advance, and its hint bar takes no laser.
+        // advance, and its hint bar takes no laser. SleepWaitMenu, SitWaitMenu, TerminalMenuButtons and Workshop_CaravanMenu since
+        // 6 December: the play logs found hints in them too, and the sleep menu's A OK came up a frame at a time with the game's own
+        // glyph as the laser went on and off it, its box growing and shrinking round the two sizes (the user's play test of 6 December).
         struct AdvanceMenu
         {
             const char* name;
@@ -1210,6 +1212,8 @@ namespace ngvr::prompts
             { "ExamineConfirmMenu", RE::VTABLE::ExamineConfirmMenu[0] }, { "DialogueMenu", RE::VTABLE::DialogueMenu[0] },
             { "LevelUpMenu", RE::VTABLE::LevelUpMenu[0] }, { "RobotModMenu", RE::VTABLE::RobotModMenu[0] }, { "ContainerMenu", RE::VTABLE::ContainerMenu[0] },
             { "CookingMenu", RE::VTABLE::CookingMenu[0] }, { "LooksMenu", RE::VTABLE::LooksMenu[0] }, { "BarterMenu", RE::VTABLE::BarterMenu[0] },
+            { "SleepWaitMenu", RE::VTABLE::SleepWaitMenu[0] }, { "SitWaitMenu", RE::VTABLE::SitWaitMenu[0] },
+            { "TerminalMenuButtons", RE::VTABLE::TerminalMenuButtons[0] }, { "Workshop_CaravanMenu", RE::VTABLE::Workshop_CaravanMenu[0] },
         };
 
         template <std::size_t... I>
