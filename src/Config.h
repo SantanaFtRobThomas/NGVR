@@ -1009,6 +1009,8 @@ namespace ngvr
         float       twoHandAnimationTurn = 0.5f;   // [Hands] fTwoHandAnimationTurn: the share of the animation's turn the hand takes there
         float       twoHandSlide = 21.0f;          // [Hands] fTwoHandSlideMetres: that hold slides back along the barrel to the hand by up to this, in units
         float       twoHandSlideNearest = 7.0f;    // [Hands] fTwoHandSlideNearestMetres: never nearer the gun hand's grip than this, in units
+        bool        twoHandSlideFollows = false;  // [Hands] bTwoHandSlideFollows: that slide follows the hand while held; 0 = taken once, where the hand took the barrel
+        bool        twoHandMeleeHandStays = true; // [Hands] bTwoHandMeleeHandStays: two hands on something swung, the off hand kept where it took it
         float       twoHandWristBackMost = 180.0f; // [Hands] fTwoHandWristBackMostDegrees: the off hand there bent back no further from its forearm
         float       twoHandWristInMost = 180.0f;   // [Hands] fTwoHandWristInMostDegrees: nor in, towards the palm
         float       twoHandWristSideMost = 180.0f; // [Hands] fTwoHandWristSideMostDegrees: nor to either side (180 = no limit, each)

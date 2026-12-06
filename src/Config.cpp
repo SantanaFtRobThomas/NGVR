@@ -1055,6 +1055,8 @@ namespace ngvr
             s.twoHandAnimationTurn = std::clamp(r.getFloat("Hands", "fTwoHandAnimationTurn", s.twoHandAnimationTurn), 0.0f, 1.0f);
             s.twoHandSlide = std::clamp(r.getFloat("Hands", "fTwoHandSlideMetres", s.twoHandSlide / 70.0f), 0.0f, 2.0f) * 70.0f;
             s.twoHandSlideNearest = std::clamp(r.getFloat("Hands", "fTwoHandSlideNearestMetres", s.twoHandSlideNearest / 70.0f), 0.0f, 2.0f) * 70.0f;
+            s.twoHandSlideFollows = r.getBool("Hands", "bTwoHandSlideFollows", s.twoHandSlideFollows);
+            s.twoHandMeleeHandStays = r.getBool("Hands", "bTwoHandMeleeHandStays", s.twoHandMeleeHandStays);
             s.twoHandWristBackMost = std::clamp(r.getFloat("Hands", "fTwoHandWristBackMostDegrees", s.twoHandWristBackMost), 0.0f, 180.0f);
             s.twoHandWristInMost = std::clamp(r.getFloat("Hands", "fTwoHandWristInMostDegrees", s.twoHandWristInMost), 0.0f, 180.0f);
             s.twoHandWristSideMost = std::clamp(r.getFloat("Hands", "fTwoHandWristSideMostDegrees", s.twoHandWristSideMost), 0.0f, 180.0f);

@@ -208,6 +208,7 @@ namespace ngvr::hands
         std::atomic<bool> g_learnGunHidden{ false };     // and the gun hidden, so the gun's hand can take the magazine and place it
         TwoHand g_twoHand;                         // both hands on it, under g_gripMutex
         TwoHand g_twoMelee;                        // [Hands] bTwoHandMelee: both hands on something swung, under g_gripMutex
+        bool g_twoHandSlideTaken = false;          // [Hands] bTwoHandSlideFollows 0: the slide taken for this hold (the hands' thread)
         std::atomic<bool> g_laserHidden{ false };  // [Laser] bHideWeaponInMenus and the rest: the weapon's node culled while a laser shows
         Carry g_carry;                             // [Hands] bOffHandCarries: the other hand carrying it, under g_gripMutex
         std::atomic<bool> g_carried{ false };      // Carried
@@ -2992,6 +2993,8 @@ namespace ngvr::hands
         }
         Xform rightGun;
         bool haveRightGun = false;
+        Xform swungAt;   // something swung, as the gun hand draws it
+        bool haveSwungAt = false;
         Xform gunHeld, gunHandAt, weaponAt;   // left-handed: the gun's frame, the hand that holds it, and where the node goes
         bool haveGunHeld = false;
         // [Reload] bHandOnLever: the lever worked by the wrist, the gun hand is drawn this far from the grip toward where its controller
@@ -3015,6 +3018,7 @@ namespace ngvr::hands
             if (gunHand && gun) { gunAt = Compose(CarriedGun(HeldByTwo(gunAt, s_two, palm, TurnPivot(i, gunWrist)), offController, s_carry), s_bipodDelta); gunAt.t = m::Add(gunAt.t, pushOut); }
             if (gunHand && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickAbout(KickOf(s_kick * kickScale * restKick, s.recoilPitchDegrees, s.recoilBack), TurnPivot(i, gunWrist)));
             if (gunHand && gun) { rightGun = gunAt; haveRightGun = true; }
+            if (gunHand && !gun && held) { swungAt = gunAt; haveSwungAt = true; }   // [Hands] bTwoHandMeleeHandStays
             // [Hands] bOffHandCarries: the other hand carrying the gun, the gun hand's free, on its controller as the other hand is.
             const bool freeHand = gunHand && gun && s_carry.on;
             Xform handAt;
@@ -3056,16 +3060,31 @@ namespace ngvr::hands
             // Two hands on the gun: the other swings to where the game's animation holds it, as the hold swings in. The hold is the left hand's;
             // left-handed it's mirrored onto the right, and the fingers come from the controller.
             const float onGun = !gunHand && haveRightGun && s.twoHandAnimationGrip && s_hold.ok ? s_two.weight : 0.0f;
+            if (!gunHand && !s_two.on && s_two.weight <= 0) g_twoHandSlideTaken = false;   // let go: the next take slides afresh
             if (onGun > 0) {
                 Xform hold = Compose(rightGun, s.leftHanded ? MirrorHandOnGun(s_hold.inWeapon) : s_hold.inWeapon);
                 // [Hands] fTwoHandSlideMetres: the hold slid back along the barrel (the gun's y) to the palm's place along it, by up to that,
                 // never nearer the grip than fTwoHandSlideNearestMetres. The Remington's hold is 17 units beyond a palm held as the user held
                 // it, so the arm was drawn straight from the shoulder past the eyes (the user's play test of 4 December, F10 12:28; rmc0).
+                // [Hands] bTwoHandSlideFollows: 0 = slid once, to where the hand took the barrel, and kept there while both hands hold it;
+                // following the hand, it slid up and down the Remington's barrel (the user's play test of 6 December).
+                bool& s_slideTaken = g_twoHandSlideTaken;
+                static float s_slideHandY = 0;
                 if (s.twoHandSlide > 0) {
                     const m::Vec3 palmOn{ s.reloadPalm, 0, 0 };
                     const Xform toGun = Inverse(rightGun);
                     const float holdY = Apply(toGun, Apply(hold, palmOn)).y;
-                    const float handY = Apply(toGun, Apply(handAt, palmOn)).y;
+                    float handY = Apply(toGun, Apply(handAt, palmOn)).y;
+                    if (!s.twoHandSlideFollows) {
+                        if (!s_slideTaken) {
+                            s_slideTaken = true;
+                            s_slideHandY = handY;
+                            if (s.logGrip)
+                                REX::INFO("hands: two hands: the hand took the barrel {:.1f} units along it, the animation's hold at {:.1f}; kept there while held "
+                                          "([Hands] bTwoHandSlideFollows 0)", handY, holdY);
+                        }
+                        handY = s_slideHandY;
+                    }
                     const float y = std::clamp(handY, std::min(holdY, std::max(holdY - s.twoHandSlide, s.twoHandSlideNearest)), holdY);
                     if (y < holdY) {
                         hold.t = m::Add(hold.t, m::Sub(Apply(rightGun, m::Vec3{ 0, y, 0 }), Apply(rightGun, m::Vec3{ 0, holdY, 0 })));
@@ -3111,6 +3130,21 @@ namespace ngvr::hands
                         m::Length(m::Sub(kept.t, handAt.t)));
                 }
                 handAt = Blend(handAt, kept, onPlace);
+            }
+            // [Hands] bTwoHandMeleeHandStays: two hands on something swung, the off hand's palm kept on the point of its line it took, turned
+            // as its controller is. Left at the controller, it slid along the Shishkebab's handle as the hands came apart or together, the
+            // weapon pointed at it (the user's play test of 6 December).
+            const float onSwung = !gunHand && haveSwungAt && s.twoHandMeleeHandStays ? s_twoMelee.weight : 0.0f;
+            if (onSwung > 0) {
+                const m::Vec3 palmOn{ s.twoHandPalm, 0, 0 };
+                Xform kept = handAt;
+                kept.t = m::Add(handAt.t, m::Sub(Apply(swungAt, s_twoMelee.held), Apply(handAt, palmOn)));
+                if (static int s_every = 0; s.logGrip && onSwung >= 1.0f && s_every++ % 30 == 0) {
+                    const m::Vec3 on = Apply(Inverse(swungAt), Apply(kept, palmOn));
+                    REX::INFO("hands: two hands on what's swung: the off hand kept where it took it, at ({:.1f} {:.1f} {:.1f}) on its frame, {:.1f} units from its "
+                              "controller ([Hands] bTwoHandMeleeHandStays)", on.x, on.y, on.z, m::Length(m::Sub(kept.t, handAt.t)));
+                }
+                handAt = Blend(handAt, kept, onSwung);
             }
             // [Reload] bHandOnBolt: holding the bolt, the hand's carried with it, its palm kept where it was on the bolt as it took it, turned
             // as its controller is (the bolt turning up shouldn't roll the hand); let go, it's back on its controller. The hand that isn't the
