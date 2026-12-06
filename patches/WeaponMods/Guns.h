@@ -57,6 +57,14 @@ namespace ngvr_weaponmods
         { "Reload", "sPumpWeapons", "combinedarmsnv.esp|01c5e9", "SPAS-12 (cheat chest)" },
         { "Reload", "sPumpWeapons", "chinalakeandholorifle.esp|000f99", "China Lake" },
         { "Reload", "sPumpWeapons", "chinalakeandholorifle.esp|003d39", "Holorifle" },
+        // [Scope] sEyepieces: two WE2 rail-mount scopes (the PTRS-41's and the Simonov Anti-Tank's) whose model carries the gun's backup
+        // iron sights too, sight_B behind the scope and sight_F 55 units forward. The back of the model was the rear sight's, and its
+        // ring (0.4 in radius, 2.6 under the tube) took the picture: "scope doesn't line up with scope image" (the user's weapon tests of
+        // 29 November and 6 December, their F10 of 22:52 with the circle highlighted). The PK-AS's glass, Glass002:0, runs the tube's
+        // length, too long for a lens shape; its back is the eyepiece. The Holo Sight names no glass: its window frame's back, round its
+        // dot. Both on the P-Scope node, which sits at (0.10 4.00 4.10) on the Simonov (batch-2106 smk1, smh1).
+        { "Scope", "sEyepieces", "weaponsmith extended 2.esp|08aaa3:0.00/-1.41/5.00/0.9", "PK-AS (for Rail Mount) (x4)" },
+        { "Scope", "sEyepieces", "weaponsmith extended 2.esp|08aab4:0.00/3.48/4.85/0.9", "Holo Sight (for Rail Mount)" },
     };
 
     // Entries given only where the player's own list has the game's gun these are like (NGVRApi::PlayerListHas), so the patch follows
