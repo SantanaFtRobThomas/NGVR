@@ -3045,8 +3045,11 @@ namespace ngvr::hands
                     const m::Quat rel = m::QuatOf(m::Mul(m::Transpose(alone.r), gunAt.r));
                     const auto degreesOff = [&](const Xform& a_x) { const m::Quat q = m::QuatOf(m::Mul(m::Transpose(alone.r), a_x.r)); return m::Deg(2 * std::acos(std::clamp(std::fabs(q.w), 0.0f, 1.0f))); };
                     if (gun && s_two.weight > 0)
-                        REX::INFO("hands:   of that, two hands {:.1f} (held at {:.1f} {:.1f} {:.1f}, the palm at {}), the bipod {:.1f}, carried {}", degreesOff(HeldByTwo(alone, s_two, palm, TwoHandPivot(i, gunWrist))),
-                            s_two.held.x, s_two.held.y, s_two.held.z, [&] { const m::Vec3 p = m::Mul(m::Transpose(alone.r), m::Sub(palm, alone.t)); return std::format("{:.1f} {:.1f} {:.1f}", p.x, p.y, p.z); }(),
+                        REX::INFO("hands:   of that, two hands {:.1f} (held at {:.1f} {:.1f} {:.1f}, the palm at {}, turned about ({:.1f} {:.1f} {:.1f}), {}), the bipod {:.1f}, carried {}",
+                            degreesOff(HeldByTwo(alone, s_two, palm, TwoHandPivot(i, gunWrist))), s_two.held.x, s_two.held.y, s_two.held.z,
+                            [&] { const m::Vec3 p = m::Mul(m::Transpose(alone.r), m::Sub(palm, alone.t)); return std::format("{:.1f} {:.1f} {:.1f}", p.x, p.y, p.z); }(),
+                            TwoHandPivot(i, gunWrist).x, TwoHandPivot(i, gunWrist).y, TwoHandPivot(i, gunWrist).z,
+                            s.twoHandTurnsAtGrip ? "the grip's point ([Hands] bTwoHandTurnsAtGrip)" : s.turnsAtWrist ? "the wrist" : "the gun's origin",
                             degreesOff(Compose(alone, s_bipodDelta)), s_carry.on);
                     REX::INFO("hands: the {} hand's wrist {:.1f} units from where its controller has it; the {} turned {:.1f} degrees off its controller, "
                               "about its wrist {}; the animation's hold {:.1f} units from the hand{}", i == 1 ? "right" : "left", m::Length(m::Sub(handAt.t, onController)),

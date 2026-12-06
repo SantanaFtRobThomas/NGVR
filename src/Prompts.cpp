@@ -896,7 +896,22 @@ namespace ngvr::prompts
         // frame late, and a sprite hidden then wasn't captured again: the sleep menu's A OK filled a frame before its box showed, and its
         // box stayed a frame round the emptied glyph (bed10, frames 31 and 22; the user's play test of 6 December, "still a flicker when
         // moving the laser onto an option"). A box whose hint moves while it shows is drawn again there.
-        void HoverBox(Scaleform::GFx::Movie* a_movie, GV& a_root, GV* a_layer, GV& a_hint, MenuHints& a_menu, const std::string& a_key, const Settings& a_s,
+        // BoxLayer's sprite fetched the first time a pass needs it: a menu nothing's under the pointer in gets none after its advance, the
+        // HUD none at all.
+        struct LazyLayer
+        {
+            Scaleform::GFx::Movie* movie;
+            GV&                    root;
+            GV                     layer{};
+            int                    state = 0;   // 0 not looked for yet, 1 there, -1 none
+            GV* Get()
+            {
+                if (state == 0) state = BoxLayer(movie, root, layer) ? 1 : -1;
+                return state == 1 ? &layer : nullptr;
+            }
+        };
+
+        void HoverBox(Scaleform::GFx::Movie* a_movie, GV& a_root, LazyLayer& a_layers, GV& a_hint, MenuHints& a_menu, const std::string& a_key, const Settings& a_s,
             const std::string& a_menuName)
         {
             GV over;
@@ -908,7 +923,9 @@ namespace ngvr::prompts
             const bool on = a_s.promptsHoverBox && overNow;
             const bool was = a_menu.boxed.contains(a_key);
             const bool ahead = a_s.promptsHoverBox && !g_afterAdvance && a_menuName != "HUDMenu";   // the HUD's hints are never under the pointer
-            if (!a_layer || (!on && !was && !ahead)) return;
+            if (!on && !was && !ahead) return;
+            GV* a_layer = a_layers.Get();
+            if (!a_layer) return;
             const std::string boxName = "box " + a_key;
             const GV nameValue(boxName.c_str());
             GV box;
@@ -966,8 +983,7 @@ namespace ngvr::prompts
         void FixMenu(Scaleform::GFx::Movie* a_movie, GV& a_root, MenuHints& a_menu, const Settings& a_s, const std::string& a_menuName)
         {
             std::set<std::string> seen;   // the hints HoverBox looked at this pass
-            GV layer;
-            const bool boxes = (a_s.promptsHoverBox || !a_menu.boxed.empty()) && BoxLayer(a_movie, a_root, layer);
+            LazyLayer layers{ a_movie, a_root };
             for (const auto& chain : a_menu.places) {
                 GV place;
                 if (!Resolve(a_root, chain, place)) continue;
@@ -984,7 +1000,7 @@ namespace ngvr::prompts
                     const std::string name = where + NameOf(hint);
                     if (HideHint(hint, a_menuName, a_menuName + '.' + name, a_s)) continue;
                     seen.insert(name);
-                    HoverBox(a_movie, a_root, boxes ? &layer : nullptr, hint, a_menu, name, a_s, a_menuName);
+                    HoverBox(a_movie, a_root, layers, hint, a_menu, name, a_s, a_menuName);
                     if (IsBetterButton(hint))
                         for (const char* h : kBetterKeys) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
                     else
@@ -997,7 +1013,8 @@ namespace ngvr::prompts
                 const std::string boxName = "box " + *it;
                 const GV nameValue(boxName.c_str());
                 GV box;
-                if (boxes && layer.Invoke("getChildByName", &box, &nameValue, 1) && box.IsDisplayObject()) {
+                GV* layer = layers.Get();
+                if (layer && layer->Invoke("getChildByName", &box, &nameValue, 1) && box.IsDisplayObject()) {
                     box.SetMember("visible", GV(false));
                     ++g_writes;
                 }

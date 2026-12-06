@@ -1006,7 +1006,7 @@ namespace ngvr
         float       twoHandMeleeLeast = 5;        // [Hands] fTwoHandMeleeLeastUnits: the off hand takes hold no nearer the main hand than this
         hands::TwoHandSettings twoHandSettings;   // the distances in units, from the INI's metres
         float       twoHandPalm = 6;              // the palm, ahead of the hand bone, in units
-        bool        turnsAtWrist = true;          // [Hands] bTurnsAtWrist: a drawn gun's animation hand put on its controller, and two hands and a kick turn it about that wrist
+        bool        turnsAtWrist = true;          // [Hands] bTurnsAtWrist: a drawn gun's animation hand put on its controller, and a kick and two hands on a melee weapon turn it about that wrist
         bool        wristMoveAlongBarrel = true;  // [Hands] bWristMoveAlongBarrel: that move only along the gun's barrel
         bool        twoHandTurnsAtGrip = true;    // [Hands] bTwoHandTurnsAtGrip: two hands turn a gun about where the fGrip keys put it on the controller
         bool        twoHandAnimationGrip = false; // two hands on a gun: the left hand sits where the game's animation holds the gun, with its fingers

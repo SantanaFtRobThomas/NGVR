@@ -594,7 +594,8 @@ namespace ngvr::hands
 
     // The gun as two hands hold it: turned so the place the other hand took points at its palm, about a_pivot on the gun (in its axes;
     // its origin when left out). [Hands] bTurnsAtWrist passes the gun hand's wrist, so that hand stays where its controller has it and
-    // only the wrist bends; about the weapon node's origin, the hand swung round a point 7 to 9 units in front of the wrist.
+    // only the wrist bends; about the weapon node's origin, the hand swung round a point 7 to 9 units in front of the wrist. For a gun,
+    // [Hands] bTwoHandTurnsAtGrip passes the controller's gun point instead (Hands.cpp TwoHandPivot), as before 3 December.
     inline Xform HeldByTwo(const Xform& a_gun, const TwoHand& a_two, const Vec3& a_palm, const Vec3& a_pivot = {})
     {
         if (a_two.weight <= 0) return a_gun;
