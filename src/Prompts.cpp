@@ -200,6 +200,8 @@ namespace ngvr::prompts
             Clock::time_point           opened{};   // its first walk: [Prompts] fNewMenuSeconds counts from it
             std::map<std::string, int>  watched;    // [Prompts] sWatchBars: each watched bar's children as last seen, -1 for none
             std::set<std::string>       boxed;      // [Prompts] bHoverBox: the hints with a box drawn round them, by the same names
+            std::set<std::string>       over;       // [Prompts] bLog: the hints the game had bMouseOver on at the last look, box or none
+            double                      boxAt[4]{};   // the boxed hint's bounds on the menu's stage as last drawn
         };
 
         // A menu this small is walked every frame, so a bar that fills in after its menu opens is caught at once; a bigger one as it
@@ -837,41 +839,102 @@ namespace ngvr::prompts
             }
         }
 
+        // a_colour as it shows on a_obj: each of its clips' colour transforms on the way up, not the root's, which BoxLayer's sprite has
+        // too. The sleep menu's text is white, made green above it (bed8: the box white on the layer).
+        double TintedColour(GV& a_obj, double a_colour)
+        {
+            const auto packed = static_cast<std::uint32_t>(a_colour);
+            double rgb[3]{ static_cast<double>((packed >> 16) & 0xFF), static_cast<double>((packed >> 8) & 0xFF), static_cast<double>(packed & 0xFF) };
+            GV at = a_obj;
+            for (int depth = 0; depth < 32 && at.IsDisplayObject(); ++depth) {
+                GV up, upper, t, ct;
+                if (!at.GetMember("parent", &up) || !up.IsDisplayObject() || !up.GetMember("parent", &upper) || !upper.IsDisplayObject()) break;   // at is the root
+                if (at.GetMember("transform", &t) && t.IsObject() && t.GetMember("colorTransform", &ct) && ct.IsObject()) {
+                    const char* names[6]{ "redMultiplier", "greenMultiplier", "blueMultiplier", "redOffset", "greenOffset", "blueOffset" };
+                    double v[6]{ 1, 1, 1, 0, 0, 0 };
+                    for (int i = 0; i < 6; ++i) {
+                        GV n;
+                        if (ct.GetMember(names[i], &n) && n.IsNumber()) v[i] = n.GetNumber();
+                    }
+                    for (int i = 0; i < 3; ++i) rgb[i] = std::clamp(rgb[i] * v[i] + v[i + 3], 0.0, 255.0);
+                }
+                at = up;
+            }
+            return static_cast<double>((static_cast<std::uint32_t>(rgb[0]) << 16) | (static_cast<std::uint32_t>(rgb[1]) << 8) | static_cast<std::uint32_t>(rgb[2]));
+        }
+
+        // The box's layer: a sprite of its own on top of the menu's root, which the mouse passes through. Drawn on the hint's own graphics,
+        // the box took the hover off a pointer resting on the hint's edge the frame after it went on, and the game redrew the hint each
+        // time (the sleep menu's A OK: bed5 78 hover changes a second there with the box, bed7 2 without it; the user's play test of 6
+        // December, "the transition between the menu option and the box-highlighted menu option").
+        bool BoxLayer(Scaleform::GFx::Movie* a_movie, GV& a_root, GV& a_layer)
+        {
+            const GV name("ngvrHoverBox");
+            if (a_root.Invoke("getChildByName", &a_layer, &name, 1) && a_layer.IsDisplayObject()) {
+                GV count;
+                if (a_root.GetMember("numChildren", &count) && count.IsNumber()) {
+                    const GV args[2]{ a_layer, GV(count.GetNumber() - 1) };
+                    a_root.Invoke("setChildIndex", nullptr, args, 2);   // over whatever the menu added since
+                }
+                return true;
+            }
+            if (!a_movie) return false;
+            a_movie->CreateObject(&a_layer, "flash.display.Sprite");
+            if (!a_layer.IsDisplayObject()) return false;
+            a_layer.SetMember("name", name);
+            a_layer.SetMember("mouseEnabled", GV(false));
+            a_layer.SetMember("mouseChildren", GV(false));
+            return a_root.Invoke("addChild", nullptr, &a_layer, 1);
+        }
+
         // [Prompts] bHoverBox: a hint the pointer is over (the game's own bMouseOver, which the laser's pointer sets as a mouse's would)
-        // has a box drawn round it in its text's colour, fHoverBoxWidth pixels of the menu's stage wide, on the hint's own graphics (the
-        // game draws its hit area on a child, _hitArea). The game shows the hover only by its glyph font, the inverted one when not over,
-        // and NGVR's glyphs and words replace that (the user's play test of 2026-11-22, item 5: "there's no indication I've moused over
-        // "done". Perhaps an invert or rectangle around? Do this in general for menus."). Drawn as the hover starts, cleared as it ends.
-        void HoverBox(GV& a_hint, MenuHints& a_menu, const std::string& a_key, const Settings& a_s, const std::string& a_menuName)
+        // has a box drawn round it in its text's colour, fHoverBoxWidth pixels of the menu's stage wide, on BoxLayer's sprite over the
+        // hint's place. The game shows the hover only by its glyph font, the inverted one when not over, and NGVR's glyphs and words
+        // replace that (the user's play test of 2026-11-22, item 5: "there's no indication I've moused over "done". Perhaps an invert or
+        // rectangle around? Do this in general for menus."). Drawn as the hover starts, moved with the hint, cleared as it ends.
+        void HoverBox(Scaleform::GFx::Movie* a_movie, GV& a_root, GV& a_hint, MenuHints& a_menu, const std::string& a_key, const Settings& a_s,
+            const std::string& a_menuName)
         {
             GV over;
-            const bool on = a_s.promptsHoverBox && a_hint.GetMember("bMouseOver", &over) && over.IsBoolean() && over.GetBoolean();
-            if (on == a_menu.boxed.contains(a_key)) return;
-            GV g;
-            if (!a_hint.GetMember("graphics", &g) || !g.IsObject()) return;
+            const bool overNow = a_hint.GetMember("bMouseOver", &over) && over.IsBoolean() && over.GetBoolean();
+            if (a_s.logPrompts && overNow != a_menu.over.contains(a_key)) {   // whether the hover itself comes and goes, with the box or without
+                if (overNow) a_menu.over.insert(a_key); else a_menu.over.erase(a_key);
+                REX::INFO("prompts: {}.{} the game's bMouseOver {}", a_menuName, a_key, overNow ? "on" : "off");
+            }
+            const bool on = a_s.promptsHoverBox && overNow;
+            const bool was = a_menu.boxed.contains(a_key);
+            if (!on && !was) return;
+            double b[4]{};
+            if (on && (!Bounds(a_hint, a_root, b) || b[2] <= 0 || b[3] <= 0)) return;
+            if (on && was && std::fabs(b[0] - a_menu.boxAt[0]) < 0.5 && std::fabs(b[1] - a_menu.boxAt[1]) < 0.5 && std::fabs(b[2] - a_menu.boxAt[2]) < 0.5 &&
+                std::fabs(b[3] - a_menu.boxAt[3]) < 0.5)
+                return;
+            GV layer, g;
+            if (!BoxLayer(a_movie, a_root, layer) || !layer.GetMember("graphics", &g) || !g.IsObject()) return;
             g.Invoke("clear", nullptr, nullptr, 0);
             if (!on) {
                 a_menu.boxed.erase(a_key);
                 if (a_s.logPrompts) REX::INFO("prompts: {}.{} no longer under the pointer: its box gone ([Prompts] bHoverBox)", a_menuName, a_key);
                 return;
             }
-            double b[4]{};
-            if (!Bounds(a_hint, a_hint, b) || b[2] <= 0 || b[3] <= 0) return;
+            a_menu.boxed.clear();   // one box a menu: the layer's drawing is the last hint's
             double colour = 0xFFFFFF;
             GV tf, c;
             if (a_hint.GetMember("textField_tf", &tf) && tf.IsDisplayObject() && tf.GetMember("textColor", &c) && c.IsNumber()) colour = c.GetNumber();
+            colour = TintedColour(tf.IsDisplayObject() ? tf : a_hint, colour);
             const double w = a_s.promptsHoverBoxWidth, pad = w + 1.0;
             const GV style[3]{ GV(w), GV(colour), GV(1.0) };
             const GV rect[4]{ GV(b[0] - pad), GV(b[1] - pad), GV(b[2] + 2 * pad), GV(b[3] + 2 * pad) };
             const bool drawn = g.Invoke("lineStyle", nullptr, style, 3) && g.Invoke("drawRect", nullptr, rect, 4);
             a_menu.boxed.insert(a_key);
+            for (int i = 0; i < 4; ++i) a_menu.boxAt[i] = b[i];
             ++g_writes;
-            if (a_s.logPrompts || !drawn)
-                REX::INFO("prompts: {}.{} under the pointer: a box {} round ({:.0f} {:.0f} {:.0f} {:.0f}) in {:#08x} ([Prompts] bHoverBox)", a_menuName, a_key,
-                    drawn ? "drawn" : "NOT drawn", b[0], b[1], b[2], b[3], static_cast<std::uint32_t>(colour));
+            if ((a_s.logPrompts && !was) || !drawn)
+                REX::INFO("prompts: {}.{} under the pointer: a box {} round ({:.0f} {:.0f} {:.0f} {:.0f}) of the menu's stage in {:#08x} ([Prompts] bHoverBox)", a_menuName,
+                    a_key, drawn ? "drawn" : "NOT drawn", b[0], b[1], b[2], b[3], static_cast<std::uint32_t>(colour));
         }
 
-        void FixMenu(GV& a_root, MenuHints& a_menu, const Settings& a_s, const std::string& a_menuName)
+        void FixMenu(Scaleform::GFx::Movie* a_movie, GV& a_root, MenuHints& a_menu, const Settings& a_s, const std::string& a_menuName)
         {
             for (const auto& chain : a_menu.places) {
                 GV place;
@@ -888,7 +951,7 @@ namespace ngvr::prompts
                     if (!ChildAt(place, i, hint) || !IsHint(hint)) continue;
                     const std::string name = where + NameOf(hint);
                     if (HideHint(hint, a_menuName, a_menuName + '.' + name, a_s)) continue;
-                    HoverBox(hint, a_menu, name, a_s, a_menuName);
+                    HoverBox(a_movie, a_root, hint, a_menu, name, a_s, a_menuName);
                     if (IsBetterButton(hint))
                         for (const char* h : kBetterKeys) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
                     else
@@ -1010,7 +1073,7 @@ namespace ngvr::prompts
                     hints.nextWalk = start + (young ? std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(s.promptsNewMenuWalkEvery))
                                                     : Clock::duration(kWalkEvery));
                 }
-                FixMenu(root, hints, s, name);
+                FixMenu(movie, root, hints, s, name);
                 if (name == "HUDMenu") {
                     FixTutorial(root, s);
                     FixCritLabel(root, s);
@@ -1154,7 +1217,7 @@ namespace ngvr::prompts
             if (!root.IsObject() && (!movie->GetVariable(&root, "root") || !root.IsObject())) return;
             g_afterAdvance = true;
             const auto writes = g_writes;
-            FixMenu(root, at->second, s, at->first);
+            FixMenu(movie, root, at->second, s, at->first);
             if (at->first == "LooksMenu") FixLooks(root, s);
             if (at->first == "PromptMenu") FixPromptMessage(root, s);
             if (hud) {
