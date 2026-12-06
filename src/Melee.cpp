@@ -877,17 +877,21 @@ namespace ngvr::melee
                 // [Melee] bStabByHilt: or the hilt's move. On a long blade a little turn of the wrist moves the tip across its way: the Super Mutant
                 // Shishkebab is 137 units long, and its tip went down and back at 1.7 to 1.8 m/s on each thrust, three blows and no stab (the
                 // user's play test of 4 December, 12:34:52 to 12:34:56).
+                // [Melee] fStabHiltLeastMetresPerSecond: a hilt that hardly moves has no way to judge: the Chinese Greatsword's moved 29
+                // degrees off its blade at 0.11 m/s while its tip swung across at 1.8 (the user's play test of 6 December, 15:18:55).
+                const float hiltSpeed = dt > 1e-5f ? m::Length(m::Sub(now_[i].a, carried.a)) / dt / 70.0f : 0;
+                const bool hiltMoves = hiltSpeed >= s.stabHiltLeastSpeed;
                 const bool thrust = stab::IsThrust(carried.b, now_[i].a, now_[i].b, s.stabConeDegrees) ||
-                                    (s.stabByHilt && stab::IsThrust(carried.a, now_[i].a, now_[i].b, s.stabConeDegrees, true));
+                                    (s.stabByHilt && hiltMoves && stab::IsThrust(carried.a, now_[i].a, now_[i].b, s.stabConeDegrees, true));
                 const bool listed = s.stab && i == 1 && line.any && StabWeaponOut(me);
                 const bool stabbing = listed && thrust;
                 // [Melee] bLogThrusts: each gate of the stab, as this hit met it.
                 if (logThrusts) {
                     const float tipDegrees = stab::ThrustDegrees(carried.b, now_[i].a, now_[i].b);
                     const float hiltDegrees = stab::ThrustDegrees(carried.a, now_[i].a, now_[i].b, true);
-                    const float hiltSpeed = dt > 1e-5f ? m::Length(m::Sub(now_[i].a, carried.a)) / dt / 70.0f : 0;
                     std::string why;
-                    if (!thrust) why += std::format(", the tip's move {}past fStabConeDegrees", s.stabByHilt ? "and the hilt's " : "");
+                    if (!thrust) why += std::format(", the tip's move {}past fStabConeDegrees{}", s.stabByHilt ? "and the hilt's " : "",
+                        s.stabByHilt && !hiltMoves ? std::format(" (the hilt's under fStabHiltLeastMetresPerSecond {:.2f})", s.stabHiltLeastSpeed) : "");
                     if (!listed) why += ", the weapon not on sStabWeapons";
                     REX::INFO("melee: thrust check: {} on {:X}, ray {}: {}. The tip moved {:.0f} degrees off the blade's way at {:.2f} m/s, the hilt {:.0f} at {:.2f} m/s "
                               "(fStabConeDegrees {:.0f}, bStabByHilt {}); the blade {:.0f} units{}",
