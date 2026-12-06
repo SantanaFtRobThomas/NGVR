@@ -323,6 +323,7 @@ namespace ngvr
         float       weaponLineMost = 50;          // [Physics] fWeaponLineMostUnits: something swung is measured only with the animation's hold this near the hand; 0 = anywhere
         float       weaponLineStillSeconds = 0.15f;   // [Physics] fWeaponLineStillSeconds: and only once that hold has stayed within half a unit this long; 0 = moving or not
         float       weaponLineMove = 3;           // [Physics] fWeaponLineMoveUnits: measured again once that hold settles this far from the measured one; 0 = never
+        bool        weaponLineFromMeshes = true;  // [Physics] bWeaponLineFromMeshes: something swung's far end where its drawn meshes reach, effect-shader meshes left out
         bool        physicsWeaponShape = false;   // the weapon's own shape: a hull round each of its parts, not one capsule
         int         physicsWeaponShapeMost = 12;  // parts at most, the longest first
         float       physicsWeaponShapeLeast = 3;  // units: a part shorter than this every way has none

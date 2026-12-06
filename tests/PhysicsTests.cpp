@@ -73,6 +73,11 @@ int main()
         // A bat's bound: centre 20 along, radius 22, so 42 from the grip.
         CHECK(Near(TipOfBound({ 0, 20, 0 }, 22), m::Vec3{ 0, 42, 0 }));
         CHECK(Near(TipOfBound({ 0, 0, 0 }, 5), m::Vec3{ 0, 5, 0 }));
+        // [Physics] bWeaponLineFromMeshes: a blade's points reach 70 along the line though its bound reaches 144; none ahead, 0.
+        const std::vector<std::vector<m::Vec3>> blade{ { { 0, -5, 0 }, { 1, 40, 2 } }, { { 0, 70, -3 }, { 2, 20, 0 } } };
+        CHECK(Near(FarthestAlong(blade, { 0, 0, 0 }, { 0, 144, 0 }), 70));
+        CHECK(Near(FarthestAlong({ { { 0, -5, 0 } } }, { 0, 0, 0 }, { 0, 144, 0 }), 0));
+        CHECK(Near(FarthestAlong(blade, { 0, 0, 0 }, { 0, 0, 0 }), 0));
     }
     {
         // A rifle's parts: a barrel 30 long, a stock 20, a round 2, a triangle (too few points) and a receiver 12.

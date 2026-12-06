@@ -396,6 +396,7 @@ namespace ngvr
             s.weaponLineMost = std::max(r.getFloat("Physics", "fWeaponLineMostUnits", s.weaponLineMost), 0.0f);
             s.weaponLineStillSeconds = std::clamp(r.getFloat("Physics", "fWeaponLineStillSeconds", s.weaponLineStillSeconds), 0.0f, 10.0f);
             s.weaponLineMove = std::max(r.getFloat("Physics", "fWeaponLineMoveUnits", s.weaponLineMove), 0.0f);
+            s.weaponLineFromMeshes = r.getBool("Physics", "bWeaponLineFromMeshes", s.weaponLineFromMeshes);
             s.physicsWeaponShape = r.getBool("Physics", "bWeaponShape", s.physicsWeaponShape);
             s.physicsWeaponShapeMost = std::clamp(r.getInt("Physics", "iWeaponShapeMostParts", s.physicsWeaponShapeMost), 1, 32);
             s.physicsWeaponShapeLeast = std::clamp(r.getFloat("Physics", "fWeaponShapeLeastUnits", s.physicsWeaponShapeLeast), 0.0f, 100.0f);

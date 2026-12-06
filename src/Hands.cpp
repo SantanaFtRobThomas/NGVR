@@ -3632,6 +3632,8 @@ namespace ngvr::hands
 
         // [Physics] bWeaponShape: every point of each mesh under a_root, on the frame a_onFrame carries a_weaponNode's into, as the line's
         // are. From the vertices the game keeps on the CPU (ShapeLogic.h), as Reload measures a magazine; a skinned or culled mesh has none.
+        // A mesh drawn by an effect shader (a flame, a glow) isn't solid: left out, its name kept for the log ([Physics] bWeaponLineFromMeshes).
+        static std::vector<std::string> s_effectParts;
         const auto partsOf = [](auto&& a_self, RE::NiAVObject* a_root, RE::NiAVObject* a_weaponNode, const Xform& a_onFrame, std::vector<std::vector<m::Vec3>>& a_out,
                                  int a_depth) -> void {
             if (!a_root || a_depth > 16 || a_root->GetAppCulled()) return;
@@ -3640,6 +3642,10 @@ namespace ngvr::hands
                 return;
             }
             auto* const shape = a_root->IsTriShape();
+            if (shape && GetSettings().weaponLineFromMeshes && netimmerse_cast<RE::BSEffectShaderProperty*>(shape->properties[1].get())) {
+                s_effectParts.emplace_back(shape->name.c_str());
+                return;
+            }
             auto* const rd = shape && !shape->skinInstance ? static_cast<RE::BSGraphics::TriShape*>(shape->rendererData) : nullptr;
             auto* const vb = rd ? rd->vertexBuffer : nullptr;
             if (!vb || !vb->data || vb->invalidCpuData) return;
@@ -3722,7 +3728,32 @@ namespace ngvr::hands
                 line.b = Apply(nodeOnFrame, physics::TipOfBound(centre, bound.fRadius));
                 if (bound.fRadius < 1) { s_lineIn = 5; line.any = false; }
                 if (line.any) { s_lineMeasured = true; s_lineHold = hold.t; }
-                if (s.physicsWeaponShape && line.any) partsOf(partsOf, held, weaponNode, nodeOnFrame, *parts, 0);
+                s_effectParts.clear();
+                if ((s.physicsWeaponShape || s.weaponLineFromMeshes) && line.any) partsOf(partsOf, held, weaponNode, nodeOnFrame, *parts, 0);
+                // [Physics] bWeaponLineFromMeshes: the far end where its drawn meshes reach along the line, not where its bound does. The
+                // Shishkebab's bound reached 144 units from the hand, twice its blade, so walls stopped it far off (the user's play test of
+                // 6 December).
+                if (s.weaponLineFromMeshes && line.any) {
+                    const float boundLength = m::Length(m::Sub(line.b, line.a));
+                    const float reach = physics::FarthestAlong(*parts, line.a, line.b);
+                    std::string effects;
+                    for (const auto& name : s_effectParts) effects += std::format("{}'{}'", effects.empty() ? "" : ", ", name);
+                    const m::Vec3 farthest = physics::FarthestFrom(*parts, line.a);
+                    const m::Vec3 boundWay = m::Sub(line.b, line.a), farWay = m::Sub(farthest, line.a);
+                    const float offLine = m::Length(farWay) > 1e-3f && boundLength > 1e-3f
+                        ? m::Deg(std::acos(std::clamp(m::Dot(boundWay, farWay) / (boundLength * m::Length(farWay)), -1.0f, 1.0f))) : 0.0f;
+                    // Under a third of the bound, the meshes may not all be readable yet (the Shishkebab's read 1, then 3, half a second
+                    // apart): the bound's kept.
+                    const bool partial = reach < boundLength * 0.3f;
+                    if (reach > 1 && reach < boundLength && !partial) line.b = m::Add(line.a, m::Scale(m::Sub(line.b, line.a), reach / boundLength));
+
+                    REX::INFO("hands: what's in the hand reaches {:.1f} units along its line by its {} meshes, its bound {:.1f}{}; its farthest point ({:.1f} {:.1f} {:.1f}), "
+                              "{:.1f} from the hand's place on it, {:.0f} degrees off the line ([Physics] bWeaponLineFromMeshes)", reach,
+                        parts->size(), boundLength, (effects.empty() ? std::string{} : std::format("; left out, drawn by an effect shader: {}", effects)) +
+                            (partial ? "; under a third of its bound, so the bound's kept" : ""),
+                        farthest.x, farthest.y, farthest.z, m::Length(farWay), offLine);
+                }
+                if (!s.physicsWeaponShape) parts->clear();
             }
             if (line.any) {
                 if (!parts->empty()) line.parts = parts;

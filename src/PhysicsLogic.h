@@ -65,6 +65,30 @@ namespace ngvr::physics
         return away > 1e-5f ? math::Scale(a_centre, (away + a_radius) / away) : math::Vec3{ 0, a_radius, 0 };
     }
 
+    // [Physics] bWeaponLineFromMeshes: how far the points reach along the line from a_a towards a_b, past a_a; 0 with none ahead of it.
+    inline float FarthestAlong(const std::vector<std::vector<math::Vec3>>& a_parts, const math::Vec3& a_a, const math::Vec3& a_b)
+    {
+        const math::Vec3 ab = math::Sub(a_b, a_a);
+        const float length = math::Length(ab);
+        if (length < 1e-5f) return 0;
+        const math::Vec3 way = math::Scale(ab, 1.0f / length);
+        float most = 0;
+        for (const auto& part : a_parts)
+            for (const auto& p : part) most = std::max(most, math::Dot(math::Sub(p, a_a), way));
+        return most;
+    }
+
+    // The point of a_parts farthest from a_a (a_a itself with none): a blade's tip from where it's held.
+    inline math::Vec3 FarthestFrom(const std::vector<std::vector<math::Vec3>>& a_parts, const math::Vec3& a_a)
+    {
+        math::Vec3 best = a_a;
+        float most = 0;
+        for (const auto& part : a_parts)
+            for (const auto& p : part)
+                if (const float d = math::Length(math::Sub(p, a_a)); d > most) { most = d; best = p; }
+        return best;
+    }
+
     // A collision-layer row: a bit for each layer in the list.
     inline std::uint64_t LayerMask(const std::vector<int>& a_layers)
     {
