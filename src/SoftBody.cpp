@@ -887,11 +887,12 @@ namespace ngvr::softbody
                         r.end = std::max(r.end, a_now + s.touchSeconds);
                         return true;
                     }
-                    if (r.touch) {   // a blow on a body held by a touch: the blow's softness and recovery from now
+                    if (r.touch) {   // a blow on a body held by a touch: the blow's softness, recovery and damping from now
                         r.touch = false;
                         r.softness = RE::PowerArmor::ActorInPowerArmor(*actor) ? s.softBodyPowerArmorSoftness : s.softBodySoftness;
                         r.recover = s.softBodyRecoverSeconds;
                         r.most = std::max(s.softBodyMostStiffness, r.softness);
+                        r.damping = s.softBodyDamping;
                     }
                     r.start = a_now;
                     r.end = std::max(r.end, a_now + s.softBodySeconds);
@@ -934,9 +935,10 @@ namespace ngvr::softbody
             r.catchUp = s.softBodyCatchUp;
             r.damping = s.softBodyDamping;
             r.blow = a_blow;
-            if (a_touch) {
+            if (a_touch) {   // a touch as before fSoftBodyDamping: it's a blow's swing back that was the rubber
                 r.touch = true;
                 r.pushed = true;
+                r.damping = 0;
                 r.softness = r.most = std::clamp(s.touchStiffness, 0.01f, 1.0f);
                 r.end = a_now + s.touchSeconds;
             }
