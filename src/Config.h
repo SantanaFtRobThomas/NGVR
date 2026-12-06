@@ -307,6 +307,7 @@ namespace ngvr
         bool        looksNextOnLeftGrip = true;    // [Looks] bNextOnLeftGrip: LooksMenu's next preset (the pad's RT) on the left grip (RouteLogic.h Why::LooksNext)
         bool        looksGripsMenus = true;        // [Looks] bGripsAreTheMenus: those grips' presses start none of NGVR's own uses (input::PlayButtons)
         float       looksAheadUnits = 48.0f;      // [Looks] fAheadUnits: that far ahead
+        float       looksSettleSeconds = 0.3f;    // [Looks] fSettleSeconds: the view follows the player into the menu's place till still this long
         std::string pickHand = "right";          // what you activate is what this hand points at: right, left, or head for the game's own
         bool        viewRecoil = false;          // the game's kick to the view; off, the kick is the gun's alone
         bool        viewRecoilEquipped = false;  // with viewRecoil off: zeroed in the equipped gun's own copy, mods and all, not in every form at load

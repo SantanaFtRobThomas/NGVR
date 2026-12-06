@@ -611,6 +611,36 @@ namespace ngvr
         HeldPlace         g_looks;
         std::atomic<bool> g_looksOn{ false };
         bool              g_looksForced = false;   // the menu found the camera in first person: put back to it as it closes
+        // [Looks] fSettleSeconds: the player's place and heading g_looks was last placed from, when they last moved, and how often the
+        // view has followed them since the menu came up.
+        RE::NiPoint3      g_looksFrom;
+        float             g_looksFromHeading = 0;
+        std::chrono::steady_clock::time_point g_looksMovedAt{};
+        int               g_looksFollowed = 0;
+        bool              g_looksSettleSaid = false;
+
+        // The view in front of the player facing them. Seated ([Camera] bSeatMovesView), at the seat's feet, the body's head less its height
+        // over the feet as the seat began, which put your eyes at the seated head: at the player's, the view was at a standing head over the
+        // seated one in Doc Crocker's chair (the user's play test of 6 December). The seat's own view may not be there yet in
+        // bFadeIntoSitting's black.
+        void PlaceLooks(RE::PlayerCharacter* a_player)
+        {
+            const auto& at = a_player->data.location;
+            const float h = a_player->data.angle.z;   // the game's forward is (sin, cos) of the heading
+            RE::NiPoint3 head;
+            const float feet = !g_seatOn ? at.z : BodyHeadAt(a_player, head) ? head.z - g_seatView.standHeight : g_seat.z;
+            const float ahead = GetSettings().looksAheadUnits;
+            g_looks = { at.x + std::sin(h) * ahead, at.y + std::cos(h) * ahead, feet, math::WrapPi(h + math::kPi) };
+            g_looksFrom = at;
+            g_looksFromHeading = h;
+        }
+
+        // [Looks] fSettleSeconds, with [Camera] bFadeIntoSitting: the looks view has had the player still that long.
+        bool LooksSettled()
+        {
+            const float settle = GetSettings().looksSettleSeconds;
+            return settle <= 0 || std::chrono::duration<float>(std::chrono::steady_clock::now() - g_looksMovedAt).count() >= settle;
+        }
 
         void LooksPlace(RE::PlayerCamera* a_cam, RE::PlayerCharacter* a_player)
         {
@@ -659,6 +689,31 @@ namespace ngvr
                 }
                 return;
             }
+            // [Looks] fSettleSeconds: the menu up, the view follows the player while the game still moves them. Doc Crocker's chair opens
+            // the menu mid-sit: the view was placed from (1076.5 -707.0) heading 118.3, and the player sat at (1104.9 -673.9) heading
+            // 147.3 0.6 s later, so the view looked at the chair 48 degrees off its own way (the user's play test of 6 December, F10 19:43).
+            // Only till they've been still that long: after that the menu's own turning of the character leaves the view where it is.
+            if (up && g_looksOn && s.looksSettleSeconds > 0 && !g_looksSettleSaid) {
+                const auto& at = a_player->data.location;
+                const float dx = at.x - g_looksFrom.x, dy = at.y - g_looksFrom.y, dz = at.z - g_looksFrom.z;
+                const float turned = std::fabs(math::WrapPi(a_player->data.angle.z - g_looksFromHeading));
+                const auto now = std::chrono::steady_clock::now();
+                RE::NiPoint3 head;   // seated, the head going down into the seat moves the view's height too
+                const float sunk = g_seatOn && BodyHeadAt(a_player, head) ? std::fabs(head.z - g_seatView.standHeight - g_looks.z) : 0.0f;
+                if (dx * dx + dy * dy + dz * dz > 1.0f || turned > math::Rad(1.0f) || sunk > 3.0f) {
+                    const float moved = std::sqrt(dx * dx + dy * dy + dz * dz);
+                    PlaceLooks(a_player);
+                    g_looksMovedAt = now;
+                    if (g_looksFollowed++ < 6)
+                        REX::INFO("camera: [Looks] bThirdPerson: the player moved {:.1f} units and turned {:.1f} degrees: the view at ({:.1f} {:.1f} {:.1f}) "
+                                  "heading {:.1f} now ([Looks] fSettleSeconds)", moved, math::Deg(turned), g_looks.x, g_looks.y, g_looks.z, math::Deg(g_looks.heading));
+                } else if (LooksSettled()) {
+                    g_looksSettleSaid = true;
+                    REX::INFO("camera: [Looks] bThirdPerson: the player still {:.2f} s: the view stays at ({:.1f} {:.1f} {:.1f}) heading {:.1f}, after following "
+                              "them {} times; it stays there now ([Looks] fSettleSeconds)", s.looksSettleSeconds, g_looks.x, g_looks.y, g_looks.z, math::Deg(g_looks.heading), g_looksFollowed);
+                }
+                return;
+            }
             if (up == g_looksOn) return;
             if (!up && g_seatOn && s.fadeIntoSitting) {
                 g_looksSeatFadeAsked = true;
@@ -669,13 +724,12 @@ namespace ngvr
             }
             if (up) {
                 const auto& at = a_player->data.location;
-                const float h = a_player->data.angle.z;   // the game's forward is (sin, cos) of the heading
-                // Seated ([Camera] bSeatMovesView), at the seat's feet, the body's head less its height over the feet as the seat began,
-                // which put your eyes at the seated head: at the player's, the view was at a standing head over the seated one in Doc
-                // Crocker's chair (the user's play test of 6 December). The seat's own view may not be there yet in bFadeIntoSitting's black.
-                RE::NiPoint3 head;
-                const float feet = !g_seatOn ? at.z : BodyHeadAt(a_player, head) ? head.z - g_seatView.standHeight : g_seat.z;
-                g_looks = { at.x + std::sin(h) * s.looksAheadUnits, at.y + std::cos(h) * s.looksAheadUnits, feet, math::WrapPi(h + math::kPi) };
+                const float h = a_player->data.angle.z;
+                PlaceLooks(a_player);
+                const float feet = g_looks.z;
+                g_looksMovedAt = std::chrono::steady_clock::now();
+                g_looksFollowed = 0;
+                g_looksSettleSaid = false;
                 g_looksForced = first;
                 g_looksOn = true;
                 if (g_looksForced && task) task->AddTask([] { RE::Console::ExecuteCommand("cgf \"Game.ForceThirdPerson\""); });
@@ -790,9 +844,10 @@ namespace ngvr
                     turn();
                     phase(2);
                     REX::INFO("camera: seated in the black: the view moved there, fading back in ([Camera] bFadeIntoSitting)");
-                } else if (g_looksOn || fadeFor >= s.sitFadeMostSeconds) {
+                } else if ((g_looksOn && LooksSettled()) || fadeFor >= s.sitFadeMostSeconds) {
                     // Never seated in first person: Doc Crocker's chair opens the looks menu in camera state 9 (the user's play test of
-                    // 5 December, black till they left). The menu's view, or the seat's at the time limit.
+                    // 5 December, black till they left). The menu's view once the player's still in it ([Looks] fSettleSeconds: the sit
+                    // still moved them 0.6 s after the menu came up, 6 December), or the seat's at the time limit.
                     v.glide = {};
                     v.shown = seat::Step(v.glide, target, target, 0, 1);
                     phase(2);
