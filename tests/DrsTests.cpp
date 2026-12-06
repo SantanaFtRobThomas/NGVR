@@ -80,6 +80,10 @@ int main()
         CHECK(Near(soft.hierarchyGain, 0.017f));
         CHECK(Near(soft.positionMaxAngularVelocity, 1.8f));
         CHECK(Soften(0.1f, 1.0f / 90, 7).velocityGain < soft.velocityGain);
+        // fSoftBodyDamping: half of the velocity gain's softening held back, all of it, and nothing else changed.
+        CHECK(Near(Soften(0.1f, 1.0f / 30, 7, 0.5f).velocityGain, 0.6f * 0.55f));
+        CHECK(Near(Soften(0.1f, 1.0f / 30, 7, 1).velocityGain, 0.6f));
+        CHECK(Near(Soften(0.1f, 1.0f / 30, 7, 1).hierarchyGain, 0.017f));
     }
     {   // A joint that meets: not apart. One whose child is 10 % shorter than the ragdoll: 10 % apart. The bodies the other way round:
         // found swapped, the same gap.

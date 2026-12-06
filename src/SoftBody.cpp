@@ -277,7 +277,7 @@ namespace ngvr::softbody
             std::uint32_t          form = 0;
             std::uintptr_t         driver = 0;
             float                  start = 0, end = 0;
-            float                  softness = 0.1f, recover = 0.8f, blendOut = 0.3f, catchUp = 7, most = 1;
+            float                  softness = 0.1f, recover = 0.8f, blendOut = 0.3f, catchUp = 7, most = 1, damping = 0;
             float                  scale = 1;   // the skeleton's
             std::bitset<kMaxBones> feet;
             bool                   pushed = false, refused = false;
@@ -327,7 +327,9 @@ namespace ngvr::softbody
             float         path = 0;           // how far it went, frame by frame, since the last mark
             bool          have = false;
         };
-        constexpr float    kMarks[]{ 0.0f, 0.1f, 0.25f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f };
+        // Finer in the first half second, with the actor's own place on each: whether the actor steps away and comes back (the user's
+        // play test of 6 December: a struck guard "stagger then snap back to their original position, like they are made out of rubber").
+        constexpr float    kMarks[]{ 0.0f, 0.05f, 0.1f, 0.15f, 0.25f, 0.35f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };
         std::vector<Watch> g_watches;
 
         // bLog: where an actor is every 2 s for 30 s from a blow, and for 20 s from when its reaction ends, to see that it still moves.
@@ -486,7 +488,7 @@ namespace ngvr::softbody
         }
 
         // Track 13's data: its palette of controls, then from the next 16 bytes each bone's index into it.
-        bool Inject(void* a_output, float a_stiffness, float a_weight, float a_dt, float a_catchUp, const std::bitset<kMaxBones>& a_feet)
+        bool Inject(void* a_output, float a_stiffness, float a_weight, float a_dt, float a_catchUp, float a_damping, const std::bitset<kMaxBones>& a_feet)
         {
             auto* const output = *static_cast<std::byte**>(a_output);
             if (!output) return false;
@@ -497,7 +499,7 @@ namespace ngvr::softbody
             if (rigid.elementSize != static_cast<std::int16_t>(sizeof(drs::Control)) || rigid.capacity <= 0 || rigid.capacity > kMaxBones || rigid.dataOffset <= 0) return false;
             auto* const data = output + rigid.dataOffset;
             auto* const map = data + ((static_cast<std::size_t>(rigid.capacity) * rigid.elementSize + 0xF) & ~std::size_t{ 0xF });
-            const auto soft = drs::Soften(a_stiffness, a_dt, a_catchUp);
+            const auto soft = drs::Soften(a_stiffness, a_dt, a_catchUp, a_damping);
             std::memcpy(data, &soft, sizeof(soft));
             std::memset(map, 0, static_cast<std::size_t>(rigid.capacity));
             std::int16_t entries = 1;
@@ -565,7 +567,7 @@ namespace ngvr::softbody
                     const float stiffness = r.most * drs::Stiffness(now - r.start, r.softness / r.most, r.recover);   // from the softness up to r.most
                     // [Grab] bFootTrip and bStretchLetGo: before the driver has the pose (and before PoseScale's sizing).
                     if ((GetSettings().grabFootTrip || GetSettings().grabStretchLetGo) && now < r.heldUntil) Animate(r, a_context, a_output, now);
-                    if (Inject(a_output, stiffness, drs::Weight(r.end - now, r.blendOut), a_dt, r.catchUp, r.feet)) ++r.injected;
+                    if (Inject(a_output, stiffness, drs::Weight(r.end - now, r.blendOut), a_dt, r.catchUp, r.damping, r.feet)) ++r.injected;
                     else r.refused = true;
                     scale = r.scale;
                     break;
@@ -930,6 +932,7 @@ namespace ngvr::softbody
             r.most = std::max(s.softBodyMostStiffness, r.softness);
             r.blendOut = s.softBodyBlendOut;
             r.catchUp = s.softBodyCatchUp;
+            r.damping = s.softBodyDamping;
             r.blow = a_blow;
             if (a_touch) {
                 r.touch = true;
@@ -1112,8 +1115,8 @@ namespace ngvr::softbody
                 const auto* const motion = reinterpret_cast<const float*>(world->AccessMotion(body->m_motionId));
                 const m::Vec3 v = motion ? m::Scale(m::Vec3{ motion[16], motion[17], motion[18] }, 1.0f / kHavokPerUnit) : m::Vec3{};
                 REX::INFO("soft body: {:X}'s body {} at {:.2f} s: ({:.1f} {:.1f} {:.1f}) from its feet, going ({:.0f} {:.0f} {:.0f}) a second, layer {}, {}; since the last mark {:.1f} "
-                    "units frame by frame for {:.1f} net", w.form, w.body, a_now - w.start, off.x, off.y, off.z, v.x, v.y, v.z, body->m_collisionFilterInfo & 0x7F,
-                    Moving(world, *body) ? "moving" : "keyframed", path, net);
+                    "units frame by frame for {:.1f} net; its feet at ({:.1f} {:.1f} {:.1f}) facing {:.0f} deg", w.form, w.body, a_now - w.start, off.x, off.y, off.z, v.x, v.y, v.z,
+                    body->m_collisionFilterInfo & 0x7F, Moving(world, *body) ? "moving" : "keyframed", path, net, from.x, from.y, from.z, actor->data.angle.z * 57.29578f);
             }
             std::erase_if(g_watches, [](const Watch& a_w) { return a_w.next >= std::size(kMarks); });
             for (auto& a : g_after) {

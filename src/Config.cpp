@@ -493,6 +493,7 @@ namespace ngvr
             s.softBodyLeastScale = r.getFloat("Melee", "fSoftBodyLeastScale", s.softBodyLeastScale);
             s.softBodyMostScale = r.getFloat("Melee", "fSoftBodyMostScale", s.softBodyMostScale);
             s.softBodyCatchUp = r.getFloat("Melee", "fSoftBodyCatchUp", s.softBodyCatchUp);
+            s.softBodyDamping = std::clamp(r.getFloat("Melee", "fSoftBodyDamping", s.softBodyDamping), 0.0f, 1.0f);
             s.softBodySizeWithin = r.getFloat("Melee", "fSoftBodySizeWithin", s.softBodySizeWithin);
             s.softBodyFitJoints = r.getBool("Melee", "bSoftBodyFitJoints", s.softBodyFitJoints);
             s.touch = r.getBool("Melee", "bTouch", s.touch);

@@ -109,12 +109,14 @@ namespace ngvr::drs
 
     // The controls at a_stiffness (every gain scaled: at full strength the velocity gain cancels a push within a few steps), each gain
     // made per step for a_dt (GainForStep), and allowed to catch up at a_catchUp a second (the default 1.4 is below running speed).
-    inline Control Soften(float a_stiffness, float a_dt, float a_catchUp)
+    // a_keepDamping of the velocity gain's softening is held back: it brings the body's speed to the animation's, so it's what stops a
+    // body swinging back past its pose ([Melee] fSoftBodyDamping; 0, the velocity gain as soft as the rest).
+    inline Control Soften(float a_stiffness, float a_dt, float a_catchUp, float a_keepDamping = 0)
     {
         Control c;
         c.hierarchyGain *= a_stiffness;
         c.accelerationGain *= a_stiffness;
-        c.velocityGain *= a_stiffness;
+        c.velocityGain *= a_stiffness + (1.0f - a_stiffness) * std::clamp(a_keepDamping, 0.0f, 1.0f);
         c.positionGain *= a_stiffness;
         c.snapGain *= a_stiffness;
         for (float* gain : { &c.hierarchyGain, &c.velocityGain, &c.positionGain, &c.snapGain }) *gain = GainForStep(*gain, a_dt);
