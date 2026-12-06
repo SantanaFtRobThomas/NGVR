@@ -831,6 +831,7 @@ namespace ngvr
             s.grabStanding = r.getBool("Grab", "bStanding", s.grabStanding);
             s.grabOutOfFurniture = r.getBool("Grab", "bOutOfFurniture", s.grabOutOfFurniture);
             s.grabOutOfFurnitureSeconds = std::clamp(r.getFloat("Grab", "fOutOfFurnitureSeconds", s.grabOutOfFurnitureSeconds), 0.1f, 10.0f);
+            s.grabOutOfFurnitureSettleSeconds = std::clamp(r.getFloat("Grab", "fOutOfFurnitureSettleSeconds", s.grabOutOfFurnitureSettleSeconds), 0.0f, 5.0f);
             s.grabYank = r.getBool("Grab", "bYank", s.grabYank);
             s.grabYankMetresPerSecond = std::clamp(r.getFloat("Grab", "fYankMetresPerSecond", s.grabYankMetresPerSecond), 0.5f, 50.0f);
             s.grabYankSpeedSeconds = std::clamp(r.getFloat("Grab", "fYankSpeedSeconds", s.grabYankSpeedSeconds), 0.01f, 0.5f);

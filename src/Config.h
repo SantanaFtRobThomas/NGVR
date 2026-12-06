@@ -813,6 +813,7 @@ namespace ngvr
         bool        grabStanding = false;         // [Grab] bStanding: with bBodies, a part of a living one on its feet whose body is solid ([Melee] bTouch)
         bool        grabOutOfFurniture = true;       // [Grab] bOutOfFurniture: a press on someone in furniture lets them out, the held grip takes them
         float       grabOutOfFurnitureSeconds = 1.5f;   // [Grab] fOutOfFurnitureSeconds: how long the held grip waits for them to come free
+        float       grabOutOfFurnitureSettleSeconds = 0.75f;   // [Grab] fOutOfFurnitureSettleSeconds: the stretch measured from where they are till then
         bool        grabYank = false;             // [Grab] bYank: a standing one let go by a fast hand is knocked down along the pull (PLANCK)
         float       grabYankMetresPerSecond = 4;  // the hand's speed in the room past which a let-go is a yank
         float       grabYankSpeedSeconds = 0.06f; // the hand's speed is its movement over this long
@@ -965,7 +966,7 @@ namespace ngvr
         std::string grabSmashPieces = "Fallout4.esm|1C3598";       // VertibirdGlassExplosion: no damage
         float       grabSmashPiecesScale = 0.2f;   // [Grab] fSmashPiecesScale: the pieces' size, of the explosion's own
         bool        grabThrownHurts = true;       // a thing let go landing on someone hurts them where the game's own physics damage wouldn't (PLANCK's)
-        float       grabHurtLeastSpeed = 5.7f;    // m/s against them: PLANCK's 400 units a second
+        float       grabHurtLeastSpeed = 8.0f;    // m/s against them; PLANCK's 400 units a second is 5.7, raised for casual tosses (play test 6 December)
         float       grabHurtLeastKg = 0.1f;       // Havok's kilograms: PLANCK's
         bool        grabThrownByWeight = true;    // [Grab] bThrownByWeight: thrown damage by the game's weight and Strength, the throw costing action points
         float       grabThrownDamagePerWeight = 2.5f;   // damage a pound at Strength 5, times Strength / 5

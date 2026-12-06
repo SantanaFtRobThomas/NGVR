@@ -684,6 +684,7 @@ namespace ngvr::grab
             std::string          tripBone;           // [Grab] bFootTrip: the bone held, if it's one of sFootTripBones
             float                stretchSaidAt = -1, stretchMost = 0;   // and bLog's line, and the furthest it's been pulled
             bool                 stretchHasBase = false;                 // and its displacement at the take, as if at the palm
+            float                stretchSettleUntil = -1;                // [Grab] fOutOfFurnitureSettleSeconds: till then the take's displacement follows it
             m::Vec3              stretchBase{};
             // [Grab] fYankLookBackSeconds: each frame's speed of the hand in the room and the palm's velocity, the last few tenths of a
             // second, so a pull that's over as the grip opens still counts; and the fastest of the hold, for the log.
@@ -1070,9 +1071,12 @@ namespace ngvr::grab
                     const float now = Clock();
                     const m::Vec3 shown{ d.x, d.y, d.z };
                     const m::Vec3 atPalm = m::Add(shown, m::Sub(hands::Apply(a_hand, { s.grabPalm, 0, 0 }), point));
-                    if (!drag.stretchHasBase) {
+                    // [Grab] fOutOfFurnitureSettleSeconds: someone just let out of their seat by the game's quick stop stands up in their
+                    // animation over the next frames, so how far the held part is from it at the take keeps moving: the chair sitter was let
+                    // go 0.03 s after the take, 23.6 units "pulled" by nobody (the user's play test of 6 December, 27).
+                    if (!drag.stretchHasBase || now < drag.stretchSettleUntil) {
                         drag.stretchHasBase = true;
-                        drag.stretchBase = atPalm;
+                        drag.stretchBase = drag.easing ? atPalm : shown;
                     }
                     const m::Vec3 change = m::Sub(drag.easing ? atPalm : shown, drag.stretchBase);
                     const float pulled = m::Length(change);
@@ -3343,7 +3347,9 @@ namespace ngvr::grab
                     } else {
                         softbody::Hold(actor);
                         if (const Candidate limb = NearestLimb(world, palm, false); limb.ref && TakeLimb(world, side, limb, hand)) {
-                            REX::INFO("grab: hand {} took {:08X}'s {} {:.2f} s after its furniture's stop ([Grab] bOutOfFurniture)", side, out.form, limb.part, now - out.at);
+                            g_drag[side].stretchSettleUntil = Clock() + s.grabOutOfFurnitureSettleSeconds;
+                            REX::INFO("grab: hand {} took {:08X}'s {} {:.2f} s after its furniture's stop ([Grab] bOutOfFurniture); its stretch measured from where it is "
+                                      "{:.2f} s on ([Grab] fOutOfFurnitureSettleSeconds)", side, out.form, limb.part, now - out.at, s.grabOutOfFurnitureSettleSeconds);
                             out = {};
                             g_owns[side] = true;
                         }
