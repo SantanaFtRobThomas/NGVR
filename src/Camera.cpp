@@ -579,6 +579,31 @@ namespace ngvr
             });
         }
 
+        struct SeatView
+        {
+            bool       on = false;
+            float      standHeight = 145.0f;   // the head over the feet as the seat began
+            seat::Glide glide;
+            math::Vec3 shown{};                // the feet shown
+            bool       latched = false;        // the way in's last feet, against the player's place, for the seated time
+            math::Vec3 latch{};
+            bool       seated = false;         // seated in first person once: the way out's state 9 is after it
+            bool       turned = false;         // bSeatTurnsView done
+            int        fade = 0;               // bFadeIntoSitting: 0 none, 1 out into the seat, 2 back in, 3 out of it, 4 back in
+            std::chrono::steady_clock::time_point fadeAt{}, lastAt{};
+        };
+        SeatView           g_seatView;
+        HeldPlace          g_seat;             // the feet and heading PlaceCamera takes while g_seatOn; written before it
+        std::atomic<bool>  g_seatOn{ false };
+        std::atomic<float> g_seatFade{ 0 };
+        std::atomic<bool>  g_seatWayInBlack{ false };   // fade 1 or 3: SeatWayInBlack
+        // [Camera] bFadeIntoSitting with [Looks] bThirdPerson: the looks menu closed in the seat it opened from (Doc Crocker's chair), the
+        // seat's way out asked to fade, and the menu's view held till it's black.
+        std::atomic<bool>  g_looksSeatFadeAsked{ false };
+        bool               g_looksFadeHeld = false;
+        std::chrono::steady_clock::time_point g_looksFadeHeldAt{};
+
+        bool BodyHeadAt(RE::PlayerCharacter* a_player, RE::NiPoint3& a_out);
         // [Looks] bThirdPerson: while LooksMenu is up (the mirror, the barber, the surgeon, showlooksmenu), the game's third-person
         // camera, which draws the head as it should (in first person the flat game draws it as a bald pointed skull, the play test of
         // 2026-11-20, item 4), and the view in front of the player facing them, as FO4VR's Game.PlaceHMDCharGen puts it (48 units ahead
@@ -622,17 +647,41 @@ namespace ngvr
                     std::chrono::duration_cast<std::chrono::milliseconds>(now - s_leftAt).count(), first ? "" : ", still not in first person");
                 return;
             }
+            // Held for the seat's fade: let go once it's black, out of the seat, or after fSitFadeMostSeconds.
+            if (g_looksFadeHeld) {
+                const float held = std::chrono::duration<float>(std::chrono::steady_clock::now() - g_looksFadeHeldAt).count();
+                if (up) { g_looksFadeHeld = false; return; }
+                if (g_seatFade.load() >= 0.999f || !g_seatOn || held >= s.sitFadeMostSeconds) {
+                    g_looksFadeHeld = false;
+                    g_looksOn = false;
+                    REX::INFO("camera: [Looks] bThirdPerson: the view's the seat's again after {:.2f} s, {} ([Camera] bFadeIntoSitting)", held,
+                        g_seatFade.load() >= 0.999f ? "in the black" : !g_seatOn ? "out of the seat" : "at fSitFadeMostSeconds");
+                }
+                return;
+            }
             if (up == g_looksOn) return;
+            if (!up && g_seatOn && s.fadeIntoSitting) {
+                g_looksSeatFadeAsked = true;
+                g_looksFadeHeld = true;
+                g_looksFadeHeldAt = std::chrono::steady_clock::now();
+                REX::INFO("camera: [Looks] bThirdPerson: LooksMenu gone in its seat: the view held in front of the body till the way out's black ([Camera] bFadeIntoSitting)");
+                return;
+            }
             if (up) {
                 const auto& at = a_player->data.location;
                 const float h = a_player->data.angle.z;   // the game's forward is (sin, cos) of the heading
-                g_looks = { at.x + std::sin(h) * s.looksAheadUnits, at.y + std::cos(h) * s.looksAheadUnits, at.z, math::WrapPi(h + math::kPi) };
+                // Seated ([Camera] bSeatMovesView), at the seat's feet, the body's head less its height over the feet as the seat began,
+                // which put your eyes at the seated head: at the player's, the view was at a standing head over the seated one in Doc
+                // Crocker's chair (the user's play test of 6 December). The seat's own view may not be there yet in bFadeIntoSitting's black.
+                RE::NiPoint3 head;
+                const float feet = !g_seatOn ? at.z : BodyHeadAt(a_player, head) ? head.z - g_seatView.standHeight : g_seat.z;
+                g_looks = { at.x + std::sin(h) * s.looksAheadUnits, at.y + std::cos(h) * s.looksAheadUnits, feet, math::WrapPi(h + math::kPi) };
                 g_looksForced = first;
                 g_looksOn = true;
                 if (g_looksForced && task) task->AddTask([] { RE::Console::ExecuteCommand("cgf \"Game.ForceThirdPerson\""); });
                 REX::INFO("camera: [Looks] bThirdPerson: LooksMenu up: the view at ({:.1f} {:.1f} {:.1f}), {:.0f} units ahead of the player at ({:.1f} {:.1f} {:.1f}) "
-                          "heading {:.1f}, turned to face them{}", g_looks.x, g_looks.y, g_looks.z, s.looksAheadUnits, at.x, at.y, at.z, math::Deg(h),
-                    g_looksForced ? "; the game's camera to third person" : "");
+                          "heading {:.1f}, turned to face them{}{}", g_looks.x, g_looks.y, g_looks.z, s.looksAheadUnits, at.x, at.y, at.z, math::Deg(h),
+                    g_looksForced ? "; the game's camera to third person" : "", g_seatOn ? std::format("; seated: the feet {:.1f} under the player's", at.z - feet) : std::string{});
                 return;
             }
             g_looksOn = false;   // the camera wasn't forced: nothing to wait for
@@ -669,24 +718,6 @@ namespace ngvr
         // out's first frame had the stale head) go into an offset eased out at fSeatGlideUnitsPerSecond (SeatLogic.h), and so does the
         // step back to the player's own place once out. bSeatTurnsView: seated, the view faces the way the seat does, turned at once
         // as a snap turn is. bFadeIntoSitting: still while it fades out, moved in the black, faded back in; the same standing up.
-        struct SeatView
-        {
-            bool       on = false;
-            float      standHeight = 145.0f;   // the head over the feet as the seat began
-            seat::Glide glide;
-            math::Vec3 shown{};                // the feet shown
-            bool       latched = false;        // the way in's last feet, against the player's place, for the seated time
-            math::Vec3 latch{};
-            bool       seated = false;         // seated in first person once: the way out's state 9 is after it
-            bool       turned = false;         // bSeatTurnsView done
-            int        fade = 0;               // bFadeIntoSitting: 0 none, 1 out into the seat, 2 back in, 3 out of it, 4 back in
-            std::chrono::steady_clock::time_point fadeAt{}, lastAt{};
-        };
-        SeatView           g_seatView;
-        HeldPlace          g_seat;             // the feet and heading PlaceCamera takes while g_seatOn; written before it
-        std::atomic<bool>  g_seatOn{ false };
-        std::atomic<float> g_seatFade{ 0 };
-        std::atomic<bool>  g_seatWayInBlack{ false };   // fade 1 or 3: SeatWayInBlack
 
         void UpdateSeat(const RE::PlayerCamera* a_cam, RE::PlayerCharacter* a_player)
         {
@@ -742,6 +773,12 @@ namespace ngvr
             };
             bool jumped = false;
             const math::Vec3 glided = seat::Step(v.glide, target, v.shown, dt, s.seatGlideUnitsPerSecond, &jumped);
+            // The looks menu gone in this seat (LooksPlace): the way out fades from here, timed from now.
+            if (g_looksSeatFadeAsked.exchange(false) && v.fade != 1 && v.fade != 3) {
+                v.fade = 3;
+                v.fadeAt = now;
+                REX::INFO("camera: the way out of the seat, the looks menu gone: fading out ([Camera] bFadeIntoSitting)");
+            }
             const float fadeFor = std::chrono::duration<float>(now - v.fadeAt).count();
             const auto phase = [&](int a_to) { v.fade = a_to; v.fadeAt = now; };
             switch (v.fade) {
