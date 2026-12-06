@@ -936,6 +936,7 @@ namespace ngvr::prompts
 
         void FixMenu(Scaleform::GFx::Movie* a_movie, GV& a_root, MenuHints& a_menu, const Settings& a_s, const std::string& a_menuName)
         {
+            std::set<std::string> seen;   // the hints HoverBox looked at this pass
             for (const auto& chain : a_menu.places) {
                 GV place;
                 if (!Resolve(a_root, chain, place)) continue;
@@ -951,12 +952,20 @@ namespace ngvr::prompts
                     if (!ChildAt(place, i, hint) || !IsHint(hint)) continue;
                     const std::string name = where + NameOf(hint);
                     if (HideHint(hint, a_menuName, a_menuName + '.' + name, a_s)) continue;
+                    seen.insert(name);
                     HoverBox(a_movie, a_root, hint, a_menu, name, a_s, a_menuName);
                     if (IsBetterButton(hint))
                         for (const char* h : kBetterKeys) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
                     else
                         for (const char* h : kHolders) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
                 }
+            }
+            // A boxed hint hidden, gone or replaced since: its box is on the layer, not on it, so it goes here.
+            if (!a_menu.boxed.empty() && !seen.contains(*a_menu.boxed.begin())) {
+                GV layer, g;
+                if (BoxLayer(a_movie, a_root, layer) && layer.GetMember("graphics", &g) && g.IsObject()) g.Invoke("clear", nullptr, nullptr, 0);
+                if (a_s.logPrompts) REX::INFO("prompts: {}.{} not in the menu's hints now: its box gone ([Prompts] bHoverBox)", a_menuName, *a_menu.boxed.begin());
+                a_menu.boxed.clear();
             }
         }
 
