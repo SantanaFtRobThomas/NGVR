@@ -413,6 +413,27 @@ int main()
                 CHECK(Near(Compose(Compose(gunAt, KickAbout(KickOf(1.0f, 4.0f, 0.0f), m::Sub(pistol.t, move))), drawn).t, Compose(controller, pistol).t));
             }
         }
+        // [Hands] bTwoHandTurnsAtGrip with bWristMoveAlongBarrel: a gun moved 14.1 back along its barrel (the AUG) and turned about the
+        // controller's gun point (minus the move, on the gun) aims as an unmoved gun turned about its origin: the barrel's line from that
+        // point through the palm, whatever the controller's turn.
+        for (const float turn : { 0.0f, 35.0f, -70.0f }) {
+            Xform controller;
+            controller.t = { 30, 5, -12 };
+            controller.r = FromEulerDegrees(turn, turn * 0.5f, -turn);
+            Xform step;
+            step.t = { 0, -14.1f, 0 };
+            const Xform moved = Compose(controller, step);
+            TwoHand far = two;
+            far.held = { 0, 30, 0 };   // taken 30 along the moved gun: 15.9 ahead of the point
+            const m::Vec3 palmThere = Apply(controller, m::Vec3{ 4, 18, -9 });
+            const Xform about = HeldByTwo(moved, far, palmThere, m::Scale(step.t, -1.0f));
+            TwoHand near = two;
+            near.held = { 0, 15.9f, 0 };
+            const Xform before = HeldByTwo(controller, near, palmThere);
+            CHECK(Near(m::Column(about.r, 1), m::Column(before.r, 1)));
+            CHECK(Near(Apply(about, m::Scale(step.t, -1.0f)), controller.t));   // the point stays
+            CHECK(Near(m::Normalized(m::Sub(palmThere, controller.t)), m::Column(about.r, 1)));
+        }
         // sTwoHandGrips: a weapon's own place, beside the main hand and off the barrel's line, takes hold there, not where the palm is.
         {
             TwoHand fixed;

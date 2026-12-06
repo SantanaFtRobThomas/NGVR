@@ -1051,6 +1051,8 @@ namespace ngvr
             s.twoHandSettings.seconds = r.getFloat("Hands", "fTwoHandSeconds", s.twoHandSettings.seconds);
             s.twoHandPalm = r.getFloat("Hands", "fTwoHandPalmUnits", s.twoHandPalm);
             s.turnsAtWrist = r.getBool("Hands", "bTurnsAtWrist", s.turnsAtWrist);
+            s.wristMoveAlongBarrel = r.getBool("Hands", "bWristMoveAlongBarrel", s.wristMoveAlongBarrel);
+            s.twoHandTurnsAtGrip = r.getBool("Hands", "bTwoHandTurnsAtGrip", s.twoHandTurnsAtGrip);
             s.twoHandAnimationGrip = r.getBool("Hands", "bTwoHandAnimationGrip", s.twoHandAnimationGrip);
             s.offHandCarries = r.getBool("Hands", "bOffHandCarries", s.offHandCarries);
             s.carryRetakeReach = std::max(0.0f, r.getFloat("Hands", "fCarryRetakeMetres", s.carryRetakeReach / 70.0f) * 70.0f);

@@ -512,6 +512,12 @@ namespace ngvr::hands
         // [Hands] bTurnsAtWrist: what NGVR turns a held weapon about (two hands, a gun's kick), in the weapon's axes on this controller: the
         // hand's wrist where its controller has it, or the weapon node's origin. a_wrist: the drawn gun's move (g_gunWrist), 0 for the rest.
         m::Vec3 TurnPivot(int a_side, const m::Vec3& a_wrist = {}) { return GetSettings().turnsAtWrist ? m::Sub(HandOnGun(a_side).t, a_wrist) : m::Vec3{}; }
+        // Where two hands turn a gun about, on the gun (HeldByTwo's a_pivot). [Hands] bTwoHandTurnsAtGrip: the point the fGrip keys put a
+        // gun's node at on the controller, wherever bTurnsAtWrist has moved the gun from it (a_wrist), as every gun turned before 3 December.
+        // About the wrist, 7 units behind that point and 3 under the barrel, the barrel's line ran from the wrist to the palm, not from that
+        // point: the user's F10s of 6 December replayed (that and the whole move) aimed the Combat Rifle 10 to 14 degrees higher for the same
+        // hands (ukn0 -2.9 to -6.3 degrees; ukn2 and the 29 November build -16.2 to -17.5).
+        m::Vec3 TwoHandPivot(int a_side, const m::Vec3& a_wrist) { return GetSettings().twoHandTurnsAtGrip ? m::Scale(a_wrist, -1.0f) : TurnPivot(a_side, a_wrist); }
         // Where its controller has the hand, on a drawn gun moved by a_wrist (g_gunWrist): HandOnGun, less the move.
         Xform HandOnHeldGun(int a_side, const m::Vec3& a_wrist)
         {
@@ -1229,7 +1235,7 @@ namespace ngvr::hands
                 Carry carry;
                 { std::scoped_lock l(g_gripMutex); two = g_twoHand; carry = g_carry; }
                 const Xform offController = ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
-                aim = CarriedGun(HeldByTwo(aim, two, PalmOn(offController, off), TurnPivot(side, wrist)), offController, carry);
+                aim = CarriedGun(HeldByTwo(aim, two, PalmOn(offController, off), TwoHandPivot(side, wrist)), offController, carry);
             }
             if (side == gun && g_gunDrawn) {
                 std::scoped_lock l(g_gripMutex);
@@ -1552,7 +1558,7 @@ namespace ngvr::hands
             Xform at = GunOn(controller, gunSide, held, wrist);
             if (frame.hand[offSide].tracked) {
                 const Xform offController = ControllerNow(frame.hand[offSide], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
-                at = CarriedGun(HeldByTwo(at, two, PalmOn(offController, offSide), TurnPivot(gunSide, wrist)), offController, carry);
+                at = CarriedGun(HeldByTwo(at, two, PalmOn(offController, offSide), TwoHandPivot(gunSide, wrist)), offController, carry);
             }
             at = Compose(at, bipod);     // [Physics] bBipod: shots leave the rested gun
             at.t = m::Add(at.t, push);   // shots leave from this side of the wall
@@ -2357,10 +2363,13 @@ namespace ngvr::hands
                     const int side = s.gunHand;
                     const bool mirrored = s.leftHanded && bones.arm[1].hand >= 0 && tree->bone[bones.weapon].parent == bones.arm[1].hand;   // as leftGun
                     const Xform drawnHand = mirrored ? MirrorHandOnGun(Inverse(hold)) : Inverse(hold);
-                    const m::Vec3 to = WristMove(HandOnGun(side), drawnHand);
+                    m::Vec3 to = WristMove(HandOnGun(side), drawnHand);
+                    const m::Vec3 all = to;
+                    if (s.wristMoveAlongBarrel) to = m::Vec3{ 0, to.y, 0 };   // the Combat Rifle's 2.3 down left out, the AUG's 14.1 along kept
                     if (m::Length(m::Sub(to, s_wristTo)) > 0.3f || !s_wristOf.contains(s_heldKey)) {
-                        REX::INFO("hands: {} '{}': its animation draws the hand {:.1f} units from where its controller has it; the gun moved ({:.1f} {:.1f} {:.1f}) "
-                                  "on its axes to put it there ([Hands] bTurnsAtWrist)", s_heldKey, s_heldName, m::Length(to), to.x, to.y, to.z);
+                        REX::INFO("hands: {} '{}': its animation draws the hand {:.1f} units from where its controller has it, ({:.1f} {:.1f} {:.1f}) on the gun's "
+                                  "axes; the gun moved ({:.1f} {:.1f} {:.1f}){} ([Hands] bTurnsAtWrist)", s_heldKey, s_heldName, m::Length(all), all.x, all.y, all.z,
+                            to.x, to.y, to.z, s.wristMoveAlongBarrel ? ", along its barrel only (bWristMoveAlongBarrel)" : "");
                         s_wristTo = to;
                         s_wristOf[s_heldKey] = to;
                     }
@@ -2656,7 +2665,7 @@ namespace ngvr::hands
             if (s_two.on && !wasOn && s.logShots) {
                 TwoHand full = s_two;
                 full.weight = 1;
-                const Xform turned = HeldByTwo(gunNow, full, palm, TurnPivot(gunSide, gunWrist));
+                const Xform turned = HeldByTwo(gunNow, full, palm, TwoHandPivot(gunSide, gunWrist));
                 const m::Quat rel = m::QuatOf(m::Mul(m::Transpose(gunNow.r), turned.r));
                 const m::Vec3 palmOnGun = m::Mul(m::Transpose(gunNow.r), m::Sub(palm, gunNow.t));
                 REX::INFO("hands: two hands took hold {}: held at ({:.1f} {:.1f} {:.1f}) on the gun, the palm at ({:.1f} {:.1f} {:.1f}); that turns it {:.1f} degrees at once",
@@ -2670,7 +2679,7 @@ namespace ngvr::hands
             // as it would be holding the gun by its grip, against the gun's grip, says when a press takes it back.
             const m::Vec3 gripOnGun = Apply(HandOnHeldGun(gunSide, gunWrist), m::Vec3{ s.twoHandPalm, 0, 0 });
             const m::Vec3 gunPalm = Apply(Compose(heldNow, HandOnHeldGun(gunSide, gunWrist)), m::Vec3{ s.twoHandPalm, 0, 0 });
-            const Xform gunDrawn = CarriedGun(HeldByTwo(heldNow, s_two, palm, TurnPivot(gunSide, gunWrist)), offController, s_carry);
+            const Xform gunDrawn = CarriedGun(HeldByTwo(heldNow, s_two, palm, TwoHandPivot(gunSide, gunWrist)), offController, s_carry);
             const bool inRetake = s_carry.on && InRetake(gunDrawn, gripOnGun, gunPalm, s.carryRetakeReach, s.carryRetakeRadius);
             g_inRetake = inRetake;
             const CarryStep carry = StepCarry(s_carry, s.offHandCarries, s_two.on, (input::PlayButtons(gunSide, a_frame.hand[gunSide].buttons) & kGrip) != 0 && !input::HammerHasGunGrip(), inRetake, kickDt, s.twoHandSettings.seconds);
@@ -2765,7 +2774,7 @@ namespace ngvr::hands
             if (((gun && s.gunStopsAtWalls) || swungLine.any) && a_frame.hand[gunSide].tracked) {
                 const m::Vec3 world{ player->data.location.x, player->data.location.y, player->data.location.z };   // first-person space to the world's
                 Xform free = GunOn(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), gunSide, heldGrip, gun ? gunWrist : m::Vec3{});
-                if (gun && a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm, TurnPivot(gunSide, gunWrist)), offController, s_carry);
+                if (gun && a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm, TwoHandPivot(gunSide, gunWrist)), offController, s_carry);
                 if (!gun && s_twoMelee.weight > 0) free = HeldByTwo(free, s_twoMelee, palm, TurnPivot(gunSide));
                 Xform chain;
                 if (gun) for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
@@ -2809,7 +2818,7 @@ namespace ngvr::hands
             };
             if (s.bipod && gun && a_frame.hand[gunSide].tracked) {
                 Xform free = GunOn(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), gunSide, heldGrip, gunWrist);
-                if (a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm, TurnPivot(gunSide, gunWrist)), offController, s_carry);
+                if (a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm, TwoHandPivot(gunSide, gunWrist)), offController, s_carry);
                 Xform freeWorld = free;
                 freeWorld.t = m::Add(free.t, world);
                 Xform drawnWorld = freeWorld;   // as it's drawn, pushed back from a wall or not
@@ -3015,7 +3024,7 @@ namespace ngvr::hands
             if (gunHand && !gun && s_twoMelee.weight > 0) gunAt = HeldByTwo(gunAt, s_twoMelee, palm, TurnPivot(i));   // [Hands] bTwoHandMelee
             if (gunHand && !gun && held && s.meleeStopsAtWalls) gunAt.t = m::Add(gunAt.t, pushOut);   // [Physics] bMeleeStopsAtWalls
             if (gunHand && !gun && held) gunAt = Compose(gunAt, s_stabDelta);   // [Melee] bStab: a stuck blade, where it's held
-            if (gunHand && gun) { gunAt = Compose(CarriedGun(HeldByTwo(gunAt, s_two, palm, TurnPivot(i, gunWrist)), offController, s_carry), s_bipodDelta); gunAt.t = m::Add(gunAt.t, pushOut); }
+            if (gunHand && gun) { gunAt = Compose(CarriedGun(HeldByTwo(gunAt, s_two, palm, TwoHandPivot(i, gunWrist)), offController, s_carry), s_bipodDelta); gunAt.t = m::Add(gunAt.t, pushOut); }
             if (gunHand && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickAbout(KickOf(s_kick * kickScale * restKick, s.recoilPitchDegrees, s.recoilBack), TurnPivot(i, gunWrist)));
             if (gunHand && gun) { rightGun = gunAt; haveRightGun = true; }
             if (gunHand && !gun && held) { swungAt = gunAt; haveSwungAt = true; }   // [Hands] bTwoHandMeleeHandStays
@@ -3036,7 +3045,7 @@ namespace ngvr::hands
                     const m::Quat rel = m::QuatOf(m::Mul(m::Transpose(alone.r), gunAt.r));
                     const auto degreesOff = [&](const Xform& a_x) { const m::Quat q = m::QuatOf(m::Mul(m::Transpose(alone.r), a_x.r)); return m::Deg(2 * std::acos(std::clamp(std::fabs(q.w), 0.0f, 1.0f))); };
                     if (gun && s_two.weight > 0)
-                        REX::INFO("hands:   of that, two hands {:.1f} (held at {:.1f} {:.1f} {:.1f}, the palm at {}), the bipod {:.1f}, carried {}", degreesOff(HeldByTwo(alone, s_two, palm, TurnPivot(i, gunWrist))),
+                        REX::INFO("hands:   of that, two hands {:.1f} (held at {:.1f} {:.1f} {:.1f}, the palm at {}), the bipod {:.1f}, carried {}", degreesOff(HeldByTwo(alone, s_two, palm, TwoHandPivot(i, gunWrist))),
                             s_two.held.x, s_two.held.y, s_two.held.z, [&] { const m::Vec3 p = m::Mul(m::Transpose(alone.r), m::Sub(palm, alone.t)); return std::format("{:.1f} {:.1f} {:.1f}", p.x, p.y, p.z); }(),
                             degreesOff(Compose(alone, s_bipodDelta)), s_carry.on);
                     REX::INFO("hands: the {} hand's wrist {:.1f} units from where its controller has it; the {} turned {:.1f} degrees off its controller, "
@@ -4130,7 +4139,7 @@ namespace ngvr::hands
         Xform at = GunOn(controller, a_side, grip, wrist);
         if (onGun && frame.hand[off].tracked) {
             const Xform offController = ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
-            at = CarriedGun(HeldByTwo(at, two, PalmOn(offController, off), TurnPivot(a_side, wrist)), offController, carry);
+            at = CarriedGun(HeldByTwo(at, two, PalmOn(offController, off), TwoHandPivot(a_side, wrist)), offController, carry);
         }
         if (onGun) at = Compose(at, bipod);
         a_out = Compose(at, HandOnHeldGun(a_side, wrist));
@@ -4174,7 +4183,7 @@ namespace ngvr::hands
         if (g_gunDrawn) {
             if (frame.hand[off].tracked) {
                 const Xform offController = ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
-                a_out = CarriedGun(HeldByTwo(a_out, two, PalmOn(offController, off), TurnPivot(gun, wrist)), offController, carry);
+                a_out = CarriedGun(HeldByTwo(a_out, two, PalmOn(offController, off), TwoHandPivot(gun, wrist)), offController, carry);
             }
             a_out = Compose(a_out, bipod);
             a_out.t = m::Add(a_out.t, push);
