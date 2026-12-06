@@ -102,10 +102,15 @@ namespace
         // GameDataReady, so the threshold set here never counted: the sun's shadows still stepped each half degree, and with
         // fSunShadowUpdateTime 0 each step was a jump (the user's play test of 4 December, "they lurch every few seconds": at the
         // game's timescale 20 the sun turns half a degree in 6 s). The cosine follows the setting.
+        // A threshold of 0 is every frame: a cosine of 2, not 1. The game turns the shadow only when the turn's cosine (a float dot of the two
+        // ways) is below it (0x142250c08: jae past the turn), and that dot rounds to 1 till the sun has turned about 0.015 degrees, so
+        // at 1 the shadows still stepped, a few times a second at timescale 20 (the user's play test of 6 December). Above 1 the turn
+        // takes the branch for a big one, both ways set to the new and no blend: the sun's own way every frame.
         if (auto* threshold = RE::GetINISetting("fSunUpdateThreshold:Display")) {
             static REL::Relocation<float*> s_cos{ REL::ID{ 4784981 } };
             const float was = *s_cos;
-            const float now = std::cos(std::clamp(threshold->GetFloat(), 0.0f, 90.0f) * 0.017453292f);
+            const float degrees = std::clamp(threshold->GetFloat(), 0.0f, 90.0f);
+            const float now = degrees <= 0.0f ? 2.0f : std::cos(degrees * 0.017453292f);
             if (was < 0.0f)
                 REX::INFO("game setting fSunUpdateThreshold:Display: the sun's light isn't made yet, so it reads the setting itself");
             else if (std::fabs(now - was) > 1e-7f) {
