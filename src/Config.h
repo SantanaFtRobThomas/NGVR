@@ -399,6 +399,8 @@ namespace ngvr
         bool        stabByHilt = true;            // [Melee] bStabByHilt: or the hilt moving within it
         bool        stabLogThrusts = true;        // [Melee] bLogThrusts: each blade hit's thrust gates, and touches too slow to hit, in NGVR.log
         float       stabHiltLeastSpeed = 0.75f;   // [Melee] fStabHiltLeastMetresPerSecond: bStabByHilt judges the hilt's move only at this speed or faster
+        float       stabHiltConeDegrees = 75;     // [Melee] fStabHiltConeDegrees: bStabByHilt's push is the hilt moving within this of the blade's way
+        float       stabHiltMostTurn = 1.0f;      // [Melee] fStabHiltMostTurn: and the tip turning about it at most this times as fast (stab::TurnShare)
         float       stabDepth = 0.5f;             // fStabDepth: how deep it goes at most, a share of the blade's length
         float       stabDamageDepth = 0.5f;       // fStabDamageDepth: the stab's blow lands once the blade's this share of fStabDepth in; 0 at contact
         float       stabBreakUnits = 20;          // fStabBreakUnits: the hand this far from the stuck hilt pulls the blade out

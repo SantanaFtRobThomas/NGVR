@@ -881,22 +881,37 @@ namespace ngvr::melee
                 // degrees off its blade at 0.11 m/s while its tip swung across at 1.8 (the user's play test of 6 December, 15:18:55).
                 const float hiltSpeed = dt > 1e-5f ? m::Length(m::Sub(now_[i].a, carried.a)) / dt / 70.0f : 0;
                 const bool hiltMoves = hiltSpeed >= s.stabHiltLeastSpeed;
-                const bool thrust = stab::IsThrust(carried.b, now_[i].a, now_[i].b, s.stabConeDegrees) ||
-                                    (s.stabByHilt && hiltMoves && stab::IsThrust(carried.a, now_[i].a, now_[i].b, s.stabConeDegrees, true));
+                // [Melee] fStabHiltConeDegrees, fStabHiltMostTurn: the hilt's move is a push, the whole blade going along point first, whichever
+                // way it points (the user's play test of 6 December: "surely it should be any thrusting motion?"), and not a slash's swing
+                // round a hand that moves a little along it: four of the Chinese Greatsword's slashes stuck in when only the hilt's way was judged.
+                constexpr float kTurnRadius = 30.0f;   // units along the blade the tip's turn is taken at (stab::TurnShare)
+                const bool tipThrust = stab::IsThrust(carried.b, now_[i].a, now_[i].b, s.stabConeDegrees);
+                const bool thrust = tipThrust ||
+                                    (s.stabByHilt && hiltMoves && stab::IsPush(carried.a, carried.b, now_[i].a, now_[i].b, s.stabHiltConeDegrees, s.stabHiltMostTurn, kTurnRadius));
                 const bool listed = s.stab && i == 1 && line.any && StabWeaponOut(me);
                 const bool stabbing = listed && thrust;
                 // [Melee] bLogThrusts: each gate of the stab, as this hit met it.
                 if (logThrusts) {
                     const float tipDegrees = stab::ThrustDegrees(carried.b, now_[i].a, now_[i].b);
                     const float hiltDegrees = stab::ThrustDegrees(carried.a, now_[i].a, now_[i].b, true);
+                    const float turnShare = stab::TurnShare(carried.a, carried.b, now_[i].a, now_[i].b, kTurnRadius);
                     std::string why;
-                    if (!thrust) why += std::format(", the tip's move {}past fStabConeDegrees{}", s.stabByHilt ? "and the hilt's " : "",
-                        s.stabByHilt && !hiltMoves ? std::format(" (the hilt's under fStabHiltLeastMetresPerSecond {:.2f})", s.stabHiltLeastSpeed) : "");
+                    if (!thrust) {
+                        why += ", the tip's move past fStabConeDegrees";
+                        if (s.stabByHilt) {
+                            if (!hiltMoves) why += std::format(", the hilt's under fStabHiltLeastMetresPerSecond {:.2f}", s.stabHiltLeastSpeed);
+                            else if (hiltDegrees > s.stabHiltConeDegrees) why += ", the hilt's past fStabHiltConeDegrees";
+                            else why += ", the tip turning past fStabHiltMostTurn";
+                        }
+                    }
                     if (!listed) why += ", the weapon not on sStabWeapons";
-                    REX::INFO("melee: thrust check: {} on {:X}, ray {}: {}. The tip moved {:.0f} degrees off the blade's way at {:.2f} m/s, the hilt {:.0f} at {:.2f} m/s "
-                              "(fStabConeDegrees {:.0f}, bStabByHilt {}); the blade {:.0f} units{}",
-                        WeaponNamed(me), target->GetFormID(), &ray - lines, stabbing ? std::string("a stab") : "a blow" + why, tipDegrees, speed / 70.0f, hiltDegrees, hiltSpeed,
-                        s.stabConeDegrees, s.stabByHilt ? 1 : 0, m::Length(m::Sub(now_[i].b, now_[i].a)), listed ? ", on sStabWeapons" : "");
+                    REX::INFO("melee: thrust check: {} on {:X}, ray {}: {}. The tip moved {:.0f} degrees off the blade's way at {:.2f} m/s, the hilt {:.0f} at {:.2f} m/s, "
+                              "the tip turning {:.2f} times the hilt's move (fStabConeDegrees {:.0f}, bStabByHilt {}, fStabHiltConeDegrees {:.0f}, fStabHiltMostTurn {:.2f}); "
+                              "the blade {:.0f} units{}",
+                        WeaponNamed(me), target->GetFormID(), &ray - lines,
+                        stabbing ? std::string(tipThrust ? "a stab, the tip's thrust" : "a stab, the hilt's push") : "a blow" + why, tipDegrees, speed / 70.0f, hiltDegrees,
+                        hiltSpeed, turnShare, s.stabConeDegrees, s.stabByHilt ? 1 : 0, s.stabHiltConeDegrees, s.stabHiltMostTurn, m::Length(m::Sub(now_[i].b, now_[i].a)),
+                        listed ? ", on sStabWeapons" : "");
                 }
 
                 const auto* const health = RE::ActorValue::GetSingleton()->health;

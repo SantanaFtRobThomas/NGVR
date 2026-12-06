@@ -40,6 +40,32 @@ namespace
         CHECK(IsThrust(wasHilt, { 0, 0, 0 }, { 0, 137, 0 }, 35, true));
         CHECK(!IsThrust({ 0, 2, 0 }, { 0, 0, 0 }, longTip, 35, true));   // the hilt pulled back
         CHECK(!IsThrust({ 3, 0, 0 }, { 0, 0, 0 }, longTip, 35, true));   // the hilt across
+
+        // fStabHiltConeDegrees, fStabHiltMostTurn: that same push is a push. Its tip turned 3.6 units about the hilt for the hilt's 2, taken
+        // as at 30 units along the 137: 0.39 of the hilt's move.
+        CHECK(Near(TurnShare(wasHilt, wasTip, { 0, 0, 0 }, { 0, 137, 0 }, 30), 137 * std::sin(turn) * 30 / 137 / 2, 0.01f));
+        CHECK(IsPush(wasHilt, wasTip, { 0, 0, 0 }, { 0, 137, 0 }, 75, 1, 30));
+        // A knife (19 units) pushed straight ahead with its blade tipped 56 degrees down from that way (tlh0, the -25 Calibrate pitch): the
+        // whole blade moved, no turn. Not the tip's thrust at 35 degrees; a push at 75.
+        const float d56 = 56 * 3.14159265f / 180;
+        const m::Vec3 knifeTip{ 0, 19 * std::cos(d56), -19 * std::sin(d56) }, push{ 0, 3, 0 };
+        CHECK(!IsThrust(m::Sub(knifeTip, push), { 0, 0, 0 }, knifeTip, 35));
+        CHECK(Near(TurnShare(m::Sub({ 0, 0, 0 }, push), m::Sub(knifeTip, push), { 0, 0, 0 }, knifeTip, 30), 0, 1e-4f));
+        CHECK(IsPush(m::Sub({ 0, 0, 0 }, push), m::Sub(knifeTip, push), { 0, 0, 0 }, knifeTip, 75, 1, 30));
+        CHECK(!IsPush(m::Sub({ 0, 0, 0 }, push), m::Sub(knifeTip, push), { 0, 0, 0 }, knifeTip, 50, 1, 30));   // a narrower cone
+        // The Chinese Greatsword's slash at 19:47:55.776 (6 December): a 140-unit blade, the hilt 1.15 m/s 13 degrees off it, the tip
+        // 8.8 m/s across. Per frame at 90 a second: the hilt 0.89 units along, the tip 6.8 across. The hilt alone was a thrust (it stuck in);
+        // with the turn it's a slash.
+        const float d13 = 13 * 3.14159265f / 180;
+        const m::Vec3 swordTip{ 0, 140, 0 }, hiltMove{ 0.89f * std::sin(d13), 0.89f * std::cos(d13), 0 };
+        const m::Vec3 tipMove = m::Add(hiltMove, { 6.8f, 0, 0 });
+        CHECK(IsThrust(m::Scale(hiltMove, -1), { 0, 0, 0 }, swordTip, 35, true));
+        const float slashShare = TurnShare(m::Scale(hiltMove, -1), m::Sub(swordTip, tipMove), { 0, 0, 0 }, swordTip, 30);
+        CHECK(slashShare > 1.5f);
+        CHECK(!IsPush(m::Scale(hiltMove, -1), m::Sub(swordTip, tipMove), { 0, 0, 0 }, swordTip, 75, 1, 30));
+        // The hilt pommel first, however little it turns: no push.
+        CHECK(!IsPush({ 0, 2, 0 }, { 0, 139, 0 }, { 0, 0, 0 }, { 0, 137, 0 }, 75, 1, 30));
+        CHECK(TurnShare({ 0, 0, 0 }, { 0, 137, 0 }, { 0, 0, 0 }, { 0, 137, 0 }, 30) < 0);   // the hilt still
     }
 
     // A 30-unit blade, hilt at the weapon's origin, going 5 in at a node 25 along.

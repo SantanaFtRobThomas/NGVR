@@ -471,6 +471,8 @@ namespace ngvr
             s.stabByHilt = r.getBool("Melee", "bStabByHilt", s.stabByHilt);
             s.stabLogThrusts = r.getBool("Melee", "bLogThrusts", s.stabLogThrusts);
             s.stabHiltLeastSpeed = std::clamp(r.getFloat("Melee", "fStabHiltLeastMetresPerSecond", s.stabHiltLeastSpeed), 0.0f, 20.0f);
+            s.stabHiltConeDegrees = std::clamp(r.getFloat("Melee", "fStabHiltConeDegrees", s.stabHiltConeDegrees), 0.0f, 90.0f);
+            s.stabHiltMostTurn = std::clamp(r.getFloat("Melee", "fStabHiltMostTurn", s.stabHiltMostTurn), 0.0f, 100.0f);
             s.stabDepth = std::clamp(r.getFloat("Melee", "fStabDepth", s.stabDepth), 0.0f, 1.0f);
             s.stabDamageDepth = std::clamp(r.getFloat("Melee", "fStabDamageDepth", s.stabDamageDepth), 0.0f, 1.0f);
             s.stabBreakUnits = std::max(0.0f, r.getFloat("Melee", "fStabBreakUnits", s.stabBreakUnits));

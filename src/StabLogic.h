@@ -23,6 +23,29 @@ namespace ngvr::stab
         return m::Dot(move, blade) / (lm * lb) >= std::cos(a_coneDegrees * std::numbers::pi_v<float> / 180.0f);
     }
 
+    // [Melee] bStabByHilt: how fast the tip turned about the hilt for each unit the hilt moved, the turn taken as at a_radius along the
+    // blade (a shorter blade's as it is), so a long blade's wrist wobble counts as a knife's would. -1 when the hilt didn't move. A thrust
+    // moves the whole blade along, so its share is small; a slash swings the far end round a hand that hardly moves, so its share is many
+    // times one. The Chinese Greatsword's slashes of 6 December had shares from 1.6 up (its tip at 8.8 to 19.6 m/s, its hilt at 0.4 to 1.2).
+    inline float TurnShare(const m::Vec3& a_carriedHilt, const m::Vec3& a_carriedTip, const m::Vec3& a_hilt, const m::Vec3& a_tip, float a_radius)
+    {
+        const m::Vec3 hiltMove = m::Sub(a_hilt, a_carriedHilt);
+        const m::Vec3 turn = m::Sub(m::Sub(a_tip, a_carriedTip), hiltMove);
+        const float lh = m::Length(hiltMove), lb = m::Length(m::Sub(a_tip, a_hilt));
+        if (lh < 1e-4f || lb < 1e-4f) return -1;
+        return m::Length(turn) * std::min(1.0f, a_radius / lb) / lh;
+    }
+
+    // [Melee] bStabByHilt: a push. The hilt moved within a_coneDegrees of the blade's way, so the point leads, and the tip turned about it no
+    // faster than a_mostTurn times that (TurnShare). Any way the blade points: a thrust straight ahead with a blade tipped down by the hold or
+    // [Hands] fSwungTurnPitchDegrees was 40 to 68 degrees off the blade (the user's play test of 6 December, 15:21).
+    inline bool IsPush(const m::Vec3& a_carriedHilt, const m::Vec3& a_carriedTip, const m::Vec3& a_hilt, const m::Vec3& a_tip, float a_coneDegrees, float a_mostTurn,
+        float a_radius)
+    {
+        const float share = TurnShare(a_carriedHilt, a_carriedTip, a_hilt, a_tip, a_radius);
+        return share >= 0 && share <= a_mostTurn && IsThrust(a_carriedHilt, a_hilt, a_tip, a_coneDegrees, true);
+    }
+
     // [Melee] bLogThrusts: IsThrust's angle, in degrees from the blade's way (0 straight along it, 180 straight back), or -1 when the
     // move or the blade is too short to have a way.
     inline float ThrustDegrees(const m::Vec3& a_carried, const m::Vec3& a_hilt, const m::Vec3& a_tip, bool a_byHilt = false)
