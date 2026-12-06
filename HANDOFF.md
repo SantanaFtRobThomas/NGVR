@@ -10289,6 +10289,8 @@ standing watch) skipped.
 Open from it: the user's slow touches (1.6 to 3.8 m/s) still count as blows with the full soft reaction (19:47:52 to 54, pushes
 x0.92 to x1.64 every 0.4 s); whether a touch that slow should push at all is a question for the next list if 12 comes back.
 
+Two-handed aim found (22:40). At the user's ask the 29 Nov build (e0037ec, worktree shots/work/s1112/wt1129) went in at 22:04; they took four F10s with it (22:27:51 to 22:28:19, `logs/play/NGVR-20261206-222642.log`, the Combat Rifle two-handed at the test cell). Each again line replayed (batches 2103 to 2105, the left grip retaken per pose): the gun's pitch at poses 1, 2 and 4 was -17.5, -16.3, -16.2 on the 29 Nov build (theirs in the headset -18.6, -17.5, -17.5) and -4.0, -2.9, -6.3 on today's, the drawn right hand 6 cm lower and 3 cm further forward (-1 8 -17 cm from the eyes against -0 11 -23). Today's with `[Hands] bTurnsAtWrist=0` (5f82843, 3 December) gave the 29 Nov numbers exactly; `fTwoHandSlideMetres=0` changed nothing (ukn1). Pose 3's replay doesn't reproduce their gun on either build (+10.3). So to aim as before they lift the controllers about 6 cm: the hand HUD, which hangs from the controller, comes up with them (inferred: "in my face", "the hands larger"). Pictures: `shots/work/f10-compare-2026-12-06/` (their F10, the 29 Nov replay, today's, today's with bTurnsAtWrist=0). The 29 Nov build is still installed; `shots/work/s1112/dllswap-1206/restore.sh` puts today's back.
+
 
 
 
