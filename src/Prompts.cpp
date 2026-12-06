@@ -199,9 +199,9 @@ namespace ngvr::prompts
             Clock::time_point           nextWalk{};
             Clock::time_point           opened{};   // its first walk: [Prompts] fNewMenuSeconds counts from it
             std::map<std::string, int>  watched;    // [Prompts] sWatchBars: each watched bar's children as last seen, -1 for none
-            std::set<std::string>       boxed;      // [Prompts] bHoverBox: the hints with a box drawn round them, by the same names
+            std::set<std::string>       boxed;      // [Prompts] bHoverBox: the hints whose box shows, by the same names
             std::set<std::string>       over;       // [Prompts] bLog: the hints the game had bMouseOver on at the last look, box or none
-            double                      boxAt[4]{};   // the boxed hint's bounds on the menu's stage as last drawn
+            std::map<std::string, std::array<double, 4>> boxAt;   // each hint's box as drawn on its sprite: the hint's bounds on the menu's stage
         };
 
         // A menu this small is walked every frame, so a bar that fills in after its menu opens is caught at once; a bigger one as it
@@ -888,55 +888,86 @@ namespace ngvr::prompts
         }
 
         // [Prompts] bHoverBox: a hint the pointer is over (the game's own bMouseOver, which the laser's pointer sets as a mouse's would)
-        // has a box drawn round it in its text's colour, fHoverBoxWidth pixels of the menu's stage wide, on BoxLayer's sprite over the
-        // hint's place. The game shows the hover only by its glyph font, the inverted one when not over, and NGVR's glyphs and words
-        // replace that (the user's play test of 2026-11-22, item 5: "there's no indication I've moused over "done". Perhaps an invert or
-        // rectangle around? Do this in general for menus."). Drawn as the hover starts, moved with the hint, cleared as it ends.
-        void HoverBox(Scaleform::GFx::Movie* a_movie, GV& a_root, GV& a_hint, MenuHints& a_menu, const std::string& a_key, const Settings& a_s,
+        // has a box round it in its text's colour, fHoverBoxWidth pixels of the menu's stage wide, on BoxLayer's sprite over the hint's
+        // place. The game shows the hover only by its glyph font, the inverted one when not over, and NGVR's glyphs and words replace that
+        // (the user's play test of 2026-11-22, item 5: "there's no indication I've moused over "done". Perhaps an invert or rectangle
+        // around? Do this in general for menus."). Each hint's box is a sprite of its own in the layer, drawn hidden at the start of a frame
+        // (a_layer given: the start's pass), and the hover only shows or hides it. Lines drawn after the menu's advance reach the picture a
+        // frame late, and a sprite hidden then wasn't captured again: the sleep menu's A OK filled a frame before its box showed, and its
+        // box stayed a frame round the emptied glyph (bed10, frames 31 and 22; the user's play test of 6 December, "still a flicker when
+        // moving the laser onto an option"). A box whose hint moves while it shows is drawn again there.
+        void HoverBox(Scaleform::GFx::Movie* a_movie, GV& a_root, GV* a_layer, GV& a_hint, MenuHints& a_menu, const std::string& a_key, const Settings& a_s,
             const std::string& a_menuName)
         {
             GV over;
             const bool overNow = a_hint.GetMember("bMouseOver", &over) && over.IsBoolean() && over.GetBoolean();
             if (a_s.logPrompts && overNow != a_menu.over.contains(a_key)) {   // whether the hover itself comes and goes, with the box or without
                 if (overNow) a_menu.over.insert(a_key); else a_menu.over.erase(a_key);
-                REX::INFO("prompts: {}.{} the game's bMouseOver {}", a_menuName, a_key, overNow ? "on" : "off");
+                REX::INFO("prompts: {}.{} the game's bMouseOver {}{}", a_menuName, a_key, overNow ? "on" : "off", g_afterAdvance ? " (as the menu advanced)" : "");
             }
             const bool on = a_s.promptsHoverBox && overNow;
             const bool was = a_menu.boxed.contains(a_key);
-            if (!on && !was) return;
-            double b[4]{};
-            if (on && (!Bounds(a_hint, a_root, b) || b[2] <= 0 || b[3] <= 0)) return;
-            if (on && was && std::fabs(b[0] - a_menu.boxAt[0]) < 0.5 && std::fabs(b[1] - a_menu.boxAt[1]) < 0.5 && std::fabs(b[2] - a_menu.boxAt[2]) < 0.5 &&
-                std::fabs(b[3] - a_menu.boxAt[3]) < 0.5)
-                return;
-            GV layer, g;
-            if (!BoxLayer(a_movie, a_root, layer) || !layer.GetMember("graphics", &g) || !g.IsObject()) return;
-            g.Invoke("clear", nullptr, nullptr, 0);
-            if (!on) {
-                a_menu.boxed.erase(a_key);
-                if (a_s.logPrompts) REX::INFO("prompts: {}.{} no longer under the pointer: its box gone ([Prompts] bHoverBox)", a_menuName, a_key);
-                return;
+            const bool ahead = a_s.promptsHoverBox && !g_afterAdvance && a_menuName != "HUDMenu";   // the HUD's hints are never under the pointer
+            if (!a_layer || (!on && !was && !ahead)) return;
+            const std::string boxName = "box " + a_key;
+            const GV nameValue(boxName.c_str());
+            GV box;
+            bool made = false;
+            if (!a_layer->Invoke("getChildByName", &box, &nameValue, 1) || !box.IsDisplayObject()) {
+                if (!a_movie) return;
+                GV count;
+                if (a_layer->GetMember("numChildren", &count) && count.IsNumber() && count.GetNumber() >= 64) {   // hints the menu has since replaced
+                    const GV first(0.0);
+                    for (int i = static_cast<int>(count.GetNumber()); i > 0; --i) a_layer->Invoke("removeChildAt", nullptr, &first, 1);
+                    a_menu.boxAt.clear();
+                    a_menu.boxed.clear();
+                }
+                a_movie->CreateObject(&box, "flash.display.Sprite");
+                if (!box.IsDisplayObject()) return;
+                box.SetMember("name", nameValue);
+                box.SetMember("visible", GV(false));
+                box.SetMember("mouseEnabled", GV(false));
+                a_layer->Invoke("addChild", nullptr, &box, 1);
+                a_menu.boxAt.erase(a_key);
+                made = true;
             }
-            a_menu.boxed.clear();   // one box a menu: the layer's drawing is the last hint's
-            double colour = 0xFFFFFF;
-            GV tf, c;
-            if (a_hint.GetMember("textField_tf", &tf) && tf.IsDisplayObject() && tf.GetMember("textColor", &c) && c.IsNumber()) colour = c.GetNumber();
-            colour = TintedColour(tf.IsDisplayObject() ? tf : a_hint, colour);
-            const double w = a_s.promptsHoverBoxWidth, pad = w + 1.0;
-            const GV style[3]{ GV(w), GV(colour), GV(1.0) };
-            const GV rect[4]{ GV(b[0] - pad), GV(b[1] - pad), GV(b[2] + 2 * pad), GV(b[3] + 2 * pad) };
-            const bool drawn = g.Invoke("lineStyle", nullptr, style, 3) && g.Invoke("drawRect", nullptr, rect, 4);
-            a_menu.boxed.insert(a_key);
-            for (int i = 0; i < 4; ++i) a_menu.boxAt[i] = b[i];
+            double b[4]{};
+            if ((on || ahead) && Bounds(a_hint, a_root, b) && b[2] > 0 && b[3] > 0) {
+                const auto drawnAt = a_menu.boxAt.find(a_key);
+                bool moved = drawnAt == a_menu.boxAt.end();
+                for (int i = 0; i < 4 && !moved; ++i) moved = std::fabs(b[i] - drawnAt->second[i]) >= 0.5;
+                GV g;
+                if (moved && box.GetMember("graphics", &g) && g.IsObject()) {
+                    double colour = 0xFFFFFF;
+                    GV tf, c;
+                    if (a_hint.GetMember("textField_tf", &tf) && tf.IsDisplayObject() && tf.GetMember("textColor", &c) && c.IsNumber()) colour = c.GetNumber();
+                    colour = TintedColour(tf.IsDisplayObject() ? tf : a_hint, colour);
+                    const double w = a_s.promptsHoverBoxWidth, pad = w + 1.0;
+                    const GV style[3]{ GV(w), GV(colour), GV(1.0) };
+                    const GV rect[4]{ GV(b[0] - pad), GV(b[1] - pad), GV(b[2] + 2 * pad), GV(b[3] + 2 * pad) };
+                    g.Invoke("clear", nullptr, nullptr, 0);
+                    const bool drawn = g.Invoke("lineStyle", nullptr, style, 3) && g.Invoke("drawRect", nullptr, rect, 4);
+                    a_menu.boxAt[a_key] = { b[0], b[1], b[2], b[3] };
+                    if (was) ++g_writes;
+                    if (a_s.logPrompts || !drawn)
+                        REX::INFO("prompts: {}.{}: its box {} round ({:.0f} {:.0f} {:.0f} {:.0f}) of the menu's stage in {:#08x}, {}{} ([Prompts] bHoverBox)", a_menuName, a_key,
+                            drawn ? "drawn" : "NOT drawn", b[0], b[1], b[2], b[3], static_cast<std::uint32_t>(colour), made ? "new, " : "", was ? "showing" : on ? "showing now" : "hidden");
+                }
+            }
+            if (on == was) return;
+            box.SetMember("visible", GV(on));
+            if (on) a_menu.boxed.insert(a_key); else a_menu.boxed.erase(a_key);
             ++g_writes;
-            if ((a_s.logPrompts && !was) || !drawn)
-                REX::INFO("prompts: {}.{} under the pointer: a box {} round ({:.0f} {:.0f} {:.0f} {:.0f}) of the menu's stage in {:#08x} ([Prompts] bHoverBox)", a_menuName,
-                    a_key, drawn ? "drawn" : "NOT drawn", b[0], b[1], b[2], b[3], static_cast<std::uint32_t>(colour));
+            if (a_s.logPrompts)
+                REX::INFO("prompts: {}.{} {} the pointer: its box {}{} ([Prompts] bHoverBox)", a_menuName, a_key, on ? "under" : "no longer under", on ? "shown" : "hidden",
+                    g_afterAdvance ? " as the menu advanced" : "");
         }
 
         void FixMenu(Scaleform::GFx::Movie* a_movie, GV& a_root, MenuHints& a_menu, const Settings& a_s, const std::string& a_menuName)
         {
             std::set<std::string> seen;   // the hints HoverBox looked at this pass
+            GV layer;
+            const bool boxes = (a_s.promptsHoverBox || !a_menu.boxed.empty()) && BoxLayer(a_movie, a_root, layer);
             for (const auto& chain : a_menu.places) {
                 GV place;
                 if (!Resolve(a_root, chain, place)) continue;
@@ -953,7 +984,7 @@ namespace ngvr::prompts
                     const std::string name = where + NameOf(hint);
                     if (HideHint(hint, a_menuName, a_menuName + '.' + name, a_s)) continue;
                     seen.insert(name);
-                    HoverBox(a_movie, a_root, hint, a_menu, name, a_s, a_menuName);
+                    HoverBox(a_movie, a_root, boxes ? &layer : nullptr, hint, a_menu, name, a_s, a_menuName);
                     if (IsBetterButton(hint))
                         for (const char* h : kBetterKeys) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
                     else
@@ -961,11 +992,17 @@ namespace ngvr::prompts
                 }
             }
             // A boxed hint hidden, gone or replaced since: its box is on the layer, not on it, so it goes here.
-            if (!a_menu.boxed.empty() && !seen.contains(*a_menu.boxed.begin())) {
-                GV layer, g;
-                if (BoxLayer(a_movie, a_root, layer) && layer.GetMember("graphics", &g) && g.IsObject()) g.Invoke("clear", nullptr, nullptr, 0);
-                if (a_s.logPrompts) REX::INFO("prompts: {}.{} not in the menu's hints now: its box gone ([Prompts] bHoverBox)", a_menuName, *a_menu.boxed.begin());
-                a_menu.boxed.clear();
+            for (auto it = a_menu.boxed.begin(); it != a_menu.boxed.end();) {
+                if (seen.contains(*it)) { ++it; continue; }
+                const std::string boxName = "box " + *it;
+                const GV nameValue(boxName.c_str());
+                GV box;
+                if (boxes && layer.Invoke("getChildByName", &box, &nameValue, 1) && box.IsDisplayObject()) {
+                    box.SetMember("visible", GV(false));
+                    ++g_writes;
+                }
+                if (a_s.logPrompts) REX::INFO("prompts: {}.{} not in the menu's hints now: its box hidden ([Prompts] bHoverBox)", a_menuName, *it);
+                it = a_menu.boxed.erase(it);
             }
         }
 
