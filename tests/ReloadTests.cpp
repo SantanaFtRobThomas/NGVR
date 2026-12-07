@@ -544,6 +544,9 @@ int main() {
         const char* caps = "fallout4.esm|1025ac:1,fallout4.esm|004822:0.5,fallout4.esm|00463f:12";
         CHECK(CapacityOf(caps, "fallout4.esm|1025ac") == 1 && CapacityOf(caps, "fallout4.esm|00463f") == 12);
         CHECK(CapacityOf(caps, "fallout4.esm|004822") == 0 && CapacityOf(caps, "fallout4.esm|0e5881") == 0 && CapacityOf("", "fallout4.esm|1025ac") == 0);
+        // The listed number, but not over a mod's unlimited 0 (Never Ending); the Flare Gun's record holds 0 too, so its 1 counts.
+        CHECK(CapacityWith(6, 7, 6) == 6 && CapacityWith(6, 4, 6) == 6 && CapacityWith(0, 7, 6) == 7);
+        CHECK(CapacityWith(6, 0, 6) == 0 && CapacityWith(1, 0, 0) == 1);
     }
     {   // sAmmoModelWeapons: a gun and its gate, WeaponMagazine if none is given.
         std::string gate;

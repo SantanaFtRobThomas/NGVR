@@ -90,9 +90,26 @@ namespace ngvr_weaponmods
         // LAERreceiver_1.nif.
         { "Reload", "sCovers", "laer.esp|000f99:WeaponMagazineChild2:90:-y", "LAER" },
         { "Reload", "sCovers", "laer.esp|001f02:WeaponMagazineChild2:90:-y", "LAER (worn)" },
-        // [Reload] sCapacities: the Colt Python, a six-shot revolver, holds 7 by the game's data with its stock parts (weapon 0D089D70, capacity
-        // 7, loaded by its moon clip): "takes 7 when should take 6" (the user's weapon test of 7 December, 22:34 and 22:40).
+        // [Reload] sCapacities: a revolver holds a round a chamber. WE2's rechambering mods scale a revolver's capacity (property 12,
+        // times 1 + their number): the Colt Python's .38 Special 6 to 7 ("takes 7 when should take 6", the user's weapon test of 7 December,
+        // 22:34 and 22:40), the .44's .45-70 6 to 4.8, the Pipe Revolver's .45-70, .444, .454 and .500 6 to 1.2. The model's cylinder
+        // stays the same, and a load shows all its rounds. Each number is the rounds in the gun's load (the separate parts of its bullet
+        // or case shapes, read from the meshes): six for the .44's family (Weapons\44\44.nif, DLC04's 44Western.nif, WE2's MM\44.nif)
+        // and the Pipe Revolver's speedloader, the Colt Python's proyectiles and casings. Three, five and five by the data and the model
+        // alike for the Rhino M1 (DOOM\Rhino), the M2019 PKD (DOOM\ThatGun); That Gun's model (skibs223Pistol) has five cases and the
+        // Remington 1858's five bullets and cases where the data says six. Not here: the Colt 6520, left to the game's reload (its
+        // flare-gun load opened showed nothing, wrv1), and the Ranger Sequoia, which draws nothing in the game (wsw).
+        { "Reload", "sCapacities", "fallout4.esm|0ce97d:6", ".44 Pistol" },
+        { "Reload", "sCapacities", "fallout4.esm|2492a8:6", ".44 Pistol (Kellogg's)" },
+        { "Reload", "sCapacities", "fallout4.esm|14831b:6", "Pipe Revolver" },
+        { "Reload", "sCapacities", "dlcnukaworld.esm|0415b3:6", "Western Revolver" },
+        { "Reload", "sCapacities", "dlcnukaworld.esm|05221e:6", ".44 Pistol (the Disciples')" },
+        { "Reload", "sCapacities", "weaponsmith extended 2.esp|087ffd:6", "Mysterious Magnum" },
+        { "Reload", "sCapacities", "weaponsmith extended 2.esp|088059:3", "Rhino M1" },
+        { "Reload", "sCapacities", "weaponsmith extended 2.esp|088116:5", "That Gun" },
+        { "Reload", "sCapacities", "weaponsmith extended 2.esp|088454:5", "M2019 PKD Detective Special" },
         { "Reload", "sCapacities", "weaponsmith extended 2.esp|089d70:6", "Colt Python" },
+        { "Reload", "sCapacities", "weaponsmith extended 2.esp|08ac53:5", "Remington 1858" },
     };
 
     // Entries given only where the player's own list has the game's gun these are like (NGVRApi::PlayerListHas), so the patch follows

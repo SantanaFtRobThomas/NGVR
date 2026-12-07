@@ -1259,9 +1259,14 @@ namespace ngvr::reload
             g_ammo = a_player->GetCurrentAmmo(EquipIndex());
             if (!g_ammo && equipped.instance) g_ammo = equipped.instance->ammo;
             const std::string key = KeyOf(equipped.form);   // plugin|id, as NGVR-Weapons.ini has it
-            // [Reload] sCapacities: the Flare Gun holds 0 by the game's data, which leaves it to the game's own reload.
-            if (const int capacity = CapacityOf(s.reloadCapacities, key); capacity > 0) {
-                REX::INFO("reload: '{}': holds {} by sCapacities, where the game says {}", key, capacity, g_capacity);
+            // [Reload] sCapacities: the Flare Gun holds 0 by the game's data, which leaves it to the game's own reload. A revolver holds
+            // a round a chamber, where WE2's rechambering scales its capacity (the Colt Python's .38 Special 6 to 7). Not over the 0 a mod
+            // gives (the legendary Never Ending: CapacityWith).
+            if (const int listed = CapacityOf(s.reloadCapacities, key); listed > 0) {
+                const int base = equipped.form ? static_cast<int>(equipped.form->weaponData.ammoCapacity) : 0;
+                const int capacity = CapacityWith(listed, equipped.instance ? g_capacity : base, base);   // no instance, no mod's 0
+                if (capacity == listed) REX::INFO("reload: '{}': holds {} by sCapacities, where the game says {}", key, capacity, g_capacity);
+                else REX::INFO("reload: '{}': sCapacities says {}, but a mod made it hold 0 where its record holds {} (unlimited): left to the game", key, listed, base);
                 g_capacity = capacity;
             }
             g_graphEvents.clear();
@@ -2061,6 +2066,12 @@ namespace ngvr::reload
                     keptClose = keptFrom->loadedAtClose;
                     REX::INFO("reload: {}: {} loaded, and the game gave it {}; {}, the load {}, closed with {}", wasSent ? "back after its queued mod" : "drawn again", count, gave,
                         g_breechState.phase == BreechPhase::Open ? "open" : "shut", g_ejectPending ? "about to fall" : g_loadIn ? "in" : "out", keptClose);
+                } else if (g_capacity > 0 && count > g_capacity) {
+                    // A gun new to NGVR comes filled to the game's capacity: That Gun's 6 in its 5 chambers (sCapacities). The rest stay
+                    // carried: what's loaded is counted in the inventory too.
+                    REX::INFO("reload: the game gave it {}, more than the {} it holds: {}", count, g_capacity, g_capacity);
+                    setCount(g_capacity);
+                    g_breechSettle = kSettleSeconds;
                 }
                 g_loadedAtClose = keptClose >= 0 ? std::clamp(keptClose, 0, g_capacity) : count;
                 g_fallChambers = 0xFF;

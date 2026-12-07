@@ -1049,6 +1049,14 @@ inline int CapacityOf(std::string_view list, std::string_view key) {
     return n >= 1 && n <= 10000 ? static_cast<int>(n) : 0;
 }
 
+// What the gun holds with a_listed from sCapacities (0: none listed), where the game's instance says a_game and the gun's own record
+// a_base: the listed number, unless a mod made the game's 0 where the record's isn't, as the legendary Never Ending does (its gun never
+// reloads, so NGVR leaves it alone). The Flare Gun's record says 0 too, so its entry of 1 still counts.
+inline int CapacityWith(int a_listed, int a_game, int a_base) {
+    if (a_listed <= 0) return a_game;
+    return a_game <= 0 && a_base > 0 ? a_game : a_listed;
+}
+
 inline bool AmmoModelOf(std::string_view list, std::string_view key, std::string& gate, bool* a_whole = nullptr, bool* a_gun = nullptr) {
     const auto trim = [](std::string_view t) {
         while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
