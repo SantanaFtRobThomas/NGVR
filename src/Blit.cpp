@@ -195,16 +195,38 @@ float4 PSFrameLine(VSOut i) : SV_Target
 // frame (x right, y up, z behind the eyepiece), w the disc's radius; frameColour: x the exit pupil's distance behind the eyepiece, y its
 // radius, z its edge's width; glow: x, y the picture's half extents as tangents at the eye; colour: the crosshair, its strength in alpha.
 // Off the disc nothing; on it, outside the field or the pupil, black. The picture is already sRGB. Premultiplied out.
+)"   // MSVC takes at most 16380 characters in one literal: the shader in two, joined
+        R"(
 // scopeWin.x 1: a window ([Scope] sEyepieces' five numbers), scopeWin.y by scopeWin.z, in place of the disc: no field stop but the
 // picture's own edge, no rim, and past that edge or off the pupil clear rather than black, so the sight's own window shows. scopeWin.w: how many of the
 // scope's own reticle layers ([Scope] sReticleShapes), each own[3k] its half sizes and how far in front of the eyepiece, own[3k+1] the
-// colour its texture is multiplied by, own[3k+2].x 1 to encode the sample to sRGB: ScopeLogic.h's SampleReticle.
-float4 OwnLayer(Texture2D t, float2 ray, int k)
+// colour its texture is multiplied by, own[3k+2].x 1 to encode the sample to sRGB: ScopeLogic.h's SampleReticle. own[3k+2].y ([Scope]
+// fReticleSpreadPixels): each pixel takes the strongest of the texture within that many of the eye's pixels, 3 by 3 taps, each at the
+// mip whose texel is a tap's spacing, so a line thinner than a pixel (See-Through Scopes' crosses: 8 texels of 512, under a pixel)
+// comes out solid rather than averaged faint. Every line grows by about twice it. 0 = the texture's own mips. rdx, rdy: ray's ddx, ddy.
+float4 OwnLayer(Texture2D t, float2 ray, float2 rdx, float2 rdy, int k)
 {
     float d = frame2.z + own[3 * k].z;
-    float2 ru = float2(0.5 + 0.5 * ray.x * d / own[3 * k].x, 0.5 - 0.5 * ray.y * d / own[3 * k].y);
-    float4 s = t.Sample(smp, ru);
-    if (any(ru < 0) || any(ru > 1)) s = 0;                       // the sampler clamps: nothing past the shape
+    float2 sc = 0.5 * d / own[3 * k].xy * float2(1, -1);
+    float2 ru = 0.5 + ray * sc;
+    float spread = own[3 * k + 2].y;
+    float4 s = 0;
+    [branch] if (spread > 0) {
+        uint w, h;
+        t.GetDimensions(w, h);
+        float2 ux = rdx * sc * spread, uy = rdy * sc * spread;   // a tap's step in the texture
+        float lod = log2(max(max(length(ux * float2(w, h)), length(uy * float2(w, h))), 1));
+        [unroll] for (int a = -1; a <= 1; ++a)
+            [unroll] for (int b = -1; b <= 1; ++b) {
+                float2 u = ru + a * ux + b * uy;
+                float4 v = t.SampleLevel(smp, u, lod);
+                if (any(u < 0) || any(u > 1)) v = 0;             // the sampler clamps: nothing past the shape
+                if (v.a > s.a) s = v;
+            }
+    } else {
+        s = t.Sample(smp, ru);
+        if (any(ru < 0) || any(ru > 1)) s = 0;
+    }
     float3 c = s.rgb * own[3 * k + 1].rgb;
     if (own[3 * k + 2].x > 0.5) c = EncodeSrgb(saturate(c));
     return float4(saturate(c), saturate(s.a * own[3 * k + 1].a));
@@ -234,6 +256,7 @@ float4 PSScope(VSOut i) : SV_Target
         onDisc = saturate(e.x / ea.x + 0.5) * saturate(e.y / ea.y + 0.5);
     } else onDisc = saturate((frame2.w - pr) / max(fwidth(pr), 1e-5) + 0.5);
     float2 t = (p - frame2.xy) / frame2.z;                       // SampleDisc's tx, ty
+    float2 tdx = ddx(t), tdy = ddy(t);                           // for OwnLayer's spread, out of its branches
     float2 uv = float2(0.5 + 0.5 * t.x / glow.x, 0.5 - 0.5 * t.y / glow.y);
     float2 f = t / frame.w;                                      // in the field stop's radius
     float fr = length(f);
@@ -249,8 +272,8 @@ float4 PSScope(VSOut i) : SV_Target
     float across = saturate(((q.x < 0.5 ? 1 : 3) * frame.x - q.y) / aa.y + 0.5);   // the horizontal line
     float down = saturate(((q.y < 0.5 ? 1 : 3) * frame.x - q.x) / aa.x + 0.5);     // the vertical one
     col = lerp(col, colour.rgb, max(across, down) * colour.a);
-    [branch] if (scopeWin.w > 0.5) { float4 o = OwnLayer(ownTex0, t, 0); col = lerp(col, o.rgb, o.a); }
-    [branch] if (scopeWin.w > 1.5) { float4 o = OwnLayer(ownTex1, t, 1); col = lerp(col, o.rgb, o.a); }
+    [branch] if (scopeWin.w > 0.5) { float4 o = OwnLayer(ownTex0, t, tdx, tdy, 0); col = lerp(col, o.rgb, o.a); }
+    [branch] if (scopeWin.w > 1.5) { float4 o = OwnLayer(ownTex1, t, tdx, tdy, 1); col = lerp(col, o.rgb, o.a); }
     return win ? float4(col * (inField * lit * onDisc), inField * lit * onDisc) : float4(col * (inField * lit * onDisc), onDisc);
 }
 
@@ -701,7 +724,7 @@ float4 PSAntialias(VSOut i) : SV_Target
                 for (int k = 0; k < 2 && k < o->ownCount; ++k) {
                     if (!o->own[k].texture) break;
                     float* const l = params + 68 + 12 * layers++;
-                    l[0] = o->own[k].halfX; l[1] = o->own[k].halfY; l[2] = o->own[k].ahead;
+                    l[0] = o->own[k].halfX; l[1] = o->own[k].halfY; l[2] = o->own[k].ahead; l[9] = o->ownSpread;
                     std::memcpy(l + 4, o->own[k].colour, 4 * sizeof(float));
                     D3D11_SHADER_RESOURCE_VIEW_DESC vd{};
                     o->own[k].texture->GetDesc(&vd);

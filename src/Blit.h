@@ -103,6 +103,7 @@ namespace ngvr::blit
         };
         Own   own[2];
         int   ownCount = 0;
+        float ownSpread = 0.5f;                // [Scope] fReticleSpreadPixels: each pixel the strongest of those within this many pixels
         float cropX = 1, cropY = 1;            // and how much of the picture's half width and height it shows (ScopeLogic.h's ScreenCrop)
         // [Scope] bScreenDepth: a screen hidden where the eye's depth has something more than depthMargin units nearer, as GlowLook's
         // depth. Null: drawn over all.

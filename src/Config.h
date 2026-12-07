@@ -651,7 +651,8 @@ namespace ngvr
         bool        targetingLog = false;           // bTargetingLog: the eye down the gun and off it, and the lock's changes
         float       targetingSwitchSeconds = 0.5f;  // fTargetingSwitchSeconds: a new auto-aim actor takes the lock once it has been it this long
         std::string scopeEyepieces = "dlccoast.esm|037cf3:-1.73/-13.78/5.78/1.1";   // [Scope] sEyepieces: plugin|id:x/y/z/r, a scope mod's eyepiece on its node; x/y/z/w/h a window
-        std::string scopeReticleShapes = "TritiumDot";   // [Scope] sReticleShapes: parts of the name of a scope's own reticle shape, drawn in the picture
+        std::string scopeReticleShapes = "TritiumDot,Reticle,Dot:0";   // [Scope] sReticleShapes: parts of the name of a scope's own reticle shape, drawn in the picture
+        float       scopeReticleSpreadPixels = 0.5f;   // [Scope] fReticleSpreadPixels: each pixel takes the strongest of that reticle within this many
         bool        scopeRender = false;          // [Scope] bRender: a third render from a scoped gun's eyepiece, into a picture of its own
         float       scopeRenderScale = 0.3f;      // [Scope] fRenderScale: that picture's size a side, as a share of the eye's render
         float       scopeFieldDegrees = 20.0f;    // [Scope] fFieldDegrees: the angle the eyepiece is taken to fill at the eye

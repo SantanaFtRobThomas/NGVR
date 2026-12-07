@@ -3089,6 +3089,7 @@ namespace ngvr
                 std::copy_n(r.colour, 4, look.own[k].colour);
             }
             if (look.ownCount > 0) look.reticle[3] = 0;
+            look.ownSpread = s.scopeReticleSpreadPixels;
             // [Scope] bScreenDepth: the eye's depth as the laser sight reads it, so the scope's own rim over the screen's edge (the
             // pistols' recon models, rtn1) and a hand in front stay in front. [Scope] bEyepieceDepth: a round eyepiece's picture the same.
             if (v.screen ? s.scopeScreenDepth : s.scopeEyepieceDepth) {
