@@ -10336,7 +10336,7 @@ scratch reader, viewed only, nothing kept):
   in front of the window's back, carries `reticleHolo_d.DDS` (a red ring with ticks and three drop dots), times red at 1.5. The PK-AS has
   two: `reticle_d.dds` (a ring) times black at 5, 6.41 in front of its eyepiece, and `GlowSpotLinear.dds` times red at 1.5, 0.12 across.
   Their falloff (start 1.0, stop 0.999 as cosines: 2.6 degrees; the PK-AS ring 0.99, 8.1) shows them only to an eye almost straight
-  down the axis, as the flat game's sighted camera is: smh1's eye, 2 degrees off, showed none.
+  down the axis, as the flat game's sighted camera is. smh1's eye, about 2 degrees off, showed none of the Holo's (the falloff taken to be why).
 - See-Through Scopes (`3dscopes - Main.BA2`, `Scopes/PTRS/OpticShort_1.nif` read offline; the Hunting Rifle's 4x in str0): the same
   idea inside its `ScopeAiming` branch, `ScopeViewParts/ReticleNode` holding Reticle:0 and Dot:0, effect-shader squares (the Hunting
   Rifle's: `CSResRetCrossMildot.dds` times black, 2.55 across, 7.54 in front of the eyepiece; `CSResDotDot.dds` times red, 0.45), with
