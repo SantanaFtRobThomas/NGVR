@@ -70,6 +70,7 @@
 #include "Workshop.h"
 #include "SlowWork.h"
 #include "SubmitQueue.h"
+#include "GameReticle.h"
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -1441,9 +1442,162 @@ namespace ngvr
             std::swap(a_pic, g_ownSpare);
             return static_cast<int>(quads.size());
         }
+        // [Scope] bGameReticle: NGVR's reticle menu (GameReticle.cpp) draws with the HUD's renderer, onto nothing, and its picture is
+        // kept apart: a square round its movie's middle, as tall as the movie (ScopeMenu.swf's stage is 1280 by 720, NoBorder), with
+        // mipmaps for the scope's small picture. The target is then put back as the menus before it left it, so nothing of it shows on
+        // the HUD's overlay, a panel or the flat window. A target NGVR can't copy, it isn't drawn into (the call's result is unused,
+        // 0x141a82025).
+        // The game may draw the menu twice a Present, the first draw empty (gew8, gew9: from about 8 s into a run, the same target,
+        // thread and flag), and a change of frame reaches the drawing a draw or more late (gov7). So the picture is the largest of
+        // each channel over the draws after a change, the first kSkip of them left out: an empty draw adds nothing. The movie stands
+        // still on its frame, so after kKeep draws it isn't drawn again until the frame changes.
+        struct GameReticleImage
+        {
+            ID3D11Texture2D*          tex = nullptr;   // the picture, with mipmaps
+            ID3D11ShaderResourceView* srv = nullptr;
+            ID3D11Texture2D*          crop = nullptr;  // one draw's square
+            std::uint64_t             seen = 0;        // the Present count the game last asked the menu to draw at
+            int                       frame = -1;      // the overlay's frame drawn since the last change
+            int                       draws = 0;       // draws of it since
+            int                       kept = 0;        // of those, in the picture
+            int                       said = 0;
+            std::uint32_t             dumped = 0;      // [Debug] bDumpGameReticles: the frames kept as bmp, a bit each
+        };
+        constexpr int kSkip = 6, kKeep = 40, kUsable = 12;
+        GameReticleImage g_gameReticle;
+        ID3D11Texture2D* g_reticleBelow = nullptr;   // the target as the menus before NGVR's reticle menu left it
+        DXGI_FORMAT Typed(DXGI_FORMAT a_format)
+        {
+            switch (a_format) {
+            case DXGI_FORMAT_R8G8B8A8_TYPELESS: return DXGI_FORMAT_R8G8B8A8_UNORM;
+            case DXGI_FORMAT_B8G8R8A8_TYPELESS: return DXGI_FORMAT_B8G8R8A8_UNORM;
+            case DXGI_FORMAT_R10G10B10A2_TYPELESS: return DXGI_FORMAT_R10G10B10A2_UNORM;
+            case DXGI_FORMAT_R16G16B16A16_TYPELESS: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+            default: return a_format;
+            }
+        }
+        void ReleaseGameReticle(GameReticleImage& a_g)
+        {
+            if (a_g.srv) { a_g.srv->Release(); a_g.srv = nullptr; }
+            if (a_g.tex) { a_g.tex->Release(); a_g.tex = nullptr; }
+            if (a_g.crop) { a_g.crop->Release(); a_g.crop = nullptr; }
+        }
+        // [Debug] bDumpGameReticles: the picture's alpha, its mean, read back (a stall: dumping only).
+        double MeanAlpha(ID3D11Texture2D* a_tex)
+        {
+            D3D11_TEXTURE2D_DESC sd{};
+            a_tex->GetDesc(&sd);
+            sd.MipLevels = 1; sd.BindFlags = 0; sd.MiscFlags = 0; sd.Usage = D3D11_USAGE_STAGING; sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            ID3D11Texture2D* st = nullptr;
+            if (FAILED(g_device->CreateTexture2D(&sd, nullptr, &st))) return -1;
+            g_context->CopySubresourceRegion(st, 0, 0, 0, 0, a_tex, 0, nullptr);
+            D3D11_MAPPED_SUBRESOURCE m{};
+            std::uint64_t sum = 0;
+            if (SUCCEEDED(g_context->Map(st, 0, D3D11_MAP_READ, 0, &m))) {
+                for (UINT y = 0; y < sd.Height; ++y) {
+                    const auto* row = static_cast<const std::uint8_t*>(m.pData) + static_cast<std::size_t>(y) * m.RowPitch;
+                    for (UINT x = 0; x < sd.Width; ++x) sum += row[4 * x + 3];
+                }
+                g_context->Unmap(st, 0);
+            }
+            st->Release();
+            return static_cast<double>(sum) / (255.0 * sd.Width * sd.Height);
+        }
+        std::uint64_t ReticleMenuRender(RE::IMenu* a_menu, bool a_flag, std::uint64_t a_r8)
+        {
+            const auto& s = GetSettings();
+            auto& g = g_gameReticle;
+            g.seen = g_frames;
+            const int shown = gamereticle::Shown();
+            if (shown != g.frame) { g.frame = shown; g.draws = 0; g.kept = 0; }
+            if (g.tex && g.kept >= kKeep) return 0;   // still on its frame: the picture stands
+            ID3D11RenderTargetView* layerRtv = nullptr;
+            if (g_context) g_context->OMGetRenderTargets(1, &layerRtv, nullptr);
+            ID3D11Resource* res = nullptr;
+            if (layerRtv) layerRtv->GetResource(&res);
+            ID3D11Texture2D* layer = nullptr;
+            if (res) { res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&layer)); res->Release(); }
+            D3D11_TEXTURE2D_DESC ld{};
+            if (layer) layer->GetDesc(&ld);
+            const bool usable = layer && g_device && ld.SampleDesc.Count == 1 && ld.ArraySize == 1 && blit::Init(g_device) && EnsureLike(g_reticleBelow, layer);
+            if (!usable) {
+                if (g.said == 0) { g.said = -1; REX::WARN("stereo: [Scope] bGameReticle: the reticle menu's target can't be copied ({}): not drawn", layer ? "multisampled or an array" : "none bound"); }
+                if (layer) layer->Release();
+                if (layerRtv) layerRtv->Release();
+                return 0;
+            }
+            g_context->CopyResource(g_reticleBelow, layer);
+            const float none[4]{};
+            g_context->ClearRenderTargetView(layerRtv, none);
+            const auto r = (*g_menuRender)(a_menu, a_flag, a_r8);
+            UINT viewports = 1;
+            D3D11_VIEWPORT vp{};
+            g_context->RSGetViewports(&viewports, &vp);   // the movie's, as it drew
+            const UINT side = std::min({ static_cast<UINT>(vp.Height + 0.5f), ld.Height, ld.Width });
+            const UINT x0 = static_cast<UINT>(std::clamp(vp.TopLeftX + 0.5f * (vp.Width - static_cast<float>(side)), 0.0f, static_cast<float>(ld.Width - side)));
+            const UINT y0 = static_cast<UINT>(std::clamp(vp.TopLeftY + 0.5f * (vp.Height - static_cast<float>(side)), 0.0f, static_cast<float>(ld.Height - side)));
+            const DXGI_FORMAT format = Typed(ld.Format);
+            if (g.tex) {
+                D3D11_TEXTURE2D_DESC td{};
+                g.tex->GetDesc(&td);
+                if (td.Width != side || td.Format != format) { ReleaseGameReticle(g); g.kept = 0; }
+            }
+            if (!g.tex && side > 0) {
+                D3D11_TEXTURE2D_DESC td{};
+                td.Width = td.Height = side;
+                td.MipLevels = 0;   // all of them
+                td.ArraySize = 1;
+                td.Format = format;
+                td.SampleDesc = { 1, 0 };
+                td.Usage = D3D11_USAGE_DEFAULT;
+                td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+                td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+                D3D11_TEXTURE2D_DESC cd = td;
+                cd.MipLevels = 1;
+                cd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+                cd.MiscFlags = 0;
+                if (FAILED(g_device->CreateTexture2D(&td, nullptr, &g.tex)) || FAILED(g_device->CreateShaderResourceView(g.tex, nullptr, &g.srv)) ||
+                    FAILED(g_device->CreateTexture2D(&cd, nullptr, &g.crop))) {
+                    ReleaseGameReticle(g);
+                    REX::WARN("stereo: [Scope] bGameReticle: no picture for the overlay ({} square, format {})", side, static_cast<int>(ld.Format));
+                }
+            }
+            if (g.tex && ++g.draws > kSkip) {
+                const D3D11_BOX box{ x0, y0, 0, x0 + side, y0 + side, 1 };
+                g_context->CopySubresourceRegion(g.crop, 0, 0, 0, 0, layer, 0, &box);
+                blit::DrawMax(g_context, g.crop, g.tex, g.kept == 0);
+                g_context->GenerateMips(g.srv);
+                ++g.kept;
+                if (g.said >= 0 && g.said < 2) {
+                    ++g.said;
+                    REX::INFO("stereo: [Scope] bGameReticle: the overlay's frame {} kept (viewport {:.0f} {:.0f} {:.0f}x{:.0f}, a {} square at {} {} of the {}x{} "
+                        "target, format {})", g.frame, vp.TopLeftX, vp.TopLeftY, vp.Width, vp.Height, side, x0, y0, ld.Width, ld.Height, static_cast<int>(ld.Format));
+                }
+                if (s.dumpGameReticles && (g.kept == 1 || g.kept == 2 || g.kept == kKeep))
+                    REX::INFO("stereo: [Scope] bGameReticle: frame {} after {} draws, {} kept: this draw's alpha {:.4f}, the picture's {:.4f}", g.frame, g.draws, g.kept,
+                        MeanAlpha(g.crop), MeanAlpha(g.tex));
+                if (s.dumpGameReticles && g.kept == kKeep && g.frame >= 0 && g.frame < 32 && !(g.dumped & (1u << g.frame))) {
+                    g.dumped |= 1u << g.frame;
+                    DumpBmp(g.tex, DumpDir() / std::format("game-reticle-{:02}.bmp", g.frame));
+                    DumpBmp(g.tex, DumpDir() / std::format("game-reticle-{:02}a.bmp", g.frame), true);
+                }
+            }
+            g_context->CopyResource(layer, g_reticleBelow);
+            layer->Release();
+            layerRtv->Release();
+            return r;
+        }
+        // [Scope] bGameReticle: the overlay's picture of a_frame, once settled, while the game still asks for the menu (this frame or the last).
+        ID3D11ShaderResourceView* GameReticlePicture(int a_frame)
+        {
+            const auto& g = g_gameReticle;
+            return g.srv && g.seen && g_frames - g.seen <= 2 && g.frame == a_frame && g.kept >= kUsable ? g.srv : nullptr;
+        }
         std::uint64_t OwnMenuRender(RE::IMenu* a_menu, bool a_flag, std::uint64_t a_r8)
         {
             const auto& s = GetSettings();
+            if (a_menu && std::string_view{ a_menu->menuName.c_str() ? a_menu->menuName.c_str() : "" } == menus::kNgvrReticleMenu)
+                return ReticleMenuRender(a_menu, a_flag, a_r8);
             int which = -1;
             if (a_menu)
                 for (int i = 0; i < kOwnImages && i < static_cast<int>(s.ownImageMenus.size()); ++i)
@@ -1499,7 +1653,7 @@ namespace ngvr
         void InstallOwnImageHook()
         {
             const auto& s = GetSettings();
-            if (s.ownImageMenus.empty()) return;
+            if (s.ownImageMenus.empty() && !s.scopeGameReticle && !s.dumpGameReticles) return;   // [Scope] bGameReticle's menu needs it too
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 } || !callsite::CallsTo(2284760, 0x105, 2287380)) {
                 REX::WARN("stereo: [UI] sOwnImageMenus: the game's menu drawing isn't as read in 1.11.240: no menu's own picture kept");
                 return;
@@ -3090,6 +3244,21 @@ namespace ngvr
             }
             if (look.ownCount > 0) look.reticle[3] = 0;
             look.ownSpread = s.scopeReticleSpreadPixels;
+            // [Scope] bGameReticle: the game's overlay in place of the scope's own shapes and the crosshair, once its picture of the frame
+            // wanted is kept; until then, those as they were.
+            if (v.gameFrame >= 0)
+                if (auto* const game = GameReticlePicture(v.gameFrame)) {
+                    static int s_said = 0;
+                    if (s_said < 2) { ++s_said; REX::INFO("stereo: [Scope] bGameReticle: the overlay's frame {} in the scope's picture (eye {})", v.gameFrame, a_eyeIndex); }
+                    look.game = game;
+                    look.gameAperture = s.scopeGameReticleAperture;
+                    look.ownCount = 0;
+                    look.reticle[3] = 0;
+                } else if (static int s_missed = 0; s_missed < 4 && g_frames % 200 == 0) {
+                    ++s_missed;
+                    REX::INFO("stereo: [Scope] bGameReticle: no picture of the overlay's frame {} yet (a picture {}, of frame {} from {} draws, asked at {}, now {})", v.gameFrame,
+                        g_gameReticle.srv != nullptr, g_gameReticle.frame, g_gameReticle.kept, g_gameReticle.seen, g_frames);
+                }
             // [Scope] bScreenDepth: the eye's depth as the laser sight reads it, so the scope's own rim over the screen's edge (the
             // pistols' recon models, rtn1) and a hand in front stay in front. [Scope] bEyepieceDepth: a round eyepiece's picture the same.
             if (v.screen ? s.scopeScreenDepth : s.scopeEyepieceDepth) {

@@ -33,6 +33,7 @@ namespace ngvr::scope
         };
         Reticle    reticles[2];
         int        reticleCount = 0;
+        int        gameFrame = -1;        // [Scope] bGameReticle: the game's scope overlay's frame drawn in the picture, -1 none (GameReticle.h)
     };
     bool ViewThisFrame(View& a_out);
 

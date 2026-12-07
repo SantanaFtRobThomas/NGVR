@@ -653,6 +653,10 @@ namespace ngvr
         std::string scopeEyepieces = "dlccoast.esm|037cf3:-1.73/-13.78/5.78/1.1";   // [Scope] sEyepieces: plugin|id:x/y/z/r, a scope mod's eyepiece on its node; x/y/z/w/h a window
         std::string scopeReticleShapes = "TritiumDot,Reticle,Dot:0";   // [Scope] sReticleShapes: parts of the name of a scope's own reticle shape, drawn in the picture
         float       scopeReticleSpreadPixels = 0.5f;   // [Scope] fReticleSpreadPixels: each pixel takes the strongest of that reticle within this many
+        bool        scopeGameReticle = true;            // [Scope] bGameReticle: a scope with kHasScope takes its reticle from the game's scope overlay
+        int         scopeGameReticleFrame = -1;         // [Scope] iGameReticleFrame: that overlay's frame for every such scope, -1 the zoom data's
+        float       scopeGameReticleAperture = 1.0f;    // [Scope] fGameReticleAperture: the share of half the overlay's height on the picture's edge
+        bool        dumpGameReticles = false;           // [Debug] bDumpGameReticles: the overlay steps through its frames, each kept as a bmp
         bool        scopeRender = false;          // [Scope] bRender: a third render from a scoped gun's eyepiece, into a picture of its own
         float       scopeRenderScale = 0.3f;      // [Scope] fRenderScale: that picture's size a side, as a share of the eye's render
         float       scopeFieldDegrees = 20.0f;    // [Scope] fFieldDegrees: the angle the eyepiece is taken to fill at the eye

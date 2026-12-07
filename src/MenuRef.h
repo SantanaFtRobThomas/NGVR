@@ -11,6 +11,7 @@
 #include "Config.h"
 
 #include <cstddef>
+#include <string_view>
 #include <intrin.h>
 #include <utility>
 
@@ -77,8 +78,12 @@ namespace ngvr::menus
         return *lock;
     }
 
+    // [Scope] bGameReticle's menu (GameReticle.cpp): NGVR's own, holding the game's scope overlay for the scope's picture. Never one the
+    // player sees, so Stack leaves it out: it brings up no panel and is never the menu on top for NGVR.
+    inline constexpr std::string_view kNgvrReticleMenu = "NGVRScopeReticleMenu";
+
     // The menus on the stack, bottom first, each held: read under the stack's lock, then walked without it, so nothing NGVR does
-    // with them (a movie's calls, the menu map's lock) runs inside the game's lock.
+    // with them (a movie's calls, the menu map's lock) runs inside the game's lock. Without NGVR's reticle menu.
     [[nodiscard]] inline std::vector<MenuRef> Stack(const RE::UI* a_ui)
     {
         std::vector<MenuRef> out;
@@ -86,7 +91,7 @@ namespace ngvr::menus
         RE::BSAutoReadLock l{ StackLock() };
         out.reserve(a_ui->menuStack.size());
         for (const auto& m : a_ui->menuStack)
-            if (m) out.emplace_back(m.get());
+            if (m && std::string_view{ m->menuName.c_str() ? m->menuName.c_str() : "" } != kNgvrReticleMenu) out.emplace_back(m.get());
         return out;
     }
 

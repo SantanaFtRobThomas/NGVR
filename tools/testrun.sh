@@ -75,6 +75,7 @@ for f in "$D"/*.pgm; do [ -f "$f" ] && magick "$f" "$OUT/$(basename "$f" .pgm).p
 for f in "$D"/leftworld-rt*.bmp; do [ -f "$f" ] && magick "$f" -resize 640x "$OUT/$(basename "$f" .bmp).png"; done
 [ -n "${KEEPWORLD:-}" ] && for f in "$D"/leftworld-rt*.bmp "$D"/rightworld-rt*.bmp; do [ -f "$f" ] && mv "$f" "$OUT/"; done   # KEEPWORLD=1: [Debug] bDumpDepth's world targets at full size too
 for f in "$D"/eye*.bmp "$D"/ao-eye*.bmp "$D"/eye*-depth.raw "$D"/eye*-aodepth.raw "$D"/eye*-motion.raw "$D"/eye*-camera.txt; do [ -f "$f" ] && mv "$f" "$OUT/"; done   # [Debug] bDumpDepth, for tools/warpeye.py
+for f in "$D"/game-reticle-*.bmp; do [ -f "$f" ] && magick "$f" "$OUT/$(basename "$f" .bmp).png"; done   # [Debug] bDumpGameReticles, full size
 for f in "$D"/rt*.bmp "$D"/after*.bmp; do [ -f "$f" ] && magick "$f" -resize 640x "$OUT/$(basename "$f" .bmp).png"; done
 [ -f "shots/$NAME-window-small.png" ] && mv "shots/$NAME-window-small.png" "$OUT/window.png" && rm -f "shots/$NAME-window.png"
 cp "$L" "$OUT/NGVR.log" 2>/dev/null

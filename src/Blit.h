@@ -104,6 +104,10 @@ namespace ngvr::blit
         Own   own[2];
         int   ownCount = 0;
         float ownSpread = 0.5f;                // [Scope] fReticleSpreadPixels: each pixel the strongest of those within this many pixels
+        // [Scope] bGameReticle: the game's scope overlay's picture (Stereo.cpp's, with mipmaps), its clear circle on the field stop,
+        // gameAperture of the picture's half ([Scope] fGameReticleAperture). nullptr: none.
+        ID3D11ShaderResourceView* game = nullptr;
+        float gameAperture = 1.0f;
         float cropX = 1, cropY = 1;            // and how much of the picture's half width and height it shows (ScopeLogic.h's ScreenCrop)
         // [Scope] bScreenDepth: a screen hidden where the eye's depth has something more than depthMargin units nearer, as GlowLook's
         // depth. Null: drawn over all.
@@ -113,6 +117,9 @@ namespace ngvr::blit
     };
     bool DrawScope(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], const ScopeLook& a_look);
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect = nullptr, bool a_clear = false, bool a_blend = false, const float* a_srcRect = nullptr);
+    // a_src onto a_dst, each channel (alpha too) the larger of the two: pictures of one still thing, some of them empty, made one.
+    // a_clear: a_dst cleared to nothing first. The whole of each.
+    bool DrawMax(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_clear);
     // a_src over a_dst, solid wherever a_src isn't black and clear where it is, its alpha unread: for a target the game clears to black
     // and draws a model into with its alpha left at 0 (ExamineMenu's in render target 25). a_rect and a_srcRect as for Draw.
     bool DrawKeyed(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float* a_rect = nullptr, const float* a_srcRect = nullptr);

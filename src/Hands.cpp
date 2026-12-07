@@ -35,6 +35,7 @@
 #include "ShapeLogic.h"
 #include "Reload.h"
 #include "Scope.h"
+#include "GameReticle.h"
 #include "AimLog.h"
 #include "AimLogic.h"
 #include "Grab.h"
@@ -1997,8 +1998,10 @@ namespace ngvr::hands
         struct Unpublished
         {
             bool done = false;
+            bool scoped = false;   // scope::Update ran: else [Scope] bGameReticle's menu is told no scope is drawn, so it closes in time
             ~Unpublished()
             {
+                if (!scoped) gamereticle::Want(-1);
                 if (done) return;
                 sight::Set(false, {}, {}, false);
                 const bool none[2]{ false, false };
@@ -3495,6 +3498,7 @@ namespace ngvr::hands
         // Its picture went on drawing on the eyepiece where the gun wasn't, over a pulled molotov (the user's F10 of 2026-11-17 23:47:54),
         // and its render went on costing the GPU (0.30 ms a frame in the harness, smo0).
         const bool gunUnseen = s.scopeSkipHiddenGun && weaponNode && weaponNode->GetAppCulled();
+        unpublished.scoped = true;
         scope::Update(gun && !g_laserHidden && !gunUnseen ? held : nullptr, weaponNode);
         gunpalette::Watch(gun && !g_laserHidden && !gunUnseen);   // [GunPalette]: its buttons for this gun, while the scope would draw
         if (gun && weaponNode && !s.cullNodes.empty()) CullNamed(weaponNode, s.cullNodes, 0);

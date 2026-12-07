@@ -29,11 +29,12 @@ Texture2D    tex : register(t0);
 Texture2D    refTex : register(t2);   // opts.y 4: the picture a_src is told apart from; 5: the target's copy a_src goes under
 Texture2D    ownTex0 : register(t3);  // PSScope's own reticle layers ([Scope] sReticleShapes)
 Texture2D    ownTex1 : register(t4);
+Texture2D    gameTex : register(t5);  // PSScope's game overlay ([Scope] bGameReticle)
 SamplerState smp : register(s0);
 cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; float4 frame; float4 frame2; float4 frameColour;
                                 float4 glow; float4 glowQ; float4 glowCore; float4 glowDepth; float4 glowDepth2; float4 grade;
-                                float4 scopeWin; float4 own[6]; }
-// scopeWin, own: PSScope's window and its own reticle's layers.
+                                float4 scopeWin; float4 own[6]; float4 game; }
+// scopeWin, own, game: PSScope's window, its own reticle's layers and the game's overlay.
 // opts.x: 1 = encode sRGB; opts.y: keep alpha; opts.z: alpha times this; uvRect: source rect in uv. frame, frame2, frameColour: PSFramed's, with
 // glow its texture's part (FrameLook::texRect), or PSScope's with glow.xy.
 // glow, glowQ, glowCore, glowDepth, glowDepth2, colour: PSGlow's.
@@ -231,6 +232,34 @@ float4 OwnLayer(Texture2D t, float2 ray, float2 rdx, float2 rdy, int k)
     if (own[3 * k + 2].x > 0.5) c = EncodeSrgb(saturate(c));
     return float4(saturate(c), saturate(s.a * own[3 * k + 1].a));
 }
+// [Scope] bGameReticle (game.x 1): the game's scope overlay (ScopeMenu's frame, GameReticle.cpp), a square round its movie's middle as
+// tall as the movie, with mipmaps, premultiplied as Scaleform drew it onto nothing: its clear circle, game.y of the square's half
+// ([Scope] fGameReticleAperture), on the field stop. f, fdx, fdy: the ray in the field stop's radius, and its ddx, ddy. game.z: [Scope]
+// fReticleSpreadPixels, as OwnLayer's.
+float4 GameLayer(float2 f, float2 fdx, float2 fdy)
+{
+    float2 sc = 0.5 * game.y * float2(1, -1);
+    float2 gu = 0.5 + f * sc;
+    float spread = game.z;
+    float4 s = 0;
+    [branch] if (spread > 0) {
+        uint w, h;
+        gameTex.GetDimensions(w, h);
+        float2 ux = fdx * sc * spread, uy = fdy * sc * spread;
+        float lod = log2(max(max(length(ux * float2(w, h)), length(uy * float2(w, h))), 1));
+        [unroll] for (int a = -1; a <= 1; ++a)
+            [unroll] for (int b = -1; b <= 1; ++b) {
+                float2 u = gu + a * ux + b * uy;
+                float4 v = gameTex.SampleLevel(smp, u, lod);
+                if (any(u < 0) || any(u > 1)) v = 0;
+                if (v.a > s.a) s = v;
+            }
+    } else {
+        s = gameTex.Sample(smp, gu);
+        if (any(gu < 0) || any(gu > 1)) s = 0;
+    }
+    return s;
+}
 float4 PSScope(VSOut i) : SV_Target
 {
     // Hidden where the eye's depth has something more than glowQ.x units nearer ([Scope] bScreenDepth for a recon screen, bEyepieceDepth
@@ -274,6 +303,7 @@ float4 PSScope(VSOut i) : SV_Target
     col = lerp(col, colour.rgb, max(across, down) * colour.a);
     [branch] if (scopeWin.w > 0.5) { float4 o = OwnLayer(ownTex0, t, tdx, tdy, 0); col = lerp(col, o.rgb, o.a); }
     [branch] if (scopeWin.w > 1.5) { float4 o = OwnLayer(ownTex1, t, tdx, tdy, 1); col = lerp(col, o.rgb, o.a); }
+    [branch] if (game.x > 0.5) { float4 g = GameLayer(f, tdx / frame.w, tdy / frame.w); col = col * (1 - g.a) + g.rgb; }
     return win ? float4(col * (inField * lit * onDisc), inField * lit * onDisc) : float4(col * (inField * lit * onDisc), onDisc);
 }
 
@@ -405,6 +435,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         ID3D11BlendState*        g_blend = nullptr;
         ID3D11BlendState*        g_blendAlpha = nullptr;
         ID3D11BlendState*        g_blendPremul = nullptr;
+        ID3D11BlendState*        g_blendMax = nullptr;     // DrawMax: each channel the larger of the two
         ID3D11Device*       g_device = nullptr;
         bool                g_ready = false;
 
@@ -519,6 +550,10 @@ float4 PSAntialias(VSOut i) : SV_Target
         ok = ok && SUCCEEDED(a_device->CreateBlendState(&bld, &g_blendAlpha));
         bld.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;   // premultiplied
         ok = ok && SUCCEEDED(a_device->CreateBlendState(&bld, &g_blendPremul));
+        bld.RenderTarget[0].SrcBlend = bld.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
+        bld.RenderTarget[0].SrcBlendAlpha = bld.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+        bld.RenderTarget[0].BlendOp = bld.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_MAX;
+        ok = ok && SUCCEEDED(a_device->CreateBlendState(&bld, &g_blendMax));
         g_ready = ok;
         REX::INFO("blit: {}", ok ? "shaders ready" : "creating objects FAILED");
         return ok;
@@ -534,6 +569,7 @@ float4 PSAntialias(VSOut i) : SV_Target
             bool premultiplied = false;       // with blend: the source's colour already carries its alpha
             bool keyed = false;               // with blend: solid wherever the source isn't black, its own alpha unread
             bool under = false;               // with ref, a copy of the target: keyed, but under that copy (no blending)
+            bool max = false;                 // with blend and premultiplied: each channel the larger of source and target (DrawMax)
             ID3D11Texture2D* ref = nullptr;   // with a source of its size: written solid where the source differs from it, clear where not
             float refShade = 1.0f;            // with ref: the share of it the source has where nothing's drawn over it
             bool refAnyShade = false;         // with ref: any share from refShade to 1 counts as the backdrop's
@@ -600,6 +636,12 @@ float4 PSAntialias(VSOut i) : SV_Target
     bool DrawEye(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_sharpen, const float* a_grade, bool a_antialias)
     {
         Job j; j.src = a_src; j.dst = a_dst; j.srgb = true; j.sharpen = a_sharpen; j.grade = a_grade; j.antialias = a_antialias;
+        return Run(a_ctx, j);
+    }
+
+    bool DrawMax(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_clear)
+    {
+        Job j; j.src = a_src; j.dst = a_dst; j.clear = a_clear; j.blend = true; j.premultiplied = true; j.max = true;
         return Run(a_ctx, j);
     }
 
@@ -694,9 +736,11 @@ float4 PSAntialias(VSOut i) : SV_Target
         ID3D11ShaderResourceView* oldSrv = nullptr; a_ctx->PSGetShaderResources(0, 1, &oldSrv);
         ID3D11ShaderResourceView* oldSrv1 = nullptr; a_ctx->PSGetShaderResources(1, 1, &oldSrv1);
         ID3D11ShaderResourceView* oldSrv2 = nullptr; if (refSrv) a_ctx->PSGetShaderResources(2, 1, &oldSrv2);
-        ID3D11ShaderResourceView* ownSrv[2]{ a_job.scope && a_job.scope->ownCount > 0 ? a_job.scope->own[0].texture : nullptr,
-                                             a_job.scope && a_job.scope->ownCount > 1 ? a_job.scope->own[1].texture : nullptr };
-        ID3D11ShaderResourceView* oldOwn[2]{}; if (ownSrv[0]) a_ctx->PSGetShaderResources(3, 2, oldOwn);
+        ID3D11ShaderResourceView* ownSrv[3]{ a_job.scope && a_job.scope->ownCount > 0 ? a_job.scope->own[0].texture : nullptr,
+                                             a_job.scope && a_job.scope->ownCount > 1 ? a_job.scope->own[1].texture : nullptr,
+                                             a_job.scope ? a_job.scope->game : nullptr };
+        const bool anyOwn = ownSrv[0] || ownSrv[2];
+        ID3D11ShaderResourceView* oldOwn[3]{}; if (anyOwn) a_ctx->PSGetShaderResources(3, 3, oldOwn);
         ID3D11SamplerState* oldSampler = nullptr; a_ctx->PSGetSamplers(0, 1, &oldSampler);
         ID3D11Buffer* oldCb = nullptr; a_ctx->PSGetConstantBuffers(0, 1, &oldCb);
         ID3D11Buffer* oldVsCb = nullptr; a_ctx->VSGetConstantBuffers(0, 1, &oldVsCb);
@@ -735,6 +779,7 @@ float4 PSAntialias(VSOut i) : SV_Target
                     }
                 }
                 params[67] = static_cast<float>(layers);
+                if (o->game) { params[92] = 1.0f; params[93] = o->gameAperture; params[94] = o->ownSpread; }   // [Scope] bGameReticle
                 if (o->depth) {   // PSScope's depth test, in units: unitsPerMetre 1
                     params[44] = o->depthMargin;
                     const float depth[8]{ 1.0f, o->p22, o->p32, 1.0f, o->drawnX / static_cast<float>(dd.Width), o->drawnY / static_cast<float>(dd.Height), o->firstTop, o->firstNear };
@@ -769,7 +814,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         ID3D11ShaderResourceView* nullSrv = nullptr;
         a_ctx->PSSetShaderResources(0, 1, &nullSrv);   // in case the destination is still bound as input
         a_ctx->OMSetRenderTargets(1, &rtv, nullptr);
-        if (a_clear) { const float black[4]{ 0, 0, 0, 1 }; a_ctx->ClearRenderTargetView(rtv, black); }
+        if (a_clear) { const float black[4]{ 0, 0, 0, a_job.max ? 0.0f : 1.0f }; a_ctx->ClearRenderTargetView(rtv, black); }
         D3D11_VIEWPORT vp{ 0, 0, static_cast<float>(dd.Width), static_cast<float>(dd.Height), 0, 1 };
         if (a_rect) { vp.TopLeftX = a_rect[0]; vp.TopLeftY = a_rect[1]; vp.Width = a_rect[2]; vp.Height = a_rect[3]; }
         a_ctx->RSSetViewports(1, &vp);
@@ -784,14 +829,14 @@ float4 PSAntialias(VSOut i) : SV_Target
         ID3D11ShaderResourceView* depthSrv = a_job.glow ? a_job.glow->depth : a_job.scope ? a_job.scope->depth : nullptr;
         if (depthSrv) a_ctx->PSSetShaderResources(1, 1, &depthSrv);
         if (refSrv) a_ctx->PSSetShaderResources(2, 1, &refSrv);
-        if (ownSrv[0]) a_ctx->PSSetShaderResources(3, 2, ownSrv);
+        if (anyOwn) a_ctx->PSSetShaderResources(3, 3, ownSrv);
         a_ctx->PSSetSamplers(0, 1, &g_sampler);
         a_ctx->PSSetConstantBuffers(0, 1, &g_cb);
         a_ctx->VSSetConstantBuffers(0, 1, &g_cb);   // the vertex shader reads the source rectangle
         a_ctx->RSSetState(g_raster);
         a_ctx->OMSetDepthStencilState(g_depth, 0);
         const float blendFactor[4]{ 0, 0, 0, 0 };
-        a_ctx->OMSetBlendState(a_job.frame || a_job.glow || a_job.scope || (a_blend && a_job.premultiplied) ? g_blendPremul : a_blend ? g_blendAlpha : g_blend, blendFactor, 0xffffffff);
+        a_ctx->OMSetBlendState(a_job.max ? g_blendMax : a_job.frame || a_job.glow || a_job.scope || (a_blend && a_job.premultiplied) ? g_blendPremul : a_blend ? g_blendAlpha : g_blend, blendFactor, 0xffffffff);
         a_ctx->Draw(a_job.corners ? 4 : 3, 0);
 
         // Restore.
@@ -811,7 +856,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         a_ctx->PSSetShaderResources(0, 1, &oldSrv); if (oldSrv) oldSrv->Release();
         a_ctx->PSSetShaderResources(1, 1, &oldSrv1); if (oldSrv1) oldSrv1->Release();
         if (refSrv) { a_ctx->PSSetShaderResources(2, 1, &oldSrv2); if (oldSrv2) oldSrv2->Release(); refSrv->Release(); }
-        if (ownSrv[0]) { a_ctx->PSSetShaderResources(3, 2, oldOwn); for (auto* o : oldOwn) if (o) o->Release(); }
+        if (anyOwn) { a_ctx->PSSetShaderResources(3, 3, oldOwn); for (auto* o : oldOwn) if (o) o->Release(); }
         a_ctx->PSSetSamplers(0, 1, &oldSampler); if (oldSampler) oldSampler->Release();
         a_ctx->PSSetConstantBuffers(0, 1, &oldCb); if (oldCb) oldCb->Release();
         a_ctx->VSSetConstantBuffers(0, 1, &oldVsCb); if (oldVsCb) oldVsCb->Release();

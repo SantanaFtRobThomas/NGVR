@@ -738,6 +738,10 @@ namespace ngvr
             s.scopeEyepieces = r.getString("Scope", "sEyepieces", s.scopeEyepieces);
             s.scopeReticleShapes = r.getString("Scope", "sReticleShapes", s.scopeReticleShapes);
             s.scopeReticleSpreadPixels = std::clamp(r.getFloat("Scope", "fReticleSpreadPixels", s.scopeReticleSpreadPixels), 0.0f, 4.0f);
+            s.scopeGameReticle = r.getBool("Scope", "bGameReticle", s.scopeGameReticle);
+            s.scopeGameReticleFrame = std::clamp(r.getInt("Scope", "iGameReticleFrame", s.scopeGameReticleFrame), -1, 20);
+            s.scopeGameReticleAperture = std::clamp(r.getFloat("Scope", "fGameReticleAperture", s.scopeGameReticleAperture), 0.1f, 4.0f);
+            s.dumpGameReticles = r.getBool("Debug", "bDumpGameReticles", s.dumpGameReticles);
             s.scopeRender = r.getBool("Scope", "bRender", s.scopeRender);
             s.scopeRenderScale = std::clamp(r.getFloat("Scope", "fRenderScale", s.scopeRenderScale), 0.1f, 1.0f);
             s.scopeFieldDegrees = std::clamp(r.getFloat("Scope", "fFieldDegrees", s.scopeFieldDegrees), 1.0f, 90.0f);

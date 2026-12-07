@@ -40,6 +40,7 @@
 #include "QuickLogic.h"
 #include "Physics.h"
 #include "Workshop.h"
+#include "GameReticle.h"
 #include "AimLog.h"
 #include "Markers.h"
 #include "QuestMarkers.h"
@@ -476,6 +477,7 @@ namespace
             ngvr::physics::InstallHooks();
             ngvr::grab::InstallHooks();
             ngvr::workshop::OnGameData();
+            ngvr::gamereticle::Register();   // [Scope] bGameReticle's menu
             ngvr::aimlog::OnGameData();
             if (ngvr::GetHeadset()) {
                 ngvr::InstallPresentHook();

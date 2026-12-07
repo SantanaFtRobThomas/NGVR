@@ -1,4 +1,5 @@
 #include "Scope.h"
+#include "GameReticle.h"
 #include "Forever.h"
 #include "BoneTree.h"
 #include "EquippedWeapon.h"
@@ -253,6 +254,7 @@ namespace ngvr::scope
             Lens            lens;
             float           magnification = 0;
             bool            nightVision = false;
+            int             overlay = -1;   // [Scope] bGameReticle: the zoom data's overlay, for an instance with kHasScope (the flat game's ScopeMenu)
             // [Scope] sReticleShapes: the scope's own reticle shapes, held, and where each is from the eyepiece; the furthest first.
             struct OwnReticle
             {
@@ -289,6 +291,7 @@ namespace ngvr::scope
             const Equipped gun = player ? EquippedGun(player) : Equipped{};
             if (gun.instance && gun.instance->zoomData) {
                 g_found.magnification = gun.instance->zoomData->zoomData.fovMult;
+                if (gun.instance->flags.all(RE::WEAPON_FLAGS::kHasScope)) g_found.overlay = static_cast<int>(gun.instance->zoomData->zoomData.overlay);
                 // [Scope] bNightVision: the zoom data's image-space modifier, by its editor ID or its form ID in hex.
                 if (auto* const mod = gun.instance->zoomData->isMod; mod && s.scopeNightVision) {
                     const std::string names = std::format("{} {:08X}", mod->formEditorID.c_str(), mod->GetFormID());
@@ -376,6 +379,9 @@ namespace ngvr::scope
     {
         const auto& s = GetSettings();
         g_viewValid = false;
+        // [Scope] bGameReticle: the overlay frame this scope's picture wants, asked of the reticle menu however Update ends.
+        int gameFrame = -1;
+        struct Ask { int& frame; ~Ask() { gamereticle::Want(frame); } } ask{ gameFrame };
         if (!a_held || !a_weaponNode) {
             g_found = {};
             PublishEye(false);
@@ -403,6 +409,12 @@ namespace ngvr::scope
                                     : PictureTanHalf(s.scopeFieldDegrees, g_found.magnification);
         g_view.nightVision = g_found.nightVision;
         g_view.window = l.window;
+        // [Scope] bGameReticle: a scope with kHasScope, which the flat game draws through ScopeMenu, takes that overlay's frame as its
+        // reticle, before any shape of its own: the flat game culls the gun while ScopeMenu is up, so such a shape is never seen there.
+        // A round eyepiece only: a window's sight or a recon screen keeps its own.
+        if (s.scopeGameReticle && s.scopeDraw && g_found.overlay >= 0 && !l.byScreen && !l.window)   // [Scope] bDraw: else no picture to put it in
+            gameFrame = s.scopeGameReticleFrame >= 0 ? s.scopeGameReticleFrame : g_found.overlay;
+        g_view.gameFrame = gameFrame;
         // [Scope] sReticleShapes: each of the scope's own reticle shapes whose texture the game has loaded, read each frame (a material can
         // be given another texture).
         g_view.reticleCount = 0;
