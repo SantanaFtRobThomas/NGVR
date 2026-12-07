@@ -10475,6 +10475,43 @@ batch-2148 (`tpf0` to `tpf2`) showed the back of the hand, and batch-2149 (`tpf3
 that pulls the pin, so nothing came out; batch-2150 keeps the pull and turns the palm up 0.4 s later. Not seen: the frag pin on a
 mine (mines take the same stand-in).
 
+### 8 December night: every revolver loads its chambers
+
+The user: "do a pass of revolvers to ensure that they all get the correct number of bullets on load". WE2's rechambering mods
+(945 of its own, 325 over newcalibers.esp) scale a revolver's capacity, property 12 times 1 + their number: the Colt Python's
+.38 Special 6 to 7 (the "takes 7" of 7 December), its .45-70 to 4.8 (the game rounds: 5), the Pipe Revolver's .45-70, .444, .454
+and .500 to 1.2. The cylinder in the model stays the same. So NGVR-WeaponMods now lists `sCapacities` for every revolver NGVR loads
+by hand (58e0018), counted from the separate parts of each model's load shapes and seen in renders of the cylinders
+(`shots/work/revolver-cylinders-20261208.png`: That Gun, the Remington 1858, the Rhino M1, the M2019 PKD from behind).
+
+| Revolver | Chambers in the model | The game's data | Listed | Kind |
+|---|---|---|---|---|
+| .44 (0CE97D), Kellogg's (2492A8), Western Revolver (DLC04 0415B3), the Disciples' .44 (DLC04 05221E), Mysterious Magnum (WE2 087FFD), Colt Python (WE2 089D70) | 6 | 6 | 6 | measured (parts) |
+| Pipe Revolver (14831B; Valentine's 05BBA7 is a copy) | 6, its speedloader | 6 | 6 | measured (parts) |
+| Rhino M1 (WE2 088059) | 3 | 3 | 3 | measured (parts, render) |
+| M2019 PKD (WE2 088454) | 5 | 5 | 5 | measured (parts, render) |
+| That Gun (WE2 088116) | 5 | 6 | 5 | measured (parts, render) |
+| Remington 1858 (WE2 08AC53) | 5 | 6 | 5 | measured (parts, render) |
+
+Not listed: the Colt 6520 (WE2 089DCD, 12 by the data, a flare gun's load of 8 shells), which NGVR leaves to the game's reload
+(wrv1), and the Ranger Sequoia (WE2 08B913), which draws nothing in this game (no receiver mesh found, 29 November).
+
+Two changes in `Reload.cpp` with it. `sCapacities` no longer gives a count where a mod made the game's 0 and the gun's record
+holds more: the legendary Never Ending (`mod_Legendary_Weapon_UnlimitedAmmoCapacity`, 1CC2AC) reaches every revolver, and an
+entry would have turned it into a six-shooter loaded by hand (`CapacityWith`, ReloadLogic.h, tested; no instance data counts as the
+record's own). And a breech gun new to NGVR that the game filled past its count is cut back to it: the game fills a fresh That Gun
+with 6. What's loaded counts in the inventory too, so the extra round stays carried.
+
+| Run | What | Result | Kind |
+|---|---|---|---|
+| `rvp0` | That Gun, Remington 1858, Rhino M1, M2019 PKD from the weapon test, opened | holds 5, 5, 3, 5 "by sCapacities, where the game says" 6, 6, 3, 5; the load's places for a harness hand | measured |
+| `rvc0` | the Python at .45-70 | "holds 6 by sCapacities, where the game says 5"; the load in: count 6; five shots from six pulls a second apart (the Python's own fire rate) | measured |
+| `rvc1` | the same, put away with 6 and drawn again, seven pulls 2 s apart | "drawn again: 6 loaded, and the game gave it 5"; six shots, then "the trigger on an empty gun" | measured |
+| `rvt0` | That Gun fresh from the game | "the game gave it 6, more than the 5 it holds: 5"; five shots, then empty | measured |
+| `rvn0` | the .44 with Never Ending | "sCapacities says 6, but a mod made it hold 0 ... left to the game"; it fires | measured |
+
+The rvc and rvt runs used NGVR.dll of 02:06; the commit adds the no-instance case on top (built 02:12, tests pass).
+
 
 
 
