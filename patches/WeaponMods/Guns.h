@@ -79,6 +79,32 @@ namespace ngvr_weaponmods
         // in shots/work/magpose's cache), and the grip holds the whole magazine: up WeaponMagazine's -z it went "through the well wall"
         // (the user's weapon test of 7 December, 22:57).
         { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|08780f:0/-0.32/-0.95", "AS Vektor" },
+        // The rest by the same measure, 8 December (the pass the user asked for: "ensure the mags slide along the well's axis"): each
+        // gun's own model and its magazines in WeaponMagazine's axes; how deep the gun walls the magazine in (slices 0.5 units apart with
+        // the gun's surface within 1.5 units of it on three or four sides); the centre line of each magazine over that depth; and how far
+        // a slide up -z strays from it by the bottom of that depth. The AS Vektor's gives its way above to 0.005 (8.0 of its 10.6 units
+        // walled in, 2.7 astray). Listed: straight magazines walled in over half their length and over 1.5 astray, each seen in a side
+        // render (shots/work/magazine-ways-side-20261208.png). Left up -z: the AK and AS VAL magazines (walled in 1.5 to 5 units of 12
+        // to 16; the user passed them), the BR55's (curved, passed), the Nail Gun's (1.3 astray, passed), the M1911A1, Glock P80 and PL-15
+        // (1.0 to 1.4); the "PUNISHER" (its taped second magazine counted as gun), the Makarov (meshes round the slide) and the AUG A1
+        // (curved, its top 5 to 7 degrees) by their renders; the P90 and Baseball Launcher aren't wells.
+        { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|087dba:0/0.44/-0.90", "MAC-11" },   // 26.3 degrees, 9.5 of 16.7 walled in, 4.7 astray
+        // The Mauser's Medium and Large Quick Eject magazines lean 23.0 and 24.7 in the housing before the trigger guard (9.0 walled in,
+        // about 4 astray); its Standard magazine, inside the housing, measures 14.7 but is a short wide box.
+        { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|08a804:0/0.405/-0.914", "Mauser" },
+        // Combined Arms' pistols: their magazines' centre lines over the grip's depth, the gun's presets and its leveled-list and cheat
+        // copies alike. TT-33: 12.9 (9x19mm), 14.7 (7.62x25mm, 24), 18.3 (the 80); 9.0 walled in, 2.4 astray.
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|006c94:0/0.24/-0.97", "TT-33 Tokarev" },
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|01c5f0:0/0.24/-0.97", "TT-33 Tokarev (cheat chest)" },
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|01c61f:0/0.24/-0.97", "TT-33 Tokarev (leveled list)" },
+        // M9A1: 12.0 to 13.6; 8.5 walled in, 1.9 astray.
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|00a94a:0/0.225/-0.974", "M9A1" },
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|01c5ec:0/0.225/-0.974", "M9A1 (cheat chest)" },
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|01c61b:0/0.225/-0.974", "M9A1 (leveled list)" },
+        // M1911: 8.4 to 10.4; 9.5 walled in, 1.7 astray.
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|0477f0:0/0.17/-0.985", "M1911" },
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|01c5ef:0/0.17/-0.985", "M1911 (cheat chest)" },
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|01c61e:0/0.17/-0.985", "M1911 (leveled list)" },
         // [Reload] sNearEnoughWeapons: the Alien Assault Rifle's Nuka Cola Quantum Conversion is a bottle on the gun's left, 2.6 to 8.4 units
         // out from its node: held against the gun it was pushed 6.1 to 7.7 units off the well's line and taken once in 12 s, as the Heavy
         // Incinerator's tank was ("struggle to load this", the user's weapon test of 7 December, 22:58). Its other magazines seat the
