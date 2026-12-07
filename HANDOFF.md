@@ -10377,6 +10377,47 @@ flick down) are on no click. A from a pad arrives after `fStickClickWaitSeconds`
 pad keeps its press-only map, so a list moves by presses, not by touch. The wands have no Start (`sLeftMenu`): a region set to Menu
 reaches it, for example `sMovePad=Centre:A,Up:StickClick,Left:StickClick,Right:StickClick,Down:Menu`.
 
+### 7 December night: the Vive pads run, the weapon test's NOKs of 22:23 to 22:59 (`shots/work/playtest-open-2026-12-06c.md`)
+
+**The Vive pads (batch-2138 to 2140).** vwC1: the right pad's edge snap-turned 24.1 degrees, the centres gave Activate and
+ReadyWeapon, the left edge sprinted, touch alone did nothing. vwD1: a down press stepped the locker list, a centre press took the
+9mm. vwA/vwB: glyphs on TAKE and TAKE ALL; with `bNvvrGlyphs=0` the words are clipped to about 3 letters in FallUI's key field, and
+vwF (pads off) shows "R M" for R MENU the same, so the clipping is older than the pads. All measured; not seen on a real Vive.
+
+**Scope NOKs** (6c33451, proven in batch-2141 to 2144, the user's own builds and F10 poses):
+
+| Gun, the user's words | Cause | Fix | Proof | Kind |
+|---|---|---|---|---|
+| Steyr AUG, AccuPower, "no image" | the receiver under P-Scope is the rearmost part; the glass is an unnamed thin disc (AimpointCS:12fa) | no ring at the back: the rearmost thin round shape (`DiscByShape`) | kau2: "a thin round shape at (0.00 11.30 8.03), radius 1.42" | measured |
+| A Zealot's Regret, ATN 10x, "no image" | two lens shapes the tube's length; the receiver's sight base is rearmost | a long lens shape's back (`LensRearByName`) | kze2: "(-0.00 0.33 9.46), radius 1.09" | measured |
+| L.A.E.P. and Laser Gun, Reflex Sight, a round magnified picture | 2.00x zoom data, reticle shapes 61 units out | `[Scope] fReflexReticleUnits` (20): no picture | kla2, klg1: "a reflex sight's: no picture" | measured |
+| 29F2 Tempest, Energy Scope, round not rectangular | its glass 3.49 by 1.44 | `[Scope] fLensWindowAspect` (1.3): a window | kte2: "a window 3.49 wide and 1.44 high" | measured |
+| AS VAL, LRTS, picture off the tube | the mount's back taken into the ring, 0.8 low | `sEyepieces` in the patch (0.20/2.72/8.31/1.2) | kva2: from sEyepieces; kva1 crop showed the old offset | measured |
+| All American, every scope "smeary" | no P-Scope: it hangs on P-MarksmanScope (kam3's tree); 'Sight' is its front sight, a shape | `sScopeNode=P-Scope,P-MarksmanScope`, nodes only | kam4, kam5: found, 4.00x, "drawn" | measured |
+
+Controls: kan1 (AN94 Long Scope) and kvk1 (AS Vektor Combat 4x) kept their fits. Unit tests for each fit, from the logged shapes.
+
+**Reload NOKs** (6c33451, NGVR-WeaponMods):
+
+| Gun, the user's words | Cause | Fix | Proof | Kind |
+|---|---|---|---|---|
+| AS Vektor, "goes through the well wall" | its magazines lean 17.5 to 19.3 degrees in WeaponMagazine's axes, the grip 20 (centre lines of the meshes' surfaces, magpose cache) | `sMagazineWays` 0/-0.32/-0.95 | kvk2: the well's line (0 -0.319 -0.948) | measured |
+| Institute Phase Pistol, the same | the pack leans 17.4 in its own axes; NGVR slid it 14.5 forward on the gun, the grip leans 15 back | a way on its `sCellWeapons` entry, 0/-0.30/-0.95 (the Assault Phaser's too, same pack) | kph1: (0 -0.053 -0.999) | measured |
+| Alien Assault Rifle, Nuka Quantum, "struggle to load" | the bottle sits on the gun's left: pushed 6.1 to 7.7 units off the line, taken once in 12 s | `sNearEnoughWeapons` | kaa1: "seats within 20 cm" | measured |
+| LAER, "the chamber doesn't open on eject" | its reload swings the cradle (WeaponMagazineChild2) 90 degrees about its -y after a 3.4-unit drop a cover can't do | `sCovers` WeaponMagazineChild2:90:-y (both LAERs on its receiver) | klr1 against klr2 (0 degrees): the cradle under the gun gone after the eject | measured |
+| Colt Python, "takes 7" | capacity 7 in the game's data | `sCapacities` 6 | kcp1: "holds 6 by sCapacities, where the game says 7" | measured |
+| China Lake, "can't fire" | three rounds loaded, the trigger pulled with no pump | none: it's a pump gun; the user: "Oh... it's pump action? That explains that" | the 22:36 log | measured |
+
+Why not a general magazine rule: the curved AK and AS VAL magazines the user passed lean 8 to 20 degrees too, but their wells are
+short; only a grip enclosing the whole magazine shows the slide through its walls. Pistols with the same straight lean, not yet
+tested: TT-33 (14.7 to 23.5), MAC-11 (26), M9A1 (12 to 14), M1911 (9 to 10.5), H&K UMP (12), Glock P80 (6.5 to 6.9).
+
+Open: the 2076 World Series bat's saved `sSwungHold` (in the user's NGVR-Weapons.ini since 19 November) is about 190 degrees from
+the animation's and the Baseball Bat's (pitch -97.6 against 91.0): the hold is wrong in F10 22:48; asked. The Bean Baller's tank
+count against the flat game: not run. Blood in the air: the 22:47 and 22:48 F10s show the same pink cloud over the same wall step
+90 s apart, so something in the world stops fading; not reproduced yet. The sleep menu flicker: the 23:00 log has no hover lines;
+asked what flickers. Item 3 and the retests are in `shots/work/queue-2026-12-07.json` (17 configs), not in the live queue.
+
 
 
 
