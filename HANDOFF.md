@@ -10480,7 +10480,7 @@ mine (mines take the same stand-in).
 The user: "do a pass of revolvers to ensure that they all get the correct number of bullets on load". WE2's rechambering mods
 (945 of its own, 325 over newcalibers.esp) scale a revolver's capacity, property 12 times 1 + their number: the Colt Python's
 .38 Special 6 to 7 (the "takes 7" of 7 December), its .45-70 to 4.8 (the game rounds: 5), the Pipe Revolver's .45-70, .444, .454
-and .500 to 1.2. The cylinder in the model stays the same. So NGVR-WeaponMods now lists `sCapacities` for every revolver NGVR loads
+and .500 to 1.2 (the game gives 2, rvq1). The cylinder in the model stays the same. So NGVR-WeaponMods now lists `sCapacities` for every revolver NGVR loads
 by hand (58e0018), counted from the separate parts of each model's load shapes and seen in renders of the cylinders
 (`shots/work/revolver-cylinders-20261208.png`: That Gun, the Remington 1858, the Rhino M1, the M2019 PKD from behind).
 
@@ -10494,7 +10494,12 @@ by hand (58e0018), counted from the separate parts of each model's load shapes a
 | Remington 1858 (WE2 08AC53) | 5 | 6 | 5 | measured (parts, render) |
 
 Not listed: the Colt 6520 (WE2 089DCD, 12 by the data, a flare gun's load of 8 shells), which NGVR leaves to the game's reload
-(wrv1), and the Ranger Sequoia (WE2 08B913), which draws nothing in this game (no receiver mesh found, 29 November).
+(wrv1), and the Ranger Sequoia (WE2 08B913). The 29 November note that it draws nothing is out of date: from the weapon test,
+stock parts, it draws ten shapes round a .44 cylinder of six, and NGVR loads its 6 all at once (on no list, `bHandReloadAll`;
+"count -1 to 6", rvs0), the game's 6 and the model's.
+
+So a rechambered revolver now loads every chamber where the mod cuts it: the Python at .45-70 6 where the game says 5, the Pipe
+Revolver at .45-70 6 where it says 2. That's the user's call (list 12-07 item 22); the other way would be the smaller of the two.
 
 Two changes in `Reload.cpp` with it. `sCapacities` no longer gives a count where a mod made the game's 0 and the gun's record
 holds more: the legendary Never Ending (`mod_Legendary_Weapon_UnlimitedAmmoCapacity`, 1CC2AC) reaches every revolver, and an
@@ -10509,14 +10514,20 @@ with 6. What's loaded counts in the inventory too, so the extra round stays carr
 | `rvc1` | the same, put away with 6 and drawn again, seven pulls 2 s apart | "drawn again: 6 loaded, and the game gave it 5"; six shots, then "the trigger on an empty gun" | measured |
 | `rvt0` | That Gun fresh from the game | "the game gave it 6, more than the 5 it holds: 5"; five shots, then empty | measured |
 | `rvn0` | the .44 with Never Ending | "sCapacities says 6, but a mod made it hold 0 ... left to the game"; it fires | measured |
+| `rvq0` | the Pipe Revolver, Western, Disciples' .44, Mysterious Magnum and Flare Gun from the weapon test (batch-2156) | "holds 6 by sCapacities, where the game says 6" each; the Flare Gun 1 and 1. Kellogg's isn't in the catalog | measured |
+| `rvk0` | Kellogg's (a scene record) by additem, the .44 stock (batch-2157) | 6 and 6, each "where the game says 6" | measured |
+| `rvq1` | the Pipe Revolver at .45-70 (NewCalibers 0B004D2B) | "holds 6 by sCapacities, where the game says 2" | measured |
+| `rvs0` | the Ranger Sequoia | draws; "loaded all at once ... count -1 to 6"; a shot, 6 to 5 | measured |
 
-The rvc and rvt runs used NGVR.dll of 02:06; the commit adds the no-instance case on top (built 02:12, tests pass).
+The rvc and rvt runs used NGVR.dll of 02:06; the commit adds the no-instance case on top (built 02:12, tests pass). The rvq, rvk
+and rvs runs used 02:12.
 
 ### 8 December night: magazines along their wells
 
 The user: "then a pass of other weapons to ensure the mags slide along the well's axis". NGVR slides a box magazine up and down
-`WeaponMagazine`'s -z unless `sMagazineWays` gives another way. The pass measured all 113 box-magazine families that magpose's build
-assembles, with its own code under scripts kept in `shots/work/magways/` (not committed, like the rest of `shots/`); 474d0f4.
+`WeaponMagazine`'s -z unless `sMagazineWays` gives another way. The pass measured the 114 magazine families that magpose's build
+assembles (11 of them cells, scored too though `sCellWeapons` gives their way), with its own code under scripts kept in
+`shots/work/magways/` (not committed, like the rest of `shots/`); 474d0f4.
 
 Two measures tried and dropped:
 - The reload animation's last units into the seat (`approach.py`). Many weapon-mod guns borrow another gun's reload: the AK-47, AN94,
@@ -10537,7 +10548,7 @@ in a side render (`shots/work/magazine-ways-side-20261208.png`), and the borderl
 | Gun | Way, WeaponMagazine's axes | Its magazines' lean | Walled in | Astray up -z | The well's line on the gun, logged | Kind |
 |---|---|---|---|---|---|---|
 | MAC-11 (WE2 087DBA) | 0/0.44/-0.90 | 26.2, 26.4 | 9.5 of 16.7 | 4.7 | (0.000 -0.008 -1.000); without: (0.000 -0.446 -0.895), mws1 | measured (mws0; seen, mws9 against mws10) |
-| Mauser (WE2 08A804) | 0/0.405/-0.914 | 23.0 Medium, 24.7 Large; the Standard, a short box inside the housing, 14.7 | 9.0 of 8.9 | about 4 | (-0.000 -0.045 -0.999) | measured (mws2) |
+| Mauser (WE2 08A804) | 0/0.405/-0.914 | 23.0 Medium, 24.7 Large; the Standard, a short box inside the housing, 14.7 | 9.0 of 8.9 | about 4 | (-0.000 -0.045 -0.999) | measured (mws2; seen side-on with the Large Quick Eject and the Standard, mwm0, mwm1) |
 | TT-33 (CANV 006C94, its cheat and leveled copies) | 0/0.24/-0.97 | 12.9 to 18.3 | 9.0 of 8.9 | 2.4 | (-0.000 -0.218 -0.976) | measured (mws3) |
 | M9A1 (CANV 00A94A and copies) | 0/0.225/-0.974 | 12.0 to 13.6 | 8.5 of 8.6 | 1.8 | (-0.000 -0.233 -0.972) | measured (mws4) |
 | M1911 (CANV 0477F0 and copies) | 0/0.17/-0.985 | 8.4 to 10.4 | 9.5 of 9.6 | 1.7 | (-0.000 -0.287 -0.958) | measured (mws5) |
@@ -10549,6 +10560,12 @@ the same way, less. In every run the eject's fall logs 0.0 off the well's line (
 `fEjectSpeed` 0.3 (batch-2155, `shots/work/mac11-eject-side-20261208.png`): without the patch (mws10) the MAC-11's magazine leaves the
 grip at an angle back into the wrist, behind the forearm from the third still; with it (mws9) it slides down the grip's own line.
 batch-2154 tried it from above, where the two look alike.
+
+Loading, not only the eject (batch-2156, 2157): mwi0 logged the MAC-11's seat for a harness left hand, and fcin.py brought a
+magazine from the shoulder up the grip to it. With the patch (mwi1) "seated 1.7 cm from the well", racked, two shots. Without it
+(mwi2, the same hand path) it never seats, and the trigger finds an empty gun. The Mauser side-on (mwm0 its Large Quick Eject, mwm1
+its Standard, `shots/work/mauser-eject-side-20261208.png`): both leave along the housing. The TT-33, M9A1 and M1911 are by their
+logged lines and the renders only.
 
 Left up -z, under the rule: the M1911A1, Glock P80 and PL-15 (whole grips, 1.0 to 1.4 astray, as the Nail Gun the user passed). Left
 by their renders: the "PUNISHER" (its taped second magazine counted as gun), the Makarov (its magazine meshes sit round the slide),
