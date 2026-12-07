@@ -1578,8 +1578,13 @@ namespace ngvr
                         MeanAlpha(g.crop), MeanAlpha(g.tex));
                 if (s.dumpGameReticles && g.kept == kKeep && g.frame >= 0 && g.frame < 32 && !(g.dumped & (1u << g.frame))) {
                     g.dumped |= 1u << g.frame;
-                    DumpBmp(g.tex, DumpDir() / std::format("game-reticle-{:02}.bmp", g.frame));
-                    DumpBmp(g.tex, DumpDir() / std::format("game-reticle-{:02}a.bmp", g.frame), true);
+                    // Its first mip in a texture of one: DumpBmp's CopyResource needs the same mips (gew10's were empty).
+                    if (auto* const one = CloneLike(g.tex, 0, D3D11_USAGE_DEFAULT, 0)) {
+                        g_context->CopySubresourceRegion(one, 0, 0, 0, 0, g.tex, 0, nullptr);
+                        DumpBmp(one, DumpDir() / std::format("game-reticle-{:02}.bmp", g.frame));
+                        DumpBmp(one, DumpDir() / std::format("game-reticle-{:02}a.bmp", g.frame), true);
+                        one->Release();
+                    }
                 }
             }
             g_context->CopyResource(layer, g_reticleBelow);
@@ -6613,4 +6618,7 @@ namespace ngvr
         }
         return true;
     }
+
+    // [Scope] bGameReticle: NGVR's reticle menu is opened only with the menus' draw hooked, which keeps its picture off the HUD.
+    bool MenuDrawHooked() { return g_menuRender != nullptr; }
 }

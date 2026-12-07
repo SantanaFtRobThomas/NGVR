@@ -1,6 +1,7 @@
 #include "GameReticle.h"
 #include "Config.h"
 #include "MenuRef.h"
+#include "Stereo.h"
 
 #include <atomic>
 #include <chrono>
@@ -84,6 +85,11 @@ namespace ngvr::gamereticle
                         "quads {}", menuFlags.underlying(), customRendererName.c_str(), hasDoneFirstAdvanceMovie, menuCanBeVisible, passesTopMenuTest,
                         hasQuadsForCumstomRenderer);
                 }
+                // [Debug] bDumpGameReticles: the game's count of this menu's advances without a draw (IMenu +0x5C), each 20 s: once
+                // settled NGVR stops drawing it (Stereo.cpp's ReticleMenuRender).
+                if (GetSettings().dumpGameReticles && ++m_advances % 1800 == 1)
+                    REX::INFO("scope: [Scope] bGameReticle: advance {}, the game's count of advances without a draw {}", m_advances,
+                        static_cast<std::uint32_t>(*reinterpret_cast<const volatile std::uint32_t*>(&advanceWithoutRenderCount)));
                 const int want = Cycling() ? CycleFrame() : g_want.load();
                 if (want < 0 || want == m_frame) return;
                 Scaleform::GFx::Value arg(static_cast<std::int32_t>(want));
@@ -100,6 +106,7 @@ namespace ngvr::gamereticle
             bool m_hintHidden = false;
             bool m_toldState = false;
             int  m_hintTries = 0;
+            std::uint64_t m_advances = 0;
             int  m_frame = -1;
             int  m_said = 0;
         };
@@ -132,7 +139,7 @@ namespace ngvr::gamereticle
 
     void Want(int a_frame)
     {
-        if (!g_registered) return;
+        if (!g_registered || !g_asked && !MenuDrawHooked()) return;   // unhooked, the game would draw it over the HUD
         if (Cycling()) a_frame = CycleFrame();
         g_want = a_frame;
         if (a_frame >= 0) {

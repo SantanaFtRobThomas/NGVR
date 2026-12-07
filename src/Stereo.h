@@ -4,4 +4,5 @@
 namespace ngvr
 {
     bool InstallPresentHook();
+    bool MenuDrawHooked();   // [Scope] bGameReticle: the menus' draw hooked (Stereo.cpp's OwnMenuRender)
 }
