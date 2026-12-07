@@ -705,7 +705,7 @@ namespace ngvr
         bool        throwFromPlayer = true;       // [Throw] bFromPlayer: fStrength on the hand's speed beside the player's, the run added back as it is
         float       throwPinReachCm = 12.0f;      // [Throw] fPinReachCm: the off-hand's grab takes the pin this near the throwable
         float       throwPinPullCm = 6.0f;        // [Throw] fPinPullCm: and pulls it out this much further off
-        std::string throwPinModel;                // [Throw] sPinModel: a model in the off hand once the pin's out (under meshes\); empty, none
+        std::string throwPinModel;                // [Throw] sPinModel: a model in the off hand once the pin's out (under meshes\), or model|box: its parts in the box; empty, none
         float       throwPinHold[6]{ 3, 0, 0, 0, 0, 0 };   // [Throw] sPinHold: its place from the off hand's palm, as sHold
         std::string throwPinSound;                // [Throw] sPinSound: plugin|id of a sound as the pin comes out; empty, none
         float       throwPinScale = 1.0f;         // [Throw] fPinScale: sPinModel's size, times its own

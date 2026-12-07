@@ -174,17 +174,24 @@ namespace ngvr::throwing
             return out;
         }
         struct PinBox { std::string model; m::Vec3 lo, hi; };
+        // One model|xmin,ymin,zmin,xmax,ymax,zmax entry, the model trimmed as written. False if it isn't one.
+        bool PinBoxOf(const std::string& a_entry, PinBox& a_out)
+        {
+            const auto bar = a_entry.find('|');
+            if (bar == std::string::npos) return false;
+            float f[6]{};
+            if (std::sscanf(a_entry.c_str() + bar + 1, "%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) != 6) return false;
+            a_out = { Trim(a_entry.substr(0, bar)), { f[0], f[1], f[2] }, { f[3], f[4], f[5] } };
+            return true;
+        }
         bool PinBoxFor(const char* a_model, PinBox& a_out)
         {
             if (!a_model) return false;
             const std::string want = ToLower(a_model);
             for (const auto& entry : Split(GetSettings().throwPinParts, ';')) {
-                const auto bar = entry.find('|');
-                if (bar == std::string::npos) continue;
-                float f[6]{};
-                if (std::sscanf(entry.c_str() + bar + 1, "%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) != 6) continue;
-                if (Trim(ToLower(entry.substr(0, bar))) != want) continue;
-                a_out = { want, { f[0], f[1], f[2] }, { f[3], f[4], f[5] } };
+                PinBox box;
+                if (!PinBoxOf(entry, box) || ToLower(box.model) != want) continue;
+                a_out = { want, box.lo, box.hi };
                 return true;
             }
             return false;
@@ -482,12 +489,56 @@ namespace ngvr::throwing
             return copy;
         }
 
+        // [Throw] sPinModel as model|box: only the model's parts in the box are drawn, their middle on the model's origin, so sPinHold
+        // places them. The first of its shapes with parts in the box gives them, a copy drawing only those (ShapeOf), and every shape of
+        // the model is hidden. The user, 2026-12-08: a throwable with no pin of its own shows the frag grenade's, not the wedding ring.
+        bool PartsOnly(RE::NiAVObject* a_copy, const PinBox& a_box)
+        {
+            const auto& s = GetSettings();
+            auto* const root = a_copy ? a_copy->IsNode() : nullptr;
+            if (!root) return false;
+            std::vector<RE::BSTriShape*> shapes;
+            Shapes(a_copy, shapes);
+            int read = 0;
+            for (auto* const candidate : shapes) {
+                Mesh mesh;
+                if (!ReadMesh(candidate, mesh)) continue;
+                ++read;
+                const auto in = shape::PartsInBox(mesh.points, mesh.indices, a_box.lo, a_box.hi);
+                const auto n = std::ranges::count(in, 1);
+                if (n == 0) continue;
+                auto* const pin = ShapeOf(candidate, mesh, in, 1);
+                if (!pin) {
+                    REX::WARN("throw: [Throw] sPinModel: no shape made for the parts of 'meshes\\{}' in its box", a_box.model);
+                    return false;
+                }
+                // Its place under the root, moved so the parts' middle (the copy's bound, ShapeOf) is on the root's origin.
+                hands::Xform onRoot = ChainTo(candidate, a_copy);
+                const m::Vec3 middle{ pin->modelBound.center.x, pin->modelBound.center.y, pin->modelBound.center.z };
+                onRoot.t = m::Sub(onRoot.t, hands::Apply(onRoot, middle));
+                hands::FromXform(onRoot, pin->local);
+                for (auto* const shape : shapes) shape->SetAppCulled(true);
+                root->AttachChild(pin, true);
+                if (s.throwLog)
+                    REX::INFO("throw: sPinModel: {} of {} triangles of 'meshes\\{}' ('{}', {} of its {} shapes), their middle ({:.1f} {:.1f} {:.1f}) on the hold", n, in.size(),
+                        a_box.model, candidate->name.c_str(), std::ranges::find(shapes, candidate) - shapes.begin() + 1, shapes.size(), middle.x, middle.y, middle.z);
+                return true;
+            }
+            REX::WARN("throw: [Throw] sPinModel: none of the {} shapes of 'meshes\\{}' ({} read) has parts in its box", shapes.size(), a_box.model, read);
+            return false;
+        }
+
         void ShowPin(int a_side)
         {
             const auto& s = GetSettings();
             UnshowPin();
             if (ShowOwnPin(a_side)) return;
-            if (auto* const copy = ModelInHand(a_side, s.throwPinModel, s.throwPinHold, s.throwPinScale, "sPinModel")) g_pin.reset(copy);
+            PinBox box;
+            const bool parts = PinBoxOf(s.throwPinModel, box);
+            auto* const copy = ModelInHand(a_side, parts ? box.model : s.throwPinModel, s.throwPinHold, s.throwPinScale, "sPinModel");
+            if (!copy) return;
+            g_pin.reset(copy);
+            if (parts && !PartsOnly(copy, box)) UnshowPin();
         }
 
         // [Throw] sLighterModel: with a throwable that's lit (sLitModels) in the hand, a lighter in the other, from the summon to the throw
