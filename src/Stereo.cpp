@@ -3025,13 +3025,17 @@ namespace ngvr
             ep.relief = scope::Relief(s.scopeEyeRelief, v.radius, ep.tanField);
             ep.pupil = s.scopeExitPupil;
             ep.edge = s.scopePupilEdge;
+            ep.window = v.window;   // [Scope] sEyepieces' five numbers: a sight's window
+            ep.halfWidth = v.halfWidth;
+            ep.halfHeight = v.halfHeight;
             const auto on = scope::EyeOn(v.at, v.forward, v.up, eye.at);
             const bool light = scope::AnyLight(on, ep);
             float corners[4][4];
             // [Scope] sScreenShapes: a recon screen is a display, seen by an eye anywhere behind it within fScreenViewDegrees, not only
             // through an exit pupil.
             const bool placed = v.screen ? scope::FacesScreen(on, s.scopeScreenViewDegrees) && scope::RectClip(v.at, v.forward, v.up, v.halfWidth, v.halfHeight, eye, corners)
-                                         : light && scope::DiscClip(v.at, v.forward, v.up, v.radius, eye, corners);
+                                         : light && (v.window ? scope::RectClip(v.at, v.forward, v.up, v.halfWidth, v.halfHeight, eye, corners)
+                                                              : scope::DiscClip(v.at, v.forward, v.up, v.radius, eye, corners));
             const auto crop = v.screen ? scope::ScreenCrop(v.halfWidth, v.halfHeight, ep.tanField, ep.tanX, ep.tanY) : scope::Crop{};
             static int s_logged[2]{};
             if (s.scopeLog && s_logged[a_eyeIndex]++ % 600 == 0) {
@@ -3045,7 +3049,10 @@ namespace ngvr
                     a_eyeIndex, s_logged[a_eyeIndex], on.x, on.y, on.z, ep.relief, ep.pupil, ep.tanField, ep.tanX, ep.tanY,
                     v.screen ? (placed ? std::format("a recon screen {:.2f} by {:.2f}, drawn, {:.3f} by {:.3f} of the picture", 2 * v.halfWidth, 2 * v.halfHeight, crop.x, crop.y)
                                        : std::string("a recon screen, not facing the eye")) :
-                    !light ? std::string("no light through, not drawn") : placed ? std::string("drawn") : std::string("not in front of the eye"), (0.5f + 0.5f * ax) * static_cast<float>(d.Width),
+                    !light ? std::string("no light through, not drawn") : !placed ? std::string("not in front of the eye") :
+                    std::format("drawn{}{}", v.window ? std::format(", a window {:.2f} by {:.2f}", 2 * v.halfWidth, 2 * v.halfHeight) : std::string(),
+                        v.reticleCount > 0 ? std::format(", the scope's own reticle ({} shape{}) in place of the crosshair", v.reticleCount, v.reticleCount > 1 ? "s" : "") : std::string()),
+                    (0.5f + 0.5f * ax) * static_cast<float>(d.Width),
                     (0.5f - 0.5f * ay) * static_cast<float>(d.Height), d.Width, d.Height, ahead ? "" : ", behind the eye", eye.left, eye.right_, eye.top, eye.bottom);
             }
             if (!placed) return;
@@ -3068,6 +3075,20 @@ namespace ngvr
             look.screen = v.screen;
             look.cropX = crop.x;
             look.cropY = crop.y;
+            look.window = v.window;
+            look.halfWidth = v.halfWidth;
+            look.halfHeight = v.halfHeight;
+            // [Scope] sReticleShapes: the scope's own reticle where it points, in place of the crosshair.
+            look.ownCount = v.screen ? 0 : v.reticleCount;
+            for (int k = 0; k < look.ownCount; ++k) {
+                const auto& r = v.reticles[k];
+                look.own[k].texture = r.texture;
+                look.own[k].halfX = r.halfX;
+                look.own[k].halfY = r.halfY;
+                look.own[k].ahead = r.ahead;
+                std::copy_n(r.colour, 4, look.own[k].colour);
+            }
+            if (look.ownCount > 0) look.reticle[3] = 0;
             // [Scope] bScreenDepth: the eye's depth as the laser sight reads it, so the scope's own rim over the screen's edge (the
             // pistols' recon models, rtn1) and a hand in front stay in front. [Scope] bEyepieceDepth: a round eyepiece's picture the same.
             if (v.screen ? s.scopeScreenDepth : s.scopeEyepieceDepth) {
@@ -3079,7 +3100,8 @@ namespace ngvr
                 // [Scope] fEyepieceDepthMargin: an eyepiece's own, so the scope's glass just behind its picture doesn't hide it: the Harpoon
                 // Gun's Short Scope has its glass tilted 42 degrees, half of it up to 1.0 unit nearer than the picture's middle, and the
                 // user saw the picture "still occluded by the model" (the weapon test of 27 November, F10 23:34:21).
-                look.depthMargin = v.screen ? s.scopeScreenDepthMargin : s.scopeEyepieceDepthMargin;
+                // [Scope] fWindowDepthMargin: a window's, so the sight's frame round it stays in front of the picture's corners.
+                look.depthMargin = v.screen ? s.scopeScreenDepthMargin : v.window ? s.scopeWindowDepthMargin : s.scopeEyepieceDepthMargin;
             }
             blit::DrawScope(g_context, g_scopeTex, a_eye, corners, look);
         }

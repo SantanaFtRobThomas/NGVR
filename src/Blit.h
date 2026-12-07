@@ -90,6 +90,19 @@ namespace ngvr::blit
         float radius = 1;                      // the eyepiece's disc
         float relief = 6, pupil = 1, edge = 0.75f;   // the exit pupil: how far behind the eyepiece, its radius, its edge's width
         bool  screen = false;                  // [Scope] sScreenShapes: the quad is a recon screen, the picture filling it as a display
+        bool  window = false;                  // [Scope] sEyepieces' five numbers: the quad is a sight's window, halfWidth by halfHeight, with
+        float halfWidth = 1, halfHeight = 1;   // no field stop but the picture's own edge, and no rim
+        // [Scope] sReticleShapes: the scope's own reticle in place of the crosshair, up to two layers, the furthest first: its texture as
+        // the game samples it, its half sizes and how far in front of the eyepiece (ScopeLogic.h's SampleReticle), and the colour its
+        // texture is multiplied by, alpha in a.
+        struct Own
+        {
+            ID3D11ShaderResourceView* texture = nullptr;
+            float halfX = 1, halfY = 1, ahead = 0;
+            float colour[4]{ 1, 1, 1, 1 };
+        };
+        Own   own[2];
+        int   ownCount = 0;
         float cropX = 1, cropY = 1;            // and how much of the picture's half width and height it shows (ScopeLogic.h's ScreenCrop)
         // [Scope] bScreenDepth: a screen hidden where the eye's depth has something more than depthMargin units nearer, as GlowLook's
         // depth. Null: drawn over all.

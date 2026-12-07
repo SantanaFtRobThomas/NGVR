@@ -7,6 +7,7 @@
 #include "HandLogic.h"
 #include "ScopeLogic.h"
 #include "ShapeLogic.h"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -103,6 +104,30 @@ namespace ngvr::scope
                 REX::INFO("scope:   {:{}}shape '{}' culled {}{}: on the gun ({:.2f} {:.2f} {:.2f}) to ({:.2f} {:.2f} {:.2f}), middle ({:.2f} {:.2f} {:.2f})", "", a_depth * 2,
                     shape->name.c_str(), shape->GetAppCulled(), lens ? ", a lens" : "", box.lo.x, box.lo.y, box.lo.z, box.hi.x, box.hi.y, box.hi.z,
                     box.Centre().x, box.Centre().y, box.Centre().z);
+        }
+
+        // A shape's effect shader material, or null: the scopes' reticles are drawn by effect shaders.
+        RE::BSEffectShaderMaterial* EffectMaterialOf(RE::BSTriShape* a_shape)
+        {
+            auto* const property = a_shape ? a_shape->properties[1].get() : nullptr;
+            auto* const effect = property ? netimmerse_cast<RE::BSEffectShaderProperty*>(property) : nullptr;
+            return effect ? static_cast<RE::BSEffectShaderMaterial*>(effect->material) : nullptr;
+        }
+
+        // [Scope] sReticleShapes: the shapes under a_root named with a part of a_list and drawn by an effect shader, each with its box on
+        // a_frame's axes, in the model's order.
+        void GatherReticles(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, std::string_view a_list, std::vector<std::pair<RE::BSTriShape*, shape::Box>>& a_out,
+            int a_depth = 0)
+        {
+            if (!a_root || a_depth > 16 || a_out.size() >= 16) return;
+            if (auto* const node = a_root->IsNode()) {
+                for (auto& child : node->children) GatherReticles(child.get(), a_frame, a_list, a_out, a_depth + 1);
+                return;
+            }
+            auto* const shape = a_root->IsTriShape();
+            if (!shape || !NameHasPart(shape->name.c_str() ? shape->name.c_str() : "", a_list) || !EffectMaterialOf(shape)) return;
+            const shape::Box box = ShapeOnGun(shape, a_frame, nullptr);
+            if (!box.Empty()) a_out.emplace_back(shape, box);
         }
 
         // Every shape under a_root, culled or not, as a box on a_frame's axes with its lens mark, and all their points.
@@ -228,6 +253,13 @@ namespace ngvr::scope
             Lens            lens;
             float           magnification = 0;
             bool            nightVision = false;
+            // [Scope] sReticleShapes: the scope's own reticle shapes, held, and where each is from the eyepiece; the furthest first.
+            struct OwnReticle
+            {
+                RE::NiPointer<RE::BSTriShape> shape;
+                ReticleShape                  at;
+            };
+            std::vector<OwnReticle> reticles;
         };
         Found& g_found = Forever<Found>();
         View g_view;
@@ -281,8 +313,8 @@ namespace ngvr::scope
             if (!s.scopeEyepieces.empty())
                 for (const std::string& key : EquippedModKeys(player, gun.form)) {
                     m::Vec3 middle;
-                    float radius = 0;
-                    if (!EyepieceOf(s.scopeEyepieces, key, middle, radius)) continue;
+                    float radius = 0, halfHeight = 0;
+                    if (!EyepieceOf(s.scopeEyepieces, key, middle, radius, &halfHeight)) continue;
                     const Xform onGun = ChainTo(scope, a_weaponNode);
                     const m::Vec3 at = hands::Apply(onGun, middle);
                     const Lens& found = g_found.lens;
@@ -293,7 +325,15 @@ namespace ngvr::scope
                     set.found = true;
                     set.bySetting = true;
                     set.middle = at;
-                    set.radius = radius * m::Length(m::Sub(hands::Apply(onGun, m::Add(middle, m::Vec3{ 1, 0, 0 })), at));
+                    const float scale = m::Length(m::Sub(hands::Apply(onGun, m::Add(middle, m::Vec3{ 1, 0, 0 })), at));
+                    set.radius = radius * scale;
+                    // Five numbers: a window, the picture filling its rectangle (Weaponsmith Extended 2's Holo Sight).
+                    if (halfHeight > 0) {
+                        set.window = true;
+                        set.halfWidth = set.radius;
+                        set.halfHeight = halfHeight * scale;
+                        REX::INFO("scope: a window {:.2f} wide and {:.2f} high on the gun, the picture filling it with no field stop", 2 * set.halfWidth, 2 * set.halfHeight);
+                    }
                     g_found.lens = set;
                     break;
                 }
@@ -308,6 +348,27 @@ namespace ngvr::scope
             if (l.ringWays >= 0 && !l.byTube && !l.bySetting)
                 REX::INFO("scope: the back of the scope's box had points {} ways round of 16, {} ([Scope] bFitTube)", l.ringWays,
                     l.ringWays >= TubeFit{}.keepWays ? "so it's kept" : "too few, but no tube's ring was found there, so it's kept");
+            // [Scope] sReticleShapes: the scope's own reticle, drawn in the picture where the scope points in place of NGVR's crosshair.
+            if (!l.found || l.byScreen || s.scopeReticleShapes.empty()) return;
+            std::vector<std::pair<RE::BSTriShape*, shape::Box>> shapes;
+            GatherReticles(scope, a_weaponNode, s.scopeReticleShapes, shapes);
+            for (const auto& [shape, box] : shapes) {
+                ReticleShape at;
+                auto* const material = EffectMaterialOf(shape);
+                auto* const texture = material ? material->baseTexture.get() : nullptr;
+                const char* const path = material && material->sourceTexturePath.c_str() ? material->sourceTexturePath.c_str() : "";
+                if (!ReticleFrom({ box.lo, box.hi }, l.middle, at)) {
+                    REX::INFO("scope: '{}' ('{}') isn't a flat square facing back in front of the eyepiece: left out ([Scope] sReticleShapes)", shape->name.c_str(), path);
+                    continue;
+                }
+                const bool kept = g_found.reticles.size() < 2;
+                REX::INFO("scope: the scope's own reticle '{}', '{}', {:.2f} by {:.2f}, {:.2f} in front of the eyepiece; colour ({:.2f} {:.2f} {:.2f} {:.2f}) times {:.2f}; "
+                          "the texture {}{} ([Scope] sReticleShapes)", shape->name.c_str(), path, 2 * at.halfX, 2 * at.halfY, at.ahead, material->baseColor.r, material->baseColor.g,
+                    material->baseColor.b, material->baseColor.a, material->baseColorScale, texture && texture->rendererTexture ? "loaded" : "NOT loaded yet",
+                    kept ? "" : "; a third: left out");
+                if (kept) g_found.reticles.push_back({ RE::NiPointer<RE::BSTriShape>(shape), at });
+            }
+            std::sort(g_found.reticles.begin(), g_found.reticles.end(), [](const auto& a, const auto& b) { return a.at.ahead > b.at.ahead; });
         }
     }
 
@@ -341,6 +402,27 @@ namespace ngvr::scope
         g_view.tanHalf = l.byScreen ? ScreenTanHalf(g_view.halfWidth, g_view.halfHeight, s.scopeScreenEyeCm * 0.7f, g_found.magnification)   // 0.7 units a centimetre
                                     : PictureTanHalf(s.scopeFieldDegrees, g_found.magnification);
         g_view.nightVision = g_found.nightVision;
+        g_view.window = l.window;
+        // [Scope] sReticleShapes: each of the scope's own reticle shapes whose texture the game has loaded, read each frame (a material can
+        // be given another texture).
+        g_view.reticleCount = 0;
+        for (const auto& r : g_found.reticles) {
+            auto* const material = EffectMaterialOf(r.shape.get());
+            auto* const texture = material ? material->baseTexture.get() : nullptr;
+            auto* const renderer = texture ? texture->rendererTexture : nullptr;
+            auto* const view = renderer ? reinterpret_cast<ID3D11ShaderResourceView*>(renderer->srView) : nullptr;
+            if (!view || g_view.reticleCount >= 2) continue;
+            auto& o = g_view.reticles[g_view.reticleCount++];
+            o.texture = view;
+            o.halfX = r.at.halfX * scale;
+            o.halfY = r.at.halfY * scale;
+            o.ahead = r.at.ahead * scale;
+            const float k = material->baseColorScale;
+            o.colour[0] = material->baseColor.r * k;
+            o.colour[1] = material->baseColor.g * k;
+            o.colour[2] = material->baseColor.b * k;
+            o.colour[3] = material->baseColor.a;
+        }
         g_viewValid = true;
     }
 

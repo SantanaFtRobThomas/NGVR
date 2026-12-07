@@ -29,9 +29,10 @@ namespace ngvr::scope
         bool  byTube = false;   // the tube's ring (TubeRing), RearRing's circle not being on the tube
         bool  bySetting = false;   // [Scope] sEyepieces' entry for one of the gun's mods
         bool  byScreen = false;    // a recon scope's screen (sScreenShapes): the picture fills it, as a display
+        bool  window = false;      // with bySetting, an entry of five numbers: a sight's window, the picture filling its rectangle
         Vec3  middle;
         float radius = 0;
-        float halfWidth = 0, halfHeight = 0;   // with byScreen, the screen's
+        float halfWidth = 0, halfHeight = 0;   // with byScreen, the screen's; with window, the window's
         int   ringWays = -1;    // with TubeFit on: how many ways round of 16 RearRing's circle had points
         Vec3  rearRing;         // and with byTube, RearRing's middle and radius it replaced
         float rearRadius = 0;
@@ -254,9 +255,10 @@ namespace ngvr::scope
     }
 
     // [Scope] sEyepieces: a scope's eyepiece by its mod, "plugin|id:x/y/z/r", comma-separated: the glass's middle in units on the scope's
-    // node, in its model's own axes, and the picture's radius. False, the outputs left, for a mod that isn't there or an entry without four
-    // numbers, or with a radius not above 0.
-    inline bool EyepieceOf(std::string_view a_list, std::string_view a_key, Vec3& a_middle, float& a_radius)
+    // node, in its model's own axes, and the picture's radius. Or "plugin|id:x/y/z/w/h", a window: w and h its half width and half height,
+    // a_halfHeight h (0 for a disc) and a_radius w. False, the outputs left, for a mod that isn't there or an entry without four or five
+    // numbers, or with a size not above 0.
+    inline bool EyepieceOf(std::string_view a_list, std::string_view a_key, Vec3& a_middle, float& a_radius, float* a_halfHeight = nullptr)
     {
         while (!a_list.empty()) {
             const auto comma = a_list.find(',');
@@ -269,18 +271,22 @@ namespace ngvr::scope
             if (numbers.size() > 95) return false;
             char buf[96]{};
             for (std::size_t i = 0; i < numbers.size(); ++i) buf[i] = numbers[i] == '/' ? ' ' : numbers[i];
-            float v[4]{};
+            float v[5]{};
+            int n = 0;
             const char* p = buf;
-            for (float& c : v) {
+            for (; n < 5; ++n) {
+                while (*p == ' ' || *p == '\t') ++p;
+                if (*p == 0) break;
                 char* end = nullptr;
-                c = std::strtof(p, &end);
-                if (end == p || !std::isfinite(c)) return false;
+                v[n] = std::strtof(p, &end);
+                if (end == p || !std::isfinite(v[n])) return false;
                 p = end;
             }
             while (*p == ' ' || *p == '\t') ++p;
-            if (*p != 0 || v[3] <= 0) return false;
+            if (*p != 0 || n < 4 || v[3] <= 0 || (n == 5 && v[4] <= 0)) return false;
             a_middle = { v[0], v[1], v[2] };
             a_radius = v[3];
+            if (a_halfHeight) *a_halfHeight = n == 5 ? v[4] : 0.0f;
             return true;
         }
         return false;
@@ -416,6 +422,8 @@ namespace ngvr::scope
         float relief = 6;                   // how far behind the eyepiece the exit pupil is
         float pupil = 1;                    // its radius
         float edge = 0.75f;                 // how far across its edge fades
+        bool  window = false;               // [Scope] sEyepieces' five numbers: a sight's window, halfWidth by halfHeight, in place of the disc
+        float halfWidth = 0, halfHeight = 0;
     };
 
     // fEyeRelief 0: where the eyepiece's rim and the field stop meet for an eye on the axis, its radius over the field's tangent.
@@ -429,7 +437,9 @@ namespace ngvr::scope
     // picture is read depends on the ray's direction alone, as through a real scope, whose picture is at infinity: it's as magnified however
     // far the eye is, and the crosshair, at tangent 0, stays where the scope points. The field stop is the circle of tanField. The ray,
     // followed to the exit pupil's plane, has to land inside the pupil for light to come through: off the axis that darkens one side, and
-    // too far back or too near it narrows the picture to a tunnel. Blit.cpp's PSScope is the same, line for line.
+    // too far back or too near it narrows the picture to a tunnel. A window (a_e.window) is a rectangle with no field stop: the picture's
+    // own edge (tanX by tanY) is the field's, which only an eye nearer than the window's width over the field reaches, and PSScope leaves
+    // the window clear past it, as off the pupil, rather than black. Blit.cpp's PSScope is the same, line for line.
     struct DiscSample
     {
         float u = 0.5f, v = 0.5f;   // where in the picture: u right, v down
@@ -441,13 +451,13 @@ namespace ngvr::scope
     inline DiscSample SampleDisc(const EyeOnScope& a_eye, const Eyepiece& a_e, float a_px, float a_py)
     {
         DiscSample o;
-        o.onDisc = a_px * a_px + a_py * a_py <= a_e.radius * a_e.radius;
+        o.onDisc = a_e.window ? std::fabs(a_px) <= a_e.halfWidth && std::fabs(a_py) <= a_e.halfHeight : a_px * a_px + a_py * a_py <= a_e.radius * a_e.radius;
         if (a_eye.z <= 0) return o;
         o.tx = (a_px - a_eye.x) / a_eye.z;
         o.ty = (a_py - a_eye.y) / a_eye.z;
         o.u = 0.5f + 0.5f * o.tx / a_e.tanX;
         o.v = 0.5f - 0.5f * o.ty / a_e.tanY;
-        o.inField = o.tx * o.tx + o.ty * o.ty <= a_e.tanField * a_e.tanField;
+        o.inField = a_e.window ? std::fabs(o.tx) <= a_e.tanX && std::fabs(o.ty) <= a_e.tanY : o.tx * o.tx + o.ty * o.ty <= a_e.tanField * a_e.tanField;
         const float s = a_eye.z - a_e.relief;   // from the eye forward to the pupil's plane; less than 0 when it's behind the eye
         const float cx = a_eye.x + o.tx * s, cy = a_eye.y + o.ty * s;
         const float lit = (a_e.pupil - std::sqrt(cx * cx + cy * cy)) / std::fmax(a_e.edge, 1e-4f) + 0.5f;
@@ -462,12 +472,45 @@ namespace ngvr::scope
         if (a_eye.z <= 0 || a_steps < 2) return false;
         for (int i = 0; i < a_steps; ++i)
             for (int j = 0; j < a_steps; ++j) {
-                const float px = a_e.radius * (2.0f * static_cast<float>(i) / static_cast<float>(a_steps - 1) - 1.0f);
-                const float py = a_e.radius * (2.0f * static_cast<float>(j) / static_cast<float>(a_steps - 1) - 1.0f);
+                const float px = (a_e.window ? a_e.halfWidth : a_e.radius) * (2.0f * static_cast<float>(i) / static_cast<float>(a_steps - 1) - 1.0f);
+                const float py = (a_e.window ? a_e.halfHeight : a_e.radius) * (2.0f * static_cast<float>(j) / static_cast<float>(a_steps - 1) - 1.0f);
                 const DiscSample d = SampleDisc(a_eye, a_e, px, py);
                 if (d.onDisc && d.inField && d.lit > 0) return true;
             }
         return false;
+    }
+
+    // [Scope] sReticleShapes: a shape of the scope's own that is its reticle, a flat square facing back along the barrel with the reticle's
+    // texture on it, as Weaponsmith Extended 2's sights have (TritiumDot016:0, 0.6 units across and 0.52 in front of the Holo Sight's
+    // window) and See-Through Scopes' scopes (Reticle:0 and Dot:0 under ReticleNode). The game draws it where it is, so it lines up with
+    // the scope only for an eye on the scope's axis, as the flat game's sighted camera is; the effect shader's falloff hides it from any
+    // other. NGVR draws its texture in the scope's picture instead, where the scope points. a_box is the shape's box and a_lens the
+    // eyepiece, both on the gun's frame. False for a shape that isn't thin along the barrel (a fifth of its smaller side) or is behind the
+    // eyepiece by more than a unit.
+    struct ReticleShape
+    {
+        float halfX = 0, halfY = 0;   // its half width and half height
+        float ahead = 0;              // how far in front of the eyepiece's plane, along the barrel
+    };
+    inline bool ReticleFrom(const ShapeBox& a_box, const Vec3& a_eyepiece, ReticleShape& a_out)
+    {
+        const float w = a_box.hi.x - a_box.lo.x, h = a_box.hi.z - a_box.lo.z, d = a_box.hi.y - a_box.lo.y;
+        if (w <= 0 || h <= 0 || d > 0.2f * std::fmin(w, h)) return false;
+        const float ahead = 0.5f * (a_box.lo.y + a_box.hi.y) - a_eyepiece.y;
+        if (ahead < -1.0f) return false;
+        a_out = { 0.5f * w, 0.5f * h, ahead };
+        return true;
+    }
+
+    // Where a ray from the eye at tangents a_tx, a_ty off the scope's axis reads a reticle's texture (u right, v down, 0 to 1 across it):
+    // where it would cross the shape's plane, a_eyeZ + a_ahead units on, were the shape's middle on the eye's line along the axis. So it's
+    // the size the model's own shape looks from the eye, but at infinity: it stays where the scope points, as the crosshair does. Blit.cpp's
+    // PSScope is the same.
+    inline void SampleReticle(const ReticleShape& a_r, float a_eyeZ, float a_tx, float a_ty, float& a_u, float& a_v)
+    {
+        const float d = a_eyeZ + a_r.ahead;
+        a_u = 0.5f + 0.5f * a_tx * d / std::fmax(a_r.halfX, 1e-4f);
+        a_v = 0.5f - 0.5f * a_ty * d / std::fmax(a_r.halfY, 1e-4f);
     }
 
     // Where a direction lands in an eye's picture, as the eye's normalized device coordinates (x right, y up, -1 to 1 across its frustum):

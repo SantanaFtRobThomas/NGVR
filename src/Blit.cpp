@@ -27,9 +27,13 @@ namespace ngvr::blit
         const char* kHlsl = R"(
 Texture2D    tex : register(t0);
 Texture2D    refTex : register(t2);   // opts.y 4: the picture a_src is told apart from; 5: the target's copy a_src goes under
+Texture2D    ownTex0 : register(t3);  // PSScope's own reticle layers ([Scope] sReticleShapes)
+Texture2D    ownTex1 : register(t4);
 SamplerState smp : register(s0);
 cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; float4 frame; float4 frame2; float4 frameColour;
-                                float4 glow; float4 glowQ; float4 glowCore; float4 glowDepth; float4 glowDepth2; float4 grade; }
+                                float4 glow; float4 glowQ; float4 glowCore; float4 glowDepth; float4 glowDepth2; float4 grade;
+                                float4 scopeWin; float4 own[6]; }
+// scopeWin, own: PSScope's window and its own reticle's layers.
 // opts.x: 1 = encode sRGB; opts.y: keep alpha; opts.z: alpha times this; uvRect: source rect in uv. frame, frame2, frameColour: PSFramed's, with
 // glow its texture's part (FrameLook::texRect), or PSScope's with glow.xy.
 // glow, glowQ, glowCore, glowDepth, glowDepth2, colour: PSGlow's.
@@ -191,6 +195,20 @@ float4 PSFrameLine(VSOut i) : SV_Target
 // frame (x right, y up, z behind the eyepiece), w the disc's radius; frameColour: x the exit pupil's distance behind the eyepiece, y its
 // radius, z its edge's width; glow: x, y the picture's half extents as tangents at the eye; colour: the crosshair, its strength in alpha.
 // Off the disc nothing; on it, outside the field or the pupil, black. The picture is already sRGB. Premultiplied out.
+// scopeWin.x 1: a window ([Scope] sEyepieces' five numbers), scopeWin.y by scopeWin.z, in place of the disc: no field stop but the
+// picture's own edge, no rim, and past that edge or off the pupil clear rather than black, so the sight's own window shows. scopeWin.w: how many of the
+// scope's own reticle layers ([Scope] sReticleShapes), each own[3k] its half sizes and how far in front of the eyepiece, own[3k+1] the
+// colour its texture is multiplied by, own[3k+2].x 1 to encode the sample to sRGB: ScopeLogic.h's SampleReticle.
+float4 OwnLayer(Texture2D t, float2 ray, int k)
+{
+    float d = frame2.z + own[3 * k].z;
+    float2 ru = float2(0.5 + 0.5 * ray.x * d / own[3 * k].x, 0.5 - 0.5 * ray.y * d / own[3 * k].y);
+    float4 s = t.Sample(smp, ru);
+    if (any(ru < 0) || any(ru > 1)) s = 0;                       // the sampler clamps: nothing past the shape
+    float3 c = s.rgb * own[3 * k + 1].rgb;
+    if (own[3 * k + 2].x > 0.5) c = EncodeSrgb(saturate(c));
+    return float4(saturate(c), saturate(s.a * own[3 * k + 1].a));
+}
 float4 PSScope(VSOut i) : SV_Target
 {
     // Hidden where the eye's depth has something more than glowQ.x units nearer ([Scope] bScreenDepth for a recon screen, bEyepieceDepth
@@ -207,22 +225,33 @@ float4 PSScope(VSOut i) : SV_Target
         float sdown = saturate(((sq.y < 0.5 ? 1 : 3) * frame.x - sq.x) / saa.x + 0.5);
         return float4(lerp(sc, colour.rgb, max(sacross, sdown) * colour.a), 1);
     }
-    float2 p = (i.uv * 2 - 1) * float2(1, -1) * frame2.w;        // the point on the disc: right and up of its middle
+    bool win = scopeWin.x > 0.5;
+    float2 p = (i.uv * 2 - 1) * float2(1, -1) * (win ? scopeWin.yz : frame2.ww);   // the point on the disc: right and up of its middle
     float pr = length(p);
-    float onDisc = saturate((frame2.w - pr) / max(fwidth(pr), 1e-5) + 0.5);
+    float onDisc;
+    [branch] if (win) {
+        float2 e = scopeWin.yz - abs(p), ea = max(fwidth(p), 1e-5);
+        onDisc = saturate(e.x / ea.x + 0.5) * saturate(e.y / ea.y + 0.5);
+    } else onDisc = saturate((frame2.w - pr) / max(fwidth(pr), 1e-5) + 0.5);
     float2 t = (p - frame2.xy) / frame2.z;                       // SampleDisc's tx, ty
     float2 uv = float2(0.5 + 0.5 * t.x / glow.x, 0.5 - 0.5 * t.y / glow.y);
     float2 f = t / frame.w;                                      // in the field stop's radius
     float fr = length(f);
-    float inField = saturate((1 - fr) / max(fwidth(fr), 1e-5) + 0.5);
+    float inField;
+    [branch] if (win) {
+        float2 g = glow.xy - abs(t), ga = max(fwidth(t), 1e-6);
+        inField = saturate(g.x / ga.x + 0.5) * saturate(g.y / ga.y + 0.5);
+    } else inField = saturate((1 - fr) / max(fwidth(fr), 1e-5) + 0.5);
     float2 c = frame2.xy + t * (frame2.z - frameColour.x);       // where the ray crosses the exit pupil's plane
     float lit = saturate((frameColour.y - length(c)) / max(frameColour.z, 1e-4) + 0.5);
-    float3 col = tex.Sample(smp, uv).rgb * (1 - frame.z * smoothstep(1 - frame.y, 1, fr));
+    float3 col = tex.Sample(smp, uv).rgb * (win ? 1 : 1 - frame.z * smoothstep(1 - frame.y, 1, fr));
     float2 q = abs(f), aa = max(fwidth(f), 1e-5);
     float across = saturate(((q.x < 0.5 ? 1 : 3) * frame.x - q.y) / aa.y + 0.5);   // the horizontal line
     float down = saturate(((q.y < 0.5 ? 1 : 3) * frame.x - q.x) / aa.x + 0.5);     // the vertical one
     col = lerp(col, colour.rgb, max(across, down) * colour.a);
-    return float4(col * (inField * lit * onDisc), onDisc);
+    [branch] if (scopeWin.w > 0.5) { float4 o = OwnLayer(ownTex0, t, 0); col = lerp(col, o.rgb, o.a); }
+    [branch] if (scopeWin.w > 1.5) { float4 o = OwnLayer(ownTex1, t, 1); col = lerp(col, o.rgb, o.a); }
+    return win ? float4(col * (inField * lit * onDisc), inField * lit * onDisc) : float4(col * (inField * lit * onDisc), onDisc);
 }
 
 float4 PSMain(VSOut i) : SV_Target
@@ -446,7 +475,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         sd.MaxLOD = D3D11_FLOAT32_MAX;
         ok = ok && SUCCEEDED(a_device->CreateSamplerState(&sd, &g_sampler));
         D3D11_BUFFER_DESC bd{};
-        bd.ByteWidth = 256; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        bd.ByteWidth = 384; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
         ok = ok && SUCCEEDED(a_device->CreateBuffer(&bd, nullptr, &g_cb));
         D3D11_RASTERIZER_DESC rd{};
         rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
@@ -642,6 +671,9 @@ float4 PSAntialias(VSOut i) : SV_Target
         ID3D11ShaderResourceView* oldSrv = nullptr; a_ctx->PSGetShaderResources(0, 1, &oldSrv);
         ID3D11ShaderResourceView* oldSrv1 = nullptr; a_ctx->PSGetShaderResources(1, 1, &oldSrv1);
         ID3D11ShaderResourceView* oldSrv2 = nullptr; if (refSrv) a_ctx->PSGetShaderResources(2, 1, &oldSrv2);
+        ID3D11ShaderResourceView* ownSrv[2]{ a_job.scope && a_job.scope->ownCount > 0 ? a_job.scope->own[0].texture : nullptr,
+                                             a_job.scope && a_job.scope->ownCount > 1 ? a_job.scope->own[1].texture : nullptr };
+        ID3D11ShaderResourceView* oldOwn[2]{}; if (ownSrv[0]) a_ctx->PSGetShaderResources(3, 2, oldOwn);
         ID3D11SamplerState* oldSampler = nullptr; a_ctx->PSGetSamplers(0, 1, &oldSampler);
         ID3D11Buffer* oldCb = nullptr; a_ctx->PSGetConstantBuffers(0, 1, &oldCb);
         ID3D11Buffer* oldVsCb = nullptr; a_ctx->VSGetConstantBuffers(0, 1, &oldVsCb);
@@ -652,7 +684,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float params[64]{ a_srgbEncode ? 1.0f : 0.0f, a_job.under ? 5.0f : a_job.ref ? 4.0f : a_blend ? (a_job.keyed ? 3.0f : a_job.premultiplied ? 2.0f : 1.0f) : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
+            float params[96]{ a_srgbEncode ? 1.0f : 0.0f, a_job.under ? 5.0f : a_job.ref ? 4.0f : a_blend ? (a_job.keyed ? 3.0f : a_job.premultiplied ? 2.0f : 1.0f) : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
             if (a_job.corners) std::memcpy(params + 8, a_job.corners, 16 * sizeof(float));
             if (a_job.colour) std::memcpy(params + 24, a_job.colour, 4 * sizeof(float));
             else if (a_job.tint) std::memcpy(params + 24, a_job.tint, 4 * sizeof(float));
@@ -663,6 +695,23 @@ float4 PSAntialias(VSOut i) : SV_Target
                 params[36] = o->relief; params[37] = o->pupil; params[38] = o->edge;
                 params[40] = o->tanX; params[41] = o->tanY;
                 params[39] = o->screen ? 1.0f : 0.0f; params[42] = o->cropX; params[43] = o->cropY;
+                params[64] = o->window ? 1.0f : 0.0f; params[65] = o->halfWidth; params[66] = o->halfHeight;
+                // [Scope] sReticleShapes: the scope's own reticle's layers, a texture whose view decodes sRGB encoded again, as the picture is.
+                int layers = 0;
+                for (int k = 0; k < 2 && k < o->ownCount; ++k) {
+                    if (!o->own[k].texture) break;
+                    float* const l = params + 68 + 12 * layers++;
+                    l[0] = o->own[k].halfX; l[1] = o->own[k].halfY; l[2] = o->own[k].ahead;
+                    std::memcpy(l + 4, o->own[k].colour, 4 * sizeof(float));
+                    D3D11_SHADER_RESOURCE_VIEW_DESC vd{};
+                    o->own[k].texture->GetDesc(&vd);
+                    switch (vd.Format) {
+                    case DXGI_FORMAT_BC1_UNORM_SRGB: case DXGI_FORMAT_BC2_UNORM_SRGB: case DXGI_FORMAT_BC3_UNORM_SRGB: case DXGI_FORMAT_BC7_UNORM_SRGB:
+                    case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: case DXGI_FORMAT_B8G8R8X8_UNORM_SRGB: l[8] = 1.0f; break;
+                    default: break;
+                    }
+                }
+                params[67] = static_cast<float>(layers);
                 if (o->depth) {   // PSScope's depth test, in units: unitsPerMetre 1
                     params[44] = o->depthMargin;
                     const float depth[8]{ 1.0f, o->p22, o->p32, 1.0f, o->drawnX / static_cast<float>(dd.Width), o->drawnY / static_cast<float>(dd.Height), o->firstTop, o->firstNear };
@@ -712,6 +761,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         ID3D11ShaderResourceView* depthSrv = a_job.glow ? a_job.glow->depth : a_job.scope ? a_job.scope->depth : nullptr;
         if (depthSrv) a_ctx->PSSetShaderResources(1, 1, &depthSrv);
         if (refSrv) a_ctx->PSSetShaderResources(2, 1, &refSrv);
+        if (ownSrv[0]) a_ctx->PSSetShaderResources(3, 2, ownSrv);
         a_ctx->PSSetSamplers(0, 1, &g_sampler);
         a_ctx->PSSetConstantBuffers(0, 1, &g_cb);
         a_ctx->VSSetConstantBuffers(0, 1, &g_cb);   // the vertex shader reads the source rectangle
@@ -738,6 +788,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         a_ctx->PSSetShaderResources(0, 1, &oldSrv); if (oldSrv) oldSrv->Release();
         a_ctx->PSSetShaderResources(1, 1, &oldSrv1); if (oldSrv1) oldSrv1->Release();
         if (refSrv) { a_ctx->PSSetShaderResources(2, 1, &oldSrv2); if (oldSrv2) oldSrv2->Release(); refSrv->Release(); }
+        if (ownSrv[0]) { a_ctx->PSSetShaderResources(3, 2, oldOwn); for (auto* o : oldOwn) if (o) o->Release(); }
         a_ctx->PSSetSamplers(0, 1, &oldSampler); if (oldSampler) oldSampler->Release();
         a_ctx->PSSetConstantBuffers(0, 1, &oldCb); if (oldCb) oldCb->Release();
         a_ctx->VSSetConstantBuffers(0, 1, &oldVsCb); if (oldVsCb) oldVsCb->Release();

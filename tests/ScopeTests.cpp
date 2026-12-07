@@ -229,7 +229,54 @@ int main()
         CHECK(!EyepieceOf("", "dlccoast.esm|037cf3", m, r));
         CHECK(!EyepieceOf("dlccoast.esm|037cf3:1/2/3", "dlccoast.esm|037cf3", m, r) && Near(r, 7));      // three numbers
         CHECK(!EyepieceOf("dlccoast.esm|037cf3:1/2/3/0", "dlccoast.esm|037cf3", m, r) && Near(r, 7));    // no radius
-        CHECK(!EyepieceOf("dlccoast.esm|037cf3:1/2/3/4/5", "dlccoast.esm|037cf3", m, r) && Near(r, 7));  // five
+        // five numbers: a window, its half width as the radius and its half height apart; four leave the half height 0
+        float h = 9;
+        CHECK(EyepieceOf("dlccoast.esm|037cf3:1/2/3/4/5", "dlccoast.esm|037cf3", m, r, &h) && Near(r, 4) && Near(h, 5));
+        CHECK(EyepieceOf(list, "dlccoast.esm|037cf3", m, r, &h) && Near(r, 1.1f) && Near(h, 0));
+        r = 7; h = 9;
+        CHECK(!EyepieceOf("dlccoast.esm|037cf3:1/2/3/4/0", "dlccoast.esm|037cf3", m, r, &h) && Near(r, 7) && Near(h, 9));   // no height
+        CHECK(!EyepieceOf("dlccoast.esm|037cf3:1/2/3/4/5/6", "dlccoast.esm|037cf3", m, r, &h) && Near(r, 7));               // six
+        CHECK(!EyepieceOf("dlccoast.esm|037cf3:1/2/3/4/", "dlccoast.esm|037cf3", m, r, &h) || Near(h, 0));                  // a trailing slash: four
+    }
+    {   // a window (Weaponsmith Extended 2's Holo Sight, 2.5x): 2.2 by 1.64, no field stop, the eye 19 units back on the axis
+        Eyepiece ep;
+        ep.window = true;
+        ep.halfWidth = 1.1f; ep.halfHeight = 0.82f;
+        ep.radius = 1.1f;
+        ep.tanField = std::tan(10.0f * 3.14159265f / 180.0f);
+        ep.tanX = ep.tanY = ep.tanField;
+        ep.relief = Relief(0, ep.radius, ep.tanField);
+        ep.pupil = 1.0f; ep.edge = 0.75f;
+        const EyeOnScope eye{ 0, 0, 19 };
+        // its corner is on it, though a disc of its half width wouldn't have it; above its top isn't, though inside that disc
+        const DiscSample corner = SampleDisc(eye, ep, 1.05f, 0.8f), above = SampleDisc(eye, ep, 0, 0.9f);
+        CHECK(corner.onDisc && corner.inField && !above.onDisc);
+        CHECK(1.05f * 1.05f + 0.8f * 0.8f > ep.radius * ep.radius && 0.9f < ep.radius);
+        // the middle reads the picture's middle, as the disc's
+        const DiscSample mid = SampleDisc(eye, ep, 0, 0);
+        CHECK(Near(mid.u, 0.5f) && Near(mid.v, 0.5f) && mid.inField);
+        // from 4 units back its edge is past the picture's own, which is the field's edge; from 19 it isn't
+        CHECK(!SampleDisc({ 0, 0, 4 }, ep, 1.05f, 0).inField && SampleDisc(eye, ep, 1.05f, 0).inField);
+        CHECK(AnyLight(eye, ep) && !AnyLight({ -4.5f, 0, ep.relief }, ep));
+    }
+    {   // [Scope] sReticleShapes: the Holo Sight's TritiumDot016:0, 0.60 by 0.62 on the gun at y 8.00, the window's eyepiece at y 7.48
+        ShapeBox box{ { -0.21f, 8.0f, 8.67f }, { 0.39f, 8.0f, 9.29f } };
+        ReticleShape r;
+        CHECK(ReticleFrom(box, { 0.10f, 7.48f, 8.95f }, r) && Near(r.halfX, 0.30f) && Near(r.halfY, 0.31f) && Near(r.ahead, 0.52f));
+        CHECK(!ReticleFrom({ { -0.3f, 7.0f, 8.6f }, { 0.3f, 8.0f, 9.3f } }, { 0, 7.48f, 9 }, r));   // a block, not a flat square
+        CHECK(!ReticleFrom(box, { 0.10f, 9.6f, 8.95f }, r));                                      // more than a unit behind the eyepiece
+        // on the scope's line from anywhere: its middle; at the edge of its look from 19 units back: its edge, up being up
+        float u = 0, v = 0;
+        SampleReticle(r, 19, 0, 0, u, v);
+        CHECK(Near(u, 0.5f) && Near(v, 0.5f));
+        SampleReticle(r, 19, r.halfX / (19 + r.ahead), 0, u, v);
+        CHECK(Near(u, 1) && Near(v, 0.5f));
+        SampleReticle(r, 19, 0, 0.5f * r.halfY / (19 + r.ahead), u, v);
+        CHECK(Near(v, 0.25f));
+        // twice as far back, the same tangent reads further out: it looks smaller, as the model's shape does
+        float u2 = 0, v2 = 0;
+        SampleReticle(r, 38, r.halfX / (19 + r.ahead), 0, u2, v2);
+        CHECK(u2 > 1.4f);
     }
     std::printf("ScopeTests passed\n");
     return 0;

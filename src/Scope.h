@@ -1,6 +1,8 @@
 #pragma once
 #include "MathLogic.h"
 
+struct ID3D11ShaderResourceView;
+
 // [Scope]: a scoped gun's picture through its eyepiece, NGVR's own, with or without See-Through Scopes. HANDOFF's plan, steps 1 and 2:
 // what the gun's scope is, logged (bLog), and where its eyepiece is each frame, for Stereo.cpp's third render (bRender). Nothing shows
 // the picture yet.
@@ -20,6 +22,17 @@ namespace ngvr::scope
         bool       screen = false;                     // [Scope] sScreenShapes: a recon scope's screen, the picture filling it
         float      halfWidth = 0, halfHeight = 0;      // its half sizes, in the world's units
         bool       nightVision = false;   // [Scope] bNightVision and the zoom data's modifier on sNightVisionModifiers
+        bool       window = false;        // [Scope] sEyepieces' five numbers: a sight's window, halfWidth by halfHeight, the picture filling it
+        // [Scope] sReticleShapes: the scope's own reticle, up to two of its shapes, the furthest first: the game's view of its texture, its
+        // half sizes and how far in front of the eyepiece in the world's units, and its material's colour times its scale, alpha in a.
+        struct Reticle
+        {
+            ID3D11ShaderResourceView* texture = nullptr;
+            float halfX = 0, halfY = 0, ahead = 0;
+            float colour[4]{ 1, 1, 1, 1 };
+        };
+        Reticle    reticles[2];
+        int        reticleCount = 0;
     };
     bool ViewThisFrame(View& a_out);
 

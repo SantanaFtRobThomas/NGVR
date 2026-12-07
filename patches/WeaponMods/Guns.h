@@ -62,9 +62,11 @@ namespace ngvr_weaponmods
         // ring (0.4 in radius, 2.6 under the tube) took the picture: "scope doesn't line up with scope image" (the user's weapon tests of
         // 29 November and 6 December, their F10 of 22:52 with the circle highlighted). The PK-AS's glass, Glass002:0, runs the tube's
         // length, too long for a lens shape; its back is the eyepiece. The Holo Sight names no glass: its window frame's back, round its
-        // dot. Both on the P-Scope node, which sits at (0.10 4.00 4.10) on the Simonov (batch-2106 smk1, smh1).
+        // dot. Both on the P-Scope node, which sits at (0.10 4.00 4.10) on the Simonov (batch-2106 smk1, smh1). The Holo Sight's is a
+        // window, 2.20 by 1.64, a little inside the opening (2.26 by 1.68 in smh1's left eye, from 19.3 units back), at its reticle's
+        // height: a round picture left the window's sides unmagnified (the user, 7 December).
         { "Scope", "sEyepieces", "weaponsmith extended 2.esp|08aaa3:0.00/-1.41/5.00/0.9", "PK-AS (for Rail Mount) (x4)" },
-        { "Scope", "sEyepieces", "weaponsmith extended 2.esp|08aab4:0.00/3.48/4.85/0.9", "Holo Sight (for Rail Mount)" },
+        { "Scope", "sEyepieces", "weaponsmith extended 2.esp|08aab4:0.00/3.48/4.88/1.10/0.82", "Holo Sight (for Rail Mount)" },
     };
 
     // Entries given only where the player's own list has the game's gun these are like (NGVRApi::PlayerListHas), so the patch follows

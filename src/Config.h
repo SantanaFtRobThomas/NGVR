@@ -641,6 +641,7 @@ namespace ngvr
         float       scopeScreenDepthMargin = 0.05f; // [Scope] fScreenDepthMargin: by more than this, in units
         bool        scopeEyepieceDepth = true;      // [Scope] bEyepieceDepth: a round eyepiece's picture hidden as bScreenDepth's screen
         float       scopeEyepieceDepthMargin = 1.5f;   // [Scope] fEyepieceDepthMargin: by more than this, in units
+        float       scopeWindowDepthMargin = 0.05f;    // [Scope] fWindowDepthMargin: a window's (sEyepieces' five numbers), by more than this
         bool        scopeLensRearFace = true;       // [Scope] bLensRearFace: a lens shape's picture on its back, not its middle
         bool        targetingLock = false;          // [Scope] bTargetingLock: a targeting computer locks on while the eye looks down the gun
         float       targetingEnterDegrees = 30;     // fTargetingEnterDegrees: the muzzle this near the view's middle to start
@@ -649,7 +650,8 @@ namespace ngvr
         float       targetingAwayLeaveDegrees = 85; // fTargetingAwayLeaveDegrees: and past this to stop
         bool        targetingLog = false;           // bTargetingLog: the eye down the gun and off it, and the lock's changes
         float       targetingSwitchSeconds = 0.5f;  // fTargetingSwitchSeconds: a new auto-aim actor takes the lock once it has been it this long
-        std::string scopeEyepieces = "dlccoast.esm|037cf3:-1.73/-13.78/5.78/1.1";   // [Scope] sEyepieces: plugin|id:x/y/z/r, a scope mod's eyepiece on its node
+        std::string scopeEyepieces = "dlccoast.esm|037cf3:-1.73/-13.78/5.78/1.1";   // [Scope] sEyepieces: plugin|id:x/y/z/r, a scope mod's eyepiece on its node; x/y/z/w/h a window
+        std::string scopeReticleShapes = "TritiumDot";   // [Scope] sReticleShapes: parts of the name of a scope's own reticle shape, drawn in the picture
         bool        scopeRender = false;          // [Scope] bRender: a third render from a scoped gun's eyepiece, into a picture of its own
         float       scopeRenderScale = 0.3f;      // [Scope] fRenderScale: that picture's size a side, as a share of the eye's render
         float       scopeFieldDegrees = 20.0f;    // [Scope] fFieldDegrees: the angle the eyepiece is taken to fill at the eye
