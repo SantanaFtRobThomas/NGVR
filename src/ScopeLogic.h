@@ -588,7 +588,9 @@ namespace ngvr::scope
     // aim, as a reflex sight does, rather than inside a tube: the laser gun's Reflex Sight (LaserReflexSight, TritiumDot023:0 and
     // TritiumDot002:0 61 units in front, kla1), which the flat game zooms 2x, showed a magnified round picture in its square glass (the
     // user's weapon test of 7 December, F10 22:32 and 22:39). Such a sight gets no picture; the Holo Sight's ring is 0.52 in front of its
-    // window and keeps its own. a_aheads: each reticle's distance in front. 0 or less: by magnification alone.
+    // window and keeps its own. Scopes' reticles sit up to 25 units out (the Tempest's Reticle_Tech 24.94, the AUG's SIG Bravo4 20.52,
+    // 10x scopes 20.17, all passed by the user), so the default is 40: at 20 those lost their pictures. a_aheads: each reticle's distance
+    // in front. 0 or less: by magnification alone.
     inline bool ProjectsReticle(const std::vector<float>& a_aheads, float a_reflexUnits)
     {
         if (a_reflexUnits <= 0) return false;

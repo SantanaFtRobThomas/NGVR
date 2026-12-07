@@ -183,8 +183,11 @@ int main()
         CHECK(!DiscByShape({ { { -1.0f, 0.0f, 0.0f }, { 1.0f, 0.5f, 2.0f }, false } }).found);    // a quarter as thick as it's wide
     }
     {   // [Scope] fReflexReticleUnits: the laser gun's Reflex Sight's reticles 61 units out; the Holo Sight's ring 0.52 in front
-        CHECK(ProjectsReticle({ 60.96f, 60.76f }, 20.0f));
-        CHECK(!ProjectsReticle({ 0.52f }, 20.0f) && !ProjectsReticle({}, 20.0f));
+        CHECK(ProjectsReticle({ 60.96f, 60.76f }, 40.0f));
+        CHECK(!ProjectsReticle({ 0.52f }, 40.0f) && !ProjectsReticle({}, 40.0f));
+        // Scopes the user passed with their reticles 20 to 25 units out: the AUG's SIG Bravo4 (4x) 20.52, the LAER Tempest's
+        // Reticle_Tech (2x, 4x) 24.94, 10x scopes on the AS VAL 20.17 (the user's log of 7 December, 22:20 to 23:00).
+        CHECK(!ProjectsReticle({ 20.52f }, 40.0f) && !ProjectsReticle({ 24.94f }, 40.0f) && !ProjectsReticle({ 20.17f }, 40.0f));
         CHECK(!ProjectsReticle({ 60.96f }, 0.0f));   // 0: by magnification alone
     }
     {   // the picture's angle: 20 degrees at the eye, 4 times: a ray 10 degrees off the axis sees 10/4 off it, as tangents

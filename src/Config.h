@@ -634,7 +634,7 @@ namespace ngvr
         bool        scopeLog = false;             // [Scope] bLog: a scoped gun's scope logged once as it's drawn
         std::string scopeNode = "P-Scope,P-MarksmanScope";  // [Scope] sScopeNode: where the scope hangs on the gun, the first of these names the model has
         float       scopeLensWindowAspect = 1.3f; // [Scope] fLensWindowAspect: a lens shape this much wider than tall (or taller) is a window
-        float       scopeReflexReticleUnits = 20.0f;   // [Scope] fReflexReticleUnits: its own reticle further in front than this: a reflex sight, no picture
+        float       scopeReflexReticleUnits = 40.0f;   // [Scope] fReflexReticleUnits: its own reticle further in front than this: a reflex sight, no picture
         std::string scopeLensShapes = "Glass,Lens"; // [Scope] sLensShapes: parts of a lens shape's name
         std::string scopeScreenShapes = "Screen,!Warp";   // [Scope] sScreenShapes: parts of a recon scope's screen's name, ! for a part ruled out; the picture fills it
         float       scopeScreenEyeCm = 20.0f;       // [Scope] fScreenEyeCm: an eye this far behind the screen sees the scope's magnification
