@@ -10443,6 +10443,38 @@ user's INI has `[Prompts] bLog=0`; the list asks for a test with it on. Item 3 a
 American, but its Marksman upper keeps its Combat Scope: the user's builds say "scope none", and the console attach of the Reflex
 Sight and the Long Scope left 091022 on (kam4, kam5).
 
+### 8 December night: the Bean Baller's tank, the frag grenade's pin for every throwable without one
+
+**The Bean Baller's tank count** (the weapon test's NOK of 7 December 22:35: "doesn't accurately show the number of baseballs in
+the tank. Check if the flat game does"). Its barrel mod, `m150\weapons\PitchingMachine\PitchingMachineBarrel.nif` (WE2 08804d),
+draws the tank as one shape, `MissileMag:0`, of five baseballs (130 vertices each, read with a scratch script), under
+`CTriMagMove` with no node per ball; the receiver's sequences (`x_rec01` to `x_rec04`, the Missile Launcher's) move only the
+named Weapon nodes. So neither game can show the count: the tank always shows five of its nine. Inferred from the model; the flat
+run was dropped at the user's word ("Don't bother if it can't, just move on").
+
+**`[Throw] sPinModel` takes model|box** (cc10812). The user: "make it so any grenade that doesn't have a pin model of its own uses
+the frag pin model rather than the wedding ring". `sPinModel` may now be the parts of a model inside a box, as `sPinParts` gives
+them; `PartsOnly` copies the first shape with parts in the box to draw only those (`ShapeOf`, its own index buffer, the
+geometry put back by `Unshow`), centred on the model's origin so `sPinHold` places it, and hides the model's shapes. The frag's
+ring is 2.2 units across (3.1 cm) in its model's x-y plane, as the wedding ring's 1.2 is, so `sPinHold` turns both alike and
+`fPinScale` 1 is the frag's own size. The user's installed INI changed at their request (copy first:
+`shots/work/NGVR.user-before-20261208-pin.ini`; the reference refreshed): `sPinModel` from `Props\WeddingRing.nif` to
+`Weapons\Grenade\GrenadeFrag.nif|-3,1.9,-1,-0.6,4.7,0.9`, `fPinScale` from 1.5 to 1, and `sPinParts` gained
+`DLC04\Weapons\RaiderGrenades\GrenadeFrag.nif` with the same box: Nuka-World's smart frag (DLCNukaWorld 0346FC) is the frag's
+mesh under another path with its own ring and pin (its first shape, Object001, has no part wholly in the box). Scanned too, no
+entry made: the baseball grenade has small separate parts near its top that may be a pin; the plasma, pulse, cryo, Nuka and gas
+grenades show no ring.
+
+| Run | What | Result | Kind |
+|---|---|---|---|
+| `tpf6` | plasma grenade (10A33D), sPinModel the frag's box, fPinScale 1 | "234 of 1044 triangles ... their middle (-1.8 3.3 -0.0) on the hold"; the frag's ring and pin past the left fingertips; "geometry put back" when it cooked off | measured |
+| `tpf7` | the same with the user's wedding ring at 1.5 | the gold ring in the same place | measured |
+| `tpf8` | the smart frag, its model in sPinParts | "the pin's own parts", 234 triangles; held 19 units off the hand because the harness's fPinReachCm 60 took it 24 cm away | measured |
+
+batch-2148 (`tpf0` to `tpf2`) showed the back of the hand, and batch-2149 (`tpf3` to `tpf5`) moved the hand palm up with the move
+that pulls the pin, so nothing came out; batch-2150 keeps the pull and turns the palm up 0.4 s later. Not seen: the frag pin on a
+mine (mines take the same stand-in).
+
 
 
 
