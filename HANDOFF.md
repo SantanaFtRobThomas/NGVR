@@ -10358,6 +10358,25 @@ and the reticles not seen in the headset. bGameReticle: not seen in the headset;
 settings untested (no picture means the crosshair, inferred from the code); the crosshair shows for the first 12 draws after the scope
 comes up.
 
+### 7 December afternoon: the Vive wands' pads by region (`[Input] sPadRegions`)
+
+The user, on item 16's Vive pictures (TAKE showed A, TAKE ALL X): "does the vive have ABXY? I thought it was just two directional
+touchpads??", then "option 2. Look how F4VR handles vive controllers". The wands have a trigger, a grip, a menu button and a pad; NGVR
+read the pad as a stick and its click as the stick click, so A and X were on no button.
+
+| Change | Code | Evidence | Kind |
+|---|---|---|---|
+| How FO4VR splits the pad (Fallout4VR.exe 1.2.72, the notes under `re/`, not committed; its help pages for the wands): a dead zone of 0.1, a centre within 0.5 of the radius for its favourites, Pip-Boy and caravan layouts, past that four quarters split at 45 degrees (right or left where the direction's x is at least cos 45). Its wands: right pad centre activates and talks (held: grab, power armor exit, favourites), its left and right presses turn; left pad touched moves, pressed at its top sprints, its centre the Pip-Boy; left trigger jumps or teleports. Its control map has no pad entries for the wands: the pad is done in code. Its hints draw each region as a glyph of its own font (`$ControllerVive`: centre, up, down, left, right per wand) | none | read from the exe and its strings | read |
+| `[Input] sPadRegions` (auto: on for `[Prompts] sController=Vive` or the runtime's `vive_controller`; 1 any; 0 off), `fPadCentre` (0.5), `sTurnPad` (Centre:A,Edge:Push), `sMovePad` (Centre:A,Edge:StickClick), `bTurnPadPressOnly` (1), `bMovePadPressOnly` (0). Each region is a control of the same hand (A, B, Menu, StickClick), so `[Input]`'s routing, the left-handed switches and the hints follow; Push is the stick pushed fully the region's way while held (left and right snap turn, up and down are the turning stick's flicks: jump, sneak). The region and the push's way are latched at the press. `pad::Apply` runs once a frame after `WaitFrame`, before `SetLatestFrame`: it rewrites the sticks, puts the region's button bit in the frame once the click passes `fStickClickWaitSeconds` (StepSticks, the same wait as the stick clicks), and keeps the raw click for the two-pad hold. Input.cpp passes a click to the game as a stick click only when its region is StickClick | 95f1b2a, 5518588 | PadTests (regions, the lists, latching, the wait, the pulse after a tap), PromptsTests (marks), GlyphTests (eight new glyphs) pass; all 71 test programs pass. Not run in the game: the GPU was away | unit-tested |
+| Hints with the pads on: a control a region presses shows that region. The centre "R PAD" / "L PAD", the edge band "L PAD EDGE", one quarter the game's arrow in a ring; with `bNvvrGlyphs` the new LPadCentre, RPadCentre, LPadEdge, RPadEdge, PadUp, PadDown, PadLeft, PadRight (the pad's rim, the region filled). By default TAKE shows the right pad's centre and TAKE ALL the left's. A and the stick click no region presses have no mark | 95f1b2a | PromptsTests; the glyphs rendered on the host and looked at | unit-tested |
+
+Open: batch-2138 (`shots/work/s1112/batch-2138.sh`) is written, not run: the locker hints with `sController=Vive` (vwA, vwB),
+presses in play (vwC), the locker list stepped by the right pad (vwD). Not seen on a real Vive. With the defaults the turning
+pad has no stick click: the quick menu (`[Quick] sOpen`, the right click), the bipod's click and `sRightStickClick` (RS, also the
+flick down) are on no click. A from a pad arrives after `fStickClickWaitSeconds` (0.15 s), a tap's as it's let go. In a menu the laser hand's
+pad keeps its press-only map, so a list moves by presses, not by touch. The wands have no Start (`sLeftMenu`): a region set to Menu
+reaches it, for example `sMovePad=Centre:A,Up:StickClick,Left:StickClick,Right:StickClick,Down:Menu`.
+
 
 
 
