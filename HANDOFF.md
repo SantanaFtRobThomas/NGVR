@@ -10390,12 +10390,30 @@ vwF (pads off) shows "R M" for R MENU the same, so the clipping is older than th
 |---|---|---|---|---|
 | Steyr AUG, AccuPower, "no image" | the receiver under P-Scope is the rearmost part; the glass is an unnamed thin disc (AimpointCS:12fa) | no ring at the back: the rearmost thin round shape (`DiscByShape`) | kau2: "a thin round shape at (0.00 11.30 8.03), radius 1.42" | measured |
 | A Zealot's Regret, ATN 10x, "no image" | two lens shapes the tube's length; the receiver's sight base is rearmost | a long lens shape's back (`LensRearByName`) | kze2: "(-0.00 0.33 9.46), radius 1.09" | measured |
-| L.A.E.P. and Laser Gun, Reflex Sight, a round magnified picture | 2.00x zoom data, reticle shapes 61 units out | `[Scope] fReflexReticleUnits` (20): no picture | kla2, klg1: "a reflex sight's: no picture" | measured |
+| L.A.E.P. and Laser Gun, Reflex Sight, a round magnified picture | 2.00x zoom data, reticle shapes 61 units out | `[Scope] fReflexReticleUnits` (20, then 40 in 09fae1a): no picture | kla2, klg1, kla3 at 40: "a reflex sight's: no picture" | measured |
 | 29F2 Tempest, Energy Scope, round not rectangular | its glass 3.49 by 1.44 | `[Scope] fLensWindowAspect` (1.3): a window | kte2: "a window 3.49 wide and 1.44 high" | measured |
 | AS VAL, LRTS, picture off the tube | the mount's back taken into the ring, 0.8 low | `sEyepieces` in the patch (0.20/2.72/8.31/1.2) | kva2: from sEyepieces; kva1 crop showed the old offset | measured |
-| All American, every scope "smeary" | no P-Scope: it hangs on P-MarksmanScope (kam3's tree); 'Sight' is its front sight, a shape | `sScopeNode=P-Scope,P-MarksmanScope`, nodes only | kam4, kam5: found, 4.00x, "drawn" | measured |
+| All American, every scope "smeary" | no P-Scope: it hangs on P-MarksmanScope (kam3's tree); 'Sight' is its front sight, a shape | `sScopeNode=P-Scope,P-MarksmanScope`, nodes only | kam4: found; the picture clear where kam2's lens was dark and smeared (left-eye stills). kam5's Reflex Sight never attached: the Combat Scope (091022) stays, as in the user's builds ("scope none"), so one optic proven; kam5, 4.00x, "drawn" | measured |
 
 Controls: kan1 (AN94 Long Scope) and kvk1 (AS Vektor Combat 4x) kept their fits. Unit tests for each fit, from the logged shapes.
+Pictures checked in the left-eye stills: kau2 (AccuPower), kze2 (ATN), kte2 (the Tempest's window), kva2 (the LRTS inside its tube,
+green from its night-vision modifier; kva1's floated off the gun).
+
+**fReflexReticleUnits 20 was wrong** (09fae1a, 40). A sweep of every play log and harness dump for reticles over 20 units out at 1.5x
+or more: scopes the user passed at 20.17 (the AS VAL's Schmidt & Bender 10x), 20.52 (the AUG's SIG Bravo4 4x) and 24.94 (the
+Tempest's 2x and 4x Tech Scopes), the reflex sights at 2x 60.76 to 60.96. batch-2147 on the 40 build, the user's own builds:
+
+| Run | Scope | Result | Kind |
+|---|---|---|---|
+| `ksb1` | AUG, SIG Bravo4 4x (20.52) | drawn with its own reticle | measured |
+| `kts1` | Tempest, 4x Tech Scope (24.94) | drawn with its own reticle, the user's fit | measured |
+| `ksv1` | AS VAL, S&B PMII 10x (20.17) | drawn with its own reticle, the user's fit | measured |
+| `kla3` | L.A.E.P., Reflex Sight (60.76) | "a reflex sight's: no picture" | measured |
+| `ktg1`, `kan2`, `kvn1` | That Gun Recon, AN94 NV Recon 10x, AS Vektor Short NV: their backs failed the ring test | the same eyepiece as the user's logs, drawn | measured |
+| `khg1` | Harpoon Gun Short Scope | the user's sEyepieces; the fit under it as on 22 November | measured |
+
+The window rule (`fLensWindowAspect`) could only be swept over harness dumps (play logs don't print the shapes' boxes): only the
+Tempest's Glass:0 is oblong there.
 
 **Reload NOKs** (6c33451, NGVR-WeaponMods):
 
@@ -10412,11 +10430,18 @@ Why not a general magazine rule: the curved AK and AS VAL magazines the user pas
 short; only a grip enclosing the whole magazine shows the slide through its walls. Pistols with the same straight lean, not yet
 tested: TT-33 (14.7 to 23.5), MAC-11 (26), M9A1 (12 to 14), M1911 (9 to 10.5), H&K UMP (12), Glock P80 (6.5 to 6.9).
 
-Open: the 2076 World Series bat's saved `sSwungHold` (in the user's NGVR-Weapons.ini since 19 November) is about 190 degrees from
-the animation's and the Baseball Bat's (pitch -97.6 against 91.0): the hold is wrong in F10 22:48; asked. The Bean Baller's tank
+Not seen: the magazines' slide along the new ways (the fall lasts about 0.2 s, between stills); the ways are the meshes' centre
+lines, and the logs show the well's line set.
+
+Open: the 2076 World Series bat's saved `sSwungHold` (in the user's NGVR-Weapons.ini since 19 November) is turned 179.5 degrees from
+the animation's own hold (FromEulerDegrees; the Baseball Bat's saved hold matches the animation's to 0.00): wrong in F10 22:48;
+asked whether to put the animation's (swung-start.json: 4.944,-2.220,4.892,90.981,-6.040,-179.070). The Bean Baller's tank
 count against the flat game: not run. Blood in the air: the 22:47 and 22:48 F10s show the same pink cloud over the same wall step
-90 s apart, so something in the world stops fading; not reproduced yet. The sleep menu flicker: the 23:00 log has no hover lines;
-asked what flickers. Item 3 and the retests are in `shots/work/queue-2026-12-07.json` (17 configs), not in the live queue.
+90 s apart, so something in the world stops fading; not reproduced yet. The sleep menu flicker: the 23:00 log has no hover lines because the
+user's INI has `[Prompts] bLog=0`; the list asks for a test with it on. Item 3 and the retests are in
+`shots/work/queue-2026-12-07.json` (16 configs), not in the live queue. The desk lists eight WE2 Service Rifle scopes for the All
+American, but its Marksman upper keeps its Combat Scope: the user's builds say "scope none", and the console attach of the Reflex
+Sight and the Long Scope left 091022 on (kam4, kam5).
 
 
 
