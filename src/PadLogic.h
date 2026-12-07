@@ -1,13 +1,12 @@
 #pragma once
 // PadLogic.h - [Input] sPadRegions: a touchpad's click counted by where the thumb is on it, so wands with no A (the Vive's) have one.
 // The user, 2026-12-07, on item 16's pictures (TAKE showed A and TAKE ALL X, which the wands don't have): split the pad, "Look how
-// F4VR handles vive controllers". Fallout 4 VR's way, read from its exe (its pad classifier, 1.2.72's FUN_141bbaa20, and the per-menu
-// layouts it's called with) and its own help pages for the wands (Fallout4_VR_en.DLSTRINGS, the <<VIVE>> halves):
-// - A press within half the pad's radius of its middle is the centre (fFavoritesTouchpadCenterButtonPercent and the Pip-Boy's, 0.5);
-//   past it, the quarter the thumb is in: right or left where its direction is within 45 degrees of that side, else up or down.
-// - Each region is its own button per hand: the right pad's centre activates ("[RWTPad_Center] - Activate objects/talk"), its left and
-//   right turn ("Press [RWTPad_Left] or [RWTPad_Right] to rotate left or right"); the left pad's touch moves ("[LWTPad_Up] + Touch -
-//   Move in Direct Movement mode"), pressed at its top it sprints, its centre is the Pip-Boy.
+// F4VR handles vive controllers". Fallout 4 VR's way, read from its exe (1.2.72's pad classifier and the per-menu layouts it's called
+// with) and its help pages for the wands:
+// - A press within half the pad's radius of its middle is the centre (FO4VR's centre size for its favourites and Pip-Boy, 0.5); past
+//   it, the quarter the thumb is in: right or left where its direction is within 45 degrees of that side, else up or down.
+// - Each region is its own button per hand: the right pad's centre activates and talks, its left and right turn; the left pad's touch
+//   moves, pressed at its top it sprints, its centre is the Pip-Boy.
 // NGVR keeps its own controls (the Quest's layout) and gives each region one of the same hand's: by default the turning pad's centre
 // is that hand's A and the rest of it the stick pushed that way, only while pressed; the moving pad's centre is its A (X on the left)
 // and the rest of it its stick click, its touch moving as before.
@@ -126,7 +125,7 @@ namespace ngvr::pad
         bool   down = false;
         Region region = Region::None;
         Does   lastClick = Does::StickClick;
-        float  dirX = 0, dirY = 0;   // the push's way, the thumb's direction while it's held, kept after for a tap's pulse
+        float  dirX = 0, dirY = 0;   // the push's way, the region's (the centre's: the thumb's at the press), kept after for a tap's pulse
     };
     struct Out
     {
@@ -140,11 +139,20 @@ namespace ngvr::pad
         if (a_click && !a_h.down) {
             a_h.region = RegionOf(a_x, a_y, a_centre);
             a_h.lastClick = a_m.does[static_cast<int>(a_h.region)];
+            const float r = std::hypot(a_x, a_y);
+            a_h.dirX = a_h.dirY = 0;
+            switch (a_h.region) {   // the push is the region's, latched with it: a thumb sliding up from a right press doesn't jump
+            case Region::Up: a_h.dirY = 1; break;
+            case Region::Down: a_h.dirY = -1; break;
+            case Region::Left: a_h.dirX = -1; break;
+            case Region::Right: a_h.dirX = 1; break;
+            default:
+                if (r > 0.05f) { a_h.dirX = a_x / r; a_h.dirY = a_y / r; }
+                break;
+            }
         }
         a_h.down = a_click;
         if (!a_click) a_h.region = Region::None;
-        const float r = std::hypot(a_x, a_y);
-        if (a_click && r > 0.05f) { a_h.dirX = a_x / r; a_h.dirY = a_y / r; }
         Out o;
         o.click = a_h.lastClick;
         if (a_h.lastClick == Does::Push && (a_click || a_pass)) {

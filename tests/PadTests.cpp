@@ -54,10 +54,21 @@ int main()
         CHECK(o.x == 0 && o.y == 0 && o.click == Does::Push);
         o = Step(h, true, 0.6f, 0, m, 0.5f, true);       // passed
         CHECK(Near(o.x, 1) && Near(o.y, 0));
-        o = Step(h, true, 0.3f, 0.4f, m, 0.5f, true);    // slid inside while held: still a push, where the thumb points
-        CHECK(Near(o.x, 0.6f) && Near(o.y, 0.8f) && o.click == Does::Push);
-        o = Step(h, false, 0, 0, m, 0.5f, true);         // let go, the thumb off: a tap's pulse keeps the last way
-        CHECK(Near(o.x, 0.6f) && Near(o.y, 0.8f) && o.click == Does::Push);
+        o = Step(h, true, 0.3f, 0.7f, m, 0.5f, true);    // slid up while held: still the right's push, not a jump
+        CHECK(Near(o.x, 1) && Near(o.y, 0) && o.click == Does::Push);
+        o = Step(h, false, 0, 0, m, 0.5f, true);         // let go, the thumb off: a tap's pulse keeps the way
+        CHECK(Near(o.x, 1) && Near(o.y, 0) && o.click == Does::Push);
+        o = Step(h, false, 0, 0, m, 0.5f, false);
+        o = Step(h, true, -0.2f, 0.75f, m, 0.5f, true);  // up: the flick up, straight
+        CHECK(Near(o.x, 0) && Near(o.y, 1));
+        o = Step(h, false, 0, 0, m, 0.5f, false);
+        // A centre that pushes: the thumb's way at the press, kept.
+        Hand c;
+        const Map cm = ParseMap("Centre:Push", m);
+        o = Step(c, true, 0.3f, 0.4f, cm, 0.5f, true);
+        CHECK(Near(o.x, 0.6f) && Near(o.y, 0.8f));
+        o = Step(c, true, -0.3f, 0, cm, 0.5f, true);
+        CHECK(Near(o.x, 0.6f) && Near(o.y, 0.8f));
         o = Step(h, false, 0, 0, m, 0.5f, false);
         CHECK(o.x == 0 && o.y == 0 && o.click == Does::Push);
         o = Step(h, true, 0.1f, -0.2f, m, 0.5f, true);   // the centre: its A, the stick still

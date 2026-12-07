@@ -378,7 +378,7 @@ namespace ngvr
             });
         }
 
-        XINPUT_GAMEPAD PadFromFrame(const Frame& a_in)
+        XINPUT_GAMEPAD PadFromFrame(const Frame& a_f)
         {
             XINPUT_GAMEPAD pad{};
             const auto& s = GetSettings();
@@ -389,17 +389,11 @@ namespace ngvr
             const auto poll = std::chrono::steady_clock::now();
             const float pollDt = std::min(std::chrono::duration<float>(poll - s_lastPoll).count(), 0.1f);
             s_lastPoll = poll;
-            auto sticks = input::StepSticks(s_sticks, (a_in.hand[0].buttons & kStickClick) != 0, (a_in.hand[1].buttons & kStickClick) != 0, pollDt, s.stickClickWaitSeconds);
-            // [Input] sPadRegions (Pad.cpp): a pad's click whose region is that hand's A, B or menu button passes as that button, after the
-            // same wait for the other pad, so pressing both is still NGVR's hold; it's then no stick click (no quick menu, no bipod).
-            Frame padded = a_in;
-            for (int h = 0; h < 2; ++h) {
-                const std::uint32_t as = a_in.hand[h].clickAs;
-                if (as == kStickClick) continue;
-                if (sticks.pass[h]) padded.hand[h].buttons |= as;
-                sticks.pass[h] = false;
-            }
-            const Frame& a_f = padded;
+            auto sticks = input::StepSticks(s_sticks, (a_f.hand[0].buttons & kStickClick) != 0, (a_f.hand[1].buttons & kStickClick) != 0, pollDt, s.stickClickWaitSeconds);
+            // [Input] sPadRegions: a pad's click whose region is another control is no stick click (no quick menu, no bipod, no LS or RS);
+            // Pad.cpp put that control's bit in the frame's buttons, after the same wait for the other pad.
+            for (int h = 0; h < 2; ++h)
+                if (a_f.hand[h].clickAs != kStickClick) sticks.pass[h] = false;
             if (s.workshopHoldToEnter) AskWorkshopNear();
             // [Physics] bBipod: with the barrel resting on something, or latched there, the gun hand's lone click is the bipod's, from
             // when it starts to when it's let go: it doesn't open the quick menu or reach the game.

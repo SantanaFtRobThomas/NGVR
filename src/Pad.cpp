@@ -78,14 +78,15 @@ namespace ngvr::pad
     void Apply(Frame& a_frame)
     {
         static Hand s_hand[2];
+        static input::Sticks s_gate;
         static bool s_wasOn = false;
         const bool on = On();
         if (on != s_wasOn) {
             REX::INFO("pad: [Input] sPadRegions '{}': the pads' clicks {}", GetSettings().padRegions, on ? "by region" : "as the stick clicks");
             s_wasOn = on;
             s_hand[0] = s_hand[1] = Hand{};
+            s_gate = {};
         }
-        static input::Sticks s_gate;
         static auto s_last = std::chrono::steady_clock::now();
         const auto now = std::chrono::steady_clock::now();
         const float dt = std::min(std::chrono::duration<float>(now - s_last).count(), 0.1f);
@@ -107,6 +108,9 @@ namespace ngvr::pad
             c.stickX = o.x;
             c.stickY = o.y;
             c.clickAs = BitOf(o.click);
+            // A region that's the hand's A, B or menu button presses it once the click passes, so all that reads the frame has it (the
+            // activate routing, the workshop, grip adjust, the thumb's curl); the click's own bit stays for the two-pad hold.
+            if (gate.pass[h]) c.buttons |= c.clickAs & ~kStickClick;
         }
     }
 }
