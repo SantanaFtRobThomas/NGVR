@@ -66,6 +66,15 @@ int main()
     CHECK(At(a, Glyph::DDown, 32, 54) > 0.9f && At(a, Glyph::DDown, 32, 10) < 0.1f);
     CHECK(At(a, Glyph::DLeft, 10, 32) > 0.9f && At(a, Glyph::DLeft, 54, 32) < 0.1f && At(a, Glyph::DRight, 54, 32) > 0.9f && At(a, Glyph::DRight, 10, 32) < 0.1f);
     CHECK(At(a, Glyph::DUp, 23, 54) > 0.9f && At(a, Glyph::DUp, 1, 1) < 0.05f);   // the down arm's outline; clear outside the cross
+    // The pad's regions: the rim; the centre filled with its letter cut; the band filled round an empty middle; one quarter of the band.
+    for (const Glyph g : { Glyph::LPadCentre, Glyph::RPadCentre, Glyph::LPadEdge, Glyph::RPadEdge, Glyph::PadUp, Glyph::PadDown, Glyph::PadLeft, Glyph::PadRight })
+        CHECK(At(a, g, 32, 2) > 0.9f && At(a, g, 32, 8) < 0.1f && At(a, g, 1, 1) < 0.05f);
+    CHECK(At(a, Glyph::RPadCentre, 32, 18) > 0.9f && At(a, Glyph::RPadCentre, 22, 24) > 0.9f && At(a, Glyph::RPadCentre, 32, 12) < 0.1f && At(a, Glyph::RPadCentre, 12, 32) < 0.1f);
+    CHECK(At(a, Glyph::LPadEdge, 32, 13) > 0.9f && At(a, Glyph::LPadEdge, 51, 32) > 0.9f && At(a, Glyph::LPadEdge, 44, 44) > 0.9f && At(a, Glyph::LPadEdge, 40, 32) < 0.1f);
+    CHECK(At(a, Glyph::PadUp, 32, 13) > 0.9f && At(a, Glyph::PadUp, 32, 51) < 0.1f && At(a, Glyph::PadUp, 51, 32) < 0.1f);
+    CHECK(At(a, Glyph::PadDown, 32, 51) > 0.9f && At(a, Glyph::PadDown, 32, 13) < 0.1f);
+    CHECK(At(a, Glyph::PadLeft, 13, 32) > 0.9f && At(a, Glyph::PadLeft, 51, 32) < 0.1f && At(a, Glyph::PadRight, 51, 32) > 0.9f && At(a, Glyph::PadRight, 13, 32) < 0.1f);
+    CHECK(At(a, Glyph::PadUp, 42, 42) < 0.1f);   // no corner of the band but its own quarter's
     // Every glyph has something in it, and none fills its cell.
     for (unsigned i = 1; i < static_cast<unsigned>(Glyph::Count); ++i) {
         const float c = Cover(a, static_cast<Glyph>(i));

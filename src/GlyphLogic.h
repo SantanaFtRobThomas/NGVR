@@ -6,6 +6,8 @@
 // Added for NGVR (the user, 2026-11-26: "Create glyphs for the Vive controllers and Steam Frame"): the wands' menu button as the grip's
 // slab with three bars and L or R, their pad as a ring round a disc with L or R cut out; the d-pad (the Steam Frame's left hand) as
 // a cross, the arm pressed filled.
+// Added for NGVR's [Input] sPadRegions (the user, 2026-12-07: split the wands' pads, as Fallout 4 VR does): the pad's rim with the region
+// pressed filled: its centre (L or R cut from it), the band round the centre (L or R in the middle), or one quarter of that band.
 // Pure logic, no game or D3D: tests/GlyphTests.cpp.
 #include <algorithm>
 #include <cmath>
@@ -15,7 +17,8 @@
 
 namespace ngvr::glyphs
 {
-    enum class Glyph : std::uint8_t { None, A, B, X, Y, LT, RT, LGrip, RGrip, LS, RS, LMenu, RMenu, LPad, RPad, DUp, DDown, DLeft, DRight, Count };
+    enum class Glyph : std::uint8_t { None, A, B, X, Y, LT, RT, LGrip, RGrip, LS, RS, LMenu, RMenu, LPad, RPad, DUp, DDown, DLeft, DRight,
+        LPadCentre, RPadCentre, LPadEdge, RPadEdge, PadUp, PadDown, PadLeft, PadRight, Count };
 
     inline std::string_view Name(Glyph a_g)
     {
@@ -38,6 +41,14 @@ namespace ngvr::glyphs
         case Glyph::DDown: return "DDown";
         case Glyph::DLeft: return "DLeft";
         case Glyph::DRight: return "DRight";
+        case Glyph::LPadCentre: return "LPadCentre";
+        case Glyph::RPadCentre: return "RPadCentre";
+        case Glyph::LPadEdge: return "LPadEdge";
+        case Glyph::RPadEdge: return "RPadEdge";
+        case Glyph::PadUp: return "PadUp";
+        case Glyph::PadDown: return "PadDown";
+        case Glyph::PadLeft: return "PadLeft";
+        case Glyph::PadRight: return "PadRight";
         default: return "none";
         }
     }
@@ -45,7 +56,7 @@ namespace ngvr::glyphs
     // A hand's trigger: RT on the right (hand 1), LT on the left.
     inline Glyph TriggerOf(int a_hand) { return a_hand == 1 ? Glyph::RT : Glyph::LT; }
 
-    constexpr unsigned kPixels = 64, kColumns = 4, kRows = 5, kWidth = kPixels * kColumns, kHeight = kPixels * kRows;
+    constexpr unsigned kPixels = 64, kColumns = 4, kRows = 7, kWidth = kPixels * kColumns, kHeight = kPixels * kRows;
     static_assert(static_cast<unsigned>(Glyph::Count) - 1 <= kColumns * kRows, "every glyph a cell of the atlas");
 
     // A glyph's cell in the atlas, in pixels from its top left.
@@ -220,6 +231,40 @@ namespace ngvr::glyphs
             if (a_g == Glyph::DLeft) { x0 = e0; y0 = a0; x1 = 29; y1 = a1; }
             if (a_g == Glyph::DRight) { x0 = 35; y0 = a0; x1 = e1; y1 = a1; }
             c.Fill([&](float x, float y) { return RoundRect(x, y, x0, y0, x1, y1, 5); });
+            break;
+        }
+        case Glyph::LPadCentre:
+        case Glyph::RPadCentre:
+        case Glyph::LPadEdge:
+        case Glyph::RPadEdge:
+        case Glyph::PadUp:
+        case Glyph::PadDown:
+        case Glyph::PadLeft:
+        case Glyph::PadRight: {   // the pad's rim, the region pressed filled: the centre, the band round it, or a quarter of the band
+            const float kIn = 15, kOut = m - 10;   // the band: the centre's half of the pad to just inside the rim
+            disc(m - 2);
+            c.Fill([&](float x, float y) { return Disc(x, y, m, m, m - 6); }, true);
+            const bool left = a_g == Glyph::LPadCentre || a_g == Glyph::LPadEdge;
+            if (a_g == Glyph::LPadCentre || a_g == Glyph::RPadCentre) {
+                c.Fill([&](float x, float y) { return Disc(x, y, m, m, kIn - 1); });
+                Text(c, left ? "L" : "R", m, m, 18, 4.5f, true);
+            } else if (a_g == Glyph::LPadEdge || a_g == Glyph::RPadEdge) {
+                c.Fill([&](float x, float y) { return std::max(Disc(x, y, m, m, kOut), kIn - std::hypot(x - m, y - m)); });
+                Text(c, left ? "L" : "R", m, m, 18, 4.5f);
+            } else {
+                // The quarter's way out from the middle (v) and across it (u), y down: within 45 degrees of v, a 2 pixel gap each side.
+                c.Fill([&](float x, float y) {
+                    const float dx = x - m, dy = y - m;
+                    float u = dx, v = -dy;   // up
+                    if (a_g == Glyph::PadDown) { u = -dx; v = dy; }
+                    if (a_g == Glyph::PadLeft) { u = dy; v = -dx; }
+                    if (a_g == Glyph::PadRight) { u = -dy; v = dx; }
+                    const float wedge = std::max(u - v, -u - v) * 0.70710678f + 2;
+                    const float r = std::hypot(dx, dy);
+                    return std::max({ wedge, r - kOut, kIn - r });
+                });
+                c.Fill([&](float x, float y) { return std::abs(std::hypot(x - m, y - m) - kIn + 4) - 1.2f; });   // the centre's outline
+            }
             break;
         }
         default: break;

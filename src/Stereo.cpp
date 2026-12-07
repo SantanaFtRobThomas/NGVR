@@ -40,6 +40,7 @@
 #include "CallSite.h"
 #include "OrderedListLogic.h"
 #include "Keyboard.h"
+#include "Pad.h"
 #include "Lockpick.h"
 #include "Book.h"
 #include "Holotape.h"
@@ -4587,6 +4588,7 @@ namespace ngvr
                 if (!frame.late) threadtrace::SetPath(true);   // the frame's wait was this one
                 // [VR] bLatePoseWait: no wait was made; the update reads the poses the world was last drawn from, steadied then.
                 if (frame.late) TakeLatestPoses(frame);
+                pad::Apply(frame);           // [Input] sPadRegions: the wands' pads, their clicks by region, before anything reads them
                 keyboard::Update(frame);     // [Input] bKeyboard: while it's up, the controllers reach nothing in the game
                 if (!frame.late) hands::SteadyHands(frame);   // [Hands] bHandDamping, once a frame, so everything that reads the hands has the same ones
                 SetLatestFrame(frame);

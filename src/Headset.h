@@ -35,6 +35,10 @@ namespace ngvr
         float         stickX = 0, stickY = 0;  // -1..1, up and right positive
         float         trigger = 0, grip = 0;   // 0..1
         float         rawPos[3]{};       // the controller's place before [Hands] bHandDamping steadied pose (SteadyHands); pose's when it's off
+        // [Input] sPadRegions (Pad.cpp): the bit the stick's click counts as once it reaches the game (Input.cpp), kStickClick but for a
+        // pad's region that's the same hand's A, B or menu button (kA, kB, kMenu), or 0 for one that's a push or nothing. The click's
+        // own bit stays in buttons, for the two-stick hold.
+        std::uint32_t clickAs = kStickClick;
     };
     struct Frame
     {

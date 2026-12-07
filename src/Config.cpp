@@ -1613,6 +1613,12 @@ namespace ngvr
             s.blockAim = r.getBool("Input", "bBlockAim", s.blockAim);
             s.recentreHoldSeconds = r.getFloat("Input", "fRecentreHoldSeconds", s.recentreHoldSeconds);
             s.stickClickWaitSeconds = r.getFloat("Input", "fStickClickWaitSeconds", s.stickClickWaitSeconds);
+            s.padRegions = r.getString("Input", "sPadRegions", s.padRegions);
+            s.padCentre = std::clamp(r.getFloat("Input", "fPadCentre", s.padCentre), 0.0f, 1.0f);
+            s.turnPad = r.getString("Input", "sTurnPad", s.turnPad);
+            s.movePad = r.getString("Input", "sMovePad", s.movePad);
+            s.turnPadPressOnly = r.getBool("Input", "bTurnPadPressOnly", s.turnPadPressOnly);
+            s.movePadPressOnly = r.getBool("Input", "bMovePadPressOnly", s.movePadPressOnly);
             s.moveRelativeTo = r.getString("Input", "sMoveRelativeTo", s.moveRelativeTo);
             s.hudScale = r.getFloat("UI", "fHudScale", s.hudScale);
             s.hudOffsetX = r.getFloat("UI", "fHudOffsetX", s.hudOffsetX);

@@ -351,6 +351,31 @@ int main()
             [](const Mark& a_m) { return a_m.glyph ? std::string("<img>") : std::string(); });
         CHECK(crit == "<font face=\"$MAIN_Font\"><img> GRAB) CRITICAL</font>");
     }
+    {   // [Input] sPadRegions: the wands' pads by region. The defaults: the right (turning) pad's centre is its A, the left (moving) pad's
+        // centre its X and its edge its stick click; the menu buttons keep their own marks.
+        Marks m = DefaultMarks(Kind::Vive);
+        const ngvr::pad::Map maps[2]{ ngvr::pad::MapFrom("Centre:A,Edge:StickClick", false), ngvr::pad::MapFrom("Centre:A,Edge:Push", true) };
+        PadMarks(m, maps);
+        const auto at = [&](Control c) -> const Mark& { return m[static_cast<int>(c)]; };
+        CHECK(at(Control::RightA).text == "R PAD" && ImageOf(at(Control::RightA)) == ngvr::glyphs::Glyph::RPadCentre);
+        CHECK(at(Control::LeftA).text == "L PAD" && ImageOf(at(Control::LeftA)) == ngvr::glyphs::Glyph::LPadCentre);
+        CHECK(at(Control::LeftStickClick).text == "L PAD EDGE" && ImageOf(at(Control::LeftStickClick)) == ngvr::glyphs::Glyph::LPadEdge);
+        CHECK(at(Control::RightStickClick).None());   // no region of the right pad clicks it
+        CHECK(at(Control::RightB).text == "R MENU" && at(Control::LeftB).text == "L MENU");
+        CHECK(at(Control::RightTrigger).glyph == 'N');
+        // One quarter: the game's arrow in a ring, NVVR's quarter; a region pressing the menu button the hand has none of.
+        Marks q = DefaultMarks(Kind::Vive);
+        const ngvr::pad::Map one[2]{ ngvr::pad::MapFrom("Down:Menu,Up:B,Left:StickClick,Right:StickClick", false), ngvr::pad::MapFrom("Down:StickClick", true) };
+        PadMarks(q, one);
+        CHECK(q[static_cast<int>(Control::RightStickClick)].glyph == 'V' && ImageOf(q[static_cast<int>(Control::RightStickClick)]) == ngvr::glyphs::Glyph::PadDown);
+        CHECK(q[static_cast<int>(Control::LeftMenu)].glyph == 'V' && ImageOf(q[static_cast<int>(Control::LeftMenu)]) == ngvr::glyphs::Glyph::PadDown);
+        CHECK(q[static_cast<int>(Control::LeftB)].text == "L MENU");   // its own button's mark kept
+        CHECK(q[static_cast<int>(Control::LeftStickClick)].text == "L PAD" && ImageOf(q[static_cast<int>(Control::LeftStickClick)]) == ngvr::glyphs::Glyph::LPad);   // two quarters
+        CHECK(q[static_cast<int>(Control::LeftA)].None());
+        // sMarks still over them, the image going with the mark it replaces.
+        ApplyMarks(m, "RightA=A");
+        CHECK(m[static_cast<int>(Control::RightA)].glyph == 'A' && ImageOf(m[static_cast<int>(Control::RightA)]) == ngvr::glyphs::Glyph::A);
+    }
     std::printf("PromptsTests passed\n");
     return 0;
 }

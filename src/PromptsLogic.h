@@ -11,6 +11,7 @@
 #include "RouteLogic.h"
 #include "UiLogic.h"
 #include "GlyphLogic.h"
+#include "PadLogic.h"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -88,6 +89,8 @@ namespace ngvr::prompts
         // different controls' (RoutedMark); glyph and text are then the left trigger's half. Empty for one button.
         char        glyph2 = 0;
         std::string text2;
+        // [Prompts] bNvvrGlyphs: the image instead of the glyph's or the word's (ImageOf), where neither says it: a pad's region pressed.
+        glyphs::Glyph image = glyphs::Glyph::None;
         bool None() const { return glyph == 0 && text.empty() && !hide; }
         bool Pair() const { return glyph2 != 0 || !text2.empty(); }
         bool operator==(const Mark&) const = default;
@@ -182,6 +185,55 @@ namespace ngvr::prompts
             }
         }
         return m;
+    }
+
+    // [Input] sPadRegions: each hand's pad (a_maps by hand, 0 left) as the controls its regions press, over a kind's marks. A control a
+    // region presses is marked as that region: the centre "R PAD" (NVVR's image the centre pressed), the band round it "R PAD EDGE" (the
+    // band), one quarter the game's arrow in a ring that way (the quarter), more than that "R PAD" (the whole pad). The hand's A and stick
+    // click no region presses have no mark; its B and menu button keep the button's own (the wands' menu button is B).
+    inline void PadMarks(Marks& a_marks, const pad::Map (&a_maps)[2])
+    {
+        using pad::Does;
+        using pad::Region;
+        for (int h = 0; h < 2; ++h) {
+            const bool right = h == 1;
+            const std::pair<Does, Control> controls[]{ { Does::A, right ? Control::RightA : Control::LeftA }, { Does::B, right ? Control::RightB : Control::LeftB },
+                { Does::Menu, right ? Control::RightMenu : Control::LeftMenu }, { Does::StickClick, right ? Control::RightStickClick : Control::LeftStickClick } };
+            for (const auto& [does, control] : controls) {
+                Mark& slot = a_marks[static_cast<int>(control)];
+                const unsigned bits = pad::RegionsDoing(a_maps[h], does);
+                if (bits == 0) {
+                    if (does == Does::A || does == Does::StickClick) slot = Mark{};
+                    continue;
+                }
+                if ((does == Does::B || does == Does::Menu) && !slot.None()) continue;
+                Mark m;
+                const auto bit = [](Region r) { return 1u << static_cast<int>(r); };
+                if (bits == bit(Region::Centre)) {
+                    m.text = right ? "R PAD" : "L PAD";
+                    m.image = right ? glyphs::Glyph::RPadCentre : glyphs::Glyph::LPadCentre;
+                } else if (bits == pad::kEdgeBits) {
+                    m.text = right ? "R PAD EDGE" : "L PAD EDGE";
+                    m.image = right ? glyphs::Glyph::RPadEdge : glyphs::Glyph::LPadEdge;
+                } else if (bits == bit(Region::Up)) {
+                    m.glyph = 'W';
+                    m.image = glyphs::Glyph::PadUp;
+                } else if (bits == bit(Region::Down)) {
+                    m.glyph = 'V';
+                    m.image = glyphs::Glyph::PadDown;
+                } else if (bits == bit(Region::Left)) {
+                    m.glyph = 'T';
+                    m.image = glyphs::Glyph::PadLeft;
+                } else if (bits == bit(Region::Right)) {
+                    m.glyph = 'U';
+                    m.image = glyphs::Glyph::PadRight;
+                } else {
+                    m.text = right ? "R PAD" : "L PAD";
+                    m.image = right ? glyphs::Glyph::RPad : glyphs::Glyph::LPad;
+                }
+                slot = m;
+            }
+        }
     }
 
     // A pad button's name, as [Prompts] sMarks gives it, to its glyph: A B X Y, LB RB, LT RT, LS RS (the stick clicks), Menu, View, and
@@ -358,6 +410,7 @@ namespace ngvr::prompts
     inline glyphs::Glyph ImageOf(const Mark& a_m)
     {
         if (a_m.hide) return glyphs::Glyph::None;
+        if (a_m.image != glyphs::Glyph::None) return a_m.image;
         if (a_m.glyph) return ImageOfGlyph(a_m.glyph);
         static constexpr std::pair<std::string_view, glyphs::Glyph> kWords[]{ { "R GRIP", glyphs::Glyph::RGrip }, { "L GRIP", glyphs::Glyph::LGrip },
             { "R MENU", glyphs::Glyph::RMenu }, { "L MENU", glyphs::Glyph::LMenu }, { "R PAD", glyphs::Glyph::RPad }, { "L PAD", glyphs::Glyph::LPad } };

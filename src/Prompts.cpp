@@ -20,6 +20,7 @@
 #include "GfxValue.h"
 #include "Config.h"
 #include "Headset.h"
+#include "Pad.h"
 #include "HandHud.h"
 #include "HintImages.h"
 #include "SideLogic.h"
@@ -57,14 +58,21 @@ namespace ngvr::prompts
             const std::string runtime = headset ? headset->ControllerType() : std::string();
             const auto set = KindOfSetting(a_s.promptsController);
             const Kind kind = set ? *set : KindOfRuntime(runtime);
-            std::string key = std::format("{}|{}|{}", static_cast<int>(kind), runtime, a_s.promptsMarks);
+            const bool padOn = pad::On();
+            std::string key = std::format("{}|{}|{}|{}", static_cast<int>(kind), runtime, a_s.promptsMarks,
+                padOn ? std::format("{}|{}|{}|{}|{}{}", a_s.turnPad, a_s.movePad, a_s.turnPadPressOnly, a_s.movePadPressOnly, a_s.stickRoleAt[0], a_s.stickRoleAt[1]) : std::string());
             if (key == s_key) return s_marks;
             s_key = std::move(key);
             s_marks = DefaultMarks(kind);
+            if (padOn) {   // [Input] sPadRegions: the pads' regions as the controls they press
+                pad::Map maps[2];
+                pad::HandMaps(maps);
+                PadMarks(s_marks, maps);
+            }
             int bad = 0;
             ApplyMarks(s_marks, a_s.promptsMarks, &bad);
-            REX::INFO("prompts: the controllers' marks are {}'s ({}, the runtime calls them '{}'){}", kKindNames[static_cast<int>(kind)],
-                set ? "sController" : "auto", runtime, a_s.promptsMarks.empty() ? std::string() : std::format(", with sMarks over them ({} entries unread)", bad));
+            REX::INFO("prompts: the controllers' marks are {}'s ({}, the runtime calls them '{}'){}{}", kKindNames[static_cast<int>(kind)],
+                set ? "sController" : "auto", runtime, padOn ? ", their pads by region ([Input] sPadRegions)" : "", a_s.promptsMarks.empty() ? std::string() : std::format(", with sMarks over them ({} entries unread)", bad));
             return s_marks;
         }
         constexpr const char* kHolders[2]{ "IconHolderInstance", "SecondaryIconHolderInstance" };
@@ -1383,6 +1391,11 @@ namespace ngvr::prompts
         const auto* const headset = GetHeadset();
         const auto set = KindOfSetting(s.promptsController);
         Marks marks = DefaultMarks(set ? *set : KindOfRuntime(headset ? headset->ControllerType() : std::string()));
+        if (pad::On()) {
+            pad::Map maps[2];
+            pad::HandMaps(maps);
+            PadMarks(marks, maps);
+        }
         ApplyMarks(marks, s.promptsMarks);
         return ImageOf(marks[static_cast<int>(a_hand == 0 ? Control::LeftA : Control::RightA)]);
     }

@@ -1378,6 +1378,12 @@ namespace ngvr
         bool        logCameraShake = false;      // [Camera] bLogShake (dev): each shake the game starts, logged
         float       recentreHoldSeconds = 0.6f;  // both stick clicks held this long recentres. 0 = never.
         float       stickClickWaitSeconds = 0.15f;   // a stick click alone waits this long before the game sees it, for the other to join
+        std::string padRegions = "auto";     // [Input] sPadRegions: a pad's click by where the thumb is (PadLogic.h): auto (the Vive's wands), 1, 0
+        float       padCentre = 0.5f;        // [Input] fPadCentre: the centre's radius, a fraction of the pad's (FO4VR's 0.5)
+        std::string turnPad = "Centre:A,Edge:Push";          // [Input] sTurnPad: the turning stick's pad, region by region
+        std::string movePad = "Centre:A,Edge:StickClick";    // [Input] sMovePad: the moving stick's
+        bool        turnPadPressOnly = true;  // [Input] bTurnPadPressOnly: the turning pad moves its stick only while pressed
+        bool        movePadPressOnly = false; // [Input] bMovePadPressOnly
         std::string moveRelativeTo = "head";     // the left stick's forward: head, left, right
         std::string pipboyLayout = "centred";  // projected: centred on the panel, or game: where the flat game has it
         float       pipboyTop = 0.02f;     // centred: its top, a fraction of the panel's height down
