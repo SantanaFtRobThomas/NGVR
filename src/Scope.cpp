@@ -56,13 +56,34 @@ namespace ngvr::scope
             return chain;
         }
 
-        RE::NiAVObject* FindNamed(RE::NiAVObject* a_root, std::string_view a_name, int a_depth = 0)
+        // The first node (not a shape) called a_name under a_root: the All American's front sight is a shape called 'Sight' (kam3).
+        RE::NiAVObject* FindNamedNode(RE::NiAVObject* a_root, std::string_view a_name, int a_depth = 0)
         {
-            if (!a_root || a_depth > 40) return nullptr;
-            if (a_root->name.c_str() && a_name == a_root->name.c_str()) return a_root;
-            if (auto* const node = a_root->IsNode())
-                for (auto& child : node->children)
-                    if (auto* const found = FindNamed(child.get(), a_name, a_depth + 1)) return found;
+            auto* const node = a_root && a_depth <= 40 ? a_root->IsNode() : nullptr;
+            if (!node) return nullptr;
+            if (node->name.c_str() && a_name == node->name.c_str()) return node;
+            for (auto& child : node->children)
+                if (auto* const found = FindNamedNode(child.get(), a_name, a_depth + 1)) return found;
+            return nullptr;
+        }
+
+        // [Scope] sScopeNode: the first of its comma-separated names the gun's model has, and that name. Weaponsmith Extended 2's All
+        // American hangs every scope on 'P-MarksmanScope', not the game's 'P-Scope' (kam3's tree): no scope was found, no picture drawn, and
+        // its own soft lens shapes were what the eye saw, "a smeary effect" (the user's weapon test of 7 December, 22:59; kam1).
+        RE::NiAVObject* FindScopeNode(RE::NiAVObject* a_root, std::string_view a_names, std::string_view* a_which = nullptr)
+        {
+            while (!a_names.empty()) {
+                const auto comma = a_names.find(',');
+                std::string_view name = a_names.substr(0, comma);
+                a_names.remove_prefix(comma == std::string_view::npos ? a_names.size() : comma + 1);
+                while (!name.empty() && name.front() == ' ') name.remove_prefix(1);
+                while (!name.empty() && name.back() == ' ') name.remove_suffix(1);
+                if (name.empty()) continue;
+                if (auto* const found = FindNamedNode(a_root, name)) {
+                    if (a_which) *a_which = name;
+                    return found;
+                }
+            }
             return nullptr;
         }
 
@@ -228,11 +249,12 @@ namespace ngvr::scope
             const auto& s = GetSettings();
             static RE::NiPointer<RE::NiAVObject>& s_logged = Forever<RE::NiPointer<RE::NiAVObject>>();
             if (a_held == s_logged.get()) return;
-            auto* const scope = FindNamed(a_held, s.scopeNode);
+            std::string_view which;
+            auto* const scope = FindScopeNode(a_held, s.scopeNode, &which);
             auto* const player = RE::PlayerCharacter::GetSingleton();
             if (!scope || !player) {
                 s_logged = a_held;
-                REX::INFO("scope: '{}' has no '{}'", a_held->name.c_str(), s.scopeNode);
+                REX::INFO("scope: '{}' has none of '{}'", a_held->name.c_str(), s.scopeNode);
                 return;
             }
             // The model's put together over a few frames: wait until the scope has something under it.
@@ -240,7 +262,7 @@ namespace ngvr::scope
             if (!node || node->children.empty()) return;
             s_logged = a_held;
             const Xform onGun = ChainTo(scope, a_weaponNode);
-            REX::INFO("scope: '{}' has '{}' at ({:.2f} {:.2f} {:.2f}) on the gun", a_held->name.c_str(), s.scopeNode, onGun.t.x, onGun.t.y, onGun.t.z);
+            REX::INFO("scope: '{}' has '{}' at ({:.2f} {:.2f} {:.2f}) on the gun", a_held->name.c_str(), which, onGun.t.x, onGun.t.y, onGun.t.z);
             int budget = 60;
             LogShapes(scope, a_weaponNode, s.scopeLensShapes, budget);
             LogMagnification(player, EquippedGun(player));
@@ -255,6 +277,7 @@ namespace ngvr::scope
             float           magnification = 0;
             bool            nightVision = false;
             int             overlay = -1;   // [Scope] bGameReticle: the zoom data's overlay, for an instance with kHasScope (the flat game's ScopeMenu)
+            bool            projects = false;   // [Scope] fReflexReticleUnits: its own reticle out where you aim, a reflex sight's
             // [Scope] sReticleShapes: the scope's own reticle shapes, held, and where each is from the eyepiece; the furthest first.
             struct OwnReticle
             {
@@ -283,7 +306,7 @@ namespace ngvr::scope
             const auto& s = GetSettings();
             if (g_found.held.get() != a_held) { g_found = {}; g_found.held.reset(a_held); }
             if (g_found.done) return;
-            auto* const scope = FindNamed(a_held, s.scopeNode);
+            auto* const scope = FindScopeNode(a_held, s.scopeNode);
             auto* const node = scope ? scope->IsNode() : nullptr;
             if (node && node->children.empty()) return;   // still being put together
             g_found.done = true;
@@ -303,7 +326,7 @@ namespace ngvr::scope
             std::vector<ShapeBox> boxes;
             std::vector<m::Vec3> points;
             GatherShapes(scope, a_weaponNode, s.scopeLensShapes, s.scopeScreenShapes, boxes, points);
-            g_found.lens = ChooseLens(boxes, points, TubeFit{ .on = s.scopeFitTube });
+            g_found.lens = ChooseLens(boxes, points, TubeFit{ .on = s.scopeFitTube }, 1.0f, 0.5f, 0.75f, s.scopeLensWindowAspect);
             // [Scope] bLensRearFace: a lens shape's picture on its back, not in its middle. With bEyepieceDepth the picture is hidden where
             // the eye's depth has something nearer than it, and a lens that bulges back toward the eye was nearer at its middle: the Combat
             // Scope (2.5x)'s showed its own glass as a disc in the middle of the picture (the user's weapon test of 27 November, the Combat
@@ -345,16 +368,22 @@ namespace ngvr::scope
                 REX::INFO("scope: the back of the scope's box, at ({:.2f} {:.2f} {:.2f}) radius {:.2f}, had points {} ways round of 16, so the tube's ring is the eyepiece ([Scope] bFitTube)",
                     l.rearRing.x, l.rearRing.y, l.rearRing.z, l.rearRadius, l.ringWays);
             REX::INFO("scope: '{}': {} shapes, {} points; the eyepiece {} at ({:.2f} {:.2f} {:.2f}) on the gun, radius {:.2f}; magnification {:.2f}{}", a_held->name.c_str(),
-                boxes.size(), points.size(), !l.found ? "not found" : l.bySetting ? "from sEyepieces" : l.byScreen ? "a recon screen (sScreenShapes)" : l.byName ? "a lens shape" : l.byTube ? "the tube's ring" : "the back of the scope", l.middle.x, l.middle.y, l.middle.z, l.radius,
+                boxes.size(), points.size(), !l.found ? "not found" : l.bySetting ? "from sEyepieces" : l.byScreen ? "a recon screen (sScreenShapes)" : l.byLongLens ? "a long lens shape's back" : l.byName ? "a lens shape" : l.byTube ? "the tube's ring" : l.byDisc ? "a thin round shape" : "the back of the scope", l.middle.x, l.middle.y, l.middle.z, l.radius,
                 g_found.magnification, g_found.magnification < s.scopeMinMagnification ? ", too little for a picture" : "");
             if (l.byScreen) REX::INFO("scope: the screen {:.2f} wide and {:.2f} high on the gun", 2 * l.halfWidth, 2 * l.halfHeight);
-            if (l.ringWays >= 0 && !l.byTube && !l.bySetting)
+            if (l.window && !l.bySetting)
+                REX::INFO("scope: the glass is a window {:.2f} wide and {:.2f} high on the gun, the picture filling it ([Scope] fLensWindowAspect)", 2 * l.halfWidth, 2 * l.halfHeight);
+            if (l.byLongLens || l.byDisc)
+                REX::INFO("scope: the back of the scope's box, at ({:.2f} {:.2f} {:.2f}) radius {:.2f}, had points {} ways round of 16, so {} is the eyepiece ([Scope] bFitTube)",
+                    l.rearRing.x, l.rearRing.y, l.rearRing.z, l.rearRadius, l.ringWays, l.byLongLens ? "the long lens shape's back" : "the thin round shape, with no tube's ring,");
+            else if (l.ringWays >= 0 && !l.byTube && !l.bySetting)
                 REX::INFO("scope: the back of the scope's box had points {} ways round of 16, {} ([Scope] bFitTube)", l.ringWays,
                     l.ringWays >= TubeFit{}.keepWays ? "so it's kept" : "too few, but no tube's ring was found there, so it's kept");
             // [Scope] sReticleShapes: the scope's own reticle, drawn in the picture where the scope points in place of NGVR's crosshair.
             if (!l.found || l.byScreen || s.scopeReticleShapes.empty()) return;
             std::vector<std::pair<RE::BSTriShape*, shape::Box>> shapes;
             GatherReticles(scope, a_weaponNode, s.scopeReticleShapes, shapes);
+            std::vector<float> aheads;
             for (const auto& [shape, box] : shapes) {
                 ReticleShape at;
                 auto* const material = EffectMaterialOf(shape);
@@ -370,7 +399,13 @@ namespace ngvr::scope
                     material->baseColor.b, material->baseColor.a, material->baseColorScale, texture && texture->rendererTexture ? "loaded" : "NOT loaded yet",
                     kept ? "" : "; a third: left out");
                 if (kept) g_found.reticles.push_back({ RE::NiPointer<RE::BSTriShape>(shape), at });
+                aheads.push_back(at.ahead);
             }
+            // [Scope] fReflexReticleUnits: a reticle out where you aim is a reflex sight's: no picture.
+            g_found.projects = ProjectsReticle(aheads, s.scopeReflexReticleUnits);
+            if (g_found.projects && g_found.magnification >= s.scopeMinMagnification)
+                REX::INFO("scope: its own reticle is more than {:.0f} units in front of the glass, a reflex sight's: no picture, though it magnifies {:.2f} ([Scope] fReflexReticleUnits)",
+                    s.scopeReflexReticleUnits, g_found.magnification);
             std::sort(g_found.reticles.begin(), g_found.reticles.end(), [](const auto& a, const auto& b) { return a.at.ahead > b.at.ahead; });
         }
     }
@@ -393,7 +428,7 @@ namespace ngvr::scope
         const auto& l = g_found.lens;
         PublishEye(l.found, l.middle);
         if (!s.scopeRender) return;
-        if (!l.found || g_found.magnification < s.scopeMinMagnification) return;
+        if (!l.found || g_found.magnification < s.scopeMinMagnification || g_found.projects) return;
         // The gun's frame as it's drawn now: the eyepiece, and the barrel's way and the gun's up from it, whatever the frame's scale.
         const Xform gun = hands::ToXform(a_weaponNode->world);
         const m::Vec3 at = hands::Apply(gun, l.middle);

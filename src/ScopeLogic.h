@@ -32,12 +32,28 @@ namespace ngvr::scope
         bool  window = false;      // with bySetting, an entry of five numbers: a sight's window, the picture filling its rectangle
         Vec3  middle;
         float radius = 0;
-        float halfWidth = 0, halfHeight = 0;   // with byScreen, the screen's; with window, the window's
+        float halfWidth = 0, halfHeight = 0;   // with byScreen, the screen's; with window, the window's; with byName, the glass's
         int   ringWays = -1;    // with TubeFit on: how many ways round of 16 RearRing's circle had points
-        Vec3  rearRing;         // and with byTube, RearRing's middle and radius it replaced
+        Vec3  rearRing;         // and with byTube, byLongLens or byDisc, RearRing's middle and radius it replaced
         float rearRadius = 0;
         float rearY = 0;        // with byName, the lens shape's back along the barrel (its box's least y), for [Scope] bLensRearFace
+        bool  byLongLens = false;   // with byName: a lens shape as long as the tube, taken at its back (LensRearByName)
+        bool  byDisc = false;       // a thin round shape across the barrel with no lens name (DiscByShape)
     };
+
+    // [Scope] fLensWindowAspect: a lens whose glass is wider than tall, or taller than wide, by more than a_aspect is a window, the
+    // picture filling its rectangle as an sEyepieces entry of five numbers has it: the LAER 29F2 Tempest's Energy Scope, Glass:0 3.49 by
+    // 1.44 units, showed a round picture as tall as the glass in the middle of it (the user's weapon test of 7 December, F10 22:47). Its
+    // radius the half width, as that entry's. 1 or less: always a disc.
+    inline void WindowIfOblong(Lens& a_lens, float a_halfWidth, float a_halfHeight, float a_aspect)
+    {
+        if (a_aspect <= 1.0f || a_halfWidth <= 0 || a_halfHeight <= 0) return;
+        if (std::fmax(a_halfWidth, a_halfHeight) <= a_aspect * std::fmin(a_halfWidth, a_halfHeight)) return;
+        a_lens.window = true;
+        a_lens.halfWidth = a_halfWidth;
+        a_lens.halfHeight = a_halfHeight;
+        a_lens.radius = a_halfWidth;
+    }
 
     // The rearmost lens shape thinner along the barrel than a_thinUnits: See-Through Scopes' HuntingScopeGlass:1, 0.2 units thick at
     // the back of the tube (its HuntingScopeGlass:0 runs the tube's length, so isn't one). Its middle, and the smaller of its half width
@@ -53,8 +69,54 @@ namespace ngvr::scope
         if (!best) return out;
         out.found = out.byName = true;
         out.middle = math::Scale(math::Add(best->lo, best->hi), 0.5f);
-        out.radius = 0.5f * std::fmin(best->hi.x - best->lo.x, best->hi.z - best->lo.z);
+        out.halfWidth = 0.5f * (best->hi.x - best->lo.x);
+        out.halfHeight = 0.5f * (best->hi.z - best->lo.z);
+        out.radius = std::fmin(out.halfWidth, out.halfHeight);
         out.rearY = best->lo.y;
+        return out;
+    }
+
+    // A lens shape as long as the tube, the rearmost by its back: its back face, the glass nearest the eye. Wana's SA58 (A Zealot's
+    // Regret) ATN 10x Recon Optic: fnfal_scp_atn_x_lens and _lens_back run the tube's 12.7 units, so LensByName takes neither, and the
+    // receiver's sight base under the scope's node, 7 units further back, was the back of the scope: a ring of 0.13 units there, no
+    // picture to see (the user's weapon test of 7 December, F10 22:51; kze1). Its middle across, at its back, and the smaller half size.
+    inline Lens LensRearByName(const std::vector<ShapeBox>& a_shapes)
+    {
+        Lens out;
+        const ShapeBox* best = nullptr;
+        for (const auto& s : a_shapes) {
+            if (!s.lens || s.screen || s.hi.x <= s.lo.x || s.hi.z <= s.lo.z) continue;
+            if (!best || s.lo.y < best->lo.y) best = &s;
+        }
+        if (!best) return out;
+        out.found = out.byName = out.byLongLens = true;
+        out.middle = { 0.5f * (best->lo.x + best->hi.x), best->lo.y, 0.5f * (best->lo.z + best->hi.z) };
+        out.halfWidth = 0.5f * (best->hi.x - best->lo.x);
+        out.halfHeight = 0.5f * (best->hi.z - best->lo.z);
+        out.radius = std::fmin(out.halfWidth, out.halfHeight);
+        out.rearY = best->lo.y;
+        return out;
+    }
+
+    // With no lens shape by name: the rearmost thin round shape across the barrel, at least a_leastHalf units in half size (a glowing dot
+    // isn't a glass), no thicker along the barrel than a_thinShare of its size, and no wider than a_roundness times its height or the other
+    // way. Combined Arms' Trijicon AccuPower on the Steyr AUG: its glass is AimpointCS:12fa, 2.85 by 2.84 and 0.09 thick, and the AUG's
+    // receiver under the scope's node reaches 2.7 units behind it, so the back of the scope was the receiver's end, 0.14 units round
+    // (the user's weapon test of 7 December, 22:23; kau1).
+    inline Lens DiscByShape(const std::vector<ShapeBox>& a_shapes, float a_leastHalf = 0.5f, float a_thinShare = 0.1f, float a_roundness = 1.15f)
+    {
+        Lens out;
+        const ShapeBox* best = nullptr;
+        for (const auto& s : a_shapes) {
+            const float w = s.hi.x - s.lo.x, h = s.hi.z - s.lo.z, d = s.hi.y - s.lo.y;
+            if (s.screen || w <= 0 || h <= 0 || 0.5f * std::fmin(w, h) < a_leastHalf || d > a_thinShare * std::fmin(w, h)) continue;
+            if (std::fmax(w, h) > a_roundness * std::fmin(w, h)) continue;
+            if (!best || s.lo.y + s.hi.y < best->lo.y + best->hi.y) best = &s;
+        }
+        if (!best) return out;
+        out.found = out.byDisc = true;
+        out.middle = math::Scale(math::Add(best->lo, best->hi), 0.5f);
+        out.radius = 0.5f * std::fmin(best->hi.x - best->lo.x, best->hi.z - best->lo.z);
         return out;
     }
 
@@ -230,13 +292,17 @@ namespace ngvr::scope
         return out;
     }
 
+    // a_windowAspect: [Scope] fLensWindowAspect (WindowIfOblong) for a lens shape.
     inline Lens ChooseLens(const std::vector<ShapeBox>& a_shapes, const std::vector<Vec3>& a_points, const TubeFit& a_fit = {}, float a_thinUnits = 1.0f,
-        float a_sliceUnits = 0.5f, float a_rimShare = 0.75f)
+        float a_sliceUnits = 0.5f, float a_rimShare = 0.75f, float a_windowAspect = 0.0f)
     {
         const Lens screen = ScreenByName(a_shapes, a_thinUnits);
         if (screen.found) return screen;
-        const Lens named = LensByName(a_shapes, a_thinUnits);
-        if (named.found) return named;
+        Lens named = LensByName(a_shapes, a_thinUnits);
+        if (named.found) {
+            WindowIfOblong(named, named.halfWidth, named.halfHeight, a_windowAspect);
+            return named;
+        }
         Lens ring = RearRing(a_points, a_sliceUnits, a_rimShare);
         if (!ring.found || !a_fit.on || a_rimShare <= 0) return ring;
         // Is RearRing's circle on points all round, at its edge or just inside it, among the points of the tube's slice?
@@ -246,8 +312,24 @@ namespace ngvr::scope
         const float edge = ring.radius / a_rimShare;
         ring.ringWays = std::max(RingWays(slice, ring.middle.x, ring.middle.z, edge, 0.1f * edge), RingWays(slice, ring.middle.x, ring.middle.z, 0.9f * edge, 0.1f * edge));
         if (ring.ringWays >= a_fit.keepWays) return ring;
+        const auto replacing = [&](Lens a_lens) {
+            a_lens.ringWays = ring.ringWays;
+            a_lens.rearRing = ring.middle;
+            a_lens.rearRadius = ring.radius;
+            return a_lens;
+        };
+        // Not the tube's back: a lens shape as long as the tube, at its back, before the tube's ring among the points, as something else
+        // under the scope's node can be the rearmost (the receiver's sight base: kze1). With no tube's ring either, a thin round glass with
+        // no lens name (kau1); after the ring, so a game scope's front glass, should one be such a disc, doesn't take its picture.
+        if (Lens glass = LensRearByName(a_shapes); glass.found) {
+            WindowIfOblong(glass, glass.halfWidth, glass.halfHeight, a_windowAspect);
+            return replacing(glass);
+        }
         Lens tube = TubeRing(a_points, ring.middle.x, a_fit, a_rimShare);
-        if (!tube.found) return ring;
+        if (!tube.found) {
+            const Lens disc = DiscByShape(a_shapes);
+            return disc.found ? replacing(disc) : ring;
+        }
         tube.ringWays = ring.ringWays;
         tube.rearRing = ring.middle;
         tube.rearRadius = ring.radius;
@@ -500,6 +582,19 @@ namespace ngvr::scope
         if (ahead < -1.0f) return false;
         a_out = { 0.5f * w, 0.5f * h, ahead };
         return true;
+    }
+
+    // [Scope] fReflexReticleUnits: a sight whose own reticle is further than a_reflexUnits in front of its glass puts its dot out where you
+    // aim, as a reflex sight does, rather than inside a tube: the laser gun's Reflex Sight (LaserReflexSight, TritiumDot023:0 and
+    // TritiumDot002:0 61 units in front, kla1), which the flat game zooms 2x, showed a magnified round picture in its square glass (the
+    // user's weapon test of 7 December, F10 22:32 and 22:39). Such a sight gets no picture; the Holo Sight's ring is 0.52 in front of its
+    // window and keeps its own. a_aheads: each reticle's distance in front. 0 or less: by magnification alone.
+    inline bool ProjectsReticle(const std::vector<float>& a_aheads, float a_reflexUnits)
+    {
+        if (a_reflexUnits <= 0) return false;
+        for (const float a : a_aheads)
+            if (a > a_reflexUnits) return true;
+        return false;
     }
 
     // Where a ray from the eye at tangents a_tx, a_ty off the scope's axis reads a reticle's texture (u right, v down, 0 to 1 across it):

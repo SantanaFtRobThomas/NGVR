@@ -68,6 +68,31 @@ namespace ngvr_weaponmods
         // 1.64 tall, the picture ran 1 to 2 pixels past the opening's bottom onto the frame (smh3, batch-2108), its top edge on the top.
         { "Scope", "sEyepieces", "weaponsmith extended 2.esp|08aaa3:0.00/-1.41/5.00/0.9", "PK-AS (for Rail Mount) (x4)" },
         { "Scope", "sEyepieces", "weaponsmith extended 2.esp|08aab4:0.00/3.48/4.90/1.10/0.80", "Holo Sight (for Rail Mount)" },
+        // Combined Arms' LRTS Experimental Scope on the AS VAL: its mount and dust cover (mountreles_low) reach 0.14 units behind the
+        // sight's eyecup and 4.7 under it, so the back of the scope's box took both, its middle 0.8 under the tube: "scope picture doesn't
+        // line up" (the user's weapon test of 7 December, F10 22:55; kva1, the picture's middle 0.75 low and 0.14 left of the tube's ring
+        // in the left eye). The sight's inner body (desert_tan_weapon_thermal_sight_001) is round about (0.20 8.31), its back 2.72 along;
+        // P-Scope is at the gun's origin.
+        { "Scope", "sEyepieces", "combinedarmsnv.esp|002976:0.20/2.72/8.31/1.2", "Scope - LRTS Experimental Scope [4x] (AS VAL)" },
+        // [Reload] sMagazineWays: the AS Vektor's magazines lean 18.5 degrees in WeaponMagazine's axes, their bottoms back, as its grip
+        // does (the grip's front 20, the magazine's centre line 19.4 on the Standard Magazine, 17.5 to 19.3 on the others, from the meshes
+        // in shots/work/magpose's cache), and the grip holds the whole magazine: up WeaponMagazine's -z it went "through the well wall"
+        // (the user's weapon test of 7 December, 22:57).
+        { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|08780f:0/-0.32/-0.95", "AS Vektor" },
+        // [Reload] sNearEnoughWeapons: the Alien Assault Rifle's Nuka Cola Quantum Conversion is a bottle on the gun's left, 2.6 to 8.4 units
+        // out from its node: held against the gun it was pushed 6.1 to 7.7 units off the well's line and taken once in 12 s, as the Heavy
+        // Incinerator's tank was ("struggle to load this", the user's weapon test of 7 December, 22:58). Its other magazines seat the
+        // same, near their place from any side.
+        { "Reload", "sNearEnoughWeapons", "weaponsmith extended 2.esp|08a458", "Alien Assault Rifle" },
+        // [Reload] sCovers: the LAER's cell cradle (WeaponMagazineChild2, its shapes Cradle:0 and CradleBrass:0) swings 90 degrees about its
+        // own -y as its own reload opens it (LAERGripStraight\WPNReload.hkx, frames 15 to 103, after WeaponMagazine drops 3.4 units, which a
+        // cover can't): "Works, but the chamber doesn't open on eject" (the user's weapon test of 7 December, 22:30). The two LAERs on
+        // LAERreceiver_1.nif.
+        { "Reload", "sCovers", "laer.esp|000f99:WeaponMagazineChild2:90:-y", "LAER" },
+        { "Reload", "sCovers", "laer.esp|001f02:WeaponMagazineChild2:90:-y", "LAER (worn)" },
+        // [Reload] sCapacities: the Colt Python, a six-shot revolver, holds 7 by the game's data with its stock parts (weapon 0D089D70, capacity
+        // 7, loaded by its moon clip): "takes 7 when should take 6" (the user's weapon test of 7 December, 22:34 and 22:40).
+        { "Reload", "sCapacities", "weaponsmith extended 2.esp|089d70:6", "Colt Python" },
     };
 
     // Entries given only where the player's own list has the game's gun these are like (NGVRApi::PlayerListHas), so the patch follows
@@ -110,8 +135,11 @@ namespace ngvr_weaponmods
         { { "Reload", "sCellWeapons", "laer.esp|001f01:FusionCell", "LAER (Railroad unique)" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|001f02:FusionCell", "LAER (worn)" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|0082e4:FusionCell", "29F2 Tempest" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
-        { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|090ce8:P-Mag", "Institute Phase Pistol" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
-        { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|08acb3:P-Mag", "Assault Phaser" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
+        // The phasers' Standard Power Pack (AssaultPhaser_Mag.nif) leans 17.4 degrees in its own axes, its bottom back: along its own -z it
+        // slid in "through the well's walls" (the user's weapon test of 7 December, 22:30), 17.5 off the pack and 29 off the Phase Pistol's
+        // grip (15). Its own line, from the mesh, is the way the pack seated fills.
+        { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|090ce8:P-Mag:0/-0.30/-0.95", "Institute Phase Pistol" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
+        { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|08acb3:P-Mag:0/-0.30/-0.95", "Assault Phaser" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|0909f0:Minigun_AmmoDrum:0.06 -0.86 0.51", "Rockwell CZ53-V" }, "Reload", "sCellWeapons", "fallout4.esm|01f669", "the Minigun" },
         { { "Reload", "sNearEnoughWeapons", "weaponsmith extended 2.esp|0909f0", "Rockwell CZ53-V" }, "Reload", "sNearEnoughWeapons", "fallout4.esm|01f669", "the Minigun" },
         { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0909f0:-9.9 -6.0 6.5 -9.9 -1.0 5.0", "Rockwell CZ53-V" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },

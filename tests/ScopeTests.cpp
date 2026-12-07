@@ -123,6 +123,70 @@ int main()
     {   // nothing at all
         CHECK(!ChooseLens({}, {}).found);
     }
+    {   // [Scope] fLensWindowAspect: the LAER Tempest's Energy Scope, Glass:0 3.49 by 1.44 and thin, as kte1 logged it: a window
+        const std::vector<ShapeBox> shapes{ { { -1.73f, 1.06f, 11.04f }, { 1.76f, 1.40f, 12.48f }, true } };
+        const Lens w = ChooseLens(shapes, {}, {}, 1.0f, 0.5f, 0.75f, 1.3f);
+        CHECK(w.found && w.byName && w.window);
+        CHECK(Near(w.halfWidth, 1.745f) && Near(w.halfHeight, 0.72f) && Near(w.radius, 1.745f));
+        const Lens d = ChooseLens(shapes, {}, {}, 1.0f, 0.5f, 0.75f, 1.0f);   // 1: always a disc
+        CHECK(d.found && !d.window && Near(d.radius, 0.72f));
+        // the laser gun's Reflex Sight's glass, 2.01 by 2.04, is round
+        const std::vector<ShapeBox> round{ { { -1.02f, 7.51f, 7.26f }, { 0.99f, 7.64f, 9.30f }, true } };
+        CHECK(!ChooseLens(round, {}, {}, 1.0f, 0.5f, 0.75f, 1.3f).window);
+    }
+    {   // Wana's SA58 ATN 10x, as kze1 logged it: the receiver's sight base under the scope's node 7 units behind the scope (two plates, no
+        // ring), and two lens shapes the tube's length. The long lens's back is the eyepiece, not a ring at the sight base.
+        std::vector<Vec3> points;
+        for (const float x : { -0.49f, 0.49f })
+            for (float y = -6.84f; y <= -3.87f; y += 0.33f)
+                for (float z = 5.2f; z <= 6.44f; z += 0.31f) points.push_back({ x, y, z });
+        Tube(points, 0.18f, 13.54f, 8.92f, 2.6f);
+        const std::vector<ShapeBox> shapes{
+            { { -2.06f, -2.22f, 7.12f }, { 2.01f, 0.47f, 11.26f }, false },   // fnfal_scp_atn_x_rubber
+            { { -1.09f, 0.62f, 8.34f }, { 1.09f, 12.69f, 10.56f }, true },    // fnfal_scp_atn_x_lens_back
+            { { -1.09f, 0.33f, 8.37f }, { 1.09f, 13.05f, 10.56f }, true },    // fnfal_scp_atn_x_lens
+            { { -0.49f, -6.84f, 5.20f }, { 0.49f, -3.87f, 6.44f }, false },   // fnfal_body_receiver_sightsbase
+        };
+        const Lens l = ChooseLens(shapes, points, TubeFit{ .on = true });
+        CHECK(l.found && l.byName && l.byLongLens && !l.byTube && l.ringWays < TubeFit{}.keepWays);
+        CHECK(Near(l.middle.x, 0.0f) && Near(l.middle.y, 0.33f) && Near(l.middle.z, 9.465f) && Near(l.radius, 1.09f));
+        CHECK(Near(l.rearRing.y, -6.84f));
+        // bFitTube off: as before, the back of the scope
+        CHECK(!ChooseLens(shapes, points, TubeFit{ .on = false }).byLongLens);
+    }
+    {   // Combined Arms' Trijicon AccuPower on the Steyr AUG, as kau1 logged it: no lens name, the AUG's receiver under the scope's node
+        // reaching furthest back (its sides, no ring), the glass AimpointCS:12fa a thin disc, the front one AimpointCS:27, and a glowing dot.
+        std::vector<Vec3> points;
+        for (const float x : { -2.23f, 2.52f })
+            for (float y = 8.63f; y <= 10.6f; y += 0.4f)
+                for (float z = 0.39f; z <= 5.26f; z += 0.5f) points.push_back({ x, y, z });
+        const std::vector<ShapeBox> shapes{
+            { { -2.23f, 8.63f, 0.39f }, { 2.52f, 30.07f, 5.26f }, false },    // receiver_A3
+            { { -2.67f, 10.69f, 6.35f }, { 3.12f, 30.18f, 11.10f }, false },  // AccuPower_Cylinder
+            { { -1.42f, 11.26f, 6.61f }, { 1.43f, 11.35f, 9.45f }, false },   // AimpointCS:12fa
+            { { -1.18f, 30.02f, 6.86f }, { 1.19f, 30.08f, 9.23f }, false },   // AimpointCS:27
+            { { -0.02f, 10.00f, 7.97f }, { 0.02f, 10.00f, 8.02f }, false },   // a dot, too small to be a glass
+        };
+        const Lens l = ChooseLens(shapes, points, TubeFit{ .on = true });
+        CHECK(l.found && l.byDisc && !l.byName && !l.byTube);
+        CHECK(Near(l.middle.y, 11.305f) && Near(l.middle.z, 8.03f) && Near(l.radius, 1.42f));
+        // a ring there wins over the disc: a game scope's front glass mustn't take the picture (the sides here even about the axis, as
+        // TubeRing keeps RearRing's middle across)
+        std::vector<Vec3> withRing;
+        for (const float x : { -2.3f, 2.3f })
+            for (float y = 8.63f; y <= 10.6f; y += 0.4f)
+                for (float z = 0.39f; z <= 5.26f; z += 0.5f) withRing.push_back({ x, y, z });
+        Tube(withRing, 8.7f, 12.0f, 8.03f, 1.6f);
+        CHECK(!ChooseLens(shapes, withRing, TubeFit{ .on = true }).byDisc);
+        // DiscByShape alone: oblong or thick shapes aren't discs
+        CHECK(!DiscByShape({ { { -1.0f, 0.0f, 0.0f }, { 1.0f, 0.05f, 1.0f }, false } }).found);   // 2 by 1
+        CHECK(!DiscByShape({ { { -1.0f, 0.0f, 0.0f }, { 1.0f, 0.5f, 2.0f }, false } }).found);    // a quarter as thick as it's wide
+    }
+    {   // [Scope] fReflexReticleUnits: the laser gun's Reflex Sight's reticles 61 units out; the Holo Sight's ring 0.52 in front
+        CHECK(ProjectsReticle({ 60.96f, 60.76f }, 20.0f));
+        CHECK(!ProjectsReticle({ 0.52f }, 20.0f) && !ProjectsReticle({}, 20.0f));
+        CHECK(!ProjectsReticle({ 60.96f }, 0.0f));   // 0: by magnification alone
+    }
     {   // the picture's angle: 20 degrees at the eye, 4 times: a ray 10 degrees off the axis sees 10/4 off it, as tangents
         CHECK(Near(PictureTanHalf(20.0f, 4.0f), std::tan(10.0f * 3.14159265f / 180.0f) / 4.0f, 1e-5f));
         CHECK(Near(PictureTanHalf(20.0f, 0.5f), std::tan(10.0f * 3.14159265f / 180.0f), 1e-5f));   // never wider than the eye's own

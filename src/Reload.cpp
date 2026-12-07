@@ -3341,12 +3341,12 @@ namespace ngvr::reload
                     const auto* const form = player ? EquippedGun(player).form : nullptr;
                     if (m::Vec3 way{}; form && MagazineWayOf(s.reloadMagazineWays, KeyOf(form), way)) {
                         parts.ownDown = way;
-                        if (s.reloadLog) REX::INFO("reload: '{}': its magazine runs out along ({:.0f} {:.0f} {:.0f}) in its axes, as sMagazineWays says", a_held->name.c_str(), way.x, way.y, way.z);
+                        if (s.reloadLog) REX::INFO("reload: '{}': its magazine runs out along ({:.2f} {:.2f} {:.2f}) in its axes, as sMagazineWays says", a_held->name.c_str(), way.x, way.y, way.z);
                     }
                 }
                 s_ownDown = parts.ownDown;
                 if (s.reloadLog && (magazine == plug || cell))
-                    REX::INFO("reload: the {} runs out along ({:.0f} {:.0f} {:.0f}) in its axes{}", cell ? "cell" : "P-Mag's magazine", parts.ownDown.x, parts.ownDown.y, parts.ownDown.z,
+                    REX::INFO("reload: the {} runs out along ({:.2f} {:.2f} {:.2f}) in its axes{}", cell ? "cell" : "P-Mag's magazine", parts.ownDown.x, parts.ownDown.y, parts.ownDown.z,
                         cell && cellEntry.way ? ", as sCellWeapons says" : "");
                 if (s.reloadLog && cell && parts.geometry && !parts.geometry->magazine.Empty()) {
                     const auto& g = parts.geometry->magazine;

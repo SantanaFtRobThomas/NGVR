@@ -718,6 +718,8 @@ namespace ngvr
             s.reloadLogTree = r.getBool("Reload", "bLogTree", s.reloadLogTree);
             s.scopeLog = r.getBool("Scope", "bLog", s.scopeLog);
             s.scopeNode = r.getString("Scope", "sScopeNode", s.scopeNode);
+            s.scopeLensWindowAspect = std::clamp(r.getFloat("Scope", "fLensWindowAspect", s.scopeLensWindowAspect), 0.0f, 100.0f);
+            s.scopeReflexReticleUnits = std::clamp(r.getFloat("Scope", "fReflexReticleUnits", s.scopeReflexReticleUnits), 0.0f, 10000.0f);
             s.scopeLensShapes = r.getString("Scope", "sLensShapes", s.scopeLensShapes);
             s.scopeScreenShapes = r.getString("Scope", "sScreenShapes", s.scopeScreenShapes);
             s.scopeScreenEyeCm = r.getFloat("Scope", "fScreenEyeCm", s.scopeScreenEyeCm);
