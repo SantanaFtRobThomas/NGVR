@@ -10512,6 +10512,52 @@ with 6. What's loaded counts in the inventory too, so the extra round stays carr
 
 The rvc and rvt runs used NGVR.dll of 02:06; the commit adds the no-instance case on top (built 02:12, tests pass).
 
+### 8 December night: magazines along their wells
+
+The user: "then a pass of other weapons to ensure the mags slide along the well's axis". NGVR slides a box magazine up and down
+`WeaponMagazine`'s -z unless `sMagazineWays` gives another way. The pass measured all 113 box-magazine families that magpose's build
+assembles, with its own code under scripts kept in `shots/work/magways/` (not committed, like the rest of `shots/`); 474d0f4.
+
+Two measures tried and dropped:
+- The reload animation's last units into the seat (`approach.py`). Many weapon-mod guns borrow another gun's reload: the AK-47, AN94,
+  G3, Kalash and more share one that brings the magazine in from the left, 84 degrees from -z. The AS Vektor's magazine jumps its last
+  6 units in 3 frames, so there's no path to read. It would have changed the AK-47s the user passed and missed the Vektor. It did show
+  the M9A1 and TT-33 sliding straight in at 18 degrees with no turn.
+- The magazine's lean alone (`centreline.py`, 7 December): the curved AK and AS VAL magazines lean as much as the Vektor's.
+
+The measure kept (`enclose2.py`, `topway.py`): each gun's model and magazine in `WeaponMagazine`'s axes; slices 0.5 units apart down
+the magazine, each walled in where the gun's surface is within 1.5 units of the magazine on three or four sides; the magazine's centre
+line over the walled-in depth; and how far a slide up -z strays from that line by the bottom of that depth. Calibration: the Vektor is
+walled in 8.0 of 10.6 units, 2.7 astray, its centre line (0 -0.315 -0.949) against the 0/-0.32/-0.95 the user's NOK set. The guns
+the user passed all fall under the rule (a straight magazine, walled in over half its length, over 1.5 astray): the AKs walled in 1.5
+to 2.5 units, the AS VALs 4, the AKM 5 of 15.6, the BR55's magazine curved, the Nail Gun 1.3 astray. Each listed gun was then looked at
+in a side render (`shots/work/magazine-ways-side-20261208.png`), and the borderline ones left out by theirs
+(`shots/work/magazine-ways-left-20261208.png`).
+
+| Gun | Way, WeaponMagazine's axes | Its magazines' lean | Walled in | Astray up -z | The well's line on the gun, logged | Kind |
+|---|---|---|---|---|---|---|
+| MAC-11 (WE2 087DBA) | 0/0.44/-0.90 | 26.2, 26.4 | 9.5 of 16.7 | 4.7 | (0.000 -0.008 -1.000); without: (0.000 -0.446 -0.895), mws1 | measured (mws0; seen, mws9 against mws10) |
+| Mauser (WE2 08A804) | 0/0.405/-0.914 | 23.0 Medium, 24.7 Large; the Standard, a short box inside the housing, 14.7 | 9.0 of 8.9 | about 4 | (-0.000 -0.045 -0.999) | measured (mws2) |
+| TT-33 (CANV 006C94, its cheat and leveled copies) | 0/0.24/-0.97 | 12.9 to 18.3 | 9.0 of 8.9 | 2.4 | (-0.000 -0.218 -0.976) | measured (mws3) |
+| M9A1 (CANV 00A94A and copies) | 0/0.225/-0.974 | 12.0 to 13.6 | 8.5 of 8.6 | 1.8 | (-0.000 -0.233 -0.972) | measured (mws4) |
+| M1911 (CANV 0477F0 and copies) | 0/0.17/-0.985 | 8.4 to 10.4 | 9.5 of 9.6 | 1.7 | (-0.000 -0.287 -0.958) | measured (mws5) |
+| AS Vektor (7 December) | 0/-0.32/-0.95 | 18.3 to 18.5 | 8.0 of 10.6 | 2.7 | (-0.000 -0.319 -0.948) | measured (mws6) |
+
+Why the MAC-11 was so far out: its `WeaponMagazine` node is turned 26.5 degrees on the gun, and its magazines are turned back inside
+it, so they hang straight down in its upright grip. Up -z they went in and out 26.5 degrees astray. The pistols' nodes are turned
+the same way, less. In every run the eject's fall logs 0.0 off the well's line (batch-2153, a still every 0.05 s from the eject). Seen side-on with
+`fEjectSpeed` 0.3 (batch-2155, `shots/work/mac11-eject-side-20261208.png`): without the patch (mws10) the MAC-11's magazine leaves the
+grip at an angle back into the wrist, behind the forearm from the third still; with it (mws9) it slides down the grip's own line.
+batch-2154 tried it from above, where the two look alike.
+
+Left up -z, under the rule: the M1911A1, Glock P80 and PL-15 (whole grips, 1.0 to 1.4 astray, as the Nail Gun the user passed). Left
+by their renders: the "PUNISHER" (its taped second magazine counted as gun), the Makarov (its magazine meshes sit round the slide),
+the Steyr AUG A1 (curved, its top 5 to 7 degrees). Not wells: the P90's and the Baseball Launcher's. Not measured: the guns that
+move P-Mag (the Pipe guns, the Defense, the Flamer and Heavy Incinerator), which run out to their box's farthest face and which
+`sMagazineWays` doesn't reach (`magazine != plug`), and the 14 cells, which take their way from `sCellWeapons`. Every listed gun
+hangs its magazine under `WeaponMagazine`, so no code change. The user's INI has no `sMagazineWays` line, so the default and the
+patch's entries reach the vanilla guns.
+
 
 
 
