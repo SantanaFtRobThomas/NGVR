@@ -72,6 +72,20 @@ namespace ngvr::aimblock
                 const auto gun = reload::GunGraphState();
                 REX::INFO("graph: '{}' ('{}'){} ([Debug] bLogGraphEvents)", a_event.tag.c_str(), a_event.payload.c_str(), gun.empty() ? std::string() : "; the gun's graph: " + gun);
             }
+            // [Hands] bSkipEquipAnimation: as a draw begins, the game's own instant-equip event to the player's graph, on the main thread
+            // after this event's handling (the console's "player.sae g_weapForceEquipInstant" 0.1 s into the draw: ready 6 ms after it, eqd1).
+            if (GetSettings().skipEquipAnimation && std::string_view(a_event.tag.c_str()) == "BeginWeaponDraw")
+                if (auto* const task = F4SE::GetTaskInterface())
+                    task->AddTask([] {
+                        auto* const player = RE::PlayerCharacter::GetSingleton();
+                        if (!player) return;
+                        const bool ok = static_cast<RE::IAnimationGraphManagerHolder*>(player)->NotifyAnimationGraphImpl(RE::BSFixedString("g_weapForceEquipInstant"));
+                        static int s_said = 0;
+                        if (s_said < 20) {
+                            ++s_said;
+                            REX::INFO("hands: the draw's equip animation skipped: g_weapForceEquipInstant {} ([Hands] bSkipEquipAnimation)", ok ? "taken" : "refused");
+                        }
+                    });
             // [Reload] bBoltHoldsShot: the game's bolt cycle's sounds and casing after a shot wait for the hand. This sink is the game's
             // handling of the event for the player (0x140cab9a0: the reference's part first, 0x140528200, whose 0x140323090 plays a
             // SoundPlay; then the actor's own), so a held event goes no further. 0: kContinue.
