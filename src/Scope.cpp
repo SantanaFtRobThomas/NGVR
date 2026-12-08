@@ -286,6 +286,7 @@ namespace ngvr::scope
             Lens            lens;
             float           magnification = 0;
             bool            nightVision = false;
+            int             emptyFrames = 0;   // frames with no scope node while sEyepieces gives an eyepiece (its wait)
             int             overlay = -1;   // [Scope] bGameReticle: the zoom data's overlay, for an instance with kHasScope (the flat game's ScopeMenu)
             bool            projects = false;   // [Scope] fReflexReticleUnits: its own reticle out where you aim, a reflex sight's
             // [Scope] sReticleShapes: the scope's own reticle shapes, held, and where each is from the eyepiece; the furthest first.
@@ -311,17 +312,70 @@ namespace ngvr::scope
             g_eyeOnGun = a_onGun;
         }
 
+        // [Scope] sHideNodes: each object under a_root named in a_names is culled; how many.
+        int CullNamed(RE::NiAVObject* a_root, const std::vector<std::string>& a_names, int a_depth = 0)
+        {
+            if (!a_root || a_depth > 16) return 0;
+            int culled = 0;
+            const char* const name = a_root->name.c_str();
+            if (name && std::ranges::find(a_names, std::string_view(name)) != a_names.end()) {
+                a_root->SetAppCulled(true);
+                ++culled;
+            }
+            if (auto* const node = a_root->IsNode())
+                for (auto& child : node->children) culled += CullNamed(child.get(), a_names, a_depth + 1);
+            return culled;
+        }
+
+        // [Scope] sHideNodes: the parts listed for the equipped gun's mods, culled under the scope's node.
+        void HideListed(RE::NiAVObject* a_scope, RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun)
+        {
+            const auto& list = GetSettings().scopeHideNodes;
+            if (list.empty() || !a_scope || !a_player || !a_gun) return;
+            std::vector<std::string> names;
+            std::string mods;
+            for (const std::string& key : EquippedModKeys(a_player, a_gun))
+                if (HiddenNodesOf(list, key, names)) mods += (mods.empty() ? "" : ", ") + key;
+            if (names.empty()) return;
+            const int culled = CullNamed(a_scope, names);
+            REX::INFO("scope: {} of the scope's parts not drawn, for mod {} ([Scope] sHideNodes)", culled, mods);
+        }
+
+        // [Scope] sEyepieces: whether it gives an eyepiece for one of the equipped gun's mods.
+        bool EyepieceGiven(RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun)
+        {
+            const auto& list = GetSettings().scopeEyepieces;
+            if (list.empty() || !a_player || !a_gun) return false;
+            m::Vec3 middle;
+            float radius = 0;
+            for (const std::string& key : EquippedModKeys(a_player, a_gun))
+                if (EyepieceOf(list, key, middle, radius)) return true;
+            return false;
+        }
+
         void Find(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)
         {
             const auto& s = GetSettings();
             if (g_found.held.get() != a_held) { g_found = {}; g_found.held.reset(a_held); }
             if (g_found.done) return;
-            auto* const scope = FindScopeNode(a_held, s.scopeNode);
-            auto* const node = scope ? scope->IsNode() : nullptr;
-            if (node && node->children.empty()) return;   // still being put together
-            g_found.done = true;
+            RE::NiAVObject* scope = FindScopeNode(a_held, s.scopeNode);
+            RE::NiNode* node = scope ? scope->IsNode() : nullptr;
             auto* const player = RE::PlayerCharacter::GetSingleton();
             const Equipped gun = player ? EquippedGun(player) : Equipped{};
+            if (node && node->children.empty()) return;   // still being put together
+            // With no sScopeNode at all, sEyepieces may still give the eyepiece for one of the gun's mods: Weaponsmith Extended 2's M82a3
+            // AMR has its scope in its receiver's own model and its scope mods none, so the game makes no P-Scope (m8t1) and no picture was
+            // ever drawn (the user's weapon test of 8 December, F10 15:31:37: "no scope picture"). Its eyepiece is then on the gun's own
+            // node, after 30 frames, in case a scope node is still to come.
+            const bool given = !node && EyepieceGiven(player, gun.form);
+            if (given && ++g_found.emptyFrames < 30) return;
+            if (given && a_weaponNode) {
+                scope = a_weaponNode;
+                node = a_weaponNode->IsNode();
+                REX::INFO("scope: '{}' has no scope node, but sEyepieces gives its eyepiece: on the gun's own node", a_held->name.c_str());
+            }
+            g_found.done = true;
+            HideListed(scope, player, gun.form);
             if (gun.instance && gun.instance->zoomData) {
                 g_found.magnification = gun.instance->zoomData->zoomData.fovMult;
                 if (gun.instance->flags.all(RE::WEAPON_FLAGS::kHasScope)) g_found.overlay = static_cast<int>(gun.instance->zoomData->zoomData.overlay);
@@ -520,6 +574,8 @@ namespace ngvr::scope
             return true;
         }
     }
+
+    std::vector<std::string> ModKeysOf(RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun) { return EquippedModKeys(a_player, a_gun); }
 
     void NoteLookedThrough() { g_lookedMs.store(NowMs(), std::memory_order_relaxed); }
 

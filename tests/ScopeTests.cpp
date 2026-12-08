@@ -284,6 +284,15 @@ int main()
         CHECK(DirectionInEye({ 0, 1, 0 }, eye, x, y) && Near(x, 0.15f / 2.15f));
         CHECK(!DirectionInEye({ 0, -1, 0 }, eye, x, y));
     }
+    {   // [Scope] sHideNodes: by the mod's plugin|id, any case and leading zeros, names with slashes, spaces round each dropped
+        std::vector<std::string> names;
+        const char* list = "Weaponsmith Extended 2.esp|87E5A: deployed / Magnifier, fallout4.esm|00463f:Lens";
+        CHECK(HiddenNodesOf(list, "weaponsmith extended 2.esp|087e5a", names) && names.size() == 2 && names[0] == "deployed" && names[1] == "Magnifier");
+        CHECK(HiddenNodesOf(list, "fallout4.esm|463f", names) && names.size() == 3 && names[2] == "Lens");   // added to what's there
+        names.clear();
+        CHECK(!HiddenNodesOf(list, "fallout4.esm|463e", names) && names.empty());
+        CHECK(!HiddenNodesOf("", "fallout4.esm|463f", names) && !HiddenNodesOf("fallout4.esm|463f:", "fallout4.esm|463f", names) && names.empty());
+    }
     {   // [Scope] sEyepieces: by the mod's plugin|id, any case and leading zeros, four numbers with slashes
         Vec3 m{ 9, 9, 9 };
         float r = 7;

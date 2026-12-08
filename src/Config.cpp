@@ -738,6 +738,7 @@ namespace ngvr
             s.targetingLog = r.getBool("Scope", "bTargetingLog", s.targetingLog);
             s.targetingSwitchSeconds = std::clamp(r.getFloat("Scope", "fTargetingSwitchSeconds", s.targetingSwitchSeconds), 0.0f, 5.0f);
             s.scopeEyepieces = r.getString("Scope", "sEyepieces", s.scopeEyepieces);
+            s.scopeHideNodes = r.getString("Scope", "sHideNodes", s.scopeHideNodes);
             s.scopeReticleShapes = r.getString("Scope", "sReticleShapes", s.scopeReticleShapes);
             s.scopeReticleSpreadPixels = std::clamp(r.getFloat("Scope", "fReticleSpreadPixels", s.scopeReticleSpreadPixels), 0.0f, 4.0f);
             s.scopeGameReticle = r.getBool("Scope", "bGameReticle", s.scopeGameReticle);

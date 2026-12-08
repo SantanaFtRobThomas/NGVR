@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <string_view>
+#include <string>
 #include <vector>
 
 // [Scope]: the pure parts of NGVR's own scope (Scope.cpp), tested in ScopeTests.cpp.
@@ -334,6 +335,31 @@ namespace ngvr::scope
         tube.rearRing = ring.middle;
         tube.rearRadius = ring.radius;
         return tube;
+    }
+
+    // [Scope] sHideNodes: the node names listed for a scope mod, "plugin|id:name/name", comma-separated, added to a_names. False for a
+    // mod not listed.
+    inline bool HiddenNodesOf(std::string_view a_list, std::string_view a_key, std::vector<std::string>& a_names)
+    {
+        bool any = false;
+        while (!a_list.empty()) {
+            const auto comma = a_list.find(',');
+            const std::string_view entry = a_list.substr(0, comma);
+            a_list.remove_prefix(comma == std::string_view::npos ? a_list.size() : comma + 1);
+            const auto bar = entry.find('|');
+            const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
+            if (colon == std::string_view::npos || !reload::OnKeys(entry.substr(0, colon), a_key)) continue;
+            std::string_view names = entry.substr(colon + 1);
+            while (!names.empty()) {
+                const auto slash = names.find('/');
+                std::string_view name = names.substr(0, slash);
+                names.remove_prefix(slash == std::string_view::npos ? names.size() : slash + 1);
+                while (!name.empty() && name.front() == ' ') name.remove_prefix(1);
+                while (!name.empty() && name.back() == ' ') name.remove_suffix(1);
+                if (!name.empty()) { a_names.emplace_back(name); any = true; }
+            }
+        }
+        return any;
     }
 
     // [Scope] sEyepieces: a scope's eyepiece by its mod, "plugin|id:x/y/z/r", comma-separated: the glass's middle in units on the scope's
