@@ -135,6 +135,9 @@ namespace ngvr::gunpalette
             if (FindNoCase(a_name, w) != std::string_view::npos) return true;
         return false;
     }
+    // A laser's colour: "colour" or "color" in its name (Wana's SA58: "[Laser Colour] - Green"). It colours the laser another mod puts on
+    // the gun, and is no laser by itself.
+    inline bool IsColourName(std::string_view a_name) { return FindNoCase(a_name, "colour") != std::string_view::npos || FindNoCase(a_name, "color") != std::string_view::npos; }
     // What the stick menu's up switches: a laser's or a torch's.
     inline bool IsSwitchName(std::string_view a_name) { return IsLaserName(a_name) || IsTorchName(a_name); }
     // [GunPalette] sLaserBeamNodes: a node of a laser attachment's beam or dot, by any of a_list's names (',' between, spaces around

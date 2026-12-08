@@ -66,6 +66,7 @@ int main()
         CHECK(!IsLaserName("Long Scope"));
         CHECK(IsTorchName("Flashlight (Off)") && IsTorchName("Right Mounted Flash Light") && IsTorchName("Tactical Light") && IsTorchName("Torch"));
         CHECK(!IsTorchName("Flash Hider") && !IsTorchName("Light Frame Receiver") && !IsTorchName("Ultra-Light Build"));
+        CHECK(IsColourName("[Laser Colour] - Green") && IsColourName("Laser Color: Red") && !IsColourName("[Laser Sight] - Right"));
         CHECK(IsSwitchName("[Laser Sight] OFF") && IsSwitchName("Flashlight On") && !IsSwitchName("Long Scope"));
         // sLaserBeamNodes: Combined Arms NV's AKM_Lasersight.nif has LaserSightBeam (a billboard), LaserSightBeam:0, LaserSightDot:0
         // and the device, LaserSight:0.

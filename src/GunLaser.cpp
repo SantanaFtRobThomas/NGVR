@@ -30,6 +30,7 @@ namespace ngvr::laser
         using gunpalette::IsSwitchName;
         using gunpalette::IsBeamNode;
         using gunpalette::IsTorchName;
+        using gunpalette::IsColourName;
         using gunpalette::LaserMod;
 
         // Every weapon mod with "laser" or a torch's word in its name (IsSwitchName), by its attach point; only the points with an off
@@ -142,6 +143,12 @@ namespace ngvr::laser
                 for (const auto& m : at->second)
                     if (m.id == id) out.push_back({ point, m });
             }
+            // A laser's colour with no laser on the gun to colour is no laser: Wana's Operator with its 6x Telescopic Scope has its
+            // "[Laser Colour] - Green" and no "[Laser Sight]", and NGVR's beam was hidden for it as if the gun had one of its own (the
+            // user's weapon test of 8 December: "the laser (NGVR's laser) doesn't show"; ops2).
+            const auto colour = [](const Slot& a_slot) { return IsColourName(a_slot.now.name); };
+            const bool coloured = std::ranges::any_of(out, [&](const Slot& a_slot) { return !colour(a_slot) && IsLaserName(a_slot.now.name); });
+            if (!coloured) std::erase_if(out, colour);
             return out;
         }
 
@@ -181,6 +188,14 @@ namespace ngvr::laser
             const bool beams = a_gun && g_beamGun.load() == a_gun && !switchLaser;
             const bool modLaser = beams || switchLaser;
             g_modLaserGun = modLaser && GetSettings().gunPaletteModLaserHidesOwn ? a_gun : 0;
+            static std::uint32_t s_said = 0;   // the gun this was last said for
+            if (a_gun && a_gun != s_said && modLaser && GetSettings().gunPaletteModLaserHidesOwn) {
+                std::string mods;
+                for (const auto& slot : slots) mods += std::format("{}'{}'", mods.empty() ? "" : ", ", slot.now.name);
+                REX::INFO("laser: {:08X} has a laser of its own ({}){}: NGVR's beam isn't drawn on it ([GunPalette] bModLaserHidesOwn)", a_gun,
+                    mods.empty() ? std::string("beam nodes in its model") : mods, AnyOn(slots) ? ", on" : ", off");
+            }
+            if (a_gun) s_said = a_gun;
             const bool own = OwnApplies() && a_gun && !(modLaser && GetSettings().gunPaletteModLaserHidesOwn);
             if (slots.empty() && !own && !beams) return false;
             const bool on = AnyOn(slots) || ((own || beams) && !OwnOffFor(GunKey(a_gun)));
