@@ -105,6 +105,24 @@ namespace ngvr_weaponmods
         { "Reload", "sMagazineWays", "combinedarmsnv.esp|0477f0:0/0.17/-0.985", "M1911" },
         { "Reload", "sMagazineWays", "combinedarmsnv.esp|01c5ef:0/0.17/-0.985", "M1911 (cheat chest)" },
         { "Reload", "sMagazineWays", "combinedarmsnv.esp|01c61e:0/0.17/-0.985", "M1911 (leveled list)" },
+        // The user's weapon test of 8 December: the FN P90's magazine "slides from the bottom, should come from the top". It lies along the
+        // top of the receiver (shots/work/magways side.py), so it comes out up WeaponMagazine's z, which is the gun's.
+        { "Reload", "sMagazineWays", "combinedarmsexpack.esp|001f8a:0/0/1", "FN P90" },
+        { "Reload", "sMagazineWays", "combinedarmsexpack.esp|001f8b:0/0/1", "FN P90" },
+        { "Reload", "sMagazineWays", "combinedarmsexpack.esp|007557:0/0/1", "FN P90" },
+        // The same test: the Glock P80's magazine "doesn't load parallel to the well". Its two quick-eject magazines' top 11.5 units, the
+        // part in the well, lean 6.4 and 6.9 degrees in WeaponMagazine's axes, their bottoms back (topway.py; the whole mesh 6.1), under
+        // the 1.5 units off at their ends the pass of 7 December took as a lean: it went straight up the well's line. Their mean.
+        { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|08a5a9:0/-0.115/-0.993", "Glock P80" },
+        // The same test: the Avenger's magazine "slides in from the bottom but it should actually slide in from the back". It hangs under
+        // the back of the receiver, open behind (avgrid.png); WeaponMagazine's axes are the gun's.
+        { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|0903bb:0/-1/0", "Avenger" },
+        // [Scope] sEyepieces: Combined Arms' LRTS Experimental Scope on the G36 (its three forms share the mod) carries the carry handle's
+        // rail (receiver_Sight meshes, 1.9 units behind the sight and 1 to 4 under it), so the back of the scope's box was the rail's
+        // and the picture sat on the rear sight: "scope image does not line up with scope" (the user's weapon test of 8 December, F10
+        // 12:34:30; sdz6). The sight is the AS VAL's (its inner body desert_tan_weapon_thermal_sight_001 the same size, its back 2.72
+        // along), 0.12 right and 3.35 higher; P-Scope is at the gun's origin.
+        { "Scope", "sEyepieces", "combinedarmsnv.esp|002a39:0.32/2.72/11.66/1.2", "Scope - LRTS Experimental Scope [4x] (G36)" },
         // [Reload] sNearEnoughWeapons: the Alien Assault Rifle's Nuka Cola Quantum Conversion is a bottle on the gun's left, 2.6 to 8.4 units
         // out from its node: held against the gun it was pushed 6.1 to 7.7 units off the well's line and taken once in 12 s, as the Heavy
         // Incinerator's tank was ("struggle to load this", the user's weapon test of 7 December, 22:58). Its other magazines seat the
@@ -171,7 +189,7 @@ namespace ngvr_weaponmods
         const char* like;       // the game's gun, plugin|id
         const char* likeName;
     };
-    inline constexpr std::array<Following, 27> kFollowing{ {
+    inline constexpr std::array<Following, 30> kFollowing{ {
         { { "Reload", "sCellWeapons", "laer.esp|000f99:FusionCell", "LAER" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|00cf52:FusionCell", "LAERiachi" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|001f00:FusionCell", "LAER (Institute unique)" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
@@ -186,6 +204,16 @@ namespace ngvr_weaponmods
         { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|0909f0:Minigun_AmmoDrum:0.06 -0.86 0.51", "Rockwell CZ53-V" }, "Reload", "sCellWeapons", "fallout4.esm|01f669", "the Minigun" },
         { { "Reload", "sNearEnoughWeapons", "weaponsmith extended 2.esp|0909f0", "Rockwell CZ53-V" }, "Reload", "sNearEnoughWeapons", "fallout4.esm|01f669", "the Minigun" },
         { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0909f0:-9.9 -6.0 6.5 -9.9 -1.0 5.0", "Rockwell CZ53-V" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
+        // WE2's Gatling has its drum in its own model, a disc on the receiver's left (the shape LaserRifleMicrofusionCell:0 under
+        // WeaponMagazine; its Drum Magazine mod has no model, so there's no P-Mag): with no list it loaded rounds near the gun and had
+        // nothing to eject (the user's weapon test of 8 December: "can't eject the magazine"). Its drum by hand as the Minigun's, out to
+        // the left, its own -x.
+        { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|087ad6:LaserRifleMicrofusionCell:-x", "Gatling" }, "Reload", "sCellWeapons", "fallout4.esm|01f669", "the Minigun" },
+        { { "Reload", "sNearEnoughWeapons", "weaponsmith extended 2.esp|087ad6", "Gatling" }, "Reload", "sNearEnoughWeapons", "fallout4.esm|01f669", "the Minigun" },
+        // WE2's Avenger is a model of its own (skibsMiniguns\AvengerReciever.nif), with one rear handle, a rod on the gun's middle behind
+        // the receiver, its top 26 degrees forward of upright: "same grip issue as other miniguns" (the same test). The rod's line from the mesh, not
+        // from presses as the Minigun's was.
+        { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0903bb:-8.4 -5.5 5.7 -8.4 -2.7 11.5", "Avenger" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
         { { "Melee", "sStabWeapons", "weaponsmith extended 2.esp|088ddf", "Super Mutant Shishkebab" }, "Melee", "sStabWeapons", "fallout4.esm|0fa2fb", "the Shishkebab" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08b047:WeaponMagazineChild3:all", "Atomic Annie" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|0ddb7c", "the Gamma Gun" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|087bd5:WeaponMagazineChild1", "Kids Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
