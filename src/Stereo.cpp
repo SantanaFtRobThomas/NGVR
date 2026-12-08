@@ -1392,7 +1392,7 @@ namespace ngvr
         // layer is then put back with it over what was set aside, as it would have been. Scaleform blends colour by its alpha and alpha by
         // one onto the layer, so a picture drawn onto nothing carries its alpha in its colour, and one laid over another by
         // DrawPremultipliedOver is the two drawn in turn (bMenuTurns, mtv0 and mtv2: within 1 of 255).
-        struct OwnImage { ID3D11Texture2D* tex = nullptr; std::uint64_t at = 0; int said = 0; };
+        struct OwnImage { ID3D11Texture2D* tex = nullptr; std::uint64_t at = 0; int said = 0; std::uint64_t draws = 0; int held = 0; };
         constexpr int kOwnImages = 8;
         OwnImage g_ownImages[kOwnImages];
         ID3D11Texture2D* g_ownBelow = nullptr;   // the menus' layer as the menus before the named one left it
@@ -1637,7 +1637,25 @@ namespace ngvr
             UINT viewports = 1;
             D3D11_VIEWPORT vp{};
             g_context->RSGetViewports(&viewports, &vp);   // the movie's, as it drew
-            g_context->CopyResource(o.tex, layer);
+            // [UI] iOwnImageHoldFrames: a draw cut short, under half the draws of the last picture kept (this frame or the one before), keeps
+            // that picture. As a hint's text changes the sleep menu draws 1 of its 7 here and the rest after, over the menus before it (bed20:
+            // 1 draw in each frame of a hover change, 7 or 8 in the others), so its own picture was its lines alone and the small panel's
+            // text blinked out (bed16 to bed18, six of six hover changes; the window had it all). A script's box is drawn here twice a frame,
+            // 0 draws then 4 (mbx5): the first is held, the second kept. Never more than that many in a row: a menu that's really drawn with
+            // less shows so.
+            const bool hold = s.ownImageHoldFrames > 0 && o.draws > 2 && drawn * 2 < o.draws && o.at + 1 >= g_frames && o.held < s.ownImageHoldFrames;
+            if (hold) {
+                ++o.held;
+                if (static int s_held = 0; s_held < 20) {
+                    ++s_held;
+                    REX::INFO("stereo: [UI] iOwnImageHoldFrames: {} drawn with {} draws where its picture had {}: that picture kept, frame {} ({} in a row)",
+                        s.ownImageMenus[which], drawn, o.draws, g_frames, o.held);
+                }
+            } else {
+                g_context->CopyResource(o.tex, layer);
+                o.draws = drawn;
+                o.held = 0;
+            }
             if (static int s_dumped = 0; s.dumpTargets && s.traceMenuDisplay && g_uiBindTrace && s_dumped < 2) {   // [Debug] the layer under the menu, as the game drew it
                 DumpBmp(g_ownBelow, DumpDir() / std::format("own-below-{}.bmp", s_dumped));
                 DumpBmp(g_ownBelow, DumpDir() / std::format("own-below-{}a.bmp", s_dumped), true);
@@ -1645,7 +1663,7 @@ namespace ngvr
             }
             const bool over = blit::DrawPremultipliedOver(g_context, layer, g_ownBelow);
             g_context->CopyResource(layer, g_ownBelow);
-            const int quads = BackgroundQuads(a_menu, o.tex, vp);
+            const int quads = hold ? 0 : BackgroundQuads(a_menu, o.tex, vp);   // a picture kept has its quads
             o.at = g_frames;
             if (o.said >= 0 && o.said < 3) {
                 ++o.said;
@@ -6562,6 +6580,12 @@ namespace ngvr
         if (GetSettings().tracePasses) InstallPassTrace();
         if (GetSettings().traceMenuDisplay) InstallMenuDisplayTrace();
         InstallOwnImageHook();   // [UI] sOwnImageMenus
+        // [UI] iOwnImageHoldFrames: a menu's draw cut short is told by its draws, counted by the hooks on the draw calls (in only for some
+        // settings before: the repo INI's run counted none, mbx4).
+        if (const auto& s = GetSettings(); g_menuRender && s.ownImageHoldFrames > 0 && !s.ownImageMenus.empty()) {
+            InstallDrawHooks();
+            REX::INFO("stereo: [UI] iOwnImageHoldFrames: the draw calls {} for the menus' own pictures", g_drawIndexedOld ? "counted" : "NOT counted");
+        }
         threadtrace::Install(g_context);
         pixeltrace::Install(g_device, g_context);
         if (!GetSettings().zPrePass) InstallNoZPrepass();   // after the trace, so bTraceDepth sees the state that's really set

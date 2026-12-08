@@ -1008,11 +1008,16 @@ namespace ngvr::prompts
                     const std::string name = where + NameOf(hint);
                     if (HideHint(hint, a_menuName, a_menuName + '.' + name, a_s)) continue;
                     seen.insert(name);
-                    HoverBox(a_movie, a_root, layers, hint, a_menu, name, a_s, a_menuName);
+                    // The glyph first, then the box round the hint as it then is. The other way round, a hint the pointer had just come
+                    // onto was boxed as the game had redrawn it in the advance, with its own glyph (the sleep menu's A OK 50 wide), and
+                    // boxed again the next frame once NGVR's glyph had widened it (54): two boxes for one hover (the user's play log of
+                    // 8 December 12:41, [Prompts] bLog; one box with this order, bed15). No picture showed the 50 wide box; the blink the
+                    // user saw was the small panel's own picture ([UI] iOwnImageHoldFrames).
                     if (IsBetterButton(hint))
                         for (const char* h : kBetterKeys) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
                     else
                         for (const char* h : kHolders) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
+                    HoverBox(a_movie, a_root, layers, hint, a_menu, name, a_s, a_menuName);
                 }
             }
             // A boxed hint hidden, gone or replaced since: its box is on the layer, not on it, so it goes here.
