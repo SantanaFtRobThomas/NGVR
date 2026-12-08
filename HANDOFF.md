@@ -10605,6 +10605,23 @@ What changed:
 Not measured: the frame cost of the draw-call hooks on the repo defaults. Each draw call goes through a counter and a few flag checks
 (inferred, a few microseconds a frame). The user's INI already had them.
 
+### 8 December: the blood in the air, not reproduced
+
+The user: "world blood spurt in 1220 f10". Their F10 of 12:20:53 (`shots/f10/shot-20261208-122053-window.png`) shows a pink wisp by
+the test cell's far-left raider, 12 s after the Chinese Grenade Launcher's first blast, and a red spurt by the figure at the second
+blast, 2 s old. All runs used the user's INI and NGVR.dll of 13:21, with both eyes saved every 2.5 or 5 s for about 2 minutes.
+
+| Run | What | Result | Measured or inferred |
+|---|---|---|---|
+| bld1 (batch-2166) | the F10's place and head, `placeatme` of the launcher's explosion (fragGrenadeExplosion 0E574F, its 40mmFragProjectile's) at two raiders | no explosion: no smoke, both at 30 health | measured |
+| bld2 (2167) | the launcher fired from the F10's place, hand and head poses (FE007071, 40mm frag FE007F9E) | three shots, one blast seen at the wall gap by a figure, no blood, nobody hurt | measured |
+| bld3, bld4 (2168, 2169) | a 10mm at raider FE009963 from 3 m | RA0,0 points this pistol 40 degrees down (the ground); RA0,40 is level but passed the raider's head into the wall | measured |
+| bld5 (2170) | the same, at its chest (x -140, RA0,31) | blown apart at 42 s: a grey-pink puff in the 42.5 s still, gone by 45 s; the gore on the ground stays; the game's range script stands a new raider there | measured |
+| bld6 (2171) | bld5, then the head turned 120 degrees away from 42 s to 75 s | no puff on return; gore on the ground only | measured |
+
+The game's cull for the eyes is wider than they are (`fCullMargin` 1.15), so an effect in view but not updated because the game
+doesn't see it is unlikely (inferred). The list now asks the user for two F10s 30 s apart while looking at one.
+
 
 
 
