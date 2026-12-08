@@ -298,6 +298,14 @@ namespace ngvr::scope
             std::vector<OwnReticle> reticles;
         };
         Found& g_found = Forever<Found>();
+        // [Scope] sHideNodes with no scope picture (bRender and bLogAim off): the drawn gun's model whose listed parts are hidden.
+        struct Hidden
+        {
+            RE::NiPointer<RE::NiAVObject> held;
+            bool            done = false;
+            int             emptyFrames = 0;
+        };
+        Hidden& g_hidden = Forever<Hidden>();
         View g_view;
         bool g_viewValid = false;
 
@@ -351,6 +359,23 @@ namespace ngvr::scope
             for (const std::string& key : EquippedModKeys(a_player, a_gun))
                 if (EyepieceOf(list, key, middle, radius)) return true;
             return false;
+        }
+
+        // [Scope] sHideNodes with no scope picture: Find never runs, but the parts are drawn wrong flat too (the MK14 magnifier's dark disc,
+        // mkf1), so they're hidden all the same, under the scope node once it's put together, or the gun's own after 30 frames with none.
+        void HideOnly(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)
+        {
+            const auto& s = GetSettings();
+            if (s.scopeHideNodes.empty()) return;
+            if (g_hidden.held.get() != a_held) { g_hidden = {}; g_hidden.held.reset(a_held); }
+            if (g_hidden.done) return;
+            RE::NiAVObject* scope = FindScopeNode(a_held, s.scopeNode);
+            RE::NiNode* const node = scope ? scope->IsNode() : nullptr;
+            if (node && node->children.empty()) return;   // still being put together
+            if (!node && ++g_hidden.emptyFrames < 30) return;
+            g_hidden.done = true;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            HideListed(node ? scope : a_weaponNode, player, player ? EquippedGun(player).form : nullptr);
         }
 
         void Find(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)
@@ -488,7 +513,7 @@ namespace ngvr::scope
             return;
         }
         if (s.scopeLog) LogScope(a_held, a_weaponNode);
-        if (!s.scopeRender && !s.logAim) return;
+        if (!s.scopeRender && !s.logAim) { HideOnly(a_held, a_weaponNode); return; }
         Find(a_held, a_weaponNode);
         const auto& l = g_found.lens;
         PublishEye(l.found, l.middle);
