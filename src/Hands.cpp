@@ -706,6 +706,25 @@ namespace ngvr::hands
             return node->GetObjectByName(s_name);
         }
 
+        // [Hands] fMuzzleAwayDegrees: the way a shot leaves, a_muzzle's forward (+y), unless that's turned more than the setting from
+        // a_weapon's own forward: then a_weapon's. Weaponsmith Extended 2's M82a3 AMR hangs its ProjectileNode under a receiver node turned
+        // 90 degrees, so its +y points up the gun and NGVR's laser went straight up (the user's weapon test of 8 December, 15:32:08).
+        m::Vec3 ShotAlong(const Xform& a_muzzle, const Xform& a_weapon)
+        {
+            const m::Vec3 along = m::Normalized(m::Column(a_muzzle.r, 1)), forward = m::Normalized(m::Column(a_weapon.r, 1));
+            const float limit = GetSettings().muzzleAwayDegrees;
+            if (limit >= 180 || m::Dot(along, forward) >= std::cos(m::Rad(limit))) return along;
+            static const RE::TESForm* s_said = nullptr;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            const RE::TESForm* const form = player ? equipped::InHand(player).form : nullptr;
+            if (form != s_said) {
+                s_said = form;
+                REX::INFO("hands: {:08X}'s projectile node points {:.0f} degrees from the gun's forward: shots and the laser along the gun's ([Hands] fMuzzleAwayDegrees)",
+                    form ? form->GetFormID() : 0, std::acos(std::clamp(m::Dot(along, forward), -1.0f, 1.0f)) * 57.29578f);
+            }
+            return forward;
+        }
+
         // A shot's flash and smoke. The game hangs them on a node of their own under the first-person root, and each frame places that
         // node from the projectile node as the animation posed it: MuzzleFlash's placement (Address Library 2236918, 0x140e3f750 in
         // 1.11.240), from its update (2236917, 0x140e3f560), copies the projectile node's world through the inverse of the root's into the
@@ -3622,7 +3641,7 @@ namespace ngvr::hands
             // no gun drawn while its magazine is placed by hand, or while a laser shows; [GunPalette] bLaserSwitchSight: off for this gun
             if (gun && s.sightEnabled && a_frame.hand[gunSide].tracked && !g_learnGunHidden && !g_laserHidden && laser::OwnSightOn(player)) {
                 const Xform at = ToXform(muzzle->world);   // first-person space
-                const m::Vec3 along = m::Normalized(m::Column(at.r, 1));
+                const m::Vec3 along = weaponNode ? ShotAlong(at, ToXform(weaponNode->world)) : m::Normalized(m::Column(at.r, 1));
                 const m::Vec3 end = m::Add(at.t, m::Scale(along, s.sightRange));
                 const auto ray = rays::Cast(m::Add(at.t, world), m::Add(end, world), static_cast<std::uint32_t>(s.sightLayer));
                 hit = ray.hit;
@@ -4167,7 +4186,7 @@ namespace ngvr::hands
         }
         const Xform at = Compose(gun, chain);
         a_from = at.t;
-        a_along = m::Normalized(m::Column(at.r, 1));
+        a_along = ShotAlong(at, gun);
         return true;
     }
 

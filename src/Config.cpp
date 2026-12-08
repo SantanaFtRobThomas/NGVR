@@ -1097,6 +1097,7 @@ namespace ngvr
             s.hapticSeconds = r.getFloat("Hands", "fHapticSeconds", s.hapticSeconds);
             s.hapticStrength = r.getFloat("Hands", "fHapticStrength", s.hapticStrength);
             s.aimFromMuzzle = r.getBool("Hands", "bAimFromMuzzle", s.aimFromMuzzle);
+            s.muzzleAwayDegrees = r.getFloat("Hands", "fMuzzleAwayDegrees", s.muzzleAwayDegrees);
             s.spreadScale = std::max(0.0f, r.getFloat("Hands", "fSpreadScale", s.spreadScale));
             s.spreadAtSights = r.getBool("Hands", "bSpreadAtSights", s.spreadAtSights);
             s.placeMuzzleFlash = r.getBool("Hands", "bPlaceMuzzleFlash", s.placeMuzzleFlash);
