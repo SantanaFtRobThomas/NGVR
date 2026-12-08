@@ -10680,13 +10680,14 @@ RW's x right, y up); here it overshot by about 1.4 times (sdw9-13), close enough
 The user NOK'd 8 configs (results.json 15:28:55 to 15:52) and asked: "some guns have custom equip animations. Can we disable
 these? Additionally, some guns don't have slide locked open animations". Runs on the user's INI unless said: batch-2182 (eqb1-2,
 eqw1, slm1-2, m8t1, mky1, ops1, m249x, mzb1), 2183 (eqc1-3, m8t2, mky2, ops2), 2184 (eqd0-3, ops3, mzp1, mzs1-2, mzp2 and mzs3
-on the repo's INI, mkf1 flat), 2185 (eqs1-4, mzs4-5), 2186 (mzs6-7). batch-2181 quit before its draws (fQuitAfterSeconds counts from the
+on the repo's INI, mkf1 flat), 2185 (eqs1-4, mzs4-5), 2186 (mzs6-7), 2187 (qvm1, qvo1, qvp1, qvb0-1, qva1 in power armor, qvr1
+and qvk1 on the repo's INI), 2188-2191 (m249t-w, the M249's magazine node), 2192-2193 (m249p, m249s, m249s2). batch-2181 quit before its draws (fQuitAfterSeconds counts from the
 startup commands, the rest from the load ~9 s later) and was stopped. eqw1 and slm2 drew fists: the base 10mm is `00004822`, not
 `0004822B`.
 
 | NOK | Cause | Fix | Proof | Measured or inferred |
 |---|---|---|---|---|
-| M249 SAW, drum: "should go in at 45 degrees, not straight from below" | the gun's magazines go in at its left, 36 degrees below level; the way was WeaponMagazine's -z | `sMagazineWays` by magazine mod (WeaponMods: 01888e and four more, -0.813/0/-0.582), the mod's entry looked up before the gun's (Reload.cpp, `scope::ModKeysOf`) | m249x: "runs out along (-0.81 0.00 -0.58) ... as sMagazineWays says for its mod combinedarmsnv.esp\|01888e"; the drum fell along it | the eject measured; the insert and the other four mods inferred (the same line) |
+| M249 SAW, drum: "should go in at 45 degrees, not straight from below" | the gun's magazines go in at its left, 36 degrees below level; the way was WeaponMagazine's -z. Also every M249 magazine measured 247 long (mouth 155 to 246 units out): its spent belt links EmptyLinks01, 002, 03 hang under WeaponMagazine and were 60 and 240 units away when measured (m249w) | `sMagazineWays` by magazine mod (WeaponMods: 01888e and four more, -0.813/0/-0.582), the mod's entry first; `[Reload] fMagazineShapeReachUnits=50` (new): a shape wholly further from the magazine's node isn't measured (the largest magazine in play reached 36, the AN94's) | m249x: ejected along (-0.81 0 -0.58); m249p: the drum 17.6 long; m249s2: brought up that line from the gun's left it went in 21.6 up it and seated, count 101 (m249s, 4.6 off the line by the harness path, wasn't caught) | measured |
 | M82a3 AMR, Long Scope: "no scope picture" (F10 15:31:37) | WE2 has its scope in the receiver's model (M82a2.nif) and its three scope mods no model, so the game makes no P-Scope: "has none of 'P-Scope,...'" | with no sScopeNode, an eyepiece `sEyepieces` gives is on the gun's own node, after 30 frames (Scope.cpp `Find`); WeaponMods gives the three scopes' at (0.40 1.50 8.39), 1.2 across | m8t2: "has no scope node, but sEyepieces gives its eyepiece: on the gun's own node", magnification 10; the picture with its crosshair in the glass (flip00) | measured |
 | M82a3 AMR: "the laser is pointing up" | its ProjectileNode hangs under a receiver node turned 90 degrees | `[Hands] fMuzzleAwayDegrees=45`: a projectile node turned further than that from the gun's forward gives the shot's and the laser's line along the gun's forward (Hands.cpp `ShotAlong`) | m8t1, m8t2: "projectile node points 90 degrees from the gun's forward"; the beam along the barrel in the stills | measured |
 | MK14 EBR, EOTech XPS3 w/ Magnifier: "no sight, and the texture of black glass is not lined up" (F10 15:34:56) | its model has the magnifier twice under 'Magnifier': 'deployed' behind the sight and 'undeployed' folded right, every node visible in the nif; the game draws the deployed one's lens and reflection and not its body, a dark disc over the sight's window. The flat game does the same (mkf1, bHarnessOnly, window capture) | `[Scope] sHideNodes` (new, list key): plugin\|id:name/name, a scope mod's nodes culled under the scope node once it's found; WeaponMods hides 'deployed' for 087e5a | mky2: "1 of the scope's parts not drawn, for mod weaponsmith extended 2.esp\|087e5a"; the window clear (mky1 against mky2). The XPS3's own dot (TritiumDot002 under 'xps3') stays; at 1.35x there is no picture | measured; the dot through the window not seen (the eye wasn't on its axis) |
@@ -10704,18 +10705,29 @@ the Barrett in tilted with its magazine hanging (eqd0 frames 3 and 4), the skipp
 `[Hands] bSkipEquipAnimation=1` (new, on) sends it from the player's graph sink at each BeginWeaponDraw, through the task
 interface (AimBlock.cpp). In the harness with it on: the Barrett ready 2 ms after BeginWeaponDraw, 1.00 s with it off (eqs1, eqs4);
 the base 10mm 0.50 s, its pistol graph playing its fast equip (eqs2, against 1.17 in eqd3); a gun swapped in while the 10mm was out
-took 0.17 s and passed no BeginWeaponDraw, nor did the draw as the Pip-Boy closed (eqs2, eqs3). Not tried: power armor, a melee
-weapon, a grenade.
+took 0.17 s and passed no BeginWeaponDraw, nor did the draw as the Pip-Boy closed (eqs2, eqs3). The event plays each graph's
+fast equip (playFastEquipSound follows it): Combined Arms' M9A1 is in the hand 0.15 s sooner but ready at 0.83 s with it on or off
+(qvp1, eqb1), its fast equip as long as its own; pistols aren't shortened. The Baseball Bat's graph refuses it, its hold the same
+on and off (qvb1, qvb0). In power armor the 10mm was ready 0.52 s after its draw (qva1, no run with it off). On the repo's INI the
+Barrett 1 ms (qvr1). Not tried: a grenade.
 
 The slide lock: NGVR draws it by moving the gun's `WeaponBolt` back when it's empty (DrawBolt); slm1 shows the M9A1's slide held
 back 2.80 units ("the slide held back for the lock", new log line). boltsweep.py (scratch) built the 242 catalog guns from their
-first object template: 174 have shapes under WeaponBolt, 43 an empty WeaponBolt, 25 none. Among the empty: Combined Arms' Makarov
-PM (its slide is part of the receiver, no separate shape), the revolvers, the launchers; among the none: the SA58 FALs' templates
-without their bolt mod, the MA37, the BR55, the LAERs. Which guns the user saw without a lock is asked (list item).
+first object template: 174 have shapes under WeaponBolt, 43 an empty WeaponBolt, 25 none. Joined with the guns the user's December
+play logs show emptied with the slide waiting (lockjoin.py, 59 of 119): the real firearms with nothing to move are Combined Arms'
+Makarov PM (empty WeaponBolt; across all its template mods the only slide-named part is `slidestop_low`, so its slide is likely part
+of the receiver's mesh: inferred from names), the BR55 and A Zealot's Regret (no WeaponBolt, no slide or bolt part by name); the
+rest are launchers, energy guns, the Crossbow and the Paddle Ball. Which guns the user saw without a lock is asked (list item 40).
+
+Also: the Mauser's clip hold in play was the harness's own (6.39 -2.10 1.13, the user's play log 15:42:24); the user's tries came
+within 2.9 to 5.7 units of the line turned 133 to 163 degrees, upside down (list item 37). mzb1's stills 0.5, 1.5 and 2.5 s after
+the Mauser's shot show its bolt handle down and forward. The M82a3's shot line is inferred from the laser's; no shot was fired at a
+mark. `[Scope] sHideNodes` now runs with bRender=0 too (qvk1 on the repo's INI).
 
 Commits: 79a4507 (fMuzzleAwayDegrees), 32e6785 (the gun-node eyepiece, sHideNodes), 3e9e2d1 (a lone laser colour), a760938
-(bSkipEquipAnimation), f402698 (sMagazineWays by mod, the lock's log line), f26e8cc (WeaponMods). Installed: NGVR.dll 17:19:36,
-NGVR-WeaponMods.dll 17:20:52. The user's items are 32 to 40 in `shots/work/playtest-open-2026-12-07.md`.
+(bSkipEquipAnimation), f402698 (sMagazineWays by mod, the lock's log line), f26e8cc (WeaponMods), 74bade6 (sHideNodes without
+bRender), bffbcb0 (fMagazineShapeReachUnits), 2f82c9d (the equip comment). Installed: NGVR.dll 17:42:24, NGVR-WeaponMods.dll
+17:20:52. The user's items are 32 to 40 in `shots/work/playtest-open-2026-12-07.md`.
 
 
 
