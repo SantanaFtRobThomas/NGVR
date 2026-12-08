@@ -27,6 +27,7 @@
 #include "WellLogic.h"
 
 #include <algorithm>
+#include <cctype>
 #include <atomic>
 #include <memory>
 #include <map>
@@ -276,6 +277,23 @@ namespace ngvr::reload
             if (auto* const node = a_object->IsNode())
                 for (auto& child : node->children) if (child && HoldsShapes(child.get())) return true;
             return false;
+        }
+        // [Reload] bBoltByShapeName: the first node of the gun's, not under a_skip, whose children are all shapes named as a bolt's
+        // ("bolt" in the name, any case), at least one; null for none.
+        RE::NiAVObject* BoltByShapeName(RE::NiAVObject* a_object, const RE::NiAVObject* a_skip)
+        {
+            auto* const node = a_object ? a_object->IsNode() : nullptr;
+            if (!node || a_object == a_skip) return nullptr;
+            bool all = !node->children.empty();
+            for (auto& child : node->children) {
+                std::string name = child && child->IsGeometry() ? std::string(child->name.c_str()) : std::string();
+                std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (name.find("bolt") == std::string::npos) { all = false; break; }
+            }
+            if (all) return a_object;
+            for (auto& child : node->children)
+                if (auto* const found = BoltByShapeName(child.get(), a_skip)) return found;
+            return nullptr;
         }
         void CullAllBut(RE::NiAVObject* a_object, const RE::NiAVObject* a_keep, std::vector<RE::NiPointer<RE::NiAVObject>>& a_culled)
         {
@@ -3264,6 +3282,17 @@ namespace ngvr::reload
                     plug->parent ? plug->parent->name.c_str() : "");
                 magazine = plug;
             }
+            // [Reload] bBoltByShapeName: nothing to see under WeaponBolt, and a node of the gun's whose shapes are all named as a bolt's: that
+            // node is the bolt worked and locked back. Weaponsmith Extended 2's All American hangs its 'TGunBolt:0' and 'M4Bolt' on
+            // WeaponExtra2 and leaves WeaponBolt empty (kam3), the Survivalist's Rifle too (bze1); with this both show their side handles
+            // locked back after the last shot (bze1, bze2). Before, the lock moved nothing to see (the weapon test of 8 December, 18:45: "if you
+            // work it, it acts properly, it's just visual").
+            if (s.reloadBoltByShapeName && bolt && !HoldsShapes(bolt))
+                if (auto* const named = BoltByShapeName(a_held, magazine)) {
+                    if (s.reloadLog) REX::INFO("reload: '{}': nothing to see under WeaponBolt, and '{}' holds only a bolt's shapes: '{}' is the bolt ([Reload] bBoltByShapeName)",
+                        a_held->name.c_str(), named->name.c_str(), named->name.c_str());
+                    bolt = named;
+                }
             // [Reload] sCellWeapons: a gun listed with its cell's shape under WeaponMagazine has that shape moved as its magazine. The rest of
             // WeaponMagazine stays: the Gatling Laser's arms and claws. A gun with no WeaponBolt (the Plasma) has no slide to work, nor needs one.
             CellEntry cellEntry;
