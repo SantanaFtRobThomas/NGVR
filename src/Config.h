@@ -632,7 +632,7 @@ namespace ngvr
         bool        reloadLog = false;
         bool        reloadLogTree = false;        // each gun's model tree into the log as it's measured
         bool        scopeLog = false;             // [Scope] bLog: a scoped gun's scope logged once as it's drawn
-        std::string scopeNode = "P-Scope,P-MarksmanScope";  // [Scope] sScopeNode: where the scope hangs on the gun, the first of these names the model has
+        std::string scopeNode = "P-Scope,P-MarksmanScope,P-Scope2";  // [Scope] sScopeNode: where the scope hangs on the gun, the first of these names the model has
         float       scopeLensWindowAspect = 1.3f; // [Scope] fLensWindowAspect: a lens shape this much wider than tall (or taller) is a window
         float       scopeReflexReticleUnits = 40.0f;   // [Scope] fReflexReticleUnits: its own reticle further in front than this: a reflex sight, no picture
         std::string scopeLensShapes = "Glass,Lens"; // [Scope] sLensShapes: parts of a lens shape's name

@@ -136,6 +136,16 @@ namespace ngvr::scope
             return effect ? static_cast<RE::BSEffectShaderMaterial*>(effect->material) : nullptr;
         }
 
+        // [Scope] sReticleShapes: a texture the game didn't find is bound as its stand-in, the 1x1 'DefaultTexture_DiffuseMap', which
+        // drawn in the picture was a square: black for the Crossbow's and the DKS-501's Combat Scopes, whose CSCrossbowReticle.dds and
+        // CSHuntingRifleReticle.dds aren't installed (the user's weapon test of 8 December, F10 12:23:07 and 12:24:50; runs sdz3 and sdz4).
+        // Such a shape still counts as one of the two kept, so no other shape takes its place; with none drawn, the crosshair is.
+        bool StandIn(const RE::NiTexture* a_texture)
+        {
+            const char* const name = a_texture ? a_texture->name.c_str() : nullptr;
+            return name && std::string_view(name).starts_with("DefaultTexture");
+        }
+
         // [Scope] sReticleShapes: the shapes under a_root named with a part of a_list and drawn by an effect shader, each with its box on
         // a_frame's axes, in the model's order.
         void GatherReticles(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, std::string_view a_list, std::vector<std::pair<RE::BSTriShape*, shape::Box>>& a_out,
@@ -396,7 +406,8 @@ namespace ngvr::scope
                 const bool kept = g_found.reticles.size() < 2;
                 REX::INFO("scope: the scope's own reticle '{}', '{}', {:.2f} by {:.2f}, {:.2f} in front of the eyepiece; colour ({:.2f} {:.2f} {:.2f} {:.2f}) times {:.2f}; "
                           "the texture {}{} ([Scope] sReticleShapes)", shape->name.c_str(), path, 2 * at.halfX, 2 * at.halfY, at.ahead, material->baseColor.r, material->baseColor.g,
-                    material->baseColor.b, material->baseColor.a, material->baseColorScale, texture && texture->rendererTexture ? "loaded" : "NOT loaded yet",
+                    material->baseColor.b, material->baseColor.a, material->baseColorScale, StandIn(texture) ? "the game's stand-in for a file it didn't find, not drawn" :
+                    texture && texture->rendererTexture ? "loaded" : "NOT loaded yet",
                     kept ? "" : "; a third: left out");
                 if (kept) g_found.reticles.push_back({ RE::NiPointer<RE::BSTriShape>(shape), at });
                 aheads.push_back(at.ahead);
@@ -458,7 +469,7 @@ namespace ngvr::scope
             auto* const texture = material ? material->baseTexture.get() : nullptr;
             auto* const renderer = texture ? texture->rendererTexture : nullptr;
             auto* const view = renderer ? reinterpret_cast<ID3D11ShaderResourceView*>(renderer->srView) : nullptr;
-            if (!view || g_view.reticleCount >= 2) continue;
+            if (!view || StandIn(texture) || g_view.reticleCount >= 2) continue;
             auto& o = g_view.reticles[g_view.reticleCount++];
             o.texture = view;
             o.halfX = r.at.halfX * scale;
