@@ -1392,7 +1392,7 @@ namespace ngvr
         // layer is then put back with it over what was set aside, as it would have been. Scaleform blends colour by its alpha and alpha by
         // one onto the layer, so a picture drawn onto nothing carries its alpha in its colour, and one laid over another by
         // DrawPremultipliedOver is the two drawn in turn (bMenuTurns, mtv0 and mtv2: within 1 of 255).
-        struct OwnImage { ID3D11Texture2D* tex = nullptr; std::uint64_t at = 0; int said = 0; std::uint64_t draws = 0; int held = 0; };
+        struct OwnImage { ID3D11Texture2D* tex = nullptr; std::uint64_t at = 0; int said = 0; std::uint64_t draws = 0; int held = 0; int heldSaid = 0; };
         constexpr int kOwnImages = 8;
         OwnImage g_ownImages[kOwnImages];
         ID3D11Texture2D* g_ownBelow = nullptr;   // the menus' layer as the menus before the named one left it
@@ -1638,16 +1638,16 @@ namespace ngvr
             D3D11_VIEWPORT vp{};
             g_context->RSGetViewports(&viewports, &vp);   // the movie's, as it drew
             // [UI] iOwnImageHoldFrames: a draw cut short, under half the draws of the last picture kept (this frame or the one before), keeps
-            // that picture. As a hint's text changes the sleep menu draws 1 of its 7 here and the rest after, over the menus before it (bed20:
-            // 1 draw in each frame of a hover change, 7 or 8 in the others), so its own picture was its lines alone and the small panel's
-            // text blinked out (bed16 to bed18, six of six hover changes; the window had it all). A script's box is drawn here twice a frame,
-            // 0 draws then 4 (mbx5): the first is held, the second kept. Never more than that many in a row: a menu that's really drawn with
-            // less shows so.
+            // that picture. As a hint's text changes the sleep menu draws 1 of its 7 here (bed20: 1 draw in each frame of a hover change, 7
+            // or 8 in the others), so its own picture was its lines alone and the small panel's text blinked out (bed16 to bed18, six of six
+            // hover changes); the window had it all, so the rest is drawn elsewhere in that frame (inferred). A script's box is drawn here
+            // twice a frame, 0 draws then 4 (mbx5): the first is held, the second kept, each frame. Never more than that many in a row: a
+            // menu that's really drawn with less shows so.
             const bool hold = s.ownImageHoldFrames > 0 && o.draws > 2 && drawn * 2 < o.draws && o.at + 1 >= g_frames && o.held < s.ownImageHoldFrames;
             if (hold) {
                 ++o.held;
-                if (static int s_held = 0; s_held < 20) {
-                    ++s_held;
+                if (drawn > 0 && o.heldSaid < 20) {   // each menu's own 20; not a twice-drawn box's empty pass, every frame
+                    ++o.heldSaid;
                     REX::INFO("stereo: [UI] iOwnImageHoldFrames: {} drawn with {} draws where its picture had {}: that picture kept, frame {} ({} in a row)",
                         s.ownImageMenus[which], drawn, o.draws, g_frames, o.held);
                 }
