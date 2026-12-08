@@ -611,6 +611,7 @@ namespace ngvr
         float       reloadSeatCm = 2;             // with bCollide: up the well, it seats this near home, in place of fInsertCm
         float       reloadMagazineLength = 0;     // units, its top to its bottom; 0: from its bound
         bool        reloadMeasureShapes = true;   // with bCollide: the gun's parts and the magazine as boxes from their meshes, not the capsules
+        float       reloadMagazineShapeReach = 50.0f;   // [Reload] fMagazineShapeReachUnits: a shape under the magazine wholly further from its node is left out
         float       reloadCollideGap = 0.1f;      // with bMeasureShapes, units kept between the magazine and the gun's parts
         float       reloadLetGoCm = 20;           // a hand this far from where the gun holds the magazine back takes it at once
         float       reloadSlideReachCm = 20;      // how near the slide the palm takes it

@@ -95,6 +95,23 @@ int main()
         CHECK(!half[2] && !half[3]);
     }
 
+    {   // Box::Nearest and Merge ([Reload] fMagazineShapeReachUnits): the M249's spent belt link 57 units out and 28 down (m249w) is
+        // about 63 from the origin at its nearest; a box round the origin is 0; merged boxes keep both and count every point.
+        Box link;
+        link.Add({ -0.4f, -58.7f, -28.9f });
+        link.Add({ 1.4f, -56.8f, -28.1f });
+        CHECK(Near(link.Nearest(), std::sqrt(56.8f * 56.8f + 28.1f * 28.1f), 1e-3f));
+        Box drum;
+        for (const auto& p : { ngvr::math::Vec3{ -7, -2, -1 }, ngvr::math::Vec3{ 1, 3, 7 }, ngvr::math::Vec3{ 0, 0, 0 } }) drum.Add(p);
+        CHECK(drum.Nearest() == 0.0f);
+        Box all;
+        all.Merge(Box{});
+        CHECK(all.Empty());
+        all.Merge(drum);
+        all.Merge(link);
+        CHECK(all.points == 5 && all.lo.y == -58.7f && all.hi.z == 7.0f && all.lo.x == -7.0f);
+    }
+
     std::printf("Shape tests passed\n");
     return 0;
 }

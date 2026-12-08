@@ -93,6 +93,22 @@ namespace ngvr::shape
         }
         [[nodiscard]] math::Vec3 Centre() const { return math::Scale(math::Add(lo, hi), 0.5f); }
         [[nodiscard]] math::Vec3 Half() const { return math::Scale(math::Sub(hi, lo), 0.5f); }
+        // a_other's points, as if each were added.
+        void Merge(const Box& a_other)
+        {
+            if (a_other.Empty()) return;
+            const std::uint32_t total = points + a_other.points;
+            Add(a_other.lo);
+            Add(a_other.hi);
+            points = total;
+        }
+        // How far its nearest point is from the origin (0 inside it).
+        [[nodiscard]] float Nearest() const
+        {
+            const auto gap = [](float a_lo, float a_hi) { return std::fmax(std::fmax(a_lo, -a_hi), 0.0f); };
+            const float x = gap(lo.x, hi.x), y = gap(lo.y, hi.y), z = gap(lo.z, hi.z);
+            return std::sqrt(x * x + y * y + z * z);
+        }
     };
 
     // Each of a_count vertices in a_size bytes at a_data, to a_each. None if the layout has no positions or the buffer is short; points that

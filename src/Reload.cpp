@@ -450,8 +450,22 @@ namespace ngvr::reload
             auto* vb = rd ? rd->vertexBuffer : nullptr;
             if (!vb || !vb->data || vb->invalidCpuData) return;
             const Xform to = ChainTo(shape, a_magazine);
+            shape::Box own;
             shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, shape->numVertices, shape::LayoutOf(shape->vertexDesc.desc),
-                [&](const m::Vec3& a_p) { a_out.Add(hands::Apply(to, a_p)); });
+                [&](const m::Vec3& a_p) { own.Add(hands::Apply(to, a_p)); });
+            // [Reload] fMagazineShapeReachUnits: a shape wholly far from the magazine's node isn't the magazine (Combined Arms' M249's spent
+            // belt links, 60 and 240 units away, m249w).
+            const auto& s = GetSettings();
+            if (s.reloadMagazineShapeReach > 0 && !own.Empty() && own.Nearest() > s.reloadMagazineShapeReach) {
+                static int s_said = 0;
+                if (s.reloadLog && s_said < 12) {
+                    ++s_said;
+                    REX::INFO("reload: the magazine's shape '{}' isn't measured: ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}), {:.1f} units from its node at the nearest ([Reload] fMagazineShapeReachUnits)",
+                        shape->name.c_str(), own.lo.x, own.lo.y, own.lo.z, own.hi.x, own.hi.y, own.hi.z, own.Nearest());
+                }
+                return;
+            }
+            a_out.Merge(own);
         }
 
         // Every point of the shapes under a_root, in a_part's axes, to a_out (Farthest: bHammerThumbStroke's spur).
