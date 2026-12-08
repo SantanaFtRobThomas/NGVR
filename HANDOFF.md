@@ -10589,35 +10589,41 @@ What was measured:
   frames. So the blink is the small panel's own picture (`sOwnImageMenus`; the user's INI lists SleepWaitMenu), not the box.
 - Not a second draw of the menu in one frame: bed19 logged none.
 - The draw calls in each of the menu's own-picture draws (bed20): 1 in the frame of each hover change, 7 or 8 in every other frame.
-  In that frame the game draws the menu's lines in its own turn and the rest later, over the menus before it, so OwnMenuRender's copy
-  had the lines alone.
+  So OwnMenuRender's copy had the lines alone. Where the rest is drawn that frame wasn't found; the window has it (inferred: later in
+  the frame).
 
 What changed:
 - `[UI] iOwnImageHoldFrames` (2). A draw with under half the draw calls of the last picture kept leaves that picture in place, for at
-  most that many frames in a row. bed21 (the 13:09 build) and bed22 (13:21): no blank frame in 85 and 98 stills, against 6 in 77
+  most that many frames in a row. bed21 (the 13:09 build) and bed22 (13:15): no blank frame in 85 and 98 stills, against 6 in 77
   before. Each hover change held one frame.
 - The count needs NGVR's hooks on the draw calls. They were in only with `bSinglePass`, `[Book] bNoteText` (1 in the user's INI),
   `bInspectNoGameCopy` or the traces, so the repo INI's run (mbx4) counted 0. They now go in whenever the key is above 0 and
   `sOwnImageMenus` isn't empty. mbx5 (repo INI, a script's box): MessageBoxMenu is drawn twice a frame, first with 0 draw calls and
-  then 4. The first is held and the second kept, and the box is whole in all 94 stills.
+  then 4. The first is held and the second kept, and the box is whole in all 94 stills. Those stills were 0.1 s apart and the box
+  had no hover change, so they show its steady state only. The empty pass takes one of the hold's frames each frame, so on such a
+  menu a draw cut short is held one frame, not two. The hold's log line is capped per menu and skips that empty pass (it filled a
+  shared cap of 20 in mbx5's first 20 frames).
 - Prompts: FixMenu fixes the glyph before it draws the box, so each hover draws the box once (bed15: show and hide only).
 
-Not measured: the frame cost of the draw-call hooks on the repo defaults. Each draw call goes through a counter and a few flag checks
-(inferred, a few microseconds a frame). The user's INI already had them.
+Not measured: the frame cost of the draw-call hooks on the repo defaults, new there with this. Each draw call goes through a counter
+and a few flag checks (inferred, a few microseconds a frame). It wants a timing run on an idle machine, `iOwnImageHoldFrames` 0
+against 2. The user's INI already had the hooks.
 
 ### 8 December: the blood in the air, not reproduced
 
 The user: "world blood spurt in 1220 f10". Their F10 of 12:20:53 (`shots/f10/shot-20261208-122053-window.png`) shows a pink wisp by
 the test cell's far-left raider, 12 s after the Chinese Grenade Launcher's first blast, and a red spurt by the figure at the second
-blast, 2 s old. All runs used the user's INI and NGVR.dll of 13:21, with both eyes saved every 2.5 or 5 s for about 2 minutes.
+blast, 2 s old. All runs used the user's INI and NGVR.dll of 13:21 (bld7: 13:54), with both eyes saved every 2.5 or 5 s for about
+2 minutes. A raider's health read after the fact proves nothing here: the range's own script stands a new raider where one died.
 
 | Run | What | Result | Measured or inferred |
 |---|---|---|---|
-| bld1 (batch-2166) | the F10's place and head, `placeatme` of the launcher's explosion (fragGrenadeExplosion 0E574F, its 40mmFragProjectile's) at two raiders | no explosion: no smoke, both at 30 health | measured |
-| bld2 (2167) | the launcher fired from the F10's place, hand and head poses (FE007071, 40mm frag FE007F9E) | three shots, one blast seen at the wall gap by a figure, no blood, nobody hurt | measured |
+| bld1 (batch-2166) | the F10's place and head, `placeatme` of the launcher's explosion (fragGrenadeExplosion 0E574F, its 40mmFragProjectile's) at two raiders | no explosion: no smoke in any still | measured |
+| bld2 (2167) | the launcher fired from the F10's place, hand and head poses (FE007071, 40mm frag FE007F9E) | three shots, one blast seen at the wall gap by a figure, no blood seen; no raider hit (the shots' line passed them) | measured |
 | bld3, bld4 (2168, 2169) | a 10mm at raider FE009963 from 3 m | RA0,0 points this pistol 40 degrees down (the ground); RA0,40 is level but passed the raider's head into the wall | measured |
 | bld5 (2170) | the same, at its chest (x -140, RA0,31) | blown apart at 42 s: a grey-pink puff in the 42.5 s still, gone by 45 s; the gore on the ground stays; the game's range script stands a new raider there | measured |
 | bld6 (2171) | bld5, then the head turned 120 degrees away from 42 s to 75 s | no puff on return; gore on the ground only | measured |
+| bld7 (2172) | the launcher into raider FE009963 from 3.6 m (x -140 y 150, RA0,28), at 40 s and 60 s | both blasts hit: smoke and a red burst at the body 2.5 s after, as the F10's spurt; smoke gone by 5 s, nothing left in the air to 160 s | measured |
 
 The game's cull for the eyes is wider than they are (`fCullMargin` 1.15), so an effect in view but not updated because the game
 doesn't see it is unlikely (inferred). The list now asks the user for two F10s 30 s apart while looking at one.
