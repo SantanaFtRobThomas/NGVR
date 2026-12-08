@@ -57,6 +57,12 @@ namespace ngvr_weaponmods
         { "Reload", "sPumpWeapons", "combinedarmsnv.esp|01c5e9", "SPAS-12 (cheat chest)" },
         { "Reload", "sPumpWeapons", "chinalakeandholorifle.esp|000f99", "China Lake" },
         { "Reload", "sPumpWeapons", "chinalakeandholorifle.esp|003d39", "Holorifle" },
+        // [Reload] sBoltFedWeapons: WE2's Mauser 98 with no magazine is loaded a round at a time through its open bolt, as the Pipe
+        // Bolt-Action is. Its receivers all have WeaponBolt, WeaponMagazine (the gate) and WeaponMagazineChild1 (the round); on no list
+        // it was loaded all at once with its ammo's model (bHandReloadAll), which has no chamber, so the game's own fire animation worked
+        // its bolt: "bolt works itsself" (the user's weapon test of 8 December, 15:41:47). With a clip it's a magazine gun, its bolt
+        // worked by hand already.
+        { "Reload", "sBoltFedWeapons", "weaponsmith extended 2.esp|08a712", "Mauser 98" },
         // [Scope] sEyepieces: two WE2 rail-mount scopes (the PTRS-41's and the Simonov Anti-Tank's) whose model carries the gun's backup
         // iron sights too, sight_B behind the scope and sight_F 55 units forward. The back of the model was the rear sight's, and its
         // ring (0.4 in radius, 2.6 under the tube) took the picture: "scope doesn't line up with scope image" (the user's weapon tests of
@@ -74,6 +80,19 @@ namespace ngvr_weaponmods
         // in the left eye). The sight's inner body (desert_tan_weapon_thermal_sight_001) is round about (0.20 8.31), its back 2.72 along;
         // P-Scope is at the gun's origin.
         { "Scope", "sEyepieces", "combinedarmsnv.esp|002976:0.20/2.72/8.31/1.2", "Scope - LRTS Experimental Scope [4x] (AS VAL)" },
+        // WE2's M82a3 AMR has its scope in its receiver's own model (M82a2.nif, a 'WeaponBolt' shape on CombatShotgunReceiver), and its
+        // three scope mods no model, so the game makes no P-Scope (m8t1) and NGVR found no scope: "no scope picture" (the user's weapon
+        // test of 8 December, F10 15:31:37). With no scope node the eyepiece is on the gun's own node: the glass inside the tube has its
+        // back at (0.40 1.50 8.39) there, 1.25 across its half.
+        { "Scope", "sEyepieces", "weaponsmith extended 2.esp|087d99:0.40/1.50/8.39/1.2", "M82a3 AMR Long Scope" },
+        { "Scope", "sEyepieces", "weaponsmith extended 2.esp|087d9a:0.40/1.50/8.39/1.2", "M82a3 AMR Long Night Vision Scope" },
+        { "Scope", "sEyepieces", "weaponsmith extended 2.esp|087d9b:0.40/1.50/8.39/1.2", "M82a3 AMR Long Recon Scope" },
+        // [Scope] sHideNodes: the MK14's EOTech XPS3 w/ Magnifier has its magnifier twice under 'Magnifier', 'deployed' behind the sight
+        // and 'undeployed' folded to its right. The game draws the folded one, and of the other only its lens and the lens's reflection:
+        // a dark disc over the back of the sight's window, "no sight, and the texture of black glass is not lined up" (the user's weapon
+        // test of 8 December, F10 15:34:56; mky1). The flat game draws it the same (mkf1). With 'deployed' hidden the sight is the XPS3,
+        // its own dot 41 units out, at 1.35x (no picture).
+        { "Scope", "sHideNodes", "weaponsmith extended 2.esp|087e5a:deployed", "MK14 EOTech XPS3 w/ Magnifier" },
         // [Reload] sMagazineWays: the AS Vektor's magazines lean 18.5 degrees in WeaponMagazine's axes, their bottoms back, as its grip
         // does (the grip's front 20, the magazine's centre line 19.4 on the Standard Magazine, 17.5 to 19.3 on the others, from the meshes
         // in shots/work/magpose's cache), and the grip holds the whole magazine: up WeaponMagazine's -z it went "through the well wall"
@@ -110,6 +129,15 @@ namespace ngvr_weaponmods
         { "Reload", "sMagazineWays", "combinedarmsexpack.esp|001f8a:0/0/1", "FN P90" },
         { "Reload", "sMagazineWays", "combinedarmsexpack.esp|001f8b:0/0/1", "FN P90" },
         { "Reload", "sMagazineWays", "combinedarmsexpack.esp|007557:0/0/1", "FN P90" },
+        // Combined Arms' M249: its box magazines and its Beta C drum go in at its left, their necks 36 degrees below level (the 30 and 60
+        // round STANAG shapes' axes near the well, -0.81 0 -0.58 in WeaponMagazine's axes, which are the gun's); its belt boxes clip on
+        // from below. By magazine mod, the mod's entry before the gun's: "should go in at 45 degrees, not straight from below" (the user's
+        // weapon test of 8 December, 15:28:55, the drum).
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|01888e:-0.813/0/-0.582", "M249 Drum Magazine [100rnd]" },
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|018830:-0.813/0/-0.582", "M249 5.56x45mm Magazine [30rnd]" },
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|018832:-0.813/0/-0.582", "M249 5.56x45mm Magazine [60rnd]" },
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|01d574:-0.813/0/-0.582", "M249 5.56x45mm Magazine [200rnd]" },
+        { "Reload", "sMagazineWays", "combinedarmsnv.esp|01f3f7:-0.813/0/-0.582", "M249 .300 Blackout Magazine [30rnd]" },
         // The same test: the Glock P80's magazine "doesn't load parallel to the well". Its two quick-eject magazines' top 11.5 units, the
         // part in the well, lean 6.4 and 6.9 degrees in WeaponMagazine's axes, their bottoms back (topway.py; the whole mesh 6.1), under
         // the 1.5 units off at their ends the pass of 7 December took as a lean: it went straight up the well's line. Their mean.
