@@ -10575,6 +10575,36 @@ move P-Mag (the Pipe guns, the Defense, the Flamer and Heavy Incinerator), which
 hangs its magazine under `WeaponMagazine`, so no code change. The user's INI has no `sMagazineWays` line, so the default and the
 patch's entries reach the vanilla guns.
 
+### 8 December: the sleep menu's text blinking out as the laser goes on and off A OK
+
+The user, on list 7 December's item 2: "Look at the play log just before the quit, that's the flickering (bLog is on now)", and "I
+deliberately moved the laser on and off the button to get the flicker to happen". 342cea9.
+
+What was measured:
+- The play log (`logs/play/NGVR-20261208-120346.log`, 12:41): at each hover change the box round A OK was drawn 50 wide, then 54
+  wide the next frame, because NGVR's glyph widened the hint after the box was drawn.
+- The harness (batches 2158 to 2160, runs bed14 to bed18): the sleep menu, the laser moved on and off A OK, and the left eye's picture
+  saved every frame. On the small panel the menu's text (its date line, counted by `blank.py`) was gone for one frame at every hover
+  change: six of six in bed17, and two frames each with `bFixAfterAdvance=0` (bed18). The window picture had all its text in those
+  frames. So the blink is the small panel's own picture (`sOwnImageMenus`; the user's INI lists SleepWaitMenu), not the box.
+- Not a second draw of the menu in one frame: bed19 logged none.
+- The draw calls in each of the menu's own-picture draws (bed20): 1 in the frame of each hover change, 7 or 8 in every other frame.
+  In that frame the game draws the menu's lines in its own turn and the rest later, over the menus before it, so OwnMenuRender's copy
+  had the lines alone.
+
+What changed:
+- `[UI] iOwnImageHoldFrames` (2). A draw with under half the draw calls of the last picture kept leaves that picture in place, for at
+  most that many frames in a row. bed21 (the 13:09 build) and bed22 (13:21): no blank frame in 85 and 98 stills, against 6 in 77
+  before. Each hover change held one frame.
+- The count needs NGVR's hooks on the draw calls. They were in only with `bSinglePass`, `[Book] bNoteText` (1 in the user's INI),
+  `bInspectNoGameCopy` or the traces, so the repo INI's run (mbx4) counted 0. They now go in whenever the key is above 0 and
+  `sOwnImageMenus` isn't empty. mbx5 (repo INI, a script's box): MessageBoxMenu is drawn twice a frame, first with 0 draw calls and
+  then 4. The first is held and the second kept, and the box is whole in all 94 stills.
+- Prompts: FixMenu fixes the glyph before it draws the box, so each hover draws the box once (bed15: show and hide only).
+
+Not measured: the frame cost of the draw-call hooks on the repo defaults. Each draw call goes through a counter and a few flag checks
+(inferred, a few microseconds a frame). The user's INI already had them.
+
 
 
 
