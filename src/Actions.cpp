@@ -60,6 +60,7 @@ namespace ngvr::actions
         // From the XInput side: each slot held or not. To it: whether a slot goes as an action now, and the pad button for one that names
         // an action, when it doesn't.
         std::array<std::atomic<bool>, kSlots>          g_down{};
+        std::array<std::atomic<bool>, kSlots>          g_pressed{};   // the control itself held, taken or not (Pressed)
         std::array<std::atomic<bool>, kSlots>          g_takes{};
         std::atomic<bool>                              g_inPlay{ false };   // the game's gameplay context on top, as of the last Build
         std::atomic<int>                               g_top{ -1 };         // the game's input context on top, as of the last Build
@@ -386,6 +387,108 @@ namespace ngvr::actions
             return *reinterpret_cast<const RE::BSFixedString*>(prompt + 0x10);
         }
 
+        // [Input] bPromptByEvent. The prompt's handler is PromptMenu's BSInputEventUser (+0x10), which the UI, a receiver of the input
+        // queue of its own (RE/U/UI.h: BSInputEventReceiver at 0), offers the queue's events to. NGVR's events go to PlayerControls and
+        // MenuControls only, hence lvb1. So the event goes straight to that handler: ShouldHandleEvent (slot 1, 0x140af30a0: the menu
+        // enabled, a prompt up, the event's user event the prompt's) then OnButtonEvent (slot 8, 0x140af3100: a hold prompt runs once
+        // heldDownSecs reaches fPrompt_HoldDownSecs, a tap prompt at the release, value 0; either leaves the event handled 2). Both
+        // checked on the live menu's vtable before the first call: another build or a mod's PromptMenu falls back to the pad's button.
+        int g_promptKeep = -1;   // the sPromptControl press the prompt got, kept from its own action till it's let go (main thread)
+        alignas(RE::ButtonEvent) std::byte g_rawPrompt[sizeof(RE::ButtonEvent)];
+
+        RE::BSInputEventUser* PromptHandler(const menus::MenuRef& a_menu)
+        {
+            if (!a_menu) return nullptr;
+            auto* const user = static_cast<RE::BSInputEventUser*>(a_menu.get());
+            static int s_ok = -1;
+            if (s_ok < 0) {
+                const auto& module = REX::FModule::GetExecutingModule();
+                const auto base = module.GetBaseAddress();
+                const auto* const vtable = *reinterpret_cast<const std::uintptr_t* const*>(user);
+                s_ok = module.GetFileVersion() == REL::Version{ 1, 11, 240, 0 } && vtable[1] == base + 0xaf30a0 && vtable[8] == base + 0xaf3100;
+                if (s_ok)
+                    REX::INFO("actions: the game's prompt gets its answer as an event of its own, straight to PromptMenu's input handler ([Input] bPromptByEvent)");
+                else
+                    REX::WARN("actions: PromptMenu's input handler isn't the one known ({:#x} {:#x}): the prompt's answer goes as the pad's button ([Input] bPromptByEvent)",
+                        vtable[1] - base, vtable[8] - base);
+            }
+            return s_ok ? user : nullptr;
+        }
+
+        bool PromptTakesEvents()
+        {
+            static const RE::BSFixedString& kPromptMenu = Forever<RE::BSFixedString>("PromptMenu");
+            return PromptHandler(menus::Get(RE::UI::GetSingleton(), kPromptMenu)) != nullptr;
+        }
+
+        // One event to the prompt's handler; whether the prompt ran on it.
+        bool SendPrompt(const RE::BSFixedString& a_event, int a_slot, float a_value, float a_held)
+        {
+            static const RE::BSFixedString& kPromptMenu = Forever<RE::BSFixedString>("PromptMenu");
+            const auto menu = menus::Get(RE::UI::GetSingleton(), kPromptMenu);
+            auto* const user = PromptHandler(menu);
+            if (!user || !user->inputEventHandlingEnabled) return false;
+            static RE::ButtonEvent* const s_e = [] {
+                auto* e = new (g_rawPrompt) RE::ButtonEvent();
+                *reinterpret_cast<std::uintptr_t*>(e) = RE::VTABLE::ButtonEvent[0].address();
+                return e;
+            }();
+            auto* const e = s_e;
+            e->device = RE::INPUT_DEVICE::kGamepad;
+            e->deviceID = 0;
+            e->eventType = RE::INPUT_EVENT_TYPE::kButton;
+            e->next = nullptr;
+            e->timeCode = static_cast<std::uint32_t>(-1);
+            e->strUserEvent = a_event;
+            e->idCode = static_cast<std::int32_t>(g_slots[a_slot].code);
+            e->disabled = false;
+            e->value = a_value;
+            e->heldDownSecs = a_held;
+            e->handled = RE::InputEvent::HANDLED_RESULT::kUnhandled;
+            if (!user->ShouldHandleEvent(e)) return false;
+            user->OnButtonEvent(e);
+            return e->handled == RE::InputEvent::HANDLED_RESULT::kStop;
+        }
+
+        // The control answering the prompt (a_slot, -1 for none) fed to it: each frame of a press begun while it waits, held, then its
+        // release. A press already down as it came up isn't its (the prompt's control may have been doing its own job). a_keep: the
+        // control's own action is off while the prompt waits (sPromptControl's), so the press stays off it after the prompt is gone,
+        // till it's let go: the Pip-Boy opening over a held LT doesn't then get LT's VATS.
+        // Whether a press began before the prompt came up is the control's own press (Pressed), not Hold's: a control that went to
+        // the pad till then is taken only from the prompt's first frame, so Hold's turns on a frame after it, held all along (lpe3);
+        // and a gate on its job till then (VATS's fVatsNearHeadMetres) had it no press at all (lpe5).
+        void FeedPrompt(const RE::BSFixedString& a_prompt, int a_slot, bool a_keep, double a_now)
+        {
+            static int s_slot = -1;
+            static bool s_down = false, s_pressed = false, s_armed = false, s_ran = false;
+            static double s_since = 0;
+            const auto pressedNow = [](int i) { return g_pressed[i].load() || g_down[i].load(); };   // the flicks have only Hold's
+            if (g_promptKeep >= 0 && !pressedNow(g_promptKeep)) g_promptKeep = -1;
+            const bool held = a_slot >= 0 && g_down[a_slot].load();
+            const bool pressed = a_slot >= 0 && pressedNow(a_slot);
+            if (a_slot != s_slot) {
+                s_slot = a_slot;
+                s_down = held;
+                s_pressed = pressed;
+                s_armed = !pressed;
+                s_ran = false;
+                if (a_slot >= 0 && pressed)
+                    REX::INFO("actions: control {} was already held as the game's prompt '{}' came up: not its answer till it's let go ([Input] bPromptByEvent)", a_slot, a_prompt.c_str());
+            }
+            if (a_slot < 0) return;
+            if (pressed && !s_pressed) { s_armed = true; s_ran = false; }   // a press begun while the prompt waits
+            s_pressed = pressed;
+            const bool wasDown = std::exchange(s_down, held);
+            if (held && !wasDown) s_since = a_now;
+            if (!s_armed || (!held && !wasDown)) return;
+            if (held && a_keep) g_promptKeep = a_slot;
+            const float secs = held && !wasDown ? 0.0f : static_cast<float>(a_now - s_since);
+            const bool ran = SendPrompt(a_prompt, a_slot, held ? 1.0f : 0.0f, secs);
+            if (ran && !s_ran) REX::INFO("actions: control {} held {:.2f} s{}: the game's prompt '{}' ran ([Input] bPromptByEvent)", a_slot, secs, held ? "" : " and let go", a_prompt.c_str());
+            if (!held && !ran && !s_ran) REX::INFO("actions: control {} let go after {:.2f} s: short of the game's prompt '{}', nothing done ([Input] bPromptByEvent)", a_slot, secs, a_prompt.c_str());
+            s_ran = s_ran || ran;
+        }
+
         // [Input] bPromptLamp: with sPromptControl taking the game's prompt off its own control (the level-up's "Hold (B) to open Perk
         // chart" off B), that control's hold still lights the lamp. While the prompt waits for the Pip-Boy button, the game's own hold of
         // it (fPipboyLightDelay:Controls) turns no light (lvM2; the user's 27 November 11:03 session: B held 1.5, 2.1 and 2.5 s, no
@@ -443,6 +546,10 @@ namespace ngvr::actions
             int promptSlot = prompt.empty() ? -1 : PromptSlot(s);
             const std::uint32_t promptBit = promptSlot >= 0 ? PadBitOfEvent(prompt) : 0;
             if (promptBit == 0) promptSlot = -1;
+            // [Input] bPromptByEvent: the answering control sends the prompt an event of its own (FeedPrompt), not the pad's button. The
+            // pad's bit stays in g_promptPad for the prompt's text, the glyph the game draws for it naming that control.
+            const bool byEvent = !prompt.empty() && s.promptByEvent && PromptTakesEvents();
+            int feedSlot = -1;
             static const RE::BSFixedString& kPrimaryAttack = Forever<RE::BSFixedString>("PrimaryAttack");
             const double now = Now();
             PromptLamp(s, promptSlot, prompt, now);
@@ -464,13 +571,22 @@ namespace ngvr::actions
                     slot.toPrompt = toPrompt;
                     if (promptSlot >= 0 || !toPrompt && !s.promptControl.empty())
                         REX::INFO("actions: control {} ('{}') {} ([Input] sPromptControl)", i, slot.userEvent.c_str(),
-                            toPrompt ? std::format("presses the pad's {:#x}, the prompt's '{}', while the game's prompt waits", promptBit, prompt.c_str()) : std::string("back as it was, the prompt gone"));
+                            !toPrompt ? std::string("back as it was, the prompt gone")
+                            : byEvent ? std::format("answers the game's prompt '{}' while it waits, as an event to the prompt itself ([Input] bPromptByEvent)", prompt.c_str())
+                                      : std::format("presses the pad's {:#x}, the prompt's '{}', while the game's prompt waits", promptBit, prompt.c_str()));
                     else
                         REX::INFO("actions: '{}' {} ([Input] bPromptOnPad)", slot.userEvent.c_str(),
-                            toPrompt ? "goes as the pad's button while the game's prompt waits for it" : "back to an action, the prompt gone");
+                            !toPrompt ? "back to an action, the prompt gone"
+                            : byEvent ? "goes as its action and to the game's prompt itself while the prompt waits ([Input] bPromptByEvent)"
+                                      : "goes as the pad's button while the game's prompt waits for it");
                 }
-                const bool slotSends = (sending && !toPrompt) || (vatsFire && slot.userEvent == kPrimaryAttack);
-                g_takes[i] = slotSends && has;
+                // With bPromptByEvent: sPromptControl's control is taken (no pad button) with its own action off; the control set to the
+                // prompt's action stays that action as well. A press the prompt got stays off its own action till it's let go.
+                if (byEvent && toPrompt) feedSlot = i;
+                const bool kept = i == g_promptKeep;
+                const bool ownOff = (toPrompt && (!byEvent || promptSlot >= 0)) || kept;
+                const bool slotSends = (sending && !ownOff) || (vatsFire && slot.userEvent == kPrimaryAttack);
+                g_takes[i] = (slotSends && has) || (byEvent && toPrompt) || (kept && s.sendActions);
                 bool down = slotSends && has && g_down[i].load();
                 slot.down = down;
                 if (s.stepEachReceiver) continue;   // each receiver steps it at its own turn (WithOwn)
@@ -516,6 +632,7 @@ namespace ngvr::actions
                         step.value != 0.0f ? std::string{} : std::format("{:.2f} s", step.held));
                 }
             }
+            FeedPrompt(prompt, feedSlot, feedSlot >= 0 && feedSlot == promptSlot, now);
         }
 
         constexpr const char* kReceiver[3]{ "PlayerControls", "MenuControls", "JetpackEffect's receiver" };
@@ -818,6 +935,11 @@ namespace ngvr::actions
     void Hold(int a_slot, bool a_down)
     {
         if (a_slot >= 0 && a_slot < kSlots) g_down[a_slot] = a_down;
+    }
+
+    void Pressed(int a_slot, bool a_down)
+    {
+        if (a_slot >= 0 && a_slot < kSlots) g_pressed[a_slot] = a_down;
     }
 
     bool Takes(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_takes[a_slot].load(); }

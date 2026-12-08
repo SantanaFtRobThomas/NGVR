@@ -823,6 +823,9 @@ namespace ngvr
                 }
                 const bool take = !menu && !accepts && !padY && s.sendActions && actions::Takes(i);
                 actions::Hold(i, take && held && !blocked);
+                // The button itself, before any gate on its job (fVatsNearHeadMetres's "too far" is no press there, lpe5). After Hold:
+                // a press Hold has is one Pressed has.
+                actions::Pressed(i, s_wasDown[i] && !blocked);
                 if (held && !take) press(bit, menu);
                 if (held && use.why == route::Why::LooksNext) looksNextHeld = true;
                 if (held && use.why == route::Why::GripTriggers && c.bit == kGrip) { gripLT |= bit == 0x10000; gripRT |= bit == 0x20000; }
@@ -1281,7 +1284,7 @@ namespace ngvr
                 s_twoWas = two;
             }
             if (mouse) {   // the game's menus take the mouse only with no pad connected
-                for (int i = 0; i < actions::kSlots; ++i) actions::Hold(i, false);
+                for (int i = 0; i < actions::kSlots; ++i) { actions::Hold(i, false); actions::Pressed(i, false); }
                 return ERROR_DEVICE_NOT_CONNECTED_;
             }
             XINPUT_GAMEPAD pad = PadFromFrame(f);

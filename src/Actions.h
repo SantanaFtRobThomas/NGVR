@@ -12,6 +12,9 @@ namespace ngvr::actions
     // From the pad's side: the slot is held or not.
     void Hold(int a_slot, bool a_down);
 
+    // From the pad's side: the control itself is held, whether it goes as an action or not (Hold's is only while it does).
+    void Pressed(int a_slot, bool a_down);
+
     // The slot goes to the game as an action now: [Input] bSendActions, plain play, and its setting is a pad button the game's gameplay
     // map has an action on, or the name of an action the game has.
     bool Takes(int a_slot);

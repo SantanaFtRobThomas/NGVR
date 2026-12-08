@@ -1629,6 +1629,7 @@ namespace ngvr
         std::string promptControl;          // [Input] sPromptControl: with bPromptOnPad, the control that answers the game's prompt ("" = the one set to its action)
         bool        promptLamp = true;      // [Input] bPromptLamp: with sPromptControl, the Pip-Boy button's hold still lights the lamp while the prompt waits for it
         bool        promptOnPad = true;    // [Input] with a prompt up, its action goes as the pad's button, which the prompt hears
+        bool        promptByEvent = true;  // [Input] bPromptByEvent: the prompt's answer goes to the prompt as an event, not the pad's button
         float       vatsNearHead = 0;   // [Input] fVatsNearHeadMetres: a control mapped to VATS works only for a press begun with its hand this near the head; 0 anywhere
         bool        powerArmorExitOffHand = false;   // [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is Activate
         float       powerArmorOnHandTap = 0;   // [Input] fPowerArmorOnHandTapSeconds: in power armor the on hand's Activate is cut off after this, so only the off hand's hold exits

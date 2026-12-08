@@ -1983,6 +1983,7 @@ namespace ngvr
             s.flickThreshold = std::clamp(r.getFloat("Input", "fFlickThreshold", s.flickThreshold), 0.2f, 1.0f);
             s.sendActions = r.getBool("Input", "bSendActions", s.sendActions);
             s.promptOnPad = r.getBool("Input", "bPromptOnPad", s.promptOnPad);
+            s.promptByEvent = r.getBool("Input", "bPromptByEvent", s.promptByEvent);
             s.promptControl = config::lower(config::trim(r.getString("Input", "sPromptControl", s.promptControl.c_str())));
             s.promptLamp = r.getBool("Input", "bPromptLamp", s.promptLamp);
             s.vatsNearHead = std::clamp(r.getFloat("Input", "fVatsNearHeadMetres", s.vatsNearHead), 0.0f, 2.0f);
