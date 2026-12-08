@@ -311,6 +311,7 @@ namespace ngvr
         std::string pickHand = "right";          // what you activate is what this hand points at: right, left, or head for the game's own
         bool        viewRecoil = false;          // the game's kick to the view; off, the kick is the gun's alone
         bool        skipEquipAnimation = true;   // [Hands] bSkipEquipAnimation: each draw's equip animation skipped (g_weapForceEquipInstant)
+        float       equipAnimationSpeed = 4.0f;  // [Hands] fEquipAnimationSpeed: the player's animation this much faster through a draw (1 = as ever)
         bool        viewRecoilEquipped = false;  // with viewRecoil off: zeroed in the equipped gun's own copy, mods and all, not in every form at load
         bool        physicsEnabled = true;        // [Physics] anything of ours in the physics world
         bool        physicsHands = true;          // a capsule on each hand

@@ -50,21 +50,42 @@ namespace ngvr::armorspeed
         Clock::time_point g_animationSince{};
         bool g_animationCapped = false;
 
+        // [Hands] fEquipAnimationSpeed: a draw's own factor, with the seat's (they multiply), from DrawFaster(true) till DrawFaster(false)
+        // or kDrawMaxSeconds of real time, whichever is first.
+        std::atomic<float> g_drawSpeed{ 1.0f };
+        std::atomic<std::int64_t> g_drawSince{ 0 };
+        constexpr double kDrawMaxSeconds = 1.0;
+
+        void DrawBack(const char* a_why)
+        {
+            if (g_drawSpeed.exchange(1.0f) == 1.0f) return;
+            const double secs = std::chrono::duration<double>(Clock::now().time_since_epoch() - Clock::duration(g_drawSince.load())).count();
+            static int s_said = 0;
+            if (s_said < 40) {
+                ++s_said;
+                REX::INFO("hands: the draw's animation back to x1 after {:.2f} s: {} ([Hands] fEquipAnimationSpeed)", secs, a_why);
+            }
+        }
+
         void HookedUpdateAnimation(RE::TESObjectREFR* a_this, float a_delta)
         {
-            const float speed = g_animationSpeed.load(std::memory_order_relaxed);
-            if (speed != 1.0f && a_this == RE::PlayerCharacter::GetSingleton()) {
-                if (!g_animationSeen.exchange(true)) REX::INFO("armor speed: the player's animation delta {:.4f} s x {:.2f} ([Camera] bSitSpeedAnimationOnly)", a_delta, speed);
-                a_delta *= speed;
+            const float seat = g_animationSpeed.load(std::memory_order_relaxed);
+            float draw = g_drawSpeed.load(std::memory_order_relaxed);
+            if ((seat != 1.0f || draw != 1.0f) && a_this == RE::PlayerCharacter::GetSingleton()) {
+                if (draw != 1.0f && std::chrono::duration<double>(Clock::now().time_since_epoch() - Clock::duration(g_drawSince.load())).count() > kDrawMaxSeconds) {
+                    DrawBack("the time limit");
+                    draw = 1.0f;
+                }
+                if (seat != 1.0f && !g_animationSeen.exchange(true)) REX::INFO("armor speed: the player's animation delta {:.4f} s x {:.2f} ([Camera] bSitSpeedAnimationOnly)", a_delta, seat);
+                a_delta *= seat * draw;
             }
             g_updateAnimationOld(a_this, a_delta);
         }
 
         void HookUpdateAnimation(RE::PlayerCharacter* a_player)
         {
-            static bool s_tried = false;
-            if (s_tried || !a_player) return;
-            s_tried = true;
+            static std::atomic<bool> s_tried{ false };
+            if (!a_player || s_tried.exchange(true)) return;
             auto** const vtable = *reinterpret_cast<void***>(a_player);
             constexpr std::size_t kSlot = 0x9F;
             std::uint32_t old = 0;
@@ -72,7 +93,7 @@ namespace ngvr::armorspeed
             g_updateAnimationOld = reinterpret_cast<UpdateAnimation_t*>(vtable[kSlot]);
             vtable[kSlot] = reinterpret_cast<void*>(&HookedUpdateAnimation);
             REX::W32::VirtualProtect(&vtable[kSlot], sizeof(void*), old, &old);
-            REX::INFO("armor speed: the player's animation update hooked ({:#x}) ([Camera] bSitSpeedAnimationOnly)",
+            REX::INFO("armor speed: the player's animation update hooked ({:#x}) ([Camera] bSitSpeedAnimationOnly, [Hands] fEquipAnimationSpeed)",
                 reinterpret_cast<std::uintptr_t>(g_updateAnimationOld) - REX::FModule::GetExecutingModule().GetBaseAddress());
         }
 
@@ -104,6 +125,21 @@ namespace ngvr::armorspeed
     }
 
     bool Active() { return g_active.load(std::memory_order_relaxed) && !g_seat; }
+
+    void DrawFaster(bool a_on, const char* a_why)
+    {
+        const float speed = GetSettings().equipAnimationSpeed;
+        if (!a_on || speed <= 1.0f) { DrawBack(a_why); return; }
+        HookUpdateAnimation(RE::PlayerCharacter::GetSingleton());
+        if (!g_updateAnimationOld) return;
+        g_drawSince = Clock::now().time_since_epoch().count();
+        g_drawSpeed = speed;
+        static int s_said = 0;
+        if (s_said < 40) {
+            ++s_said;
+            REX::INFO("hands: {}: the player's animation x{:.2f} till the draw's done ([Hands] fEquipAnimationSpeed)", a_why, speed);
+        }
+    }
 
     namespace
     {

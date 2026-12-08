@@ -11,4 +11,7 @@ namespace ngvr::armorspeed
     float FadeAlpha();
     // [Camera] fPowerArmorFadeHoldSeconds: Activate is held to the game in power armor, in play, this poll (Input.cpp). Any thread.
     void NoteActivateHeld(bool a_held);
+    // [Hands] fEquipAnimationSpeed: a draw begins (a_on) or is done; a_why for the log. The player's animation that much faster in
+    // between, at most a second of real time. Any thread.
+    void DrawFaster(bool a_on, const char* a_why);
 }

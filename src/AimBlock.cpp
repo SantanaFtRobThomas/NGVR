@@ -1,5 +1,6 @@
 #include "AimBlock.h"
 #include "AimBlockLogic.h"
+#include "ArmorSpeed.h"
 #include "CallSite.h"
 #include "EquippedWeapon.h"
 #include "Config.h"
@@ -86,6 +87,14 @@ namespace ngvr::aimblock
                             REX::INFO("hands: the draw's equip animation skipped: g_weapForceEquipInstant {} ([Hands] bSkipEquipAnimation)", ok ? "taken" : "refused");
                         }
                     });
+            // [Hands] fEquipAnimationSpeed: the draw's animation faster from its start till the graph's 'initiateStart', which ends a draw
+            // with or without the skip (the M249's 1.53 s after BeginWeaponDraw either way, eqm1 and eqm2; the SG550's 0.52 s, eqg1).
+            {
+                const std::string_view tag(a_event.tag.c_str());
+                if (tag == "BeginWeaponDraw") armorspeed::DrawFaster(true, "a draw begins");
+                else if (tag == "initiateStart") armorspeed::DrawFaster(false, "the draw is done ('initiateStart')");
+                else if (tag == "BeginWeaponSheathe") armorspeed::DrawFaster(false, "the weapon is being put away");
+            }
             // [Reload] bBoltHoldsShot: the game's bolt cycle's sounds and casing after a shot wait for the hand. This sink is the game's
             // handling of the event for the player (0x140cab9a0: the reference's part first, 0x140528200, whose 0x140323090 plays a
             // SoundPlay; then the actor's own), so a held event goes no further. 0: kContinue.

@@ -368,6 +368,7 @@ namespace ngvr
             s.viewRecoil = r.getBool("Hands", "bViewRecoil", s.viewRecoil);
             s.viewRecoilEquipped = r.getBool("Hands", "bViewRecoilEquipped", s.viewRecoilEquipped);
             s.skipEquipAnimation = r.getBool("Hands", "bSkipEquipAnimation", s.skipEquipAnimation);
+            s.equipAnimationSpeed = std::clamp(r.getFloat("Hands", "fEquipAnimationSpeed", s.equipAnimationSpeed), 1.0f, 10.0f);
             s.recoilPitchDegrees = r.getFloat("Hands", "fRecoilPitchDegrees", s.recoilPitchDegrees);
             s.recoilBack = r.getFloat("Hands", "fRecoilBack", s.recoilBack);
             s.recoilReturnSeconds = r.getFloat("Hands", "fRecoilReturnSeconds", s.recoilReturnSeconds);
