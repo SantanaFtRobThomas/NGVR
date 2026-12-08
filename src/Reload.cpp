@@ -22,6 +22,7 @@
 #include "Headset.h"
 #include "Input.h"
 #include "ReloadLogic.h"
+#include "Scope.h"
 #include "ShapeLogic.h"
 #include "WellLogic.h"
 
@@ -3347,12 +3348,21 @@ namespace ngvr::reload
                 // magazine's box reaches 13.2 units out along its -x and 1.1 down its -z, and in up -z it slid up into the gun from below
                 // (the user's weapon test, 2026-11-22 23:06 and 23:07, the drum and the quick eject magazine: "it slides up rather than
                 // clicks in horizontally").
+                // An entry may name a magazine mod as well as a gun, and the mod's comes first: Combined Arms' M249 takes its box magazines and
+                // drum in from its left, 36 degrees below level, and its belt boxes from below (the user's weapon test of 8 December, 15:28:55,
+                // the drum: "should go in at 45 degrees, not straight from below").
                 else if (magazine != plug && !cell && !s.reloadMagazineWays.empty()) {
                     auto* const player = RE::PlayerCharacter::GetSingleton();
-                    const auto* const form = player ? EquippedGun(player).form : nullptr;
-                    if (m::Vec3 way{}; form && MagazineWayOf(s.reloadMagazineWays, KeyOf(form), way)) {
+                    auto* const form = player ? EquippedGun(player).form : nullptr;
+                    m::Vec3 way{};
+                    std::string by;
+                    if (form)
+                        for (const std::string& mod : scope::ModKeysOf(player, form))
+                            if (MagazineWayOf(s.reloadMagazineWays, mod, way)) { by = "its mod " + mod; break; }
+                    if (by.empty() && form && MagazineWayOf(s.reloadMagazineWays, KeyOf(form), way)) by = "the gun";
+                    if (!by.empty()) {
                         parts.ownDown = way;
-                        if (s.reloadLog) REX::INFO("reload: '{}': its magazine runs out along ({:.2f} {:.2f} {:.2f}) in its axes, as sMagazineWays says", a_held->name.c_str(), way.x, way.y, way.z);
+                        if (s.reloadLog) REX::INFO("reload: '{}': its magazine runs out along ({:.2f} {:.2f} {:.2f}) in its axes, as sMagazineWays says for {}", a_held->name.c_str(), way.x, way.y, way.z, by);
                     }
                 }
                 s_ownDown = parts.ownDown;
@@ -4038,7 +4048,9 @@ namespace ngvr::reload
                 if (std::fabs(degrees) > std::fabs(g_learnedLift.load())) g_learnedLift = degrees;
                 if (back > g_learnedTravel) g_learnedTravel = back;
             }
+            static bool s_lockSaid = false;   // bLog: the lock's slide said since it was last let go
             if (wanted.pull <= 0 && !wanted.byHand) {
+                s_lockSaid = false;
                 s_boltWrote = false;
                 if (s_boltMoved) {
                     s_boltMoved = false;
@@ -4052,6 +4064,17 @@ namespace ngvr::reload
                 s_bolt->UpdateDownwardPass(data, 0);
                 s_boltWritten = s_bolt->local;
                 s_boltWrote = wanted.byHand;
+                // bLog: the slide held back for the lock, once as it starts, with what's drawn under the bolt's node and how far it went.
+                if (!wanted.byHand && s.reloadLog && !s_lockSaid) {
+                    const m::Vec3 moved = m::Sub(hands::ToXform(s_bolt->world).t, hands::Apply(gun, s_boltOnGun.t));
+                    std::string under;
+                    if (auto* const n = s_bolt->IsNode())
+                        for (auto& c : n->children)
+                            if (c && under.size() < 160) under += std::format("{}'{}'", under.empty() ? "" : ", ", c->name.c_str());
+                    REX::INFO("reload: the slide held back for the lock: '{}' {:.2f} units back ({:.2f} drawn from its rest); under it {}", s_bolt->name.c_str(), wanted.pull,
+                        m::Length(moved), under.empty() ? std::string("nothing") : under);
+                }
+                s_lockSaid = !wanted.byHand;
                 if (wanted.byHand && s.reloadLog) {
                     static auto s_said = std::chrono::steady_clock::now();
                     if (const auto now = std::chrono::steady_clock::now(); now - s_said > std::chrono::milliseconds(500)) {
