@@ -521,7 +521,7 @@ namespace ngvr
         bool        reloadWatchAmmoGate = true;    // bWatchAmmoGate: a gun on sAmmoModelWeapons is measured once its gate node is still too
         bool        reloadHammers = false;        // a single-action revolver's hammer falls with each shot and is cocked by hand before the next (with bBreeches)
         float       reloadNearEnoughCm = 20;   // [Reload] fNearEnoughCm: how near for those, fInsertCm if that's further
-        std::string reloadNearEnoughWeapons = "ccbgsfo4116-heavyflamer.esl|000809,fallout4.esm|01f669";   // [Reload] sNearEnoughWeapons: plugin|id: seated within fInsertCm from any side, bCollide or not
+        std::string reloadNearEnoughWeapons = "ccbgsfo4116-heavyflamer.esl|000809,fallout4.esm|01f669,ccsbjfo4003-grenade.esl|00004b";   // [Reload] sNearEnoughWeapons: plugin|id: seated within fInsertCm from any side, bCollide or not
         std::string reloadHammerWeapons = "dlcnukaworld.esm|0415b3,fallout4.esm|0ce97d,fallout4.esm|14831b,dlcnukaworld.esm|05221e";   // plugin|id: the guns cocked by hand (the Western, the .44, the Pipe Revolver, Nuka-World's .44)
         std::string reloadHammerNode = "WeaponExtra1";   // the node the hammer turns on; a gun without it, the node holding a shape named with "Hammer"
         std::string reloadHammerTurn = "1 0 0 45";   // its fall from cocked, as sBreech's turn reads (axis, degrees), until the game's own fire animation has shown it
