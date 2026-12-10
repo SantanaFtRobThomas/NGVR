@@ -10987,3 +10987,30 @@ sNearEnoughWeapons default (above) is that case (memory: test-defaults-too).
 Open: on the repo's NGVR.ini The Final Minute never finishes its draw (weapon state 2 for 10 s and more: fmr0, fmr2; fdr1 with no
 trigger; fdr2 with bSkipEquipAnimation=0 too), while the MK14 draws there and The Final Minute draws on the user's INI (484 keys
 differ, most of [Reload]'s features off in the repo's). Cause not looked for; so the FAL handle wasn't tried on the repo's INI.
+
+### 10 December evening: the weapon test's NOKs of 16:00 to 16:16
+
+The NOKs of 10 December 16:00:43 to 16:16:23 (results.json; play log logs/play/NGVR-20261210-160946.log), from the 1210 and 1210b
+retests and the 1210c guns never tested. Runs on the user's INI: batch-2219 (qwp1, the LSW's seat) and batch-2222 (lwa1, lwa0, pmf1,
+pmf0, pns1, xme1, xs21, rgp2, rgs2, rgf2, rgl1, tmp2, lfa1, lfb1, lfc1, ifs2); batch-2219 and 2220's other runs quit early (QUIT set
+from the load, memory: harness-quit-vs-dump) and prove nothing. Commit fd7fef2. Retests 1210d-01 to 11 in the user's queue.json (227
+configs; the copy before is queue.json.before-1210e; shots/work/queue-2026-12-10d.json).
+
+| NOK | Cause | Fix | Proof | Measured or inferred |
+|---|---|---|---|---|
+| WH-77 LSW: "the mag is rotated 90 degrees to the well and is a few cm away towards the player and down" | in the well, CollideTurned straightened only the magazine's length (straightenShare 0.3); its roll about the line stayed the hand's hold. The harness's hold went in 127 degrees from the seat | `[Reload] bWellStraightensRoll` (1): the turn slerps to the seat's whole turn (seatedTurn times the held turn's inverse); not cells (bCellEitherEnd, bCellAnyRoll) | lwa1: the magazine flat to the well on its way in, seated, count 27, fired; lwa0 (off): on its edge till it snaps | measured (the turn); the user's "few cm" as the rolled body's offset inferred |
+| Ranger Sequoia: "the hammer works itsself" | `[Reload] bHammers` needs a breech gun (g_hammerGun = g_breech && listed); the Ranger had no sBreech, so it loaded all at once and its hammer was the game's | NGVR-WeaponMods: sBreech (the Mysterious Magnum's: its model Weapons\NCR44\44.nif has the same cylinder, load and ejector names), sCapacities 6, sHammerWeapons after the .44 | rgs2: a shot, a click, the hammer taken by the left hand, cocked, a shot; rgf2: the thumb flick cocks it; rgl1: the cylinder out, 5 live rounds back, a load in (count 6), shut, a shot, a click | measured |
+| XM73 Experimental Gauss Rifle: "should eject and load from the top, but it slides from the bottom through the gun body" | not on sCellWeapons, so its coil (WeaponMagazine) was a box magazine with the default way down | NGVR-WeaponMods: sCellWeapons `087b59:WeaponMagazine:z` after the Gauss Rifle (on the user's list) | xme1: "the well's line runs out (0 0 1)", out after 0.052 s; xs21 (Long Scope): a coil from above seated 1.9 cm from the well, count 7, fired | measured (the log); the stills don't show the coil |
+| "PUNISHER": "a copy of the mag is still shown inside the gun" | the MK18 Quick magazine model carries MagSecond on WeaponExtra3, its box the magazine's to 0.05 units, for the game's reload to swap in | `[Reload] bHideMagazineCopies` (1): such a part (every side of its box within 0.25 units of the seated magazine's, in its axes) is hidden while the magazine's out and left out of the well's walls | pmf1: the gun empty after the eject; pmf0 (off): the copy in the gun; pns1: hidden, a fresh magazine seated (count 31), shown again, fired | measured |
+| 29F2 Tempest: "the well doesn't open"; LAER 001f00: "mag chamber doesn't open" | sCovers listed only 000f99 and 001f02; every LAER receiver mod is LAERreceiver_1.nif | sCovers for 001f00, 001f01, 0082e4 and 00cf52 (`WeaponMagazineChild2:90:-y`) | tmp2, lfa1, lfb1, lfc1: "the cover drawn open" on each eject | measured (the log); the stills show the cradle poorly |
+| IF-88 with the Short Scope: "scope picture doesn't align with scope" | the eyepiece search took the back of the mount (MachineGunScope:7), 6.3 units under the scope's eyepiece | NGVR-WeaponMods sEyepieces: 088304 and 088305 at 0.09/1.03/4.02 r1.1 on P-Scope | ifs2: the eyepiece at (0.19 11.71 11.02) on the gun, the found one was (0.22 10.21 4.69); the picture in the ring | measured (Short Scope); the Short Night Vision Scope inferred (the same model) |
+
+bHideMagazineCopies' first rule (inside the magazine's box with 0.5 to spare and half its length) was swept offline over 816 builds
+of the catalog's guns and magazines (copysweep, scratch): it took in the M1911's and TT-33's night sights, Combined Arms' AKM magwells,
+the Gamma Gun's and Atomic Annie's glow, the Meloncider's WeaponExtra1 and the Mk.76 family's receiver. The rule committed matched only
+the PUNISHER (and the Nambu Type 14 and WWII Colt 1911, where the offline walk repeats parts hung on the root: not in the game).
+
+Correction: NGVR-WeaponMods' sCovers comment said "the two LAERs on LAERreceiver_1.nif". Every LAER receiver mod (Standard,
+Tuned, Improved) is that model; sCovers now lists six laer.esp guns.
+
+Still open from the afternoon: on the repo's NGVR.ini The Final Minute never finishes its draw.
