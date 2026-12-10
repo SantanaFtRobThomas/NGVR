@@ -111,6 +111,12 @@ namespace ngvr_weaponmods
         // The Mauser's Medium and Large Quick Eject magazines lean 23.0 and 24.7 in the housing before the trigger guard (9.0 walled in,
         // about 4 astray); its Standard magazine, inside the housing, measures 14.7 but is a short wide box.
         { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|08a804:0/0.405/-0.914", "Mauser" },
+        // The PlasRail's battery lies along the top of the receiver, walled in below and in front: up -z it went into the well through the
+        // middle of the gun and dropped out of it there (the user's weapon test of 8 December, 18:55: "cartridge drops from centre of gun,
+        // can't reload"). Its reload animation, the Saw Blade Launcher's too, brings it in from the left and a little above: 9.85 units
+        // out it's at (-9.27 1.46 3.00) from its seat (shots/work/magways/approach.py).
+        { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|08a26d:-0.94/0.15/0.30", "PlasRail" },
+        { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|08a26f:-0.94/0.15/0.30", "PlasRail (its second form)" },
         // Combined Arms' pistols: their magazines' centre lines over the grip's depth, the gun's presets and its leveled-list and cheat
         // copies alike. TT-33: 12.9 (9x19mm), 14.7 (7.62x25mm, 24), 18.3 (the 80); 9.0 walled in, 2.4 astray.
         { "Reload", "sMagazineWays", "combinedarmsnv.esp|006c94:0/0.24/-0.97", "TT-33 Tokarev" },
@@ -158,6 +164,12 @@ namespace ngvr_weaponmods
         // x -3.0 to -13.5 (the lsw render); its well was taken to open downwards. By magazine mod: its drum and box magazines hang otherwise.
         { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|08834a:-1/0/0", "WH-77 LSW Standard Magazine" },
         { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|08834b:-1/0/0", "WH-77 LSW Quick Eject Mag" },
+        // The same test, 11:52 (F10 11:52:12): the Shrike "held in wrong place", the Mk.22 "same issues". Their node's origin, where the
+        // gun hand holds, is under the back of the receiver with nothing there; each has a loop handle either side on top (bent tubes:
+        // along the receiver, up a front post, back over the top). The user's answer: the gun hand on the right loop. Its front post's
+        // middle, the upright stretch of the tube (loopview renders with the user's mods, shrk-loop and mk22-loop).
+        { "Hands", "sGunHandPlaces", "weaponsmith extended 2.esp|0901e8:0.6 27.6 4.3", "WH-Mk.19 Shrike" },
+        { "Hands", "sGunHandPlaces", "weaponsmith extended 2.esp|088407:1.2 27.6 2.2", "WH-Mk.22" },
         // [Scope] sEyepieces: Combined Arms' LRTS Experimental Scope on the G36 (its three forms share the mod) carries the carry handle's
         // rail (receiver_Sight meshes, 1.9 units behind the sight and 1 to 4 under it), so the back of the scope's box was the rail's
         // and the picture sat on the rear sight: "scope image does not line up with scope" (the user's weapon test of 8 December, F10
@@ -230,7 +242,7 @@ namespace ngvr_weaponmods
         const char* like;       // the game's gun, plugin|id
         const char* likeName;
     };
-    inline constexpr std::array<Following, 32> kFollowing{ {
+    inline constexpr std::array<Following, 36> kFollowing{ {
         { { "Reload", "sCellWeapons", "laer.esp|000f99:FusionCell", "LAER" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|00cf52:FusionCell", "LAERiachi" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|001f00:FusionCell", "LAER (Institute unique)" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
@@ -260,6 +272,10 @@ namespace ngvr_weaponmods
         // higher on the Vindicator, 0.5 lower and 0.5 back on the Personal. The Avenger's line moved by as much.
         { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0903bd:-8.5 -5.4 6.5 -8.5 -2.6 12.3", "Vindicator" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
         { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0903bc:-8.5 -6.0 5.2 -8.5 -3.3 11.0", "Personal" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
+        // The off hand on the left loop's front post, the right one's mirror across the receiver's middle (x -7.6 on the Shrike, -9.6 on the
+        // Mk.22), along its upright stretch: the gun hand's on the right one (sGunHandPlaces above).
+        { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0901e8:-15.8 27.6 2.5 -15.8 27.6 6.3", "WH-Mk.19 Shrike" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
+        { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|088407:-20.4 27.6 -0.8 -20.4 27.6 5.0", "WH-Mk.22" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
         { { "Melee", "sStabWeapons", "weaponsmith extended 2.esp|088ddf", "Super Mutant Shishkebab" }, "Melee", "sStabWeapons", "fallout4.esm|0fa2fb", "the Shishkebab" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08b047:WeaponMagazineChild3:all", "Atomic Annie" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|0ddb7c", "the Gamma Gun" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|087bd5:WeaponMagazineChild1", "Kids Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
@@ -270,6 +286,12 @@ namespace ngvr_weaponmods
         // 5 December: "make the snap in area more forgiving").
         { { "Reload", "sGateCmWeapons", "weaponsmith extended 2.esp|087bd5:18", "Kids Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08a546:WeaponMagazineChild1", "Red Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
+        // Its rocket stands on its base, as the Kids Rocket Launcher's toy does: the gate is the loaded round's middle, 13 units over the
+        // base the held round is measured by. None of the user's 22 tries came within their fGateCm (9.15) of the gate, the nearest 22 cm
+        // (the weapon test of 8 December, 18:57: "can't reload"); the nearest to the base 18.4 cm. As the Kids Rocket Launcher: the gate
+        // moved down onto the base, and 18 cm.
+        { { "Reload", "sGateShifts", "weaponsmith extended 2.esp|08a546:0/0/-13", "Red Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
+        { { "Reload", "sGateCmWeapons", "weaponsmith extended 2.esp|08a546:18", "Red Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08804c:WeaponMagazineChild1", "Bean Baller" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08a53f:WeaponMagazineChild1", "Meloncider" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|0fd11b", "the Broadsider" },
         { { "Reload", "sGateShifts", "weaponsmith extended 2.esp|08a53f:0/-12/9", "Meloncider" }, "Reload", "sGateShifts", "fallout4.esm|0fd11b", "the Broadsider" },
