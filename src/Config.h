@@ -1058,6 +1058,7 @@ namespace ngvr
         bool        aimFromMuzzle = true;   // shots leave the muzzle along the barrel (0 = the game's: from the camera at the crosshair)
         float       muzzleAwayDegrees = 45;  // [Hands] fMuzzleAwayDegrees: a projectile node turned more than this from the gun's forward: the gun's forward for shots and the laser
         bool        casingsPassShots = true; // [Hands] bCasingsPassShots: spent cases on the projectile layer near the player moved to the shell casing layer after a shot
+        std::string casingNames = "casing";  // [Hands] sCasingNames: name parts, any case, that make a loose body a spent case for bCasingsPassShots
         float       spreadScale = 1.0f;     // [Hands] fSpreadScale: the player's shots spread this share of the gun's hip-fire cone (1 the game's, 0 none)
         bool        spreadAtSights = false; // [Hands] bSpreadAtSights: the share is each gun's own at its sights, as the game's aimed shots have it
         bool        placeMuzzleFlash = true; // a shot's flash and smoke go on the gun in the hand (0 = the game's: where its animation holds the gun)

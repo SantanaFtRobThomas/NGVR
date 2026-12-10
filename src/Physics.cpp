@@ -12,13 +12,16 @@
 #include "HavokUtil.h"
 #include "Config.h"
 #include "GrabLogic.h"
+#include "EquippedWeapon.h"
 #include "Hands.h"
 #include "PhysicsLogic.h"
+#include "ReloadLogic.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstring>
+#include <string_view>
 
 namespace ngvr::physics
 {
@@ -616,12 +619,16 @@ namespace ngvr::physics
     // 2's '308Casing', and others, on the projectile layer (6), which they strike. With the gun up at the eye, each shot struck the case
     // its own shot threw from the ejection port, 0.77 m behind the muzzle, and went no further (mke1, mke2; the user's weapon test of
     // 8 December: the MK14 17 of 24, the Personal 128 of 216, the Avenger 113 of 124). Launched with ignoreNearCollisions (mke2) or
-    // useOrigin (mke4) they struck it all the same. A case is a loose model with no reference: its body's user data's scene object (+0x10,
-    // as Physics.cpp's trigger code reads it) has none FindReferenceFor3D finds.
+    // useOrigin (mke4) they struck it all the same. A case is a loose model with no reference whose name starts as the file its ammo gives
+    // for its spent case (TESAmmo::shellCasing) or has a part of sCasingNames: its body's user data's scene object (+0x10, as Physics.cpp's
+    // trigger code reads it). The name's needed: the shot's own bullet, 'Projectile308cal', is a loose layer-6 body too (mke5); and the
+    // file's no help for the case that started it: Weapons\HuntingRifle\Casing308.nif's node is '308Casing' (mke6 moved nothing).
     void KeepCasingsFromShots()
     {
         const auto& s = GetSettings();
         if (!s.casingsPassShots) return;
+        std::scoped_lock lock(g_mutex);
+        if (g_loading) return;
         constexpr int   kCasingFrames = 60;
         constexpr float kNearUnits = 400;
         constexpr std::uint32_t kProjectileLayer = 6, kCasingLayer = 25;
@@ -634,6 +641,13 @@ namespace ngvr::physics
         auto* const me = RE::PlayerCharacter::GetSingleton();
         auto* const world = me ? WorldOfPlayer() : nullptr;
         if (!world) return;
+        // The spent case's model name: the file's name without its folder or .nif.
+        const auto gun = equipped::InHand(me);
+        const RE::TESAmmo* const ammo = gun.instance ? gun.instance->ammo : nullptr;
+        const char* const model = ammo ? ammo->shellCasing.model.c_str() : nullptr;
+        std::string_view caseName = model ? std::string_view(model) : std::string_view();
+        if (const auto slash = caseName.find_last_of("\\/"); slash != std::string_view::npos) caseName.remove_prefix(slash + 1);
+        if (caseName.size() > 4 && _strnicmp(caseName.data() + caseName.size() - 4, ".nif", 4) == 0) caseName.remove_suffix(4);
         const m::Vec3 at{ me->data.location.x, me->data.location.y, me->data.location.z };
         auto& bodies = world->m_bodyManager.m_bodies;
         for (std::int32_t i = 0; i < bodies.size(); ++i) {
@@ -642,7 +656,11 @@ namespace ngvr::physics
             const m::Vec3 p = m::Scale({ b.m_transform.m_translation[0], b.m_transform.m_translation[1], b.m_transform.m_translation[2] }, 1.0f / kHavokPerUnit);
             if (m::Length(m::Sub(p, at)) > kNearUnits) continue;
             const auto* const scene = *reinterpret_cast<RE::NiAVObject* const*>(reinterpret_cast<const std::byte*>(b.m_userData) + 0x10);
-            if (!scene || RE::TESObjectREFR::FindReferenceFor3D(scene)) continue;
+            const char* const name = scene ? scene->name.c_str() : nullptr;
+            if (!name) continue;
+            const bool byFile = !caseName.empty() && std::strlen(name) >= caseName.size() && _strnicmp(name, caseName.data(), caseName.size()) == 0;
+            if (!byFile && !reload::NameHasAny(name, s.casingNames)) continue;
+            if (RE::TESObjectREFR::FindReferenceFor3D(scene)) continue;
             const std::uint32_t was = b.m_collisionFilterInfo;
             world->SetBodyCollisionFilterInfo(IdOf(static_cast<std::uint32_t>(i)), (was & ~0x7Fu) | kCasingLayer);
             if (s_said < 20) {

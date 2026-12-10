@@ -1112,6 +1112,7 @@ namespace ngvr
             s.aimFromMuzzle = r.getBool("Hands", "bAimFromMuzzle", s.aimFromMuzzle);
             s.muzzleAwayDegrees = r.getFloat("Hands", "fMuzzleAwayDegrees", s.muzzleAwayDegrees);
             s.casingsPassShots = r.getBool("Hands", "bCasingsPassShots", s.casingsPassShots);
+            s.casingNames = r.getString("Hands", "sCasingNames", s.casingNames);
             s.spreadScale = std::max(0.0f, r.getFloat("Hands", "fSpreadScale", s.spreadScale));
             s.spreadAtSights = r.getBool("Hands", "bSpreadAtSights", s.spreadAtSights);
             s.placeMuzzleFlash = r.getBool("Hands", "bPlaceMuzzleFlash", s.placeMuzzleFlash);

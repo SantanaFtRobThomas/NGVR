@@ -14,8 +14,8 @@ namespace ngvr::physics
     void Update();
 
     // [Hands] bCasingsPassShots: for kCasingFrames after each of the player's shots, a body near the player on the projectile layer with no
-    // reference (a spent case the game threw: Weaponsmith Extended 2's '308Casing') goes onto the shell casing layer. Each frame, on the
-    // game's update thread, whether or not [Physics] is on.
+    // reference, named as a spent case (sCasingNames, or the file its ammo names: '308Casing'), goes onto the shell casing layer. Each
+    // frame, on the game's update thread, whether or not [Physics] is on.
     void KeepCasingsFromShots();
 
     // [Physics] bLog: each hand's body against where the hand is drawn, every 30th frame. Called once the headset has placed the camera,
