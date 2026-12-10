@@ -398,6 +398,52 @@ int main()
         const Placed in = CollideTurned(cg, top, flipped);
         CHECK(in.inWell && Near(in.along, 6) && Near(in.degrees, 0));
     }
+    {   // bWellStraightensRoll: the WH-77 LSW's magazine, in from the gun's left (its own -x), its box off its line (y 1.0 to 4.7, z -2.4
+        // to -0.6), held rolled a quarter turn about the line. In deep, it's drawn as it sits seated, its box where the seated one is.
+        Gun lsw;
+        lsw.length = 10.7f;
+        lsw.down = { -1, 0, 0 };
+        lsw.ownDown = { -1, 0, 0 };
+        const Mat3 I = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+        const float q = math::Rad(90);
+        const Mat3 rolled = math::FromColumns({ 1, 0, 0 }, { 0, std::cos(q), std::sin(q) }, { 0, -std::sin(q), std::cos(q) });   // about x
+        const Vec3 deep{ -2, 0, 0.3f }, middle{ -5.2f, 2.86f, -1.5f };
+        const Placed kept = CollideTurned(lsw, deep, rolled);                     // off: only its length is straightened, and it's straight
+        CHECK(kept.inWell && Near(kept.degrees, 0) && Near(kept.roll, 90, 0.05f));
+        CHECK(Near(math::Mul(kept.placedTurn, Vec3{ 0, 1, 0 }), { 0, 0, 1 }));    // still rolled: its forward is up
+        lsw.straightenRoll = true;
+        const Placed seat = CollideTurned(lsw, deep, rolled);
+        CHECK(seat.inWell && Near(seat.roll, 90, 0.05f));
+        CHECK(Near(math::Mul(seat.placedTurn, Vec3{ 1, 0, 0 }), { 1, 0, 0 }) && Near(math::Mul(seat.placedTurn, Vec3{ 0, 1, 0 }), { 0, 1, 0 }));
+        CHECK(Near(math::Add(seat.top, math::Mul(seat.placedTurn, middle)), math::Add({ -2, 0, 0 }, middle)));   // the box where it sits, 2 out
+        // Rolled and turned 20 degrees off the line as well: in deep, as seated all the same.
+        const float a = math::Rad(20);
+        const Mat3 off = math::Mul(math::FromColumns({ std::cos(a), std::sin(a), 0 }, { -std::sin(a), std::cos(a), 0 }, { 0, 0, 1 }), rolled);
+        const Placed both = CollideTurned(lsw, deep, off);
+        CHECK(both.inWell && Near(both.degrees, 20, 0.05f) && Near(both.roll, 90, 0.05f));
+        CHECK(Near(math::Mul(both.placedTurn, Vec3{ 0, 1, 0 }), { 0, 1, 0 }) && Near(math::Mul(both.placedTurn, Vec3{ 0, 0, 1 }), { 0, 0, 1 }));
+        // At the mouth, none of the turn yet; held as seated, nothing to turn.
+        const Placed atMouth = CollideTurned(lsw, { -10.6f, 0, 0.3f }, rolled);
+        CHECK(atMouth.inWell && Near(math::Mul(atMouth.placedTurn, Vec3{ 0, 1, 0 }), { 0, 0, 1 }, 0.1f));
+        const Placed as = CollideTurned(lsw, deep, I);
+        CHECK(as.inWell && Near(as.roll, 0, 0.05f) && Near(math::Mul(as.placedTurn, Vec3{ 0, 1, 0 }), { 0, 1, 0 }));
+        // A seat turned on the gun (the magazine's own axes not the gun's): the same, to that seat.
+        lsw.seatedTurn = rolled;
+        lsw.down = math::Mul(rolled, lsw.ownDown);
+        const Placed other = CollideTurned(lsw, deep, I);
+        CHECK(other.inWell && Near(other.roll, 90, 0.05f) && Near(math::Mul(other.placedTurn, Vec3{ 0, 1, 0 }), math::Mul(rolled, Vec3{ 0, 1, 0 })));
+    }
+    {   // bHideMagazineCopies: the PUNISHER's MagSecond (the same box as its magazine), MagBullet (the top round, inside it but small) and
+        // a receiver part that reaches outside it.
+        const Vec3 lo{ -1.17f, -2.86f, -10.95f }, hi{ 1.21f, 3.84f, 3.84f };
+        CHECK(CopyOf(lo, hi, lo, hi, 0.25f));                                                        // MagSecond, MagTapeSecond and MagBullet together
+        CHECK(CopyOf({ -1.2f, -2.9f, -11.0f }, { 1.2f, 3.8f, 3.8f }, lo, hi, 0.25f));               // as measured offline, to 0.05
+        CHECK(!CopyOf({ -0.6f, -2.4f, 3.0f }, { 0.2f, 2.1f, 3.7f }, lo, hi, 0.25f));                // the round alone
+        CHECK(!CopyOf({ -1.4f, -11.9f, -2.6f }, { 2.8f, 3.1f, 6.4f }, lo, hi, 0.25f));              // the receiver
+        // The M1911's night sights in its magazine's box (copysweep): 0.91 of it on every axis, but 0.7 off at its top.
+        CHECK(!CopyOf({ -1.0f, -2.2f, -6.5f }, { 1.1f, 2.0f, 2.8f }, { -0.7f, -1.9f, -6.7f }, { 0.8f, 2.7f, 3.1f }, 0.25f));
+        CHECK(!CopyOf({ -0.2f, -0.2f, -0.2f }, { 0.2f, 0.2f, 0.2f }, { 0, 0, 0 }, { 0, 0, 0 }, 0.25f));   // a magazine with no size: none
+    }
     std::printf("WellTests passed\n");
     {   // bSeatClearsParts: a part over the slot, that the seated cell overlaps, holds it back on its way down; left out, it goes in.
         const Mat3 I = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });

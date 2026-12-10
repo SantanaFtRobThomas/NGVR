@@ -172,6 +172,12 @@ namespace ngvr::reload::well
         float catchRadius = 2.0f;       // how near the well's line an aligned magazine's top is taken into it; twice that keeps it there
         float alignDegrees = 20;        // how far from the well's line it may be turned and go in; twice that once it's past the mouth
         float straightenShare = 0.3f;   // it's straight on the line by this share of its length in
+        // [Reload] bWellStraightensRoll: by that share it's also rolled about the line to how it sits seated, seatedTurn (in the gun's
+        // axes), not only its length straightened. A box magazine goes in one way round: WE2's WH-77 LSW's, which goes in from the
+        // gun's left, was drawn going in a quarter turn about the line from its seat, its body 2 to 4 cm back and down of where it sits
+        // (the user's weapon test of 10 December, 16:00:43). Not for a cell: bCellEitherEnd and bCellAnyRoll draw one in turned.
+        bool  straightenRoll = false;
+        Mat3  seatedTurn = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
         // Measured: with these, the capsules aren't used. "top" above is then the magazine's origin, wherever that is in it, and length
         // how far it goes from seated to clear of the mouth.
         const Box3* parts = nullptr;    // the gun's parts, in its frame
@@ -230,6 +236,7 @@ namespace ngvr::reload::well
         float depth = 0;    // in the well: how far its top is from seated, along the line
         float pushed = 0;   // out of it: how far the gun pushed it
         float along = 0, aside = 0, degrees = 0;   // where the hand had it against the well's line: up it from seated, off it, turned from it
+        float roll = 0;     // in the well: how far the hand has it rolled about the line from how it sits seated, in degrees
     };
 
     // What the last call gave, for the next. Not known: the first, with nothing to go by.
@@ -385,8 +392,11 @@ namespace ngvr::reload::well
             p.top = math::Add(g.top, math::Scale(down, p.depth));
             const float in = g.length - p.depth;
             const float share = g.straightenShare > 0 && g.length > 0 ? std::clamp(in / (g.straightenShare * g.length), 0.0f, 1.0f) : 1.0f;
+            const Mat3 straight = arm::TurnBetween(axis, down);
+            const Mat3 rest = math::Mul(g.seatedTurn, math::Transpose(math::Mul(straight, a_turn)));   // what's left once straight: about the line
+            p.roll = math::Deg(std::acos(std::clamp((rest.m[0][0] + rest.m[1][1] + rest.m[2][2] - 1) * 0.5f, -1.0f, 1.0f)));
             if (share > 0) {
-                const math::Quat whole = math::QuatOf(arm::TurnBetween(axis, down));
+                const math::Quat whole = math::QuatOf(g.straightenRoll ? math::Mul(g.seatedTurn, math::Transpose(a_turn)) : straight);
                 p.turn = math::MatOf(math::Slerp(math::Quat{}, whole, share));
             }
             p.placedTurn = math::Mul(p.turn, a_turn);
@@ -448,6 +458,21 @@ namespace ngvr::reload::well
     inline Placed Collide(const Gun& g, const Vec3& a_top, const Vec3& a_axis, const Memory& a_last = {})
     {
         return CollideTurned(g, a_top, arm::TurnBetween(math::Normalized(g.ownDown), math::Normalized(a_axis)), a_last);
+    }
+
+    // [Reload] bHideMagazineCopies: a part of the gun outside its magazine is a copy of it when its box, in the magazine's axes, is the
+    // seated magazine's: every side within a_slack of the magazine's. The MK18's Quick magazines carry a second magazine on WeaponExtra3,
+    // MagSecond, its box the same as Mag's on WeaponMagazine to 0.05 units, for the game's reload to swap in: left there, it showed in
+    // the gun with the magazine out (the user's weapon test of 10 December, 16:05:03). Only inside the box, or most of its length, took
+    // in parts that aren't the magazine in 816 builds of the user's guns (copysweep): the M1911's and TT-33's night sights (0.7 and 1.3
+    // off at a side), Combined Arms' AKM magwells, the Gamma Gun's glow, the Mk.76's receiver.
+    inline bool CopyOf(const Vec3& a_lo, const Vec3& a_hi, const Vec3& a_magLo, const Vec3& a_magHi, float a_slack)
+    {
+        const float longest = std::max({ a_magHi.x - a_magLo.x, a_magHi.y - a_magLo.y, a_magHi.z - a_magLo.z });
+        if (!(longest > 0)) return false;
+        const auto near = [&](float a, float b) { return std::fabs(a - b) <= a_slack; };
+        return near(a_lo.x, a_magLo.x) && near(a_lo.y, a_magLo.y) && near(a_lo.z, a_magLo.z) &&
+               near(a_hi.x, a_magHi.x) && near(a_hi.y, a_magHi.y) && near(a_hi.z, a_magHi.z);
     }
 
     inline Memory Remember(const Placed& a_placed) { return { true, a_placed.inWell, a_placed.top, a_placed.placedTurn }; }

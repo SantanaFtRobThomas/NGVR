@@ -473,11 +473,14 @@ namespace ngvr::reload
 
         // Each part under a_root, a_skip's left out, as a box in a_frame's axes: round its shape's points in that shape's own axes, or, if
         // they can't be read, round its world bound.
-        void MeasureParts(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, const RE::NiAVObject* a_skip, Geometry& a_out, int a_depth = 0)
+        // a_also: more to leave out (bHideMagazineCopies' copies, gone with the magazine).
+        void MeasureParts(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, const RE::NiAVObject* a_skip, Geometry& a_out,
+            const std::vector<RE::NiAVObject*>* a_also = nullptr, int a_depth = 0)
         {
             if (!a_root || a_root == a_skip || a_depth > 16 || a_root->GetAppCulled()) return;
+            if (a_also && std::ranges::find(*a_also, a_root) != a_also->end()) return;
             if (auto* node = a_root->IsNode()) {
-                for (auto& child : node->children) MeasureParts(child.get(), a_frame, a_skip, a_out, a_depth + 1);
+                for (auto& child : node->children) MeasureParts(child.get(), a_frame, a_skip, a_out, a_also, a_depth + 1);
                 return;
             }
             auto* shape = a_root->IsTriShape();
@@ -574,11 +577,12 @@ namespace ngvr::reload
         }
 
         // Both, or none if either can't be had.
-        std::shared_ptr<const Geometry> Measure(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode, RE::NiAVObject* a_magazine, const Xform& a_seated, bool a_cell)
+        std::shared_ptr<const Geometry> Measure(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode, RE::NiAVObject* a_magazine, const Xform& a_seated, bool a_cell,
+            const std::vector<RE::NiAVObject*>& a_copies)
         {
             auto out = std::make_shared<Geometry>();
             MeasureMagazine(a_magazine, a_magazine, out->magazine);
-            MeasureParts(a_held, a_weaponNode, a_magazine, *out);
+            MeasureParts(a_held, a_weaponNode, a_magazine, *out, &a_copies);
             const auto& mg = out->magazine;
             // bSeatClearsParts: on a cell's gun, the parts it overlaps seated go. A box magazine's seat is inside the grip and receiver, so
             // it would leave the 10mm 3 of its 7 parts (seatc3): those stay.
@@ -605,6 +609,34 @@ namespace ngvr::reload
                 return nullptr;
             }
             return out;
+        }
+
+        // [Reload] bHideMagazineCopies: the parts of the gun, not its magazine or under it and not its bolt, that are copies of the magazine
+        // where it sits (well::CopyOf), each the highest node all of whose shapes are, or a shape. a_toMagazine takes a_frame's axes into
+        // the magazine's, and a_seated is the magazine's box in its axes.
+        struct BoxIn
+        {
+            Xform      to;
+            shape::Box box;
+            void       Add(const m::Vec3& a_p) { box.Add(hands::Apply(to, a_p)); }
+        };
+        constexpr float kCopySlackUnits = 0.25f;
+        void MagazineCopies(RE::NiAVObject* a_object, const RE::NiAVObject* a_frame, const RE::NiAVObject* a_magazine, const RE::NiAVObject* a_bolt, const Xform& a_toMagazine,
+            const shape::Box& a_seated, std::vector<RE::NiAVObject*>& a_out, int a_depth = 0)
+        {
+            if (!a_object || a_object == a_magazine || a_object == a_bolt || a_depth > 16 || a_object->GetAppCulled()) return;
+            if (!Holds(a_object, a_magazine) && !Holds(a_object, a_bolt)) {
+                BoxIn in{ a_toMagazine, {} };
+                MeasurePoints(a_object, a_frame, in);
+                if (in.box.Empty()) return;   // nothing drawn under it
+                if (well::CopyOf(in.box.lo, in.box.hi, a_seated.lo, a_seated.hi, kCopySlackUnits)) {
+                    a_out.push_back(a_object);
+                    return;
+                }
+            }
+            if (auto* const node = a_object->IsNode())
+                for (auto& child : node->children)
+                    if (child) MagazineCopies(child.get(), a_frame, a_magazine, a_bolt, a_toMagazine, a_seated, a_out, a_depth + 1);
         }
 
         // [Reload] bWorkBolt: the bolt drawn back a_pull units and turned a_degrees, from a_rest, its place on the gun, in the gun's frame.
@@ -685,8 +717,10 @@ namespace ngvr::reload
             g.barrelRadius = s.reloadGunRadius;
             g.magazineRadius = s.reloadMagazineRadius;
             const bool cell = g_cellGun.load();
+            g.straightenRoll = s.reloadWellStraightensRoll && !cell;   // [Reload] bWellStraightensRoll: a box magazine, not a cell
             g.catchRadius = cell && s.reloadCellCatch > 0 ? s.reloadCellCatch : s.reloadWellCatch;
             g.alignDegrees = s.reloadWellAlignDegrees;
+            g.seatedTurn = a_onGun.r;
             if (a_geometry && s.reloadMeasureShapes) {
                 const auto& mg = a_geometry->magazine;
                 g.parts = a_geometry->parts.data();
@@ -3069,7 +3103,9 @@ namespace ngvr::reload
         if (s.reloadLog && collide) {
             static bool s_inWell = false, s_against = false;
             const bool held = g_gun.phase == Phase::Held, inWell = held && placed.inWell, against = held && placed.pushed > 0;
-            if (inWell != s_inWell) REX::INFO("reload: the magazine {} the well, {:.1f} up it, {:.1f} off its line, turned {:.0f} degrees from it", inWell ? "into" : "out of", placed.along, placed.aside, placed.degrees);
+            if (inWell != s_inWell)
+                REX::INFO("reload: the magazine {} the well, {:.1f} up it, {:.1f} off its line, turned {:.0f} degrees from it{}", inWell ? "into" : "out of", placed.along, placed.aside,
+                    placed.degrees, inWell ? std::format(", rolled {:.0f} about it from its seat{}", placed.roll, s.reloadWellStraightensRoll && !g_cellGun.load() ? " (turned to its seat as it goes in: bWellStraightensRoll)" : "") : std::string());
             if (against && !s_against) REX::INFO("reload: the magazine against the gun, pushed {:.1f} units; {:.1f} up the well's line, {:.1f} off it, turned {:.0f} degrees from it", placed.pushed, placed.along, placed.aside, placed.degrees);
             s_inWell = inWell;
             s_against = against;
@@ -3131,7 +3167,8 @@ namespace ngvr::reload
                     REX::INFO("reload:   bolt {} turned {:.0f} of {:.0f}, back {:.1f} of {:.1f} cm{}, {:.1f} cm from it; trigger withheld {}", g_bolt.held ? "held" : "free", g_bolt.lift, motion.lift,
                         g_bolt.pull / kUnitsPerCm, motion.travel / kUnitsPerCm, g_bolt.back ? " (been back)" : "", m::Length(m::Sub(palmAt, boltGrabWorld)) / kUnitsPerCm, withhold);
                 if (collide && g_gun.phase == Phase::Held)
-                    REX::INFO("reload:   against the well's line: {:.1f} up it, {:.1f} off it, turned {:.0f} degrees; in it {}, pushed {:.1f}", placed.along, placed.aside, placed.degrees, placed.inWell, placed.pushed);
+                    REX::INFO("reload:   against the well's line: {:.1f} up it, {:.1f} off it, turned {:.0f} degrees{}; in it {}, pushed {:.1f}", placed.along, placed.aside, placed.degrees,
+                        placed.inWell ? std::format(", rolled {:.0f}", placed.roll) : std::string(), placed.inWell, placed.pushed);
                 // bCellAnyRoll: a round cell's length against its length seated. Under 20 degrees or so, only its roll keeps it out of the
                 // well, which bCellAnyRoll takes away: for a test's hand to turn it about its length only.
                 if (collide && g_gun.phase == Phase::Held && g_cell && parts.complete && parts.geometry && !parts.geometry->magazine.Empty()) {
@@ -3159,6 +3196,10 @@ namespace ngvr::reload
         struct BoltCompanion { RE::NiPointer<RE::NiAVObject> node; RE::NiTransform rest; Xform onGun; bool handle = false; bool moved = false; };
         static std::vector<BoltCompanion> s_boltCompanions;
         static bool s_companionsMoved = false;
+        // [Reload] bHideMagazineCopies: copies of the magazine where it sits, hidden while it's out, each with the scale it had.
+        struct MagazineCopy { RE::NiPointer<RE::NiAVObject> node; float scale = 1; };
+        static std::vector<MagazineCopy> s_magazineCopies;
+        static bool s_copiesHidden = false;
         static m::Vec3 s_ownDown = well::kOwnDown;
         static Xform s_fromNode;     // fHeldAtMiddleUnits: the magazine's frame (Parts' magazine) in its node's: heldAt, or nothing
         static float s_length = 8;
@@ -3229,6 +3270,10 @@ namespace ngvr::reload
                 if (c.node && c.moved) c.node->local = c.rest;
             s_boltCompanions.clear();
             s_companionsMoved = false;
+            for (auto& c : s_magazineCopies)   // shown again on the model they're on
+                if (c.node && s_copiesHidden) c.node->local.scale = c.scale;
+            s_magazineCopies.clear();
+            s_copiesHidden = false;
             s_held.reset(a_held);
             s_magazine = s_bolt = nullptr;
             s_round = s_lever = nullptr;
@@ -3492,7 +3537,24 @@ namespace ngvr::reload
                 // Its bound is a sphere on its origin, its top, so the radius is about its length: 8 units on the 10mm (run mg2).
                 s_length = parts.length = magazine->worldBound.fRadius > 1 ? magazine->worldBound.fRadius : 8.0f;
                 // Measured for bLog too, so the log can say whether the capsules let it into the gun.
-                if (s.reloadCollide && (s.reloadMeasureShapes || s.reloadLog)) parts.geometry = s_geometry = Measure(a_held, a_weaponNode, magazine, s_magazineOnGun, cell);
+                // [Reload] bHideMagazineCopies: a second magazine where the magazine sits, which the game's own reload swaps in.
+                std::vector<RE::NiAVObject*> copies;
+                if (s.reloadHideMagazineCopies) {
+                    shape::Box seated;
+                    MeasureMagazine(magazine, magazine, seated);
+                    if (!seated.Empty()) MagazineCopies(a_held, a_weaponNode, magazine, bolt, hands::Inverse(s_magazineOnGun), seated, copies);
+                    for (auto* const c : copies) {
+                        s_magazineCopies.push_back({ RE::NiPointer<RE::NiAVObject>(c), c->local.scale });
+                        if (s.reloadLog) {
+                            std::string shapes;
+                            if (auto* const n = c->IsNode())
+                                for (auto& k : n->children) if (k && shapes.size() < 120) shapes += std::format("{}'{}'", shapes.empty() ? "" : ", ", k->name.c_str());
+                            REX::INFO("reload: '{}': '{}' ({}) is a copy of the magazine where it sits: hidden while the magazine's out, and no part of the well's walls "
+                                      "([Reload] bHideMagazineCopies)", a_held->name.c_str(), c->name.c_str(), shapes.empty() ? std::string("a shape") : shapes);
+                        }
+                    }
+                }
+                if (s.reloadCollide && (s.reloadMeasureShapes || s.reloadLog)) parts.geometry = s_geometry = Measure(a_held, a_weaponNode, magazine, s_magazineOnGun, cell, copies);
                 // fHeldAtMiddleUnits: an origin well outside the magazine's box (Combined Arms' AUG's, 15.6 units in front of it) is no place
                 // to hold it, turn it about or run it up the well from. Its box's middle stands in: the frame the reload keeps for it moves
                 // there and its box with it, and the node is put back by as much where it's drawn (PoseParts).
@@ -4648,6 +4710,21 @@ namespace ngvr::reload
         if (wanted.serial != s_serial) wanted = {};
         g_holdingMagazine = wanted.magazine == Shown::kHeld;
         HideGun(s_held.get(), s_magazine, hands::LearningByHand() && hands::LearnGunHidden());
+        // [Reload] bHideMagazineCopies: hidden while the magazine's anywhere but in the gun, every frame, as the magazine is.
+        if (!s_magazineCopies.empty()) {
+            const bool hide = wanted.magazine != Shown::kInPlace;
+            if (hide || s_copiesHidden) {
+                for (auto& c : s_magazineCopies) {
+                    if (!c.node) continue;
+                    c.node->local.scale = hide ? kHiddenScale : c.scale;
+                    RE::NiUpdateData d;
+                    c.node->UpdateDownwardPass(d, 0);
+                }
+                if (hide != s_copiesHidden && s.reloadLog)
+                    REX::INFO("reload: the magazine's {} cop{} {} ([Reload] bHideMagazineCopies)", s_magazineCopies.size(), s_magazineCopies.size() == 1 ? "y" : "ies", hide ? "hidden" : "shown again");
+                s_copiesHidden = hide;
+            }
+        }
 
         RE::NiUpdateData data;
         const Xform gun = hands::ToXform(a_weaponNode->world);

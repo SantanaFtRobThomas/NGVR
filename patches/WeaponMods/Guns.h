@@ -87,6 +87,12 @@ namespace ngvr_weaponmods
         { "Scope", "sEyepieces", "weaponsmith extended 2.esp|087d99:0.40/1.50/8.39/1.2", "M82a3 AMR Long Scope" },
         { "Scope", "sEyepieces", "weaponsmith extended 2.esp|087d9a:0.40/1.50/8.39/1.2", "M82a3 AMR Long Night Vision Scope" },
         { "Scope", "sEyepieces", "weaponsmith extended 2.esp|087d9b:0.40/1.50/8.39/1.2", "M82a3 AMR Long Recon Scope" },
+        // WE2's IF-88 Short Scope and Short Night Vision Scope (IF88Scope.nif) sit on a mount and rings, MachineGunScope:7, whose back
+        // is 1.5 units behind the tube's and 6.3 under it: the back of the scope's box was the mount's, at (0.22 10.21 4.69) on the gun, and
+        // no tube's ring was found there: "scope picture doesn't align with scope" (the user's weapon test of 10 December, 16:13:55). The
+        // tube, MachineGunScope:6, ends behind in a ring round (0.09 4.02), its rim 1.39 out and an inner ring 1.1, at 1.03 along P-Scope.
+        { "Scope", "sEyepieces", "weaponsmith extended 2.esp|088304:0.09/1.03/4.02/1.1", "IF-88 Short Scope" },
+        { "Scope", "sEyepieces", "weaponsmith extended 2.esp|088305:0.09/1.03/4.02/1.1", "IF-88 Short Night Vision Scope" },
         // [Scope] sHideNodes: the MK14's EOTech XPS3 w/ Magnifier has its magnifier twice under 'Magnifier', 'deployed' behind the sight
         // and 'undeployed' folded to its right. The game draws the folded one, and of the other only its lens and the lens's reflection:
         // a dark disc over the back of the sight's window, "no sight, and the texture of black glass is not lined up" (the user's weapon
@@ -183,10 +189,16 @@ namespace ngvr_weaponmods
         { "Reload", "sNearEnoughWeapons", "weaponsmith extended 2.esp|08a458", "Alien Assault Rifle" },
         // [Reload] sCovers: the LAER's cell cradle (WeaponMagazineChild2, its shapes Cradle:0 and CradleBrass:0) swings 90 degrees about its
         // own -y as its own reload opens it (LAERGripStraight\WPNReload.hkx, frames 15 to 103, after WeaponMagazine drops 3.4 units, which a
-        // cover can't): "Works, but the chamber doesn't open on eject" (the user's weapon test of 7 December, 22:30). The two LAERs on
-        // LAERreceiver_1.nif.
+        // cover can't): "Works, but the chamber doesn't open on eject" (the user's weapon test of 7 December, 22:30; the LAER OK'd with it
+        // on 8 December, 12:09). Every LAER's receiver mod (Standard, Tuned, Improved) is LAERreceiver_1.nif, so the other four have the
+        // same cradle: the 29F2 Tempest's "well doesn't open when mag ejected" and the Institute one's "mag chamber doesn't open" (the
+        // weapon test of 10 December, 16:05:47 and 16:16:23).
         { "Reload", "sCovers", "laer.esp|000f99:WeaponMagazineChild2:90:-y", "LAER" },
         { "Reload", "sCovers", "laer.esp|001f02:WeaponMagazineChild2:90:-y", "LAER (worn)" },
+        { "Reload", "sCovers", "laer.esp|001f00:WeaponMagazineChild2:90:-y", "LAER (Institute unique)" },
+        { "Reload", "sCovers", "laer.esp|001f01:WeaponMagazineChild2:90:-y", "LAER (Railroad unique)" },
+        { "Reload", "sCovers", "laer.esp|0082e4:WeaponMagazineChild2:90:-y", "29F2 Tempest" },
+        { "Reload", "sCovers", "laer.esp|00cf52:WeaponMagazineChild2:90:-y", "LAERiachi" },
         // [Reload] sCapacities: a revolver holds a round a chamber. WE2's rechambering mods scale a revolver's capacity (property 12,
         // times 1 + their number): the Colt Python's .38 Special 6 to 7 ("takes 7 when should take 6", the user's weapon test of 7 December,
         // 22:34 and 22:40), the .44's .45-70 6 to 4.8, the Pipe Revolver's .45-70, .444, .454 and .500 6 to 1.2. The model's cylinder
@@ -195,7 +207,8 @@ namespace ngvr_weaponmods
         // and the Pipe Revolver's speedloader, the Colt Python's proyectiles and casings. Three, five and five by the data and the model
         // alike for the Rhino M1 (DOOM\Rhino), the M2019 PKD (DOOM\ThatGun); That Gun's model (skibs223Pistol) has five cases and the
         // Remington 1858's five bullets and cases where the data says six. Not here: the Colt 6520, left to the game's reload (its
-        // flare-gun load opened showed nothing, wrv1), and the Ranger Sequoia, which draws nothing in the game (wsw).
+        // flare-gun load opened showed nothing, wrv1). The Ranger Sequoia, which drew nothing in the game (wsw) until its receiver went on
+        // (1210b-12), has the NCR .44's model: six.
         { "Reload", "sCapacities", "fallout4.esm|0ce97d:6", ".44 Pistol" },
         { "Reload", "sCapacities", "fallout4.esm|2492a8:6", ".44 Pistol (Kellogg's)" },
         { "Reload", "sCapacities", "fallout4.esm|14831b:6", "Pipe Revolver" },
@@ -207,6 +220,7 @@ namespace ngvr_weaponmods
         { "Reload", "sCapacities", "weaponsmith extended 2.esp|088454:5", "M2019 PKD Detective Special" },
         { "Reload", "sCapacities", "weaponsmith extended 2.esp|089d70:6", "Colt Python" },
         { "Reload", "sCapacities", "weaponsmith extended 2.esp|08ac53:5", "Remington 1858" },
+        { "Reload", "sCapacities", "weaponsmith extended 2.esp|08b913:6", "Ranger Sequoia" },
     };
 
     // Entries given only where the player's own list has the game's gun these are like (NGVRApi::PlayerListHas), so the patch follows
@@ -242,7 +256,7 @@ namespace ngvr_weaponmods
         const char* like;       // the game's gun, plugin|id
         const char* likeName;
     };
-    inline constexpr std::array<Following, 36> kFollowing{ {
+    inline constexpr std::array<Following, 38> kFollowing{ {
         { { "Reload", "sCellWeapons", "laer.esp|000f99:FusionCell", "LAER" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|00cf52:FusionCell", "LAERiachi" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|001f00:FusionCell", "LAER (Institute unique)" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
@@ -302,6 +316,15 @@ namespace ngvr_weaponmods
         { { "Reload", "sHammerWeapons", "weaponsmith extended 2.esp|088454", "M2019 PKD Detective Special" }, "Reload", "sHammerWeapons", "fallout4.esm|0ce97d", "the .44" },
         { { "Reload", "sHammerWeapons", "weaponsmith extended 2.esp|089d70", "Colt Python" }, "Reload", "sHammerWeapons", "fallout4.esm|0ce97d", "the .44" },
         { { "Reload", "sHammerWeapons", "weaponsmith extended 2.esp|08ac53", "Remington 1858" }, "Reload", "sHammerWeapons", "fallout4.esm|0ce97d", "the .44" },
+        // The Ranger Sequoia, drawn since its receiver went on (1210b-12), is the .44's too: Anims44, and on the NCR .44's model
+        // (Weapons\NCR44\44.nif) WeaponExtra1 holds 44MagnumHammer:0. Its fire animation thumbed the hammer back: "the hammer works
+        // itsself, add it to the ones that need the hammer flick" (the user's weapon test of 10 December, 16:03:19).
+        { { "Reload", "sHammerWeapons", "weaponsmith extended 2.esp|08b913", "Ranger Sequoia" }, "Reload", "sHammerWeapons", "fallout4.esm|0ce97d", "the .44" },
+        // WE2's XM73 Experimental Gauss Rifle has the Gauss Rifle's animations (AnimsGaussRifle) and its magazine on WeaponMagazine the
+        // same way (GaussRifleMagSmall.nif, from 2.2 to 7.6 below the node), so as the Gauss Rifle's from above: from below it "slides
+        // from the bottom through the gun body" (the user's weapon test of 10 December, 16:04:09). And as the Gauss Rifle's, no slide:
+        // its WeaponBolt is the barrel shroud.
+        { { "Reload", "sCellWeapons", "weaponsmith extended 2.esp|087b59:WeaponMagazine:z", "XM73 Experimental Gauss Rifle" }, "Reload", "sCellWeapons", "fallout4.esm|0d1eb0", "the Gauss Rifle" },
     } };
 
     // NGVR-Weapons.ini's sBreech: how each revolver opens, as [Reload] bLearnBreeches learned it from the game's own reload (batch-1700,
@@ -309,13 +332,17 @@ namespace ngvr_weaponmods
     // sBreechWeapons entry. Not the Colt 6520's: it learned the flare gun's parts as its load, and opened on the eject showed nothing
     // open (wrv1). WE2's Grenade Launcher and Pipe, single shots, learned a break action the same way (wlb0): WeaponMagazine turning
     // 55 degrees about its x, as the game's Double-Barrel Shotgun is on NGVR.ini's sBreechWeapons (x:55), the shell ShotgunShellL:1.
-    inline constexpr std::array<WeaponValue, 9> kWeaponValues{ {
+    inline constexpr std::array<WeaponValue, 10> kWeaponValues{ {
         { "weaponsmith extended 2.esp|087ffd", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumBulletCase:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.41 -0.00", "Mysterious Magnum" },
         { "weaponsmith extended 2.esp|088059", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumBulletCase:0", "Rhino M1" },
         { "weaponsmith extended 2.esp|088116", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBulletCase:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.40 -0.00", "That Gun" },
         { "weaponsmith extended 2.esp|088454", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.40 -0.00", "M2019 PKD Detective Special" },
         { "weaponsmith extended 2.esp|089d70", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load proyectiles,casings,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.41 -0.00", "Colt Python" },
         { "weaponsmith extended 2.esp|08ac53", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load bullets,casing,44MagnumMoonClip:0", "Remington 1858" },
+        // The Ranger Sequoia: the hammer cocked by hand is a breech gun's (bHammers), and its model, Weapons\NCR44\44.nif, has the
+        // Mysterious Magnum's cylinder, load and ejector under the same names (44MagnumCylinder on WeaponMagazine, 44MagnumEjector on
+        // WeaponMagazineChild2, the bullets, cases and moon clip on Child5, 4 and 3): its record, unlearned.
+        { "weaponsmith extended 2.esp|08b913", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumBulletCase:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.41 -0.00", "Ranger Sequoia" },
         { "weaponsmith extended 2.esp|08b334", "sBreech", "opener WeaponMagazine|turn 1.000 -0.000 -0.000 55.0|shift 0.00 0.00 -0.00|load ShotgunShellL:1", "Grenade Launcher" },
         { "weaponsmith extended 2.esp|088024", "sBreech", "opener WeaponMagazine|turn 1.000 -0.000 -0.000 55.0|shift 0.00 0.00 -0.00|load ShotgunShellL:1", "Pipe" },
         { "weaponsmith extended 2.esp|08b344", "sBreech", "opener WeaponMagazine|turn 1.000 -0.000 -0.000 55.0|shift 0.00 0.00 -0.00|load ShotgunShellL:1", "Grenade Launcher (legendary)" },

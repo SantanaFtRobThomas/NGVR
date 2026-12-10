@@ -695,6 +695,8 @@ namespace ngvr
             s.reloadCellCatch = std::max(0.0f, r.getFloat("Reload", "fCellCatchUnits", s.reloadCellCatch));
             s.reloadCellEitherEnd = r.getBool("Reload", "bCellEitherEnd", s.reloadCellEitherEnd);
             s.reloadCellAnyRoll = r.getBool("Reload", "bCellAnyRoll", s.reloadCellAnyRoll);
+            s.reloadWellStraightensRoll = r.getBool("Reload", "bWellStraightensRoll", s.reloadWellStraightensRoll);
+            s.reloadHideMagazineCopies = r.getBool("Reload", "bHideMagazineCopies", s.reloadHideMagazineCopies);
             s.reloadWellMouths = r.getString("Reload", "sWellMouths", s.reloadWellMouths);
             s.reloadCapacities = r.getString("Reload", "sCapacities", s.reloadCapacities);
             s.reloadGateCmWeapons = r.getString("Reload", "sGateCmWeapons", s.reloadGateCmWeapons);
