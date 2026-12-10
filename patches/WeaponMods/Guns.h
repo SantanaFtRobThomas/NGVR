@@ -145,6 +145,19 @@ namespace ngvr_weaponmods
         // The same test: the Avenger's magazine "slides in from the bottom but it should actually slide in from the back". It hangs under
         // the back of the receiver, open behind (avgrid.png); WeaponMagazine's axes are the gun's.
         { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|0903bb:0/-1/0", "Avenger" },
+        // The weapon test of 10 December: the Avenger's three kin, "mag drops out from bottom but should slide in from back" (the
+        // Vindicator, 11:49; the Shrike 11:52 and the Mk.22 11:53, "magazine from the bottom issue as before"), and the Personal's of
+        // 8 December, 18:47 ("can't seat mag"). Each hangs its drum or box under the receiver with nothing behind it (the models with the
+        // user's mods, gunpic renders vind, pers, shrk, mk22), and WeaponMagazine's axes are the gun's in all four (tre3-tre6).
+        { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|0903bd:0/-1/0", "Vindicator" },
+        { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|0903bc:0/-1/0", "Personal" },
+        { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|0901e8:0/-1/0", "WH-Mk.19 Shrike" },
+        { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|088407:0/-1/0", "WH-Mk.22" },
+        // The same test, 11:51: the WH-77 LSW's straight magazine "loads in from the side, but have to place it under the gun for it [to]
+        // take". MGMagStraight_1.nif, its Standard and Quick Eject magazines' model, sticks out level to the gun's left, 10.5 units from
+        // x -3.0 to -13.5 (the lsw render); its well was taken to open downwards. By magazine mod: its drum and box magazines hang otherwise.
+        { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|08834a:-1/0/0", "WH-77 LSW Standard Magazine" },
+        { "Reload", "sMagazineWays", "weaponsmith extended 2.esp|08834b:-1/0/0", "WH-77 LSW Quick Eject Mag" },
         // [Scope] sEyepieces: Combined Arms' LRTS Experimental Scope on the G36 (its three forms share the mod) carries the carry handle's
         // rail (receiver_Sight meshes, 1.9 units behind the sight and 1 to 4 under it), so the back of the scope's box was the rail's
         // and the picture sat on the rear sight: "scope image does not line up with scope" (the user's weapon test of 8 December, F10
@@ -217,7 +230,7 @@ namespace ngvr_weaponmods
         const char* like;       // the game's gun, plugin|id
         const char* likeName;
     };
-    inline constexpr std::array<Following, 30> kFollowing{ {
+    inline constexpr std::array<Following, 32> kFollowing{ {
         { { "Reload", "sCellWeapons", "laer.esp|000f99:FusionCell", "LAER" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|00cf52:FusionCell", "LAERiachi" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|001f00:FusionCell", "LAER (Institute unique)" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
@@ -242,6 +255,11 @@ namespace ngvr_weaponmods
         // the receiver, its top 26 degrees forward of upright: "same grip issue as other miniguns" (the same test). The rod's line from the mesh, not
         // from presses as the Minigun's was.
         { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0903bb:-8.4 -5.5 5.7 -8.4 -2.7 11.5", "Avenger" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
+        // The Vindicator ("same grab issue as other miniguns", the weapon test of 10 December, 11:49) and the Personal ("same grabbing
+        // issue as miniguns", 8 December, 18:47) carry the Avenger's rear rod: the same 98 points above each receiver (rodfit), 0.8 units
+        // higher on the Vindicator, 0.5 lower and 0.5 back on the Personal. The Avenger's line moved by as much.
+        { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0903bd:-8.5 -5.4 6.5 -8.5 -2.6 12.3", "Vindicator" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
+        { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0903bc:-8.5 -6.0 5.2 -8.5 -3.3 11.0", "Personal" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
         { { "Melee", "sStabWeapons", "weaponsmith extended 2.esp|088ddf", "Super Mutant Shishkebab" }, "Melee", "sStabWeapons", "fallout4.esm|0fa2fb", "the Shishkebab" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|08b047:WeaponMagazineChild3:all", "Atomic Annie" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|0ddb7c", "the Gamma Gun" },
         { { "Reload", "sAmmoModelWeapons", "weaponsmith extended 2.esp|087bd5:WeaponMagazineChild1", "Kids Rocket Launcher" }, "Reload", "sAmmoModelWeapons", "fallout4.esm|03f6f8", "the Missile Launcher" },
