@@ -20,7 +20,9 @@
 #include "AimLog.h"
 #include "AimLogic.h"
 #include "Config.h"
+#include "HavokUtil.h"
 #include "Vats.h"
+#include "RE/H/hknpBody.h"
 #include "RE/P/Projectile.h"
 #include "RE/A/AimModel.h"
 #include <algorithm>
@@ -99,6 +101,21 @@ namespace ngvr::aimlog
             auto* const base = a_projectile->GetObjectReference();
             REX::INFO("aim: projectile {:08X} ({:08X}) landed on {} ({:08X}) at ({:.1f} {:.1f} {:.1f}), layer {}", a_projectile->GetFormID(), base ? base->GetFormID() : 0,
                 NameOf(what), what ? what->GetFormID() : 0, hit.x, hit.y, hit.z, a_impact.collisionFilter.filter & 0x7F);
+            // A landing on no reference: the body it struck, its filter, and the scene object its user data names (+0x10, as the game's trigger
+            // code reads it; Physics.cpp). Half the shots of the 8 December weapon test landed on "(no name) (00000000) ... layer 6" at the
+            // player's own eyes, 0.4 to 0.76 m behind the muzzle.
+            if (!what && a_impact.collisionBodyId.m_value < 0x7FFFFFFF) {
+                if (auto* const world = havok::PlayerWorld()) {
+                    const auto* const body = havok::BodyAt(world, a_impact.collisionBodyId.m_value);
+                    const auto* const owner = reinterpret_cast<const std::byte*>(body->m_userData);
+                    const auto* const scene = owner ? *reinterpret_cast<RE::NiAVObject* const*>(owner + 0x10) : nullptr;
+                    std::string chain;
+                    for (const RE::NiAVObject* n = scene; n && chain.size() < 200; n = n->parent) chain += std::format("'{}' ", n->name.c_str() ? n->name.c_str() : "");
+                    const auto& t = body->m_transform.m_translation;
+                    REX::INFO("aim:   the body struck: {} filter {:#x} at ({:.1f} {:.1f} {:.1f}); its scene object and up: {}", a_impact.collisionBodyId.m_value,
+                        body->m_collisionFilterInfo, t[0] / havok::kPerUnit, t[1] / havok::kPerUnit, t[2] / havok::kPerUnit, chain.empty() ? std::string("none") : chain);
+                }
+            }
             Shot shot;
             bool have = false;
             {

@@ -1282,6 +1282,7 @@ namespace ngvr
         {
             slowwork::Timed whole("the camera update's work, all of it");
             slowwork::Run("physics::Update", [] { physics::Update(); });
+            slowwork::Run("physics::KeepCasingsFromShots", [] { physics::KeepCasingsFromShots(); });
             // [Camera] bTreeEditsBetweenRenders: Throw and Reload change the first-person tree, so not while the world's drawn; Grab with
             // them, as Throw decides first whether a grip is a grab.
             if (treeguard::BeginEdit(GetSettings().treeEditsBetweenRenders)) {
@@ -1381,6 +1382,7 @@ namespace ngvr
             // AfterUpdate's, in its order, but for melee (a hit by hand in VATS takes no AP, so it would be a free hit in slow time) and the
             // workshop (not in VATS). The camera itself is placed from the headset at the render, as it is whenever this update is late.
             physics::Update();
+            physics::KeepCasingsFromShots();
             if (treeguard::BeginEdit(s.treeEditsBetweenRenders)) {
                 throwing::Update();
                 grab::Update();

@@ -30,6 +30,8 @@ namespace ngvr::hands
     // Adjusting a weapon's grip with the sticks, or NGVR's menu open ([Menu]), or a button pressed for either still down: the game gets
     // nothing from the controllers meanwhile.
     bool Adjusting();
+    // The player's gun shots so far, as the launch hook sees them. Any thread.
+    std::uint32_t ShotsFired();
     // Starts adjusting the drawn weapon's grip on the next update, as the hold does: NGVR's menu's button.
     void AskToAdjust();
 

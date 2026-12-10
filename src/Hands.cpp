@@ -236,6 +236,9 @@ namespace ngvr::hands
         // Left-handed, the weapon's node is written here, so its local isn't always the animation's: the animation's, kept from when it
         // last differed from what was written, and what was.
         Xform g_animWeapon, g_weaponWrote;
+        // [Hands] sGunHandPlaces: the held gun's own place for its hand, on its node, and the model it's for (compared, not held).
+        m::Vec3 g_gunHandPlace{};
+        const RE::NiAVObject* g_gunHandPlaceFor = nullptr;
         KeptHold g_keptHold;                    // [Hands] fGunHoldMostUnits: the last near hold
         float    g_holdLive = 0, g_holdUsed = 0; // [Debug] iTraceAfterPause: how far the animation's hold and the one used are from the hand
         // [Hands] bSwungHolds: what's swung in the hand now, held where its sSwungHold says (on the hand bone, as the animation's hold is).
@@ -1588,7 +1591,10 @@ namespace ngvr::hands
             at = Compose(at, chain);
             a_line.rootAt = { root->world.translate.x, root->world.translate.y, root->world.translate.z };
             a_line.from = m::Add(a_line.rootAt, at.t);
-            a_line.along = m::Column(at.r, 1);
+            // [Hands] fMuzzleAwayDegrees: the shot as the laser has it. Only the laser took it, so the M82a3's shots went straight up from
+            // its turned ProjectileNode and none hit (the user's weapon test of 8 December, 18:41: "Hits aren't registering"; the play
+            // log's shots along (-0.05 0.01 1.00)).
+            a_line.along = ShotAlong(at, a_line.gunFrame);
             a_line.muzzle = muzzle;
             return true;
         }
@@ -1689,6 +1695,7 @@ namespace ngvr::hands
     }
 
     bool Adjusting() { return g_blockPad; }
+    std::uint32_t ShotsFired() { return g_gunFired.load(); }
     void AskToAdjust() { g_adjustAsked = true; }
 
     namespace
@@ -2078,6 +2085,13 @@ namespace ngvr::hands
                     s_keptSaid = keep;
                 }
                 g_animWeapon = NearHold(now, g_keptHold, s.gunHoldMost, s.gunHoldEaseSeconds, holdDt, keep);
+                // [Hands] sGunHandPlaces: the gun moved back in the hand to its own place for it, so the hand holds that place as it would
+                // the origin; the node's written so below.
+                if (inHand && inHand == g_gunHandPlaceFor) {
+                    Xform back;
+                    back.t = m::Scale(g_gunHandPlace, -1.0f);
+                    g_animWeapon = Compose(g_animWeapon, back);
+                }
                 if (keep) g_holdForShot = true;
                 else if (g_keptHold.over >= 1 || (s.gunHoldMost > 0 && m::Length(now.t) > s.gunHoldMost)) g_holdForShot = false;   // over, or a far hold's
                 g_holdLive = m::Length(now.t);
@@ -2189,6 +2203,13 @@ namespace ngvr::hands
             } else if (Grip patched; GripFromText(api::WeaponValue(s_heldKey, "sGrip"), patched)) {
                 grip = patched;
                 REX::INFO("hands: {} has a grip from a compatibility patch: {}", s_heldKey, GripText(grip));
+            }
+            // [Hands] sGunHandPlaces: a gun held at a place of its own, right-handed.
+            g_gunHandPlaceFor = nullptr;
+            if (m::Vec3 a, b; held && muzzle && !s.leftHanded && !s_heldKey.empty() && reload::PlaceOf(s.gunHandPlaces, s_heldKey, a, b)) {
+                g_gunHandPlace = a;
+                g_gunHandPlaceFor = held;
+                REX::INFO("hands: {} is held at ({:.1f} {:.1f} {:.1f}) on it, not at its origin ([Hands] sGunHandPlaces)", s_heldKey, a.x, a.y, a.z);
             }
             HeldHolds magazine, round;
             if (s.reloadLearnedHolds) {
@@ -2367,7 +2388,12 @@ namespace ngvr::hands
                     const auto known = s_wristOf.find(s_heldKey);
                     s_wristUsed = s_wristTo = known != s_wristOf.end() ? known->second : m::Vec3{};
                 }
-                const Xform hold = g_animWeapon;
+                Xform hold = g_animWeapon;
+                if (held == g_gunHandPlaceFor) {   // [Hands] sGunHandPlaces: the animation's own hold, its place added after
+                    Xform forward;
+                    forward.t = g_gunHandPlace;
+                    hold = Compose(hold, forward);
+                }
                 float moved = m::Length(m::Sub(hold.t, s_wristHold.t));
                 for (int c = 0; c < 3; ++c) moved = std::max(moved, 10.0f * m::Length(m::Sub(m::Column(hold.r, c), m::Column(s_wristHold.r, c))));
                 s_wristHold = hold;
@@ -2402,6 +2428,8 @@ namespace ngvr::hands
                 s_wristUsed = m::Length(left) <= most ? s_wristTo : m::Add(s_wristUsed, m::Scale(m::Normalized(left), most));
             }
             gunWrist = s_wristUsed;
+            // [Hands] sGunHandPlaces: the gun moved back on its controller by its place, the whole of it, so the hand there holds it.
+            if (gun && held && held == g_gunHandPlaceFor) gunWrist = m::Sub(gunWrist, g_gunHandPlace);
         }
         Grip heldGrip;
         { std::scoped_lock l(g_gripMutex); heldGrip = g_heldGrip; g_gunWrist = gunWrist; }
@@ -2621,18 +2649,20 @@ namespace ngvr::hands
                 s_place.a.x, s_place.a.y, s_place.a.z, s_place.b.x, s_place.b.y, s_place.b.z);
         }
         const bool placed = gun && s_placed;
-        // [Hands] fTwoHandHoldAfterShotSeconds: after a shot from a gun whose action the hand works (bWorkBolt, bWorkPump), the hold stays
-        // where it was until the animation's left hand has left it and come back within kHoldBackUnits, or that long has passed. Another
-        // gun's hand rides its action as before. The game's own action after a shot takes its left hand off the fore-end: the
-        // Remington Model 700's bolt cycle brought it 8 units back to the bolt and up past the face, and the drawn hand went with it, the
-        // forearm filling the view (rbs1, batch-1874; the user, 30 November: "the remington has started the 'work the bolt' animation").
+        // [Hands] fTwoHandHoldAfterShotSeconds: after a shot from a gun whose action the hand works (bWorkBolt, bWorkPump), or whose hammer
+        // the hand cocks ([Reload] bHammers), the hold stays where it was until the animation's left hand has left it and come back within
+        // kHoldBackUnits, or that long has passed. Another gun's hand rides its action as before. The game's own action after a shot takes
+        // its left hand off the fore-end: the Remington Model 700's bolt cycle brought it 8 units back to the bolt and up past the face, and
+        // the drawn hand went with it, the forearm filling the view (rbs1, batch-1874; the user, 30 November: "the remington has started the
+        // 'work the bolt' animation"). The Pipe Revolver's fire animation thumbs the hammer back and the hand holding it under went up and
+        // down with that (the user's weapon test of 8 December, 18:53: "as with the remington").
         constexpr float kHoldBackUnits = 2.0f;
         static std::uint32_t s_firedSeen = 0;
         static std::chrono::steady_clock::time_point s_holdAfterShotUntil{};
         static bool s_holdLeft = false;   // the animation's left hand has gone from the kept hold since the shot
         if (const std::uint32_t fired = g_gunFired.load(); fired != s_firedSeen) {
             s_firedSeen = fired;
-            if (s.twoHandHoldAfterShotSeconds > 0 && s_hold.ok && reload::HandWorksAction()) {
+            if (s.twoHandHoldAfterShotSeconds > 0 && s_hold.ok && (reload::HandWorksAction() || reload::HammerGunInHand())) {
                 s_holdAfterShotUntil = nowKick + std::chrono::milliseconds(static_cast<int>(s.twoHandHoldAfterShotSeconds * 1000));
                 s_holdLeft = false;
                 if (s.logGrip) REX::INFO("hands: a shot: the left hand's hold on the gun kept at ({:.1f} {:.1f} {:.1f}) for up to {:.1f} s ([Hands] fTwoHandHoldAfterShotSeconds)",
@@ -3319,8 +3349,8 @@ namespace ngvr::hands
         g_wroteForShot = false;
         // The ride over, the node goes back to the animation's place on the hand, in case the animation doesn't write it every frame:
         // what was written for the ride would otherwise be taken for the animation's from the next frame.
-        static bool s_rodeRightWas = false, s_swungWroteWas = false;
-        bool swungWrote = false;
+        static bool s_rodeRightWas = false, s_swungWroteWas = false, s_placeWroteWas = false;
+        bool swungWrote = false, placeWrote = false;
         if (s_rodeRightWas && !rodeRight && !leftGun && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animWeapon);
         s_rodeRightWas = rodeRight;
         if ((leftGun && haveGunHeld) || rodeRight) {
@@ -3342,6 +3372,12 @@ namespace ngvr::hands
             g_weaponWrote = g_animWeapon;
             g_wroteWeapon = true;
             g_wroteForShot = true;
+        } else if (gun && !leftGun && held && held == g_gunHandPlaceFor && bones.weapon >= 0) {
+            // [Hands] sGunHandPlaces: the gun moved back in the hand to its own place for it, as g_animWeapon has it.
+            PutLocal(tree, bones.weapon, g_animWeapon);
+            g_weaponWrote = g_animWeapon;
+            g_wroteWeapon = true;
+            placeWrote = true;
         } else if (swungSaved && !s.leftHanded) {
             // [Hands] bSwungHolds: the saved hold in the hand in place of the animation's; fSwungTurn*Degrees turned.
             PutLocal(tree, bones.weapon, g_swungPlace);
@@ -3352,6 +3388,8 @@ namespace ngvr::hands
         // The saved hold over, the node goes back to the animation's, as after the ride above.
         if (s_swungWroteWas && !swungWrote && !g_wroteWeapon && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animLive);   // not NearHold's kept copy
         s_swungWroteWas = swungWrote;
+        if (s_placeWroteWas && !placeWrote && !g_wroteWeapon && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animLive);   // sGunHandPlaces over
+        s_placeWroteWas = placeWrote;
         // [Pipboy] bTapeHoldsPipboy: the game's animation of a tape going into the deck turns the Pip-Boy on the forearm (PipboyBone),
         // screen up, from about 0.6 s after the tape went in for a couple of seconds (tpd1), as the flat game lifts it to the face. NGVR's
         // forearm is where yours is, so the Pip-Boy turned over on a still wrist (the play test of 2026-11-25, item 53: "the pip boy model

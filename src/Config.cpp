@@ -569,6 +569,7 @@ namespace ngvr
             s.reloadSlideOffShapes = std::max(0.0f, r.getFloat("Reload", "fSlideOffShapesUnits", s.reloadSlideOffShapes));
             s.reloadBoltCompanions = std::clamp(r.getInt("Reload", "iBoltCompanions", s.reloadBoltCompanions), 0, 2);
             s.reloadBoltCompanionShapes = r.getString("Reload", "sBoltCompanionShapes", s.reloadBoltCompanionShapes);
+            s.reloadBoltHandleShapes = r.getString("Reload", "sBoltHandleShapes", s.reloadBoltHandleShapes);
             s.reloadMagazineWithoutPlug = r.getString("Reload", "sMagazineWithoutPlug", s.reloadMagazineWithoutPlug);
             s.reloadCellWeapons = r.getString("Reload", "sCellWeapons", s.reloadCellWeapons);
             s.reloadMagazineWays = r.getString("Reload", "sMagazineWays", s.reloadMagazineWays);
@@ -815,6 +816,7 @@ namespace ngvr
             s.scopeSkipHiddenGun = r.getBool("Scope", "bSkipHiddenGun", s.scopeSkipHiddenGun);
             s.scopeCullWindowMs = std::clamp(r.getFloat("Debug", "fScopeCullWindowMs", s.scopeCullWindowMs), 0.0f, 20.0f);
             s.scopeFitTube = r.getBool("Scope", "bFitTube", s.scopeFitTube);
+            s.scopeMeasureWhenStill = r.getBool("Scope", "bMeasureWhenStill", s.scopeMeasureWhenStill);
             s.scopeHideBody = r.getBool("Scope", "bHideBody", s.scopeHideBody);
             s.scopeNightVision = r.getBool("Scope", "bNightVision", s.scopeNightVision);
             s.scopeNightVisionModifiers = r.getString("Scope", "sNightVisionModifiers", s.scopeNightVisionModifiers);
@@ -1088,6 +1090,7 @@ namespace ngvr
             s.twoHandWristInMost = std::clamp(r.getFloat("Hands", "fTwoHandWristInMostDegrees", s.twoHandWristInMost), 0.0f, 180.0f);
             s.twoHandWristSideMost = std::clamp(r.getFloat("Hands", "fTwoHandWristSideMostDegrees", s.twoHandWristSideMost), 0.0f, 180.0f);
             s.twoHandGrips = r.getString("Hands", "sTwoHandGrips", s.twoHandGrips);
+            s.gunHandPlaces = r.getString("Hands", "sGunHandPlaces", s.gunHandPlaces);
             s.twoHandGripKeptInReload = r.getBool("Hands", "bTwoHandGripKeptInReload", s.twoHandGripKeptInReload);
             s.twoHandHoldAfterShotSeconds = std::clamp(r.getFloat("Hands", "fTwoHandHoldAfterShotSeconds", s.twoHandHoldAfterShotSeconds), 0.0f, 10.0f);
             s.recoilByWeapon = r.getBool("Hands", "bRecoilByWeapon", s.recoilByWeapon);
@@ -1108,6 +1111,7 @@ namespace ngvr
             s.hapticStrength = r.getFloat("Hands", "fHapticStrength", s.hapticStrength);
             s.aimFromMuzzle = r.getBool("Hands", "bAimFromMuzzle", s.aimFromMuzzle);
             s.muzzleAwayDegrees = r.getFloat("Hands", "fMuzzleAwayDegrees", s.muzzleAwayDegrees);
+            s.casingsPassShots = r.getBool("Hands", "bCasingsPassShots", s.casingsPassShots);
             s.spreadScale = std::max(0.0f, r.getFloat("Hands", "fSpreadScale", s.spreadScale));
             s.spreadAtSights = r.getBool("Hands", "bSpreadAtSights", s.spreadAtSights);
             s.placeMuzzleFlash = r.getBool("Hands", "bPlaceMuzzleFlash", s.placeMuzzleFlash);

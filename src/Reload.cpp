@@ -133,6 +133,9 @@ namespace ngvr::reload
             // [Reload] fSlideOffShapesUnits: where the hand reaches for the slide, on the gun, when its node's origin is off its shapes.
             bool          slideReachKnown = false;
             m::Vec3       slideReach{};
+            // [Reload] sBoltHandleShapes: a charging handle apart from the bolt, reached for at its shapes' middle on the gun, at its rest.
+            bool          handleKnown = false;
+            m::Vec3       handleReach{};
             float         length = 8;       // the magazine's, from its origin to its bottom, from its bound
             m::Vec3       ownDown{ 0, 0, -1 };   // the way it runs out of the well in its own axes: -z, or bMagazineOnPlug's measured face
             m::Vec3       heldAt{};              // [Reload] fHeldAtMiddleUnits: where its node's origin is taken from, in its axes: 0, or its box's middle
@@ -767,6 +770,8 @@ namespace ngvr::reload
             bool          fallingOnGun = false;
             float         pullOffset = 0;   // bPullOut: pulled from the well, PulledBack's offset (either way); 0 once it's out
             float         pull = 0;   // how far back the slide is, in units; a single-round gun's bolt too
+            float         handlePull = 0;   // [Reload] sBoltHandleShapes: how far back the charging handle is, in units
+            bool          slideHeld = false;   // the slide's in the hand
             float         lever = 0;  // bSingleRounds: how far the lever is swung down, 0 to 1
             bool          byHand = false;   // bWorkLever, bWorkBolt: the action's worked by hand, so its parts are drawn every frame and the
                                             // game's own cycling of them after a shot doesn't show
@@ -1697,6 +1702,7 @@ namespace ngvr::reload
     bool WithholdsTrigger() { return g_withholdTrigger; }
 
     bool HandWorksAction() { return g_handWorksAction.load(std::memory_order_relaxed); }
+    bool HammerGunInHand() { return g_hammerGunNow.load(std::memory_order_relaxed); }
 
     bool HoldsGraphEvent(std::string_view a_tag, std::string_view a_payload)
     {
@@ -1981,8 +1987,11 @@ namespace ngvr::reload
             }
         }
         const bool leverGun = g_single && !g_boltFed && !g_ammoModel;   // the lever stands for the slide; a bolt-fed gun's bolt is worked as a bolt action's
+        // [Reload] sBoltHandleShapes: a charging handle apart from the bolt is what the hand takes, where it is at rest; the bolt locked
+        // back waits for it there.
+        const bool handleGun = parts.handleKnown && !leverGun && !g_pump && !g_single;
         const float toBolt = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), leverGun ? hands::Apply(gunFrame, parts.leverGrab)
-            : parts.slideReachKnown ? hands::Apply(gunFrame, parts.slideReach) : boltWorld.t));
+            : handleGun ? hands::Apply(gunFrame, parts.handleReach) : parts.slideReachKnown ? hands::Apply(gunFrame, parts.slideReach) : boltWorld.t));
         // bWorkPump: the forend's travel, which the off hand draws back with it.
         const float pumpTravel = s.reloadPumpTravelCm * kUnitsPerCm;
         const float travel = g_pump ? pumpTravel : leverGun ? parts.leverReach * m::Rad(s.reloadLeverDegrees) : s.reloadSlideTravelCm * kUnitsPerCm;
@@ -2832,7 +2841,8 @@ namespace ngvr::reload
         if (!g_slide.held) g_slideGrabAt = handOnGun;
         if (worksPressed && wanted && !g_slide.held && g_gun.phase != Phase::Held && !atSlide) REX::INFO("reload: the grip missed the slide, {:.1f} cm from it", toBolt / kUnitsPerCm);
         // A lever isn't held open by the last shot as a slide is: it hangs shut until it's worked.
-        const SlideStep slid = StepSlide(g_slide, tryTake, works, atSlide, wanted, g_slideGrabAt - handOnGun, travel, g_gun.locked && !g_single, s.reloadRackShare);
+        // A charging handle starts forward though the bolt's locked: its pull is the handle's, from its rest.
+        const SlideStep slid = StepSlide(g_slide, tryTake, works, atSlide, wanted, g_slideGrabAt - handOnGun, travel, g_gun.locked && !g_single && !handleGun, s.reloadRackShare);
         if (slid.grabbed) { Pulse(0, 0.5f); REX::INFO("reload: {} taken, {:.1f} cm from it", g_single ? "lever" : "slide", toBolt / kUnitsPerCm); }
         if (slid.reachedBack) { Play(g_sounds.boltOpen); Pulse(0, 0.7f); REX::INFO("reload: {}", g_single ? "lever down" : "slide back"); }
         if (slid.racked) {
@@ -2996,6 +3006,11 @@ namespace ngvr::reload
         Wanted out;
         out.gunEmpty = g_ammoModel && countNow <= 0;
         out.pull = g_slide.pull;
+        out.slideHeld = g_slide.held;
+        if (handleGun) {   // [Reload] sBoltHandleShapes: the bolt locked back till the handle's pulled it off the catch; then the two go together
+            out.handlePull = g_slide.pull;
+            if (g_gun.locked) out.pull = std::max(travel, g_slide.pull);
+        }
         out.well = s_well;
         out.pullOffset = g_pullOffset;
         out.byHand = cocking || bolting;
@@ -3086,6 +3101,11 @@ namespace ngvr::reload
                         fromRight + toGate.right, fromUp + toGate.up, fromForward + toGate.forward, g_pump ? "forend" : "bolt", fromRight + toBoltHere.right, fromUp + toBoltHere.up, fromForward + toBoltHere.forward,
                         bolting && parts.boltHandleKnown && s.reloadBoltGrabAtHandle && hands::GameMoveFromHead(m::Sub(boltGrabWorld, palmAt), toHandle)
                             ? std::format("; its handle at {:.1f}, {:.1f}, {:.1f}", fromRight + toHandle.right, fromUp + toHandle.up, fromForward + toHandle.forward) : std::string());
+                // [Reload] sBoltHandleShapes: where the left controller would put the palm on the charging handle, for tests.
+                static int s_handleSaid = 0;
+                if (handleGun && ++s_handleSaid % 4 == 1 && hands::GameMoveFromHead(m::Sub(hands::Apply(gunFrame, parts.handleReach), palmAt), toHandle))
+                    REX::INFO("reload:   for the left controller: the charging handle at {:.1f} right, {:.1f} up, {:.1f} forward of the head; the palm {:.1f} cm from it",
+                        fromRight + toHandle.right, fromUp + toHandle.up, fromForward + toHandle.forward, toBolt / kUnitsPerCm);
                 // A held magazine: where the left controller would have it seated, and lined up on the well's line its whole length below
                 // (the mouth bWellMouthAtParts doesn't use), as the head has them. For a test's left hand.
                 static int s_magazineSaid = 0;
@@ -3136,7 +3156,7 @@ namespace ngvr::reload
         static RE::NiTransform s_magazineRest, s_boltRest;
         static Xform s_magazineOnGun, s_boltOnGun;
         // [Reload] iBoltCompanions: the gun's other parts that go back with the bolt, each with its rest and its place on the gun.
-        struct BoltCompanion { RE::NiPointer<RE::NiAVObject> node; RE::NiTransform rest; Xform onGun; };
+        struct BoltCompanion { RE::NiPointer<RE::NiAVObject> node; RE::NiTransform rest; Xform onGun; bool handle = false; bool moved = false; };
         static std::vector<BoltCompanion> s_boltCompanions;
         static bool s_companionsMoved = false;
         static m::Vec3 s_ownDown = well::kOwnDown;
@@ -3205,8 +3225,8 @@ namespace ngvr::reload
             // sCovers: a cover left open is shut on the gun it's on, which s_held still keeps, so a model drawn again doesn't measure its
             // open turn as its rest.
             if (s_cover && s_coverShare > 0 && s_held) s_cover->local = s_coverRest;
-            if (s_companionsMoved)   // put back on the model they're on, in case it's drawn again
-                for (auto& c : s_boltCompanions) if (c.node) c.node->local = c.rest;
+            for (auto& c : s_boltCompanions)   // put back on the model they're on, in case it's drawn again
+                if (c.node && c.moved) c.node->local = c.rest;
             s_boltCompanions.clear();
             s_companionsMoved = false;
             s_held.reset(a_held);
@@ -3422,13 +3442,32 @@ namespace ngvr::reload
                     std::vector<RE::NiAVObject*> found;
                     BoltCompanions(a_held, bolt, magazine, s.reloadBoltCompanionShapes, found);
                     for (auto* const c : found) {
-                        s_boltCompanions.push_back({ RE::NiPointer<RE::NiAVObject>(c), c->local, chainOf(c) });
+                        // [Reload] sBoltHandleShapes: a charging handle, every shape of it so named, which doesn't ride with the bolt (the
+                        // FAL's left handle, the user's answer of 10 December: the real way). Reached for where it is at rest.
+                        bool handle = !s.reloadBoltHandleShapes.empty();
+                        if (auto* const n = c->IsNode())
+                            for (auto& k : n->children) if (k && !CompanionShape(k->name.c_str(), s.reloadBoltHandleShapes)) handle = false;
+                        const Xform onGun = chainOf(c);
+                        s_boltCompanions.push_back({ RE::NiPointer<RE::NiAVObject>(c), c->local, onGun, handle });
+                        if (handle && !parts.handleKnown) {
+                            shape::Box box;
+                            const m::Vec3 middle = MiddleOnGun(c, onGun, &box);
+                            if (!box.Empty()) {
+                                parts.handleKnown = true;
+                                parts.handleReach = middle;
+                            }
+                        }
                         if (s.reloadLog) {
                             std::string shapes;
                             if (auto* const n = c->IsNode())
                                 for (auto& k : n->children) if (k && shapes.size() < 120) shapes += std::format("{}'{}'", shapes.empty() ? "" : ", ", k->name.c_str());
-                            REX::INFO("reload: '{}': '{}' ({}) goes back with the bolt '{}' ([Reload] iBoltCompanions {})", a_held->name.c_str(), c->name.c_str(), shapes,
-                                bolt->name.c_str(), s.reloadBoltCompanions);
+                            if (handle)
+                                REX::INFO("reload: '{}': '{}' ({}) is the charging handle of the bolt '{}': it stays forward on the lock, and the hand takes it{} "
+                                          "([Reload] sBoltHandleShapes)", a_held->name.c_str(), c->name.c_str(), shapes, bolt->name.c_str(),
+                                    parts.handleKnown ? std::format(" at ({:.1f} {:.1f} {:.1f}) on the gun", parts.handleReach.x, parts.handleReach.y, parts.handleReach.z) : std::string(" where the bolt is"));
+                            else
+                                REX::INFO("reload: '{}': '{}' ({}) goes back with the bolt '{}' ([Reload] iBoltCompanions {})", a_held->name.c_str(), c->name.c_str(), shapes,
+                                    bolt->name.c_str(), s.reloadBoltCompanions);
                         }
                     }
                 }
@@ -4184,13 +4223,21 @@ namespace ngvr::reload
             static bool s_lockSaid = false;   // bLog: the lock's slide said since it was last let go
             // [Reload] iBoltCompanions: put back at their rests, or carried as the bolt is (its move on the gun, about its own origin).
             const auto restCompanions = [&] {
-                if (!s_companionsMoved) return;
                 s_companionsMoved = false;
                 for (auto& c : s_boltCompanions)
-                    if (c.node) {
+                    if (c.node && c.moved) {
+                        c.moved = false;
                         c.node->local = c.rest;
                         c.node->UpdateDownwardPass(data, 0);
                     }
+            };
+            // One companion carried by a move of the bolt on the gun (target against its rest), or put back with no move.
+            const auto carry = [&](BoltCompanion& c, const Xform* a_target) {
+                if (!c.node || !c.node->parent || (!a_target && !c.moved)) return;
+                c.moved = a_target != nullptr;
+                if (a_target) hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(c.node->parent->world)), hands::Compose(gun, hands::Compose(hands::Compose(*a_target, hands::Inverse(s_boltOnGun)), c.onGun))), c.node->local);
+                else c.node->local = c.rest;
+                c.node->UpdateDownwardPass(data, 0);
             };
             if (wanted.pull <= 0 && !wanted.byHand) {
                 s_lockSaid = false;
@@ -4206,16 +4253,17 @@ namespace ngvr::reload
                 const Xform target = BoltDrawn(s_boltOnGun, wanted.pull, wanted.boltDegrees);
                 hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_bolt->parent->world)), hands::Compose(gun, target)), s_bolt->local);
                 s_bolt->UpdateDownwardPass(data, 0);
-                if (!s_boltCompanions.empty() && (s.reloadBoltCompanions >= 2 || (s.reloadBoltCompanions == 1 && wanted.byHand))) {
-                    const Xform moved = hands::Compose(target, hands::Inverse(s_boltOnGun));
-                    for (auto& c : s_boltCompanions)
-                        if (c.node && c.node->parent) {
-                            hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(c.node->parent->world)), hands::Compose(gun, hands::Compose(moved, c.onGun))), c.node->local);
-                            c.node->UpdateDownwardPass(data, 0);
-                        }
-                    s_companionsMoved = true;
-                } else
-                    restCompanions();
+                // [Reload] iBoltCompanions: the bolt's companions as it moves (1: only in the hand); a charging handle (sBoltHandleShapes)
+                // as far back as its own pull, which a locked bolt doesn't have.
+                const bool ride = s.reloadBoltCompanions >= 2 || (s.reloadBoltCompanions == 1 && (wanted.byHand || wanted.slideHeld));
+                const Xform handleTarget = BoltDrawn(s_boltOnGun, wanted.handlePull, 0);
+                bool any = false;
+                for (auto& c : s_boltCompanions) {
+                    const bool moves = c.handle ? wanted.handlePull > 0 : ride;
+                    carry(c, moves ? (c.handle ? &handleTarget : &target) : nullptr);
+                    any = any || moves;
+                }
+                s_companionsMoved = any;
                 s_boltWritten = s_bolt->local;
                 s_boltWrote = wanted.byHand;
                 // bLog: the slide held back for the lock, once as it starts, with what's drawn under the bolt's node and how far it went.
@@ -4226,9 +4274,10 @@ namespace ngvr::reload
                         for (auto& c : n->children)
                             if (c && under.size() < 160) under += std::format("{}'{}'", under.empty() ? "" : ", ", c->name.c_str());
                     std::string with;
-                    if (s_companionsMoved)
-                        for (auto& c : s_boltCompanions)
-                            if (c.node) with += std::format("{}'{}'", with.empty() ? "; with it " : ", ", c.node->name.c_str());
+                    for (auto& c : s_boltCompanions)
+                        if (c.node && c.moved) with += std::format("{}'{}'", with.empty() ? "; with it " : ", ", c.node->name.c_str());
+                    for (auto& c : s_boltCompanions)
+                        if (c.node && c.handle && wanted.handlePull <= 0) with += std::format("; its handle '{}' left forward", c.node->name.c_str());
                     REX::INFO("reload: the slide held back for the lock: '{}' {:.2f} units back ({:.2f} drawn from its rest); under it {}{}", s_bolt->name.c_str(), wanted.pull,
                         m::Length(moved), under.empty() ? std::string("nothing") : under, with);
                 }

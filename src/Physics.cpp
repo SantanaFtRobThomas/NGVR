@@ -612,6 +612,48 @@ namespace ngvr::physics
 
 namespace ngvr::physics
 {
+    // [Hands] bCasingsPassShots. The game's own cases are made on the shell casing layer (25), which projectiles pass; Weaponsmith Extended
+    // 2's '308Casing', and others, on the projectile layer (6), which they strike. With the gun up at the eye, each shot struck the case
+    // its own shot threw from the ejection port, 0.77 m behind the muzzle, and went no further (mke1, mke2; the user's weapon test of
+    // 8 December: the MK14 17 of 24, the Personal 128 of 216, the Avenger 113 of 124). Launched with ignoreNearCollisions (mke2) or
+    // useOrigin (mke4) they struck it all the same. A case is a loose model with no reference: its body's user data's scene object (+0x10,
+    // as Physics.cpp's trigger code reads it) has none FindReferenceFor3D finds.
+    void KeepCasingsFromShots()
+    {
+        const auto& s = GetSettings();
+        if (!s.casingsPassShots) return;
+        constexpr int   kCasingFrames = 60;
+        constexpr float kNearUnits = 400;
+        constexpr std::uint32_t kProjectileLayer = 6, kCasingLayer = 25;
+        static std::uint32_t s_seen = 0;
+        static int s_frames = 0;
+        static int s_said = 0;
+        if (const std::uint32_t fired = hands::ShotsFired(); fired != s_seen) { s_seen = fired; s_frames = kCasingFrames; }
+        if (s_frames <= 0) return;
+        --s_frames;
+        auto* const me = RE::PlayerCharacter::GetSingleton();
+        auto* const world = me ? WorldOfPlayer() : nullptr;
+        if (!world) return;
+        const m::Vec3 at{ me->data.location.x, me->data.location.y, me->data.location.z };
+        auto& bodies = world->m_bodyManager.m_bodies;
+        for (std::int32_t i = 0; i < bodies.size(); ++i) {
+            const RE::hknpBody& b = bodies[i];
+            if (b.m_id.m_value != static_cast<std::uint32_t>(i) || (b.m_collisionFilterInfo & 0x7F) != kProjectileLayer || !b.m_userData) continue;
+            const m::Vec3 p = m::Scale({ b.m_transform.m_translation[0], b.m_transform.m_translation[1], b.m_transform.m_translation[2] }, 1.0f / kHavokPerUnit);
+            if (m::Length(m::Sub(p, at)) > kNearUnits) continue;
+            const auto* const scene = *reinterpret_cast<RE::NiAVObject* const*>(reinterpret_cast<const std::byte*>(b.m_userData) + 0x10);
+            if (!scene || RE::TESObjectREFR::FindReferenceFor3D(scene)) continue;
+            const std::uint32_t was = b.m_collisionFilterInfo;
+            world->SetBodyCollisionFilterInfo(IdOf(static_cast<std::uint32_t>(i)), (was & ~0x7Fu) | kCasingLayer);
+            if (s_said < 20) {
+                ++s_said;
+                REX::INFO("physics: '{}', body {} at ({:.1f} {:.1f} {:.1f}), {} frames after a shot: from the projectile layer to the shell casing layer, filter {:#x} to {:#x} "
+                    "([Hands] bCasingsPassShots){}", scene->name.c_str() ? scene->name.c_str() : "", i, p.x, p.y, p.z, kCasingFrames - 1 - s_frames, was,
+                    (was & ~0x7Fu) | kCasingLayer, s_said == 20 ? " (said 20 times, no more)" : "");
+            }
+        }
+    }
+
     Anchor MakeAnchor(RE::hknpBSWorld* a_world, const hands::Xform& a_at)
     {
         const auto& s = GetSettings();

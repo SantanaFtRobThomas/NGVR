@@ -1,4 +1,5 @@
 #include "Scope.h"
+#include "AimBlock.h"
 #include "GameReticle.h"
 #include "Forever.h"
 #include "BoneTree.h"
@@ -287,6 +288,11 @@ namespace ngvr::scope
             float           magnification = 0;
             bool            nightVision = false;
             int             emptyFrames = 0;   // frames with no scope node while sEyepieces gives an eyepiece (its wait)
+            int             stillFrames = 0;   // [Scope] bMeasureWhenStill: frames the scope has held still on the gun, and of the wait
+            int             waitFrames = 0;
+            Xform           lastChain;
+            bool            chainKnown = false;
+            bool            waitSaid = false;
             int             overlay = -1;   // [Scope] bGameReticle: the zoom data's overlay, for an instance with kHasScope (the flat game's ScopeMenu)
             bool            projects = false;   // [Scope] fReflexReticleUnits: its own reticle out where you aim, a reflex sight's
             // [Scope] sReticleShapes: the scope's own reticle shapes, held, and where each is from the eyepiece; the furthest first.
@@ -394,6 +400,40 @@ namespace ngvr::scope
             // node, after 30 frames, in case a scope node is still to come.
             const bool given = !node && EyepieceGiven(player, gun.form);
             if (given && ++g_found.emptyFrames < 30) return;
+            // [Scope] bMeasureWhenStill: measured with the game running, the gun drawn and not being drawn, and the scope still on the gun
+            // kStillFrames frames, waiting kWaitFrames of the game running at most. The Pipe Grenade Launcher's scope rides its barrel, which
+            // swings out 100 degrees to load; as the Pip-Boy closed it was measured swung part way, its eyepiece at (3.29 -2.24 8.25) on the
+            // gun for (0 4.63 7.09), and the picture went (the user's weapon test of 8 December, F10 18:51:52).
+            if (s.scopeMeasureWhenStill && node) {
+                constexpr int kStillFrames = 6, kWaitFrames = 135;
+                auto* const ui = RE::UI::GetSingleton();
+                const bool paused = !ui || ui->GameIsPaused();
+                if (!paused && ++g_found.waitFrames <= kWaitFrames) {
+                    const auto state = player ? player->weaponState : RE::WEAPON_STATE::kSheathed;
+                    bool moving = (state != RE::WEAPON_STATE::kSheathed && state != RE::WEAPON_STATE::kDrawn) || aimblock::Drawing();
+                    const Xform chain = ChainTo(node, a_weaponNode);
+                    if (g_found.chainKnown) {
+                        float off = m::Length(m::Sub(chain.t, g_found.lastChain.t));
+                        for (int r = 0; r < 3; ++r) off += m::Length(m::Sub(m::Column(chain.r, r), m::Column(g_found.lastChain.r, r)));
+                        if (off > 0.01f) moving = true;
+                    }
+                    g_found.lastChain = chain;
+                    g_found.chainKnown = true;
+                    g_found.stillFrames = moving ? 0 : g_found.stillFrames + 1;
+                    if (g_found.stillFrames < kStillFrames) {
+                        if (!g_found.waitSaid && moving) {
+                            g_found.waitSaid = true;
+                            REX::INFO("scope: '{}': waiting to measure until the scope's still on the gun (weapon state {}) ([Scope] bMeasureWhenStill)", a_held->name.c_str(),
+                                static_cast<int>(state));
+                        }
+                        return;
+                    }
+                    if (g_found.waitSaid) REX::INFO("scope: '{}': still after {} frames", a_held->name.c_str(), g_found.waitFrames);
+                } else if (paused) {
+                    g_found.stillFrames = 0;
+                    return;
+                }
+            }
             if (given && a_weaponNode) {
                 scope = a_weaponNode;
                 node = a_weaponNode->IsNode();

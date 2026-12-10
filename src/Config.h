@@ -478,6 +478,7 @@ namespace ngvr
         float       reloadSlideOffShapes = 4.0f;  // [Reload] fSlideOffShapesUnits: a slide's origin this far off its shapes: reached for at their middle; 0 = its origin
         int         reloadBoltCompanions = 2;     // [Reload] iBoltCompanions: WeaponExtra parts holding only bolt shapes move with the bolt: 0 never, 1 worked by hand, 2 on the lock too
         std::string reloadBoltCompanionShapes = "bolt,charginghandle,-release,-catch,-stop";   // [Reload] sBoltCompanionShapes: shape-name words that make one; -word rules one out
+        std::string reloadBoltHandleShapes = "charginghandle";   // [Reload] sBoltHandleShapes: of those, the charging handles, which stay forward on the lock
         std::string reloadMagazineWithoutPlug;    // sMagazineWithoutPlug: plugin|id, comma-separated: WeaponMagazine is a magazine to take out though the gun has no P-Mag
         std::string reloadCellWeapons = "fallout4.esm|09983b:LaserRifleMicrofusionCell:x,fallout4.esm|100ae9:PlasmaCellMagazine,fallout4.esm|05a665:LaserRifleMicrofusionCell:x,fallout4.esm|1633cc:LaserRifleMicrofusionCell:x,fallout4.esm|0ff995:AlienBlasterAmmo,dlcnukaworld.esm|01a5be:AlienBlasterAmmo,dlcrobot.esm|003e07:LightningGunMicrofusionCell,fallout4.esm|01f669:Minigun_AmmoDrum:0.06 -0.86 0.51,fallout4.esm|171b2b:WeaponMagazineChild1,fallout4.esm|0e27bc:WeaponMagazineChild5:z,ccsbjfo4003-grenade.esl|000152:BaseballCan01:0.71 0 0.71,ccsbjfo4003-grenade.esl|00004b:Mag,dlcnukaworld.esm|007bc6:WeaponMagazine,fallout4.esm|0e5881:P-Mag:y,ccbgsfo4116-heavyflamer.esl|000809:P-Mag:y,fallout4.esm|0d1eb0:WeaponMagazine:z";   // plugin|id:shape[:way], comma-separated: a cell, core or drum under WeaponMagazine is the magazine, with no chamber (the user's 16, 30b Q5)
         std::string reloadGraphEvents = "dlcnukaworld.esm|007bc6:weaponFireEffect";   // sGraphEvents: plugin|id:event/event..., told to the gun's own graph after a seat by hand
@@ -790,6 +791,7 @@ namespace ngvr
         float       scopePupilEdge = 0.75f;       // [Scope] fPupilEdge: how far across its edge fades, units
         bool        scopeKeepAdaptation = true;   // [Scope] bKeepEyeAdaptation: the scope's render doesn't move the eyes' exposure
         bool        scopeFitTube = true;          // [Scope] bFitTube: a scope whose back isn't round gets the tube's ring there as its eyepiece
+        bool        scopeMeasureWhenStill = true; // [Scope] bMeasureWhenStill: a new gun model's scope measured once it's held still on the gun a few frames
         bool        scopeSkipHiddenGun = true;    // [Scope] bSkipHiddenGun: no scope or its picture while the gun's node is culled
         bool        scopeHideFirstPersonBySwitch = true;   // [Scope] bHideFirstPersonBySwitch: the game's draw-the-first-person switch off for the scope's render, no node's flags written
         float       scopeUnstickFirstPersonSeconds = 1.0f; // [Scope] fUnstickFirstPersonSeconds: the first person's root culled this long in play with a weapon drawn is shown again; 0 = never
@@ -1042,6 +1044,7 @@ namespace ngvr
         float       twoHandWristInMost = 180.0f;   // [Hands] fTwoHandWristInMostDegrees: nor in, towards the palm
         float       twoHandWristSideMost = 180.0f; // [Hands] fTwoHandWristSideMostDegrees: nor to either side (180 = no limit, each)
         std::string twoHandGrips = "fallout4.esm|01f669:-9.9 -6.0 6.5 -9.9 -1.0 5.0";   // [Hands] sTwoHandGrips: plugin|id:x y z[ x y z], a weapon's own place (or stretch) for the off hand, on its node
+        std::string gunHandPlaces;                // [Hands] sGunHandPlaces: plugin|id:x y z, where a gun's own hand holds it on its node, in place of its origin
         bool        twoHandGripKeptInReload = true; // [Hands] bTwoHandGripKeptInReload: and not taken while the game reloads: the hold before it's kept
         float       twoHandHoldAfterShotSeconds = 2.5f; // [Hands] fTwoHandHoldAfterShotSeconds: nor after a shot till the animation's hand is back (0 = off)
         float       gunHoldMost = 0;       // [Hands] fGunHoldMostUnits: the animation's hold of the gun farther from the hand than this is passed over for the last near one; 0 off
@@ -1054,6 +1057,7 @@ namespace ngvr
         float       hapticSeconds = 0.04f, hapticStrength = 1.0f;
         bool        aimFromMuzzle = true;   // shots leave the muzzle along the barrel (0 = the game's: from the camera at the crosshair)
         float       muzzleAwayDegrees = 45;  // [Hands] fMuzzleAwayDegrees: a projectile node turned more than this from the gun's forward: the gun's forward for shots and the laser
+        bool        casingsPassShots = true; // [Hands] bCasingsPassShots: spent cases on the projectile layer near the player moved to the shell casing layer after a shot
         float       spreadScale = 1.0f;     // [Hands] fSpreadScale: the player's shots spread this share of the gun's hip-fire cone (1 the game's, 0 none)
         bool        spreadAtSights = false; // [Hands] bSpreadAtSights: the share is each gun's own at its sights, as the game's aimed shots have it
         bool        placeMuzzleFlash = true; // a shot's flash and smoke go on the gun in the hand (0 = the game's: where its animation holds the gun)

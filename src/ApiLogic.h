@@ -36,7 +36,7 @@ namespace ngvr::api
         EntryForm        form = EntryForm::Form;
         char             separator = ',';
     };
-    inline constexpr std::array<ListKey, 27> kListKeys{ {
+    inline constexpr std::array<ListKey, 28> kListKeys{ {
         { "Melee", "sStabWeapons" },
         { "Reload", "sNoExtraRoundAmmo" },
         { "Reload", "sCellWeapons" },
@@ -61,6 +61,7 @@ namespace ngvr::api
         { "Scope", "sEyepieces" },
         { "Scope", "sHideNodes" },
         { "Hands", "sTwoHandGrips" },
+        { "Hands", "sGunHandPlaces" },
         { "Game", "sWeaponKeywords" },
         { "Quick", "sAmmoItems" },
         { "GunPalette", "sButtons", EntryForm::Button, ';' },
