@@ -3639,7 +3639,20 @@ namespace ngvr::hands
             bool any = false, hit = false;
             m::Vec3 from{}, to{};
             // no gun drawn while its magazine is placed by hand, or while a laser shows; [GunPalette] bLaserSwitchSight: off for this gun
-            if (gun && s.sightEnabled && a_frame.hand[gunSide].tracked && !g_learnGunHidden && !g_laserHidden && laser::OwnSightOn(player)) {
+            // [Sight] bDrawnOnly: and only with the gun out, not as it's drawn or put away. Put away by the side holster's press, the gun is
+            // hidden at once, but the game holds it drawn through its put-away animation (1.1 s for the SG550), and the beam went on from the
+            // hidden muzzle as that swung it down (the user's weapon test of 10 December, 11:35: "it shows when holstering").
+            const bool sightOut = !s.sightDrawnOnly || player->weaponState == RE::WEAPON_STATE::kDrawn;
+            {   // said as it starts, 20 times at most
+                static bool s_heldBack = false;
+                static int s_said = 0;
+                const bool heldBack = gun && !sightOut && s.sightEnabled;
+                if (heldBack != s_heldBack && (s_heldBack = heldBack) && s_said < 20) {
+                    ++s_said;
+                    REX::INFO("sight: no beam while the gun's weapon state is {}, not drawn ([Sight] bDrawnOnly)", static_cast<int>(player->weaponState));
+                }
+            }
+            if (gun && sightOut && s.sightEnabled && a_frame.hand[gunSide].tracked && !g_learnGunHidden && !g_laserHidden && laser::OwnSightOn(player)) {
                 const Xform at = ToXform(muzzle->world);   // first-person space
                 const m::Vec3 along = weaponNode ? ShotAlong(at, ToXform(weaponNode->world)) : m::Normalized(m::Column(at.r, 1));
                 const m::Vec3 end = m::Add(at.t, m::Scale(along, s.sightRange));

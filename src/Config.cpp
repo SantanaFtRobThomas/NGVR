@@ -526,6 +526,7 @@ namespace ngvr
             }
             s.physicsTrapReach = std::clamp(r.getFloat("Physics", "fTrapReachUnits", s.physicsTrapReach), 0.0f, 50.0f);
             s.sightEnabled = r.getBool("Sight", "bEnabled", s.sightEnabled);
+            s.sightDrawnOnly = r.getBool("Sight", "bDrawnOnly", s.sightDrawnOnly);
             s.sightBeam = r.getBool("Sight", "bBeam", s.sightBeam);
             s.sightRange = r.getFloat("Sight", "fRangeUnits", s.sightRange);
             s.sightLayer = r.getInt("Sight", "iLayer", s.sightLayer);
@@ -564,6 +565,10 @@ namespace ngvr
             s.reloadQuietRounds = r.getBool("Reload", "bQuietRounds", s.reloadQuietRounds);
             s.reloadMagazineOnPlug = r.getBool("Reload", "bMagazineOnPlug", s.reloadMagazineOnPlug);
             s.reloadBoltByShapeName = r.getBool("Reload", "bBoltByShapeName", s.reloadBoltByShapeName);
+            s.reloadMeasureAfterDraw = r.getBool("Reload", "bMeasureAfterDraw", s.reloadMeasureAfterDraw);
+            s.reloadSlideOffShapes = std::max(0.0f, r.getFloat("Reload", "fSlideOffShapesUnits", s.reloadSlideOffShapes));
+            s.reloadBoltCompanions = std::clamp(r.getInt("Reload", "iBoltCompanions", s.reloadBoltCompanions), 0, 2);
+            s.reloadBoltCompanionShapes = r.getString("Reload", "sBoltCompanionShapes", s.reloadBoltCompanionShapes);
             s.reloadMagazineWithoutPlug = r.getString("Reload", "sMagazineWithoutPlug", s.reloadMagazineWithoutPlug);
             s.reloadCellWeapons = r.getString("Reload", "sCellWeapons", s.reloadCellWeapons);
             s.reloadMagazineWays = r.getString("Reload", "sMagazineWays", s.reloadMagazineWays);

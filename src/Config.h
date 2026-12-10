@@ -441,6 +441,7 @@ namespace ngvr
         std::vector<std::uint32_t> physicsTrapTriggers{ 0xEB4D4, 0x10BE7F, 0x10BE8C, 0x112877, 0x198849, 0x115BA7, 0x163EB3, 0x163EB5, 0x163EB6 };
         float       physicsTrapReach = 2;         // units: a hand this near a trap's model bounds is in it
         bool        sightEnabled = true;          // [Sight] a laser sight on a gun
+        bool        sightDrawnOnly = true;        // [Sight] bDrawnOnly: only with the weapon state drawn, not as it's drawn or put away
         bool        sightBeam = true;             // the beam as well as the dot
         float       sightRange = 3500;            // units it reaches
         int         sightLayer = 41;              // what it stops at, as a collision layer: 41 is the game's line of sight
@@ -473,6 +474,10 @@ namespace ngvr
         bool        reloadLoseDropped = false;    // a magazine's rounds leave the inventory with it, so a dropped one's are lost
         bool        reloadMagazineOnPlug = false; // P-Mag is the magazine moved when WeaponMagazine holds nothing to see and P-Mag isn't under it
         bool        reloadBoltByShapeName = true; // [Reload] bBoltByShapeName: WeaponBolt empty, the node holding only shapes named as a bolt's is the bolt
+        bool        reloadMeasureAfterDraw = true; // [Reload] bMeasureAfterDraw: a gun's parts not measured inside a draw (BeginWeaponDraw till initiateStart)
+        float       reloadSlideOffShapes = 4.0f;  // [Reload] fSlideOffShapesUnits: a slide's origin this far off its shapes: reached for at their middle; 0 = its origin
+        int         reloadBoltCompanions = 2;     // [Reload] iBoltCompanions: WeaponExtra parts holding only bolt shapes move with the bolt: 0 never, 1 worked by hand, 2 on the lock too
+        std::string reloadBoltCompanionShapes = "bolt,charginghandle,-release,-catch,-stop";   // [Reload] sBoltCompanionShapes: shape-name words that make one; -word rules one out
         std::string reloadMagazineWithoutPlug;    // sMagazineWithoutPlug: plugin|id, comma-separated: WeaponMagazine is a magazine to take out though the gun has no P-Mag
         std::string reloadCellWeapons = "fallout4.esm|09983b:LaserRifleMicrofusionCell:x,fallout4.esm|100ae9:PlasmaCellMagazine,fallout4.esm|05a665:LaserRifleMicrofusionCell:x,fallout4.esm|1633cc:LaserRifleMicrofusionCell:x,fallout4.esm|0ff995:AlienBlasterAmmo,dlcnukaworld.esm|01a5be:AlienBlasterAmmo,dlcrobot.esm|003e07:LightningGunMicrofusionCell,fallout4.esm|01f669:Minigun_AmmoDrum:0.06 -0.86 0.51,fallout4.esm|171b2b:WeaponMagazineChild1,fallout4.esm|0e27bc:WeaponMagazineChild5:z,ccsbjfo4003-grenade.esl|000152:BaseballCan01:0.71 0 0.71,ccsbjfo4003-grenade.esl|00004b:Mag,dlcnukaworld.esm|007bc6:WeaponMagazine,fallout4.esm|0e5881:P-Mag:y,ccbgsfo4116-heavyflamer.esl|000809:P-Mag:y,fallout4.esm|0d1eb0:WeaponMagazine:z";   // plugin|id:shape[:way], comma-separated: a cell, core or drum under WeaponMagazine is the magazine, with no chamber (the user's 16, 30b Q5)
         std::string reloadGraphEvents = "dlcnukaworld.esm|007bc6:weaponFireEffect";   // sGraphEvents: plugin|id:event/event..., told to the gun's own graph after a seat by hand

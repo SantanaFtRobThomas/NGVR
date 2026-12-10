@@ -130,6 +130,9 @@ namespace ngvr::reload
             // [Reload] bBoltGrabAtHandle: the bolt's handle, its knob (BoltHandle), in the bolt's own axes, if its shapes could be read.
             bool          boltHandleKnown = false;
             m::Vec3       boltHandle;
+            // [Reload] fSlideOffShapesUnits: where the hand reaches for the slide, on the gun, when its node's origin is off its shapes.
+            bool          slideReachKnown = false;
+            m::Vec3       slideReach{};
             float         length = 8;       // the magazine's, from its origin to its bottom, from its bound
             m::Vec3       ownDown{ 0, 0, -1 };   // the way it runs out of the well in its own axes: -z, or bMagazineOnPlug's measured face
             m::Vec3       heldAt{};              // [Reload] fHeldAtMiddleUnits: where its node's origin is taken from, in its axes: 0, or its box's middle
@@ -294,6 +297,42 @@ namespace ngvr::reload
             for (auto& child : node->children)
                 if (auto* const found = BoltByShapeName(child.get(), a_skip)) return found;
             return nullptr;
+        }
+        // [Reload] sBoltCompanionShapes: a shape's name has one of the words and none of the -words (any case).
+        bool CompanionShape(std::string_view a_name, std::string_view a_words)
+        {
+            std::string name(a_name);
+            std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            bool any = false;
+            while (!a_words.empty()) {
+                const auto comma = a_words.find(',');
+                std::string word(a_words.substr(0, comma));
+                a_words.remove_prefix(comma == std::string_view::npos ? a_words.size() : comma + 1);
+                std::erase_if(word, [](unsigned char c) { return std::isspace(c) != 0; });
+                std::ranges::transform(word, word.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                const bool out = !word.empty() && word[0] == '-';
+                if (out) word.erase(0, 1);
+                if (word.empty() || name.find(word) == std::string::npos) continue;
+                if (out) return false;
+                any = true;
+            }
+            return any;
+        }
+        // [Reload] iBoltCompanions: the nodes named WeaponExtra... (the bones the gun's animations move) under a_object whose children are
+        // all shapes named as sBoltCompanionShapes says, at least one, neither the bolt or the magazine nor holding or under either.
+        void BoltCompanions(RE::NiAVObject* a_object, const RE::NiAVObject* a_bolt, const RE::NiAVObject* a_magazine, std::string_view a_words,
+            std::vector<RE::NiAVObject*>& a_out)
+        {
+            auto* const node = a_object ? a_object->IsNode() : nullptr;
+            if (!node || a_object == a_bolt || a_object == a_magazine) return;
+            if (NameStarts(a_object->name.c_str(), "WeaponExtra") && !node->children.empty() && !Holds(a_object, a_bolt) && !Holds(a_object, a_magazine)) {
+                bool all = true;
+                for (auto& child : node->children)
+                    if (!child || !child->IsGeometry() || !CompanionShape(child->name.c_str(), a_words)) { all = false; break; }
+                if (all) { a_out.push_back(a_object); return; }
+            }
+            for (auto& child : node->children)
+                if (child) BoltCompanions(child.get(), a_bolt, a_magazine, a_words, a_out);
         }
         void CullAllBut(RE::NiAVObject* a_object, const RE::NiAVObject* a_keep, std::vector<RE::NiPointer<RE::NiAVObject>>& a_culled)
         {
@@ -1788,7 +1827,8 @@ namespace ngvr::reload
         // animation then thumbed the hammer back with no hand doing it.
         g_thumbHoldsFire = g_hammerGun && s.reloadHammerThumbStill && s.reloadHammerThumbStillSeconds > 0;
         g_hammerGunNow = g_hammerGun;
-        if ((s.logGraphEvents || s.skipEquipAnimation || g_holdShot || g_thumbHoldsFire || (g_hammerGun && (s.reloadLog || s.reloadHammerFallsOnFire))) && player) aimblock::HookGraphEvents();   // [Debug] bLogGraphEvents; [Reload] bBoltHoldsShot
+        // [Hands] fEquipAnimationSpeed reads the draw's events too, with the skip off.
+        if ((s.logGraphEvents || s.skipEquipAnimation || s.equipAnimationSpeed > 1.0f || g_holdShot || g_thumbHoldsFire || (g_hammerGun && (s.reloadLog || s.reloadHammerFallsOnFire))) && player) aimblock::HookGraphEvents();   // [Debug] bLogGraphEvents; [Reload] bBoltHoldsShot
         static const RE::BSFixedString& s_loadingMenu = Forever<RE::BSFixedString>("LoadingMenu");
         AgeSentMod(dt);
         if (!s.reloadEnabled || !player || !ui || g_loading || menus::IsOpen(ui, s_loadingMenu) || !hands::GunOut()) {
@@ -1941,7 +1981,8 @@ namespace ngvr::reload
             }
         }
         const bool leverGun = g_single && !g_boltFed && !g_ammoModel;   // the lever stands for the slide; a bolt-fed gun's bolt is worked as a bolt action's
-        const float toBolt = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), leverGun ? hands::Apply(gunFrame, parts.leverGrab) : boltWorld.t));
+        const float toBolt = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), leverGun ? hands::Apply(gunFrame, parts.leverGrab)
+            : parts.slideReachKnown ? hands::Apply(gunFrame, parts.slideReach) : boltWorld.t));
         // bWorkPump: the forend's travel, which the off hand draws back with it.
         const float pumpTravel = s.reloadPumpTravelCm * kUnitsPerCm;
         const float travel = g_pump ? pumpTravel : leverGun ? parts.leverReach * m::Rad(s.reloadLeverDegrees) : s.reloadSlideTravelCm * kUnitsPerCm;
@@ -3094,6 +3135,10 @@ namespace ngvr::reload
         static RE::NiAVObject* s_bolt = nullptr;
         static RE::NiTransform s_magazineRest, s_boltRest;
         static Xform s_magazineOnGun, s_boltOnGun;
+        // [Reload] iBoltCompanions: the gun's other parts that go back with the bolt, each with its rest and its place on the gun.
+        struct BoltCompanion { RE::NiPointer<RE::NiAVObject> node; RE::NiTransform rest; Xform onGun; };
+        static std::vector<BoltCompanion> s_boltCompanions;
+        static bool s_companionsMoved = false;
         static m::Vec3 s_ownDown = well::kOwnDown;
         static Xform s_fromNode;     // fHeldAtMiddleUnits: the magazine's frame (Parts' magazine) in its node's: heldAt, or nothing
         static float s_length = 8;
@@ -3160,6 +3205,10 @@ namespace ngvr::reload
             // sCovers: a cover left open is shut on the gun it's on, which s_held still keeps, so a model drawn again doesn't measure its
             // open turn as its rest.
             if (s_cover && s_coverShare > 0 && s_held) s_cover->local = s_coverRest;
+            if (s_companionsMoved)   // put back on the model they're on, in case it's drawn again
+                for (auto& c : s_boltCompanions) if (c.node) c.node->local = c.rest;
+            s_boltCompanions.clear();
+            s_companionsMoved = false;
             s_held.reset(a_held);
             s_magazine = s_bolt = nullptr;
             s_round = s_lever = nullptr;
@@ -3212,6 +3261,12 @@ namespace ngvr::reload
             auto* const player = RE::PlayerCharacter::GetSingleton();
             const auto state = player ? player->weaponState : RE::WEAPON_STATE::kSheathed;
             bool moving = state != RE::WEAPON_STATE::kSheathed && state != RE::WEAPON_STATE::kDrawn;
+            // [Reload] bMeasureAfterDraw: nor inside a draw, BeginWeaponDraw till initiateStart. With [Hands] bSkipEquipAnimation the weapon
+            // state is drawn at once while the draw's animation plays on, and Combined Arms' AUG's starts with WeaponMagazine 115 units
+            // below the gun, held there long enough to be measured: its well was there, and no magazine seated (the user's weapon test of
+            // 10 December, 11:38: "mag won't seat in well"; tre7 measured 0.05 s into the draw; up to 8 December, before the skip, its well
+            // was at (0 4.2 -4.5), as the tree has it once the draw's done).
+            if (s.reloadMeasureAfterDraw && aimblock::Drawing()) moving = true;
             // Equipped in the Pip-Boy, the game's paused and the equip animation waits for it to close, so WeaponMagazine holds still in
             // the equip pose: every gun's cell and gate were measured at (-5.7 4.5 3.0) and missed (the user's play test, 2026-11-09).
             // Nothing counts as still till the game runs.
@@ -3360,6 +3415,41 @@ namespace ngvr::reload
                 s_boltRest = bolt->local;
                 s_magazineOnGun = parts.magazine = chainOf(magazine);
                 s_boltOnGun = parts.bolt = chainOf(bolt);
+                // [Reload] iBoltCompanions: what else goes back with the bolt (Weaponsmith Extended 2's Patriot: its WeaponBolt is the charging
+                // handle, and M4Bolt on WeaponExtra2 stayed shut on the lock, the weapon test of 10 December, 11:36: "no"; the FAL's left handle
+                // on WeaponExtra3 stayed put, 11:46-11:52).
+                if (s.reloadBoltCompanions > 0) {
+                    std::vector<RE::NiAVObject*> found;
+                    BoltCompanions(a_held, bolt, magazine, s.reloadBoltCompanionShapes, found);
+                    for (auto* const c : found) {
+                        s_boltCompanions.push_back({ RE::NiPointer<RE::NiAVObject>(c), c->local, chainOf(c) });
+                        if (s.reloadLog) {
+                            std::string shapes;
+                            if (auto* const n = c->IsNode())
+                                for (auto& k : n->children) if (k && shapes.size() < 120) shapes += std::format("{}'{}'", shapes.empty() ? "" : ", ", k->name.c_str());
+                            REX::INFO("reload: '{}': '{}' ({}) goes back with the bolt '{}' ([Reload] iBoltCompanions {})", a_held->name.c_str(), c->name.c_str(), shapes,
+                                bolt->name.c_str(), s.reloadBoltCompanions);
+                        }
+                    }
+                }
+                // [Reload] fSlideOffShapesUnits: a slide whose node's origin is that far off its shapes is reached for at their box's middle.
+                // Weaponsmith Extended 2's Survivalist's Rifle has its bolt on WeaponExtra2 (bBoltByShapeName), whose origin is 16.1 units off
+                // its shapes' box, 8 under the gun: "it's visually right, but the place where I have to put my hand is below where it is
+                // visually" (the user's weapon test of 10 December, 11:40). Reached for at (-0.8 22.1 4.7) on the gun since (svx1).
+                if (s.reloadSlideOffShapes > 0) {
+                    shape::Box box;
+                    const m::Vec3 middle = MiddleOnGun(bolt, parts.bolt, &box);
+                    if (!box.Empty()) {
+                        const m::Vec3 out{ std::max({ box.lo.x, -box.hi.x, 0.0f }), std::max({ box.lo.y, -box.hi.y, 0.0f }), std::max({ box.lo.z, -box.hi.z, 0.0f }) };
+                        const float off = m::Length(out);
+                        if (off > s.reloadSlideOffShapes) {
+                            parts.slideReachKnown = true;
+                            parts.slideReach = middle;
+                        }
+                        if (s.reloadLog) REX::INFO("reload: '{}': the slide '{}' has its origin {:.1f} units off its shapes' box{} ([Reload] fSlideOffShapesUnits)", a_held->name.c_str(),
+                            bolt->name.c_str(), off, parts.slideReachKnown ? std::format(": reached for at their middle, ({:.1f} {:.1f} {:.1f}) on the gun", middle.x, middle.y, middle.z) : std::string());
+                    }
+                }
                 // Its bound is a sphere on its origin, its top, so the radius is about its length: 8 units on the 10mm (run mg2).
                 s_length = parts.length = magazine->worldBound.fRadius > 1 ? magazine->worldBound.fRadius : 8.0f;
                 // Measured for bLog too, so the log can say whether the capsules let it into the gun.
@@ -4092,6 +4182,16 @@ namespace ngvr::reload
                 if (back > g_learnedTravel) g_learnedTravel = back;
             }
             static bool s_lockSaid = false;   // bLog: the lock's slide said since it was last let go
+            // [Reload] iBoltCompanions: put back at their rests, or carried as the bolt is (its move on the gun, about its own origin).
+            const auto restCompanions = [&] {
+                if (!s_companionsMoved) return;
+                s_companionsMoved = false;
+                for (auto& c : s_boltCompanions)
+                    if (c.node) {
+                        c.node->local = c.rest;
+                        c.node->UpdateDownwardPass(data, 0);
+                    }
+            };
             if (wanted.pull <= 0 && !wanted.byHand) {
                 s_lockSaid = false;
                 s_boltWrote = false;
@@ -4100,11 +4200,22 @@ namespace ngvr::reload
                     s_bolt->local = s_boltRest;
                     s_bolt->UpdateDownwardPass(data, 0);
                 }
+                restCompanions();
             } else {
                 s_boltMoved = true;
                 const Xform target = BoltDrawn(s_boltOnGun, wanted.pull, wanted.boltDegrees);
                 hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_bolt->parent->world)), hands::Compose(gun, target)), s_bolt->local);
                 s_bolt->UpdateDownwardPass(data, 0);
+                if (!s_boltCompanions.empty() && (s.reloadBoltCompanions >= 2 || (s.reloadBoltCompanions == 1 && wanted.byHand))) {
+                    const Xform moved = hands::Compose(target, hands::Inverse(s_boltOnGun));
+                    for (auto& c : s_boltCompanions)
+                        if (c.node && c.node->parent) {
+                            hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(c.node->parent->world)), hands::Compose(gun, hands::Compose(moved, c.onGun))), c.node->local);
+                            c.node->UpdateDownwardPass(data, 0);
+                        }
+                    s_companionsMoved = true;
+                } else
+                    restCompanions();
                 s_boltWritten = s_bolt->local;
                 s_boltWrote = wanted.byHand;
                 // bLog: the slide held back for the lock, once as it starts, with what's drawn under the bolt's node and how far it went.
@@ -4114,8 +4225,12 @@ namespace ngvr::reload
                     if (auto* const n = s_bolt->IsNode())
                         for (auto& c : n->children)
                             if (c && under.size() < 160) under += std::format("{}'{}'", under.empty() ? "" : ", ", c->name.c_str());
-                    REX::INFO("reload: the slide held back for the lock: '{}' {:.2f} units back ({:.2f} drawn from its rest); under it {}", s_bolt->name.c_str(), wanted.pull,
-                        m::Length(moved), under.empty() ? std::string("nothing") : under);
+                    std::string with;
+                    if (s_companionsMoved)
+                        for (auto& c : s_boltCompanions)
+                            if (c.node) with += std::format("{}'{}'", with.empty() ? "; with it " : ", ", c.node->name.c_str());
+                    REX::INFO("reload: the slide held back for the lock: '{}' {:.2f} units back ({:.2f} drawn from its rest); under it {}{}", s_bolt->name.c_str(), wanted.pull,
+                        m::Length(moved), under.empty() ? std::string("nothing") : under, with);
                 }
                 s_lockSaid = !wanted.byHand;
                 if (wanted.byHand && s.reloadLog) {

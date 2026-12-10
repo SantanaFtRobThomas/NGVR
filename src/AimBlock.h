@@ -7,4 +7,7 @@ namespace ngvr::aimblock
     void Install();
     // The player's animation graph events hooked, once the player exists: for [Melee] bLogBlock and [Debug] bLogGraphEvents.
     void HookGraphEvents();
+    // Inside a draw: the player's graph sent BeginWeaponDraw and not yet initiateStart (nor BeginWeaponSheathe), for 2 s at most. Known only
+    // once the graph's events are hooked (HookGraphEvents); false before.
+    bool Drawing();
 }

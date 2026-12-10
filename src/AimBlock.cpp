@@ -6,7 +6,9 @@
 #include "Config.h"
 #include "Reload.h"
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <string_view>
 
 // The game's aim is its SecondaryAttack user event (ControlMap: right mouse button, the pad's left trigger), handled by
@@ -25,6 +27,8 @@ namespace ngvr::aimblock
     namespace
     {
         REL::THookVFT<void(RE::AttackBlockHandler*, const RE::ButtonEvent*)>* g_hook = nullptr;
+        // Drawing(): the steady clock's count at the player's last BeginWeaponDraw, 0 once its initiateStart (or a sheathe) comes.
+        std::atomic<std::int64_t> g_drawSince{ 0 };
 
         // [Melee] bLogBlock: the action AttackBlockHandler's SecondaryAttack step (2234892) asks the player to perform as the button goes down
         // (its press step, 2234843, +0xAB: default object 0x21) and up (+0x208: 0x23), through the player's action call (2234796: the
@@ -94,6 +98,9 @@ namespace ngvr::aimblock
                 if (tag == "BeginWeaponDraw") armorspeed::DrawFaster(true, "a draw begins");
                 else if (tag == "initiateStart") armorspeed::DrawFaster(false, "the draw is done ('initiateStart')");
                 else if (tag == "BeginWeaponSheathe") armorspeed::DrawFaster(false, "the weapon is being put away");
+                // Drawing(): the same window, for [Reload] bMeasureAfterDraw.
+                if (tag == "BeginWeaponDraw") g_drawSince = std::chrono::steady_clock::now().time_since_epoch().count();
+                else if (tag == "initiateStart" || tag == "BeginWeaponSheathe") g_drawSince = 0;
             }
             // [Reload] bBoltHoldsShot: the game's bolt cycle's sounds and casing after a shot wait for the hand. This sink is the game's
             // handling of the event for the player (0x140cab9a0: the reference's part first, 0x140528200, whose 0x140323090 plays a
@@ -178,6 +185,15 @@ namespace ngvr::aimblock
     }
 
     void HookGraphEvents() { HookGraphEventsOf(RE::PlayerCharacter::GetSingleton()); }
+
+    bool Drawing()
+    {
+        const std::int64_t since = g_drawSince.load();
+        if (since == 0) return false;
+        // At most 2 s: a draw whose graph never sends initiateStart isn't held to be one for ever.
+        const auto age = std::chrono::steady_clock::now().time_since_epoch() - std::chrono::steady_clock::duration(since);
+        return age < std::chrono::seconds(2);
+    }
 
     void Install()
     {
