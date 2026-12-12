@@ -11056,7 +11056,7 @@ off, taken straight on (2634e3a). The session had one NOK, not two: one End pres
 ### 12 December, evening: throwables (the weapon test's 17 NOKs of 15:45 to 16:04)
 
 The user threw 1212g-01 to 73 (results.json; play log logs/play/NGVR-20261212-154527.log): 56 OK, 17 NOK, stopped at the mines: "In
-general, mines should not need the "pull the pin" mechanic". Commit 55d5bdb, installed.
+general, mines should not need the "pull the pin" mechanic". Commits 55d5bdb and 6438d2a, installed.
 
 | NOK | Cause | Fix | Proof | Measured or inferred |
 |---|---|---|---|---|
@@ -11070,6 +11070,9 @@ general, mines should not need the "pull the pin" mechanic". Commit 55d5bdb, ins
 The knives were then held round the blade's root (tbk3, tbk4: their middles in the palm): `fKnifeHoldFromBack` (0.25), by the handle,
 for one over 20 units long and 4 times its width (the darts are 14.2, the stick grenades keep a pin and their own hold): tbk5, tbk6 (stills), tbk7
 the explosive one, whose pin stays (a 5 s fuse), and tbd6 the venomous one, which lands and goes at 1.04 s.
+On the repo INI (sHold 0,0,0,0,0,0) the blade then ran back through the wrist (tbq1, tbq2): `sKnifeHold` (-3,1,0,-90,180,0, the user's
+sHold) turns a knife in place of sHold: tbq4, tbq5 (repo INI) and tbk8 (the user's) sit alike, blade up by the thumb. Right hand only; a
+left gun hand wasn't run, as with sHold.
 
 What led nowhere, from the logs and the records: the grab highlight, the gun being drawn, the PROJ flags, layer and radius, and the
 collision layer baked in the models. batch-2229 took one of [Physics]' bodies away at a time (bWeapon 0, bHands 0, bTouch 0, no gun) and the
@@ -11081,18 +11084,24 @@ was the logger's: it only knew PGRE and PMIS. They flew.
 
 The Baseball Grenade's ring: the repo's sPinParts is empty and the user's names the frag and the two Nuka-World ones only. An entry for it,
 `Weapons\Grenade\BaseballGrenade.nif|-3.4,2.1,-0.8,-0.9,4.2,0.95`, takes 260 of its 634 triangles: tbp5, the ring off the ball and
-with the left hand, the lever left on. The user's INI line is theirs to change; asked.
+with the left hand, the lever left on. The user's INI line is theirs to change: until it has the entry, the ring stays on the ball.
 
 Mines: tbm2, the Fragmentation Mine thrown with no pin: 10.8 m, then still at 11.8 m for the 3 s logged, not gone off. tbm4: an
 enemy set down 57 units from it 6.8 s after the throw, the game started its 0.2 s fuse at once and it went off (tbm3 put the enemy nowhere: several
 setpos in one timed entry keep only one; 0.1 s apart they all hold). Whether a mine should do more by hand, such as stick to a wall, isn't asked for or built.
 
 fMinCookSeconds 2.5 was tried first and dropped: tbd1, 2.35 s in the hand, left the Artillery Smoke Grenade 0.05 s. Its default is 0 as before.
+fCookFrom also changes four the user OK'd with 1 s fuses (Dirty Bomb, Synth Beacon, Synth Relay, Summon The Bones): retests 1212r-21 to 24.
+On the repo INI: tbc4 the Baseball, tbq3 the Relay (its whole 1 s), tbq4 and tbq5.
+
+The Fire Bomb's and the Rockets' 0.2 s is a plain timer (PROJ: timer 0.2, proximity 0, type Missile). Ten mines have no AltTrigger, so they
+go off as they land, by their records: the charges (C4, Fusion Pulse, Nuke, Plasma, Pulse, Claymore Trio) place an NPC_ there, the two
+bear traps an ACTI, the Frag Bouquet and the Cryo Cell Cluster spawn children. Their queue words ask for that.
 
 Harness: at 300 to 440 fps the fake swing's eight frames are 20 ms and over before a let-go 24 ms later, so on the repo INI the throw
 left at 0 m/s (tbr1); Debug.fFakePaceHz=72 in batch-2230 and 2231. Batches 2229 (tbb, tba, tbr, tbk1-2,
-tbm1), 2230 (tbc, tbk3-4, tbs1, tbm2, tbp1), 2231 (tbk5-7, tbp2, tbm3, tbd1-6), 2232 (tbd7-9, tbp3, tbm4), 2233 (tbp4), 2234 (tbp5).
+tbm1), 2230 (tbc, tbk3-4, tbs1, tbm2, tbp1), 2231 (tbk5-7, tbp2, tbm3, tbd1-6), 2232 (tbd7-9, tbp3, tbm4), 2233 (tbp4), 2234 (tbp5), 2235 (tbq1-3), 2236 (tbq4-5, tbk8).
 shots/work/s1112/tools/throwend.sh RUN... prints each run's throw.
 
-Retests 1212r-01 to 20 in the user's queue.json before 1212g-74, whose words and the other mines' no longer say "pull the pin" (466
-configs; the copy before is queue.json.before-1210j; shots/work/queue-2026-12-12d.json).
+Retests 1212r-01 to 24 in the user's queue.json before 1212g-74, whose words and the other mines' no longer say "pull the pin" (470
+configs; the copies before are queue.json.before-1210j and -1210k; shots/work/queue-2026-12-12d.json).
