@@ -11043,3 +11043,12 @@ The keys touch every cell gun (sCellWeapons: the Gauss rifles, the Institute and
 the Gatling Laser's core, the Minigun's drum, the alien blasters, the Baseball Launcher's can). Only the XM73 was run; the Gauss
 Rifle, the Flamer and the laser rifle are among the retests. With fCellAlignDegrees 60, below the mouth the limit doubles to the
 89 cap, so a cell turned up to 89 degrees there is taken and drawn straight at once.
+
+What xsd1 shows besides: the coil loaded with the hand 13.7 units (about 20 cm) beside the line at the seat's height. The rolled
+copy was taken in; the next frame the coil as held was in the well by CollideTurned's held rule (in it, below the mouth, within
+fLetGoCm = 14 units of the line), at 1.0 up, so seated. With bCellFromAnySide on the user's INI (catch 8, either end and any roll
+on), a cell brought level with its seat to within about 11 cm of the line, or closer than that once rolled, loads at once without
+being seen to go in. 1212x-01 asks whether it ever loads before the user meant it to. The user's own two refused tries (3.8 below
+the seat, 3.3 off, 13 degrees; 0.4 up, 1.5 off, 18 degrees, each after a frame below the mouth) are now WellTests checks: refused
+off, taken straight on (2634e3a). The session had one NOK, not two: one End press; ten next-gun OKs, five of them 3 to 4 s apart
+(1210d-07 to 11: the LAERs, the LAERiachi, the IF-88s).
