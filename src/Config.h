@@ -614,6 +614,9 @@ namespace ngvr
         bool        reloadCellAnyRoll = true;     // bCellAnyRoll: a round cell is taken at the well's roll about its length
         bool        reloadWellStraightensRoll = true;   // bWellStraightensRoll: a box magazine in the well is rolled to its seat as it goes in
         bool        reloadHideMagazineCopies = true;    // bHideMagazineCopies: a copy of the magazine where it sits is hidden while it's out
+        bool        reloadCellGoesInStraight = true;    // bCellGoesInStraight: a cell taken in is drawn as it sits seated at once
+        bool        reloadCellFromAnySide = true;       // bCellFromAnySide: a cell near its well's line is taken in wherever it came from
+        float       reloadCellAlignDegrees = 60;        // fCellAlignDegrees: a cell's reloadWellAlignDegrees; 0 = that
         std::string reloadWellMouths = "fallout4.esm|0e5881:3,ccbgsfo4116-heavyflamer.esl|000809:3,dlcnukaworld.esm|007bc6:2,ccsbjfo4003-grenade.esl|000152:3";   // sWellMouths: plugin|id:units, a gun's well taken in from that far down its line
         std::string reloadCapacities = "fallout4.esm|1025ac:1";   // sCapacities: plugin|id:n, how many a gun holds in place of the game's
         std::string reloadGateCmWeapons;          // sGateCmWeapons: plugin|id:cm, a gun's fGateCm

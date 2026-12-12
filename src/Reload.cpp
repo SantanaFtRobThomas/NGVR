@@ -718,8 +718,10 @@ namespace ngvr::reload
             g.magazineRadius = s.reloadMagazineRadius;
             const bool cell = g_cellGun.load();
             g.straightenRoll = s.reloadWellStraightensRoll && !cell;   // [Reload] bWellStraightensRoll: a box magazine, not a cell
+            g.straightAtOnce = cell && s.reloadCellGoesInStraight;     // [Reload] bCellGoesInStraight
+            g.fromAnySide = cell && s.reloadCellFromAnySide;           // [Reload] bCellFromAnySide
             g.catchRadius = cell && s.reloadCellCatch > 0 ? s.reloadCellCatch : s.reloadWellCatch;
-            g.alignDegrees = s.reloadWellAlignDegrees;
+            g.alignDegrees = cell && s.reloadCellAlignDegrees > 0 ? s.reloadCellAlignDegrees : s.reloadWellAlignDegrees;
             g.seatedTurn = a_onGun.r;
             if (a_geometry && s.reloadMeasureShapes) {
                 const auto& mg = a_geometry->magazine;
@@ -4794,8 +4796,11 @@ namespace ngvr::reload
                         const well::Box3 box = well::BoxOf(s_geometry->magazine.lo, s_geometry->magazine.hi, drawn.r, drawn.t, drawn.s);
                         for (const auto& part : s_geometry->parts) in += well::Overlap(box, part) ? 1 : 0;
                     }
-                    REX::INFO("reload: drawn: the magazine's top {:.1f} up the well's line and {:.1f} off it, at ({:.1f} {:.1f} {:.1f}) on the gun, in {} of its parts{}", up,
-                        m::Length(m::Sub(from, m::Scale(down, up))), drawn.t.x, drawn.t.y, drawn.t.z, in, wanted.well.inWell ? ", in the well" : "");
+                    // And how far it's turned from how it sits seated.
+                    const m::Mat3 by = m::Mul(m::Transpose(s_magazineOnGun.r), drawn.r);
+                    const float turned = m::Deg(std::acos(std::clamp((by.m[0][0] + by.m[1][1] + by.m[2][2] - 1) * 0.5f, -1.0f, 1.0f)));
+                    REX::INFO("reload: drawn: the magazine's top {:.1f} up the well's line and {:.1f} off it, at ({:.1f} {:.1f} {:.1f}) on the gun, turned {:.0f} degrees from seated, in {} of its parts{}", up,
+                        m::Length(m::Sub(from, m::Scale(down, up))), drawn.t.x, drawn.t.y, drawn.t.z, turned, in, wanted.well.inWell ? ", in the well" : "");
                 }
             }
         }

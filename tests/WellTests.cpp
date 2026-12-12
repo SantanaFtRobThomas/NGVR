@@ -444,6 +444,41 @@ int main()
         CHECK(!CopyOf({ -1.0f, -2.2f, -6.5f }, { 1.1f, 2.0f, 2.8f }, { -0.7f, -1.9f, -6.7f }, { 0.8f, 2.7f, 3.1f }, 0.25f));
         CHECK(!CopyOf({ -0.2f, -0.2f, -0.2f }, { 0.2f, 0.2f, 0.2f }, { 0, 0, 0 }, { 0, 0, 0 }, 0.25f));   // a magazine with no size: none
     }
+    {   // bCellGoesInStraight and bCellFromAnySide: the XM73's coil, on top of the gun, its well's line up (its own z), 5.3 long, taken
+        // 8 units off the line (fCellCatchUnits) and turned up to 45 degrees (the user's INI of 12 December).
+        Gun xm;
+        xm.length = 5.3f;
+        xm.down = { 0, 0, 1 };
+        xm.ownDown = { 0, 0, 1 };
+        xm.catchRadius = 8;
+        xm.alignDegrees = 45;
+        const Mat3 I = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+        const float a = math::Rad(30);
+        const Mat3 tilted = math::FromColumns({ std::cos(a), 0, -std::sin(a) }, { 0, 1, 0 }, { std::sin(a), 0, std::cos(a) });   // 30 about y
+        const Vec3 above{ 7.7f, 0, 9.1f };   // where the user's coil was taken: 9.1 up the line, 7.7 off it
+        const Placed asHeld = CollideTurned(xm, above, tilted);
+        CHECK(asHeld.inWell && Near(asHeld.top, { 0, 0, 9.1f }) && Near(asHeld.degrees, 30, 0.05f));
+        CHECK(Near(math::Mul(asHeld.placedTurn, Vec3{ 0, 0, 1 }), math::Mul(tilted, Vec3{ 0, 0, 1 })));   // off: above the mouth, as held
+        xm.straightAtOnce = true;
+        const Placed straight = CollideTurned(xm, above, tilted);
+        CHECK(straight.inWell && Near(straight.top, { 0, 0, 9.1f }));
+        CHECK(Near(math::Mul(straight.placedTurn, Vec3{ 1, 0, 0 }), { 1, 0, 0 }) && Near(math::Mul(straight.placedTurn, Vec3{ 0, 0, 1 }), { 0, 0, 1 }));
+        xm.seatedTurn = tilted;   // a seat turned on the gun: drawn at that seat
+        xm.down = math::Mul(tilted, xm.ownDown);
+        CHECK(Near(math::Mul(CollideTurned(xm, math::Scale(xm.down, 4), I).placedTurn, Vec3{ 1, 0, 0 }), math::Mul(tilted, Vec3{ 1, 0, 0 })));
+        xm.seatedTurn = I;
+        xm.down = { 0, 0, 1 };
+        // From the side at the gun's height, 3 up the line, below the mouth (5.3): pushed aside off, taken on.
+        Memory beside;
+        beside.known = true;
+        beside.top = { 9, 0, 3 };
+        beside.turn = I;
+        CHECK(!CollideTurned(xm, { 6, 0, 3 }, I, beside).inWell);
+        xm.fromAnySide = true;
+        const Placed side = CollideTurned(xm, { 6, 0, 3 }, I, beside);
+        CHECK(side.inWell && Near(side.top, { 0, 0, 3 }) && Near(side.depth, 3));
+        CHECK(!CollideTurned(xm, { 9, 0, 3 }, I, beside).inWell);   // still only within the catch
+    }
     std::printf("WellTests passed\n");
     {   // bSeatClearsParts: a part over the slot, that the seated cell overlaps, holds it back on its way down; left out, it goes in.
         const Mat3 I = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });

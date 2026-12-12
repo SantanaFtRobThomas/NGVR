@@ -697,6 +697,9 @@ namespace ngvr
             s.reloadCellAnyRoll = r.getBool("Reload", "bCellAnyRoll", s.reloadCellAnyRoll);
             s.reloadWellStraightensRoll = r.getBool("Reload", "bWellStraightensRoll", s.reloadWellStraightensRoll);
             s.reloadHideMagazineCopies = r.getBool("Reload", "bHideMagazineCopies", s.reloadHideMagazineCopies);
+            s.reloadCellGoesInStraight = r.getBool("Reload", "bCellGoesInStraight", s.reloadCellGoesInStraight);
+            s.reloadCellFromAnySide = r.getBool("Reload", "bCellFromAnySide", s.reloadCellFromAnySide);
+            s.reloadCellAlignDegrees = std::clamp(r.getFloat("Reload", "fCellAlignDegrees", s.reloadCellAlignDegrees), 0.0f, 85.0f);
             s.reloadWellMouths = r.getString("Reload", "sWellMouths", s.reloadWellMouths);
             s.reloadCapacities = r.getString("Reload", "sCapacities", s.reloadCapacities);
             s.reloadGateCmWeapons = r.getString("Reload", "sGateCmWeapons", s.reloadGateCmWeapons);

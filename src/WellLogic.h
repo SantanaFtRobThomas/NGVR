@@ -178,6 +178,15 @@ namespace ngvr::reload::well
         // (the user's weapon test of 10 December, 16:00:43). Not for a cell: bCellEitherEnd and bCellAnyRoll draw one in turned.
         bool  straightenRoll = false;
         Mat3  seatedTurn = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+        // [Reload] bCellGoesInStraight: taken in, it's drawn as it sits seated at once (seatedTurn, its length and its roll), however
+        // it's held and however far up the line it was taken. A cell is taken in up to fCellCatchUnits above its mouth, where the
+        // share above hadn't begun: WE2's XM73's coil, taken 8 units up and 30 degrees turned, slid down the line tilted as it was
+        // held (the user's weapon test of 12 December, 14:46:26: "it goes in at 45 degrees from the right").
+        bool  straightAtOnce = false;
+        // [Reload] bCellFromAnySide: taken in wherever the hand came from, not only coming down the line from beyond the mouth (cameUp
+        // below). The XM73's coil sits on top of the gun; brought in from the side at the gun's height, it was pushed off the gun's parts
+        // 3.6 to 12 units and never taken (the same test).
+        bool  fromAnySide = false;
         // Measured: with these, the capsules aren't used. "top" above is then the magazine's origin, wherever that is in it, and length
         // how far it goes from seated to clear of the mouth.
         const Box3* parts = nullptr;    // the gun's parts, in its frame
@@ -381,7 +390,7 @@ namespace ngvr::reload::well
         p.degrees = math::Deg(std::acos(cosine));
         const float lastAlong = a_last.known ? math::Dot(math::Sub(a_last.top, g.top), down) : g.length;
         const float mouth = g.mouth > 0 ? std::min(g.mouth, g.length) : g.length;   // bWellMouthAtParts: where the gun's parts end
-        const bool cameUp = !a_last.known || a_last.inWell || lastAlong >= mouth - g.magazineRadius;   // in it, or at the mouth or below
+        const bool cameUp = g.fromAnySide || !a_last.known || a_last.inWell || lastAlong >= mouth - g.magazineRadius;   // in it, or at the mouth or below
         const float reach = a_last.inWell ? 2 * g.catchRadius : g.catchRadius;
         // Measured, the well is a hole in the gun's parts: once in, it stays on the line until its top is out of the mouth, however it's
         // turned, unless the hand goes right off.
@@ -391,12 +400,12 @@ namespace ngvr::reload::well
             p.depth = std::max(along, 0.0f);
             p.top = math::Add(g.top, math::Scale(down, p.depth));
             const float in = g.length - p.depth;
-            const float share = g.straightenShare > 0 && g.length > 0 ? std::clamp(in / (g.straightenShare * g.length), 0.0f, 1.0f) : 1.0f;
+            const float share = g.straightAtOnce ? 1.0f : g.straightenShare > 0 && g.length > 0 ? std::clamp(in / (g.straightenShare * g.length), 0.0f, 1.0f) : 1.0f;
             const Mat3 straight = arm::TurnBetween(axis, down);
             const Mat3 rest = math::Mul(g.seatedTurn, math::Transpose(math::Mul(straight, a_turn)));   // what's left once straight: about the line
             p.roll = math::Deg(std::acos(std::clamp((rest.m[0][0] + rest.m[1][1] + rest.m[2][2] - 1) * 0.5f, -1.0f, 1.0f)));
             if (share > 0) {
-                const math::Quat whole = math::QuatOf(g.straightenRoll ? math::Mul(g.seatedTurn, math::Transpose(a_turn)) : straight);
+                const math::Quat whole = math::QuatOf(g.straightenRoll || g.straightAtOnce ? math::Mul(g.seatedTurn, math::Transpose(a_turn)) : straight);
                 p.turn = math::MatOf(math::Slerp(math::Quat{}, whole, share));
             }
             p.placedTurn = math::Mul(p.turn, a_turn);
