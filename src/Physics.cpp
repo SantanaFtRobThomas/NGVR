@@ -206,6 +206,28 @@ namespace ngvr::physics
             a_body = {};
         }
 
+        // [Throw] fPastHandsSeconds: while a thrown thing leaves, the hands' and the weapon's bodies touch nothing (bit 14, as Anchor's).
+        // A throwable with a small model is launched from inside them: a grenade that goes off as it hits went off 0.01 to 0.04 s out (the
+        // user's weapon test of 12 December: the Baseball Grenade, launched 3 to 7 units from the hand bone, 4 tries of 4; Acidic Vapor's
+        // milk bottle, launched 14 off it, flew).
+        constexpr std::uint32_t kTouchesNothing = 1u << 14;
+        float g_pastLeft = 0;   // seconds of it left; above 0 the bodies are aside
+        int SetAside(RE::hknpWorld* a_world, bool a_aside)
+        {
+            int count = 0;
+            const auto set = [&](Body& a_body) {
+                if (!a_body.Valid() || !StillOurs(a_world, a_body)) return;
+                const std::uint32_t filter = a_aside ? a_body.filter | kTouchesNothing : a_body.filter & ~kTouchesNothing;
+                if (filter == a_body.filter) return;
+                a_world->SetBodyCollisionFilterInfo(IdOf(a_body.id), filter);
+                a_body.filter = filter;
+                ++count;
+            };
+            for (auto& body : g_body) set(body);
+            for (auto& body : g_weaponParts) set(body);
+            return count;
+        }
+
         void DropBodies()
         {
             for (auto& body : g_body) ForgetBody(g_world.get(), body);
@@ -443,6 +465,29 @@ namespace ngvr::physics
         }
     }
 
+    const char* NameOfOurs(std::uint32_t a_body)
+    {
+        std::unique_lock lock(g_mutex, std::try_to_lock);
+        if (!lock || a_body == 0x7FFFFFFF) return nullptr;
+        if (g_body[kLeftHand].id == a_body) return "the left hand's body";
+        if (g_body[kRightHand].id == a_body) return "the right hand's body";
+        if (g_body[kWeapon].id == a_body) return "the body of the weapon in hand";
+        for (const auto& part : g_weaponParts) if (part.id == a_body) return "a part of the weapon in hand";
+        return nullptr;
+    }
+
+    void LetThrowPast(float a_seconds)
+    {
+        const auto& s = GetSettings();
+        if (!s.physicsEnabled || !(a_seconds > 0)) return;
+        std::scoped_lock lock(g_mutex);
+        auto* const world = g_world.get();
+        if (g_loading || !world || world != WorldOfPlayer()) return;
+        g_pastLeft = a_seconds;
+        const int count = SetAside(world, true);
+        if (s.throwLog) REX::INFO("physics: {} bodies of the hands and the weapon touch nothing for {:.2f} s, for the throw ([Throw] fPastHandsSeconds)", count, a_seconds);
+    }
+
     void Update()
     {
         const auto& s = GetSettings();
@@ -499,7 +544,15 @@ namespace ngvr::physics
             }
         }
 
-        const std::uint32_t group = me->GetCollisionFilter().GetSystemGroup() << 16;
+        if (g_pastLeft > 0) {
+            g_pastLeft -= std::min(dt, 0.1f);   // a pause's gap isn't flight
+            if (g_pastLeft <= 0) {
+                const int back = SetAside(world, false);
+                if (s.throwLog) REX::INFO("physics: {} bodies of the hands and the weapon touch things again ([Throw] fPastHandsSeconds)", back);
+            }
+        }
+        // A body made meanwhile is made aside, and put back with the rest.
+        const std::uint32_t group = (me->GetCollisionFilter().GetSystemGroup() << 16) | (g_pastLeft > 0 ? kTouchesNothing : 0u);
         const auto gone = [&](Body& a_body, const char* a_what) {
             if (!a_body.Valid() || StillOurs(world, a_body)) return;
             REX::WARN("physics: {}'s body {} isn't ours any more; making another", a_what, a_body.id);

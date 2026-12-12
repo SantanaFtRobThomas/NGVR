@@ -28,6 +28,7 @@
 #include "HeldPoseLogic.h"
 #include "Headset.h"
 #include "MenuRef.h"
+#include "Physics.h"
 #include "ShapeLogic.h"
 #include "ThrowLogic.h"
 
@@ -93,6 +94,24 @@ namespace ngvr::throwing
             constexpr std::uint32_t kAltTrigger = 0x4;   // BGSProjectileFlags::kExplosionAltTrigger
             const float timer = projectile->data.explosionTimer;
             return (projectile->data.flags & kAltTrigger) && std::isfinite(timer) && timer > 0 && timer < 60 ? timer : 0;
+        }
+        // A knife, a dart or a stick grenade: its projectile is an arrow (PARW), with no body.
+        bool FliesAsArrow(const Throwable& a_t)
+        {
+            auto* const projectile = a_t.form ? RE::TESObjectWEAP::GetProjectile(a_t.form, nullptr, a_t.instance) : nullptr;
+            constexpr std::uint32_t kArrow = 0x400000;   // BGSProjectileFlags::kMotionArrow
+            return projectile && (projectile->data.flags & kArrow);
+        }
+        // No pin to pull: a mine ([Throw] bMinesWithoutPin), or a knife or dart, a throwable whose projectile flies as an arrow with no
+        // timed fuse ([Throw] bThrownWeaponsWithoutPin). The stick grenades fly as arrows too, on a 5.5 s fuse, and keep theirs, as does
+        // Weaponsmith Extended 2's explosive throwing knife (5 s). The user's weapon test of 12 December: "mines should not need the pull
+        // the pin mechanic"; the throwing knife "shouldn't need the pin pulling".
+        const char* PinlessWhy(const Throwable& a_t)
+        {
+            if (!a_t.form) return nullptr;
+            const auto& s = GetSettings();
+            if (s.throwMinesWithoutPin && a_t.form->weaponData.type.get() == RE::WEAPON_TYPE::kMine) return "a mine ([Throw] bMinesWithoutPin)";
+            return s.throwThrownWithoutPin && FliesAsArrow(a_t) && !(FuseOf(a_t) > 0) ? "thrown as an arrow, no timed fuse ([Throw] bThrownWeaponsWithoutPin)" : nullptr;
         }
 
         // ---- in the hand ----
@@ -720,12 +739,22 @@ namespace ngvr::throwing
             }
         }
         // The throwable's own model, copied onto the hand bone at [Throw] sHold, and the gun hidden.
+        // Whether a model has a shape to draw.
+        bool Draws(const RE::NiAVObject* a_object)
+        {
+            if (!a_object) return false;
+            if (const_cast<RE::NiAVObject*>(a_object)->IsGeometry()) return true;
+            if (auto* const node = const_cast<RE::NiAVObject*>(a_object)->IsNode())
+                for (const auto& child : node->children)
+                    if (Draws(child.get())) return true;
+            return false;
+        }
         bool Show(const Throwable& a_t, int a_side)
         {
             const auto& s = GetSettings();
             Unshow();
             auto* const bone = HandBone(a_side);
-            const char* const path = a_t.form ? static_cast<RE::TESModel*>(a_t.form)->GetModel() : nullptr;
+            const char* path = a_t.form ? static_cast<RE::TESModel*>(a_t.form)->GetModel() : nullptr;
             if (!bone || !path || !*path) {
                 REX::WARN("throw: no hand bone ({}) or model ('{}') to show the throwable in the hand", bone != nullptr, path ? path : "");
                 return false;
@@ -736,6 +765,24 @@ namespace ngvr::throwing
             args.performProcess = 1;
             args.loadTextures = 1;
             const auto error = RE::BSModelDB::Demand(path, std::addressof(loaded), args);
+            // [Throw] bModelFromProjectile: a model that draws nothing is held as its projectile's. Weaponsmith Extended 2's throwing knives
+            // are a dummy (ThrownKnifeDummy.nif: a node, no shapes) their mods hang the blade and handle on; their projectile's model has
+            // both (the user's weapon test of 12 December: "no model in hand").
+            bool asProjectile = false;
+            if (loaded && s.throwModelFromProjectile && !Draws(loaded.get())) {
+                auto* const projectile = RE::TESObjectWEAP::GetProjectile(a_t.form, nullptr, a_t.instance);
+                const char* const theirs = projectile ? static_cast<RE::TESModel*>(projectile)->GetModel() : nullptr;
+                RE::NiPointer<RE::NiNode> other;
+                if (theirs && *theirs) RE::BSModelDB::Demand(theirs, std::addressof(other), args);
+                if (other && Draws(other.get())) {
+                    REX::INFO("throw: '{}': its model 'meshes\\{}' draws nothing, so it's held as its projectile's, 'meshes\\{}' ([Throw] bModelFromProjectile)",
+                        a_t.form->GetFullName(), path, theirs);
+                    loaded = other;
+                    path = theirs;
+                    asProjectile = true;
+                } else
+                    REX::WARN("throw: '{}': its model 'meshes\\{}' draws nothing, nor does its projectile's ('{}')", a_t.form->GetFullName(), path, theirs ? theirs : "");
+            }
             auto* const copy = loaded ? static_cast<RE::NiAVObject*>(loaded->Clone()) : nullptr;
             if (!copy) {
                 REX::WARN("throw: the throwable's model 'meshes\\{}' didn't load (error {})", path, static_cast<int>(error));
@@ -795,6 +842,20 @@ namespace ngvr::throwing
             hands::Xform x;
             x.r = hands::FromEulerDegrees(h[3], h[4], h[5]);
             x.t = m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(a_side), s.grabSeatUnits + kHalfUnits)), m::Vec3{ h[0], h[1], h[2] });
+            // [Throw] fKnifeHoldFromBack: a throwing knife by its handle. An arrow flies along its model's y, so its point's at the front of
+            // it and its handle at the back; held by its middle, the hand was round the blade's root (tbk3, tbk4). The darts, 14 units long, aren't knives.
+            if (!ownHold && s.throwKnifeHoldFromBack > 0 && FliesAsArrow(a_t) && (asProjectile || !(FuseOf(a_t) > 0))) {
+                shape::Box box;
+                int unread = 0;
+                ModelBox(copy, copy, box, unread);
+                float along = 0;
+                if (unread == 0 && !box.Empty() && KnifeHoldAlong(box.lo, box.hi, s.throwKnifeHoldFromBack, along)) {
+                    x.t = hands::Apply(x, m::Vec3{ 0, -along, 0 });
+                    if (s.throwLog)
+                        REX::INFO("throw: a knife, {:.1f} units long: held {:.1f} along it from its model's origin, {:.2f} of it from its back ([Throw] fKnifeHoldFromBack)",
+                            box.hi.y - box.lo.y, along, s.throwKnifeHoldFromBack);
+                }
+            }
             hands::FromXform(x, copy->local);
             bone->AttachChild(copy, true);
             g_held.reset(copy);
@@ -878,6 +939,10 @@ namespace ngvr::throwing
             // [Throw] bKeepSpeed: the body's air drag taken back each frame till it first hits something (thr8: set to 15 m/s it was
             // down to 12.4 at 0.1 s and 5.4 at 0.5 s, and landed 6.5 m out), so it flies as thrown.
             bool                keepSpeed = false;
+            // [Throw] bArrowsFlyAsThrown: an arrow (a knife, a dart, a stick grenade) has no body. The game sets its velocity again after
+            // the launch, at 0.7 of what's asked, and drops it at its projectile's share of gravity, half (tbk1: 963 units a second asked,
+            // 667 flown, falling at 345 a second squared), so its velocity's written each frame till it hits: the throw's, and the world's fall.
+            bool                arrow = false;
             m::Vec3             lastSet;    // the velocity set last frame
             std::chrono::steady_clock::time_point lastAt{};
             m::Vec3             lastAt3D;   // where it was last frame, world units
@@ -888,15 +953,17 @@ namespace ngvr::throwing
         void Follow()
         {
             static const float kAt[kFlightSamples]{ 0.1f, 0.25f, 0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f, 5.0f };
-            if (g_flight.next >= kFlightSamples && !g_flight.cookPending && !g_flight.speedPending && !g_flight.keepSpeed) return;
+            if (g_flight.next >= kFlightSamples && !g_flight.cookPending && !g_flight.speedPending && !g_flight.keepSpeed && !g_flight.arrow) return;
             const float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - g_flight.at).count();
             const auto ref = g_flight.handle.get();
             auto* const object = ref.get();
-            if (!object || object->GetFormType() != RE::ENUM_FORM_ID::kPGRE && object->GetFormType() != RE::ENUM_FORM_ID::kPMIS) {
+            // An arrow (a knife, a dart, a stick grenade) is followed too: it has no body, and flies by the velocity set at its launch.
+            const auto type = object ? object->GetFormType() : RE::ENUM_FORM_ID::kNONE;
+            if (type != RE::ENUM_FORM_ID::kPGRE && type != RE::ENUM_FORM_ID::kPMIS && type != RE::ENUM_FORM_ID::kPARW) {
                 REX::INFO("throw: flight {:.2f} s out: the projectile's gone{}{}", seconds, g_flight.cookPending ? ", its cooking never taken off" : "",
                     g_flight.speedPending ? ", its speed never set (no body)" : "");
                 g_flight.next = kFlightSamples;
-                g_flight.cookPending = g_flight.speedPending = g_flight.keepSpeed = false;
+                g_flight.cookPending = g_flight.speedPending = g_flight.keepSpeed = g_flight.arrow = false;
                 return;
             }
             auto* const p = static_cast<RE::Projectile*>(object);
@@ -905,6 +972,31 @@ namespace ngvr::throwing
             m::Vec3 body;
             const bool hasBody = grab::BodyVelocity(p, body);
             const auto now = std::chrono::steady_clock::now();
+            if (type == RE::ENUM_FORM_ID::kPARW && g_flight.speedPending) {
+                g_flight.speedPending = false;
+                g_flight.arrow = GetSettings().throwArrowsAsThrown && m::Length(g_flight.velocity) > 1;
+                g_flight.lastSet = g_flight.velocity;
+                g_flight.lastAt = now;
+                g_flight.lastAt3D = at;
+                REX::INFO("throw: an arrow, with no body: {} ({:.0f} {:.0f} {:.0f}) {:.0f} u/s", g_flight.arrow ? "kept to the throw's velocity and the world's gravity till it hits "
+                    "([Throw] bArrowsFlyAsThrown)," : "the game's flight from", g_flight.velocity.x, g_flight.velocity.y, g_flight.velocity.z, m::Length(g_flight.velocity));
+            } else if (g_flight.arrow) {
+                // The time it flew by how far it went, as a body's below: VATS holds it still.
+                const float dt = std::chrono::duration<float>(now - g_flight.lastAt).count();
+                const float speed2 = m::Dot(g_flight.lastSet, g_flight.lastSet);
+                const bool hit = !p->impacts.empty() || hasBody;   // one that's stuck has a body, at rest
+                if (hit || dt > 0.25f || g_flight.flown > 10 || !(speed2 > 1)) {
+                    g_flight.arrow = false;
+                    if (GetSettings().throwLog) REX::INFO("throw: {:.2f} s out the arrow's {}: the game's from here", seconds, hit ? "hit something" : "been left too long");
+                } else if (dt > 0) {
+                    const float flew = std::clamp(m::Dot(m::Sub(at, g_flight.lastAt3D), g_flight.lastSet) / speed2, 0.0f, 2 * dt);
+                    g_flight.flown += flew;
+                    g_flight.lastSet.z -= kGravity * flew;
+                    p->velocity = { g_flight.lastSet.x, g_flight.lastSet.y, g_flight.lastSet.z };
+                    g_flight.lastAt = now;
+                    g_flight.lastAt3D = at;
+                }
+            }
             if (g_flight.speedPending && hasBody) {
                 g_flight.speedPending = false;
                 const bool set = grab::SetBodyVelocity(p, g_flight.velocity);
@@ -1023,6 +1115,28 @@ namespace ngvr::throwing
             return result;
         }
 
+        // [Throw] bLog: what a throw of the player's hits, as the game adds the impact: GrenadeProjectile::AddImpact, slot 0xE4 as
+        // AimLog.cpp has Projectile's, with who was hit, the body and its filter's layer.
+        using AddImpact_t = std::uint32_t(RE::Projectile*, const RE::Projectile::ImpactCreation&);
+        REL::THookVFT<AddImpact_t>* g_impactHook = nullptr;
+        std::uint32_t HookedImpact(RE::Projectile* a_this, const RE::Projectile::ImpactCreation& a_impact)
+        {
+            static std::atomic<int> s_said{ 0 };
+            if (a_this && a_this->shooter.get().get() == RE::PlayerCharacter::GetSingleton() && s_said < 60) {
+                ++s_said;
+                auto* const ref = a_impact.collidee;
+                auto* const base = ref ? ref->GetObjectReference() : nullptr;
+                const char* const name = base ? RE::TESFullName::GetFullName(*base).data() : nullptr;
+                const char* const ours = physics::NameOfOurs(a_impact.collisionBodyId.m_value);
+                std::uint32_t filter = 0;
+                std::memcpy(&filter, &a_impact.collisionFilter, sizeof filter);
+                REX::INFO("throw: it hits {} at ({:.0f} {:.0f} {:.0f}): reference {:08X} '{}', body {}, layer {}, filter {:#x}", ours ? ours : "something", a_impact.contactPoint.x,
+                    a_impact.contactPoint.y, a_impact.contactPoint.z, ref ? ref->GetFormID() : 0, ref == RE::PlayerCharacter::GetSingleton() ? "the player" : name ? name : "",
+                    a_impact.collisionBodyId.m_value, filter & 0x7F, filter);
+            }
+            return (*g_impactHook)(a_this, a_impact);
+        }
+
         // The game's fire, guarded: a fault in it turns throwing by hand off rather than taking the game down. Nothing here to unwind,
         // so the equip index goes as the 32 bits it is (r8d) rather than as its class.
         using FireFn = void(const void* a_instance, RE::TESObjectREFR* a_shooter, std::uint32_t a_equipIndex, RE::TESAmmo* a_ammo, RE::AlchemyItem* a_poison);
@@ -1058,6 +1172,7 @@ namespace ngvr::throwing
             const RE::BGSObjectInstanceT<RE::TESObjectWEAP> instance{ a_t.form, a_t.instance };
             g_armed = { true, a_from, a_velocity, a_cooked, a_budget, a_t.form };
             g_launched = false;
+            physics::LetThrowPast(s.throwPastHandsSeconds);   // before its body is made: it starts inside the hand's, and the gun's
             static_assert(sizeof(RE::BGSEquipIndex) == 4);
             std::uint32_t index = 0;
             std::memcpy(&index, &a_t.index, sizeof index);
@@ -1253,7 +1368,9 @@ namespace ngvr::throwing
         in.onGrip = (input::PlayButtons(on, frame.hand[on].buttons) & kGrip) != 0;   // [Input] bMenuLayout: not a menu's press
         in.offGrip = (input::PlayButtons(off, frame.hand[off].buttons) & kGrip) != 0;
         in.dt = dt;
-        in.fuse = s.throwCook && equipped ? FuseOf(t) : 0;
+        const char* const pinless = equipped ? PinlessWhy(t) : nullptr;
+        in.pinless = pinless != nullptr;
+        in.fuse = s.throwCook && equipped && !in.pinless ? FuseToCook(FuseOf(t), s.throwCookFrom) : 0;
         if (frame.head.valid && frame.hand[on].tracked) {
             m::Mat3 axes;
             std::memcpy(axes.m, frame.head.rot, sizeof axes.m);
@@ -1357,7 +1474,8 @@ namespace ngvr::throwing
             else {
                 g_heldForm = t.form;
                 pulse(on, 1);
-                REX::INFO("throw: '{}' taken from behind the back ({} left), fuse {:.2f} s", t.form->GetFullName(), CountOf(player, t.form), in.fuse);
+                REX::INFO("throw: '{}' taken from behind the back ({} left), fuse {:.2f} s{}", t.form->GetFullName(), CountOf(player, t.form), in.fuse,
+                    pinless ? std::format("; no pin, armed: {}", pinless) : std::string{});
                 if (LitFor(static_cast<RE::TESModel*>(t.form)->GetModel())) ShowLighter(off);   // [Throw] sLighterModel
             }
         }
@@ -1379,7 +1497,7 @@ namespace ngvr::throwing
         if (step.cancel) {
             Unshow();
             pulse(on, 0.5f);
-            REX::INFO("throw: let go with the pin in: put back");
+            REX::INFO("throw: {}: put back", in.pinless ? "let go behind the back" : "let go with the pin in");
         }
         if (step.cancel) g_heldForm = nullptr;
         if (step.thrown) {
@@ -1430,5 +1548,10 @@ namespace ngvr::throwing
         g_launchHook = &hook;
         hook.Init();
         REX::INFO("throw: the fire's launch hooked: {}", hook.Enable() ? "installed" : "FAILED");
+        if (GetSettings().throwLog) {
+            static REL::THookVFT<AddImpact_t> impact{ "GrenadeProjectile::AddImpact", REL::Offset{ RE::VTABLE::GrenadeProjectile[0].offset() }, 0xE4, &HookedImpact };
+            g_impactHook = &impact;
+            REX::INFO("throw: a thrown grenade's impacts {} ([Throw] bLog)", impact.Init() && impact.Enable() ? "watched" : "NOT watched: the hook failed");
+        }
     }
 }

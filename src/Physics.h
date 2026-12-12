@@ -13,6 +13,14 @@ namespace ngvr::physics
     // Each frame, on the game's update thread.
     void Update();
 
+    // What of NGVR's a body of the player's world is, for a log: "the right hand's body", "a part of the weapon in hand"; null if none of
+    // them. Never waits: null too while the bodies are being updated.
+    const char* NameOfOurs(std::uint32_t a_body);
+
+    // [Throw] fPastHandsSeconds: for that long, from a throw's launch, the bodies of both hands and of the weapon in hand touch nothing, so
+    // the throwable leaves without striking them. On the game's update thread, before the launch.
+    void LetThrowPast(float a_seconds);
+
     // [Hands] bCasingsPassShots: for kCasingFrames after each of the player's shots, a body near the player on the projectile layer with no
     // reference, named as a spent case (sCasingNames, or the file its ammo names: '308Casing'), goes onto the shell casing layer. Each
     // frame, on the game's update thread, whether or not [Physics] is on.

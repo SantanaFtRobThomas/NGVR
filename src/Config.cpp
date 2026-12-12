@@ -1353,7 +1353,14 @@ namespace ngvr
             floatsInto(r.getString("Throw", "sLighterFlameAt", "0,1.5,7"), s.throwLighterFlameAt, 3);
             s.throwPinParts = r.getString("Throw", "sPinParts", s.throwPinParts);
             s.throwCook = r.getBool("Throw", "bCook", s.throwCook);
+            s.throwCookFrom = std::clamp(r.getFloat("Throw", "fCookFrom", s.throwCookFrom), 0.0f, 60.0f);
             s.throwMinCookSeconds = std::clamp(r.getFloat("Throw", "fMinCookSeconds", s.throwMinCookSeconds), 0.0f, 30.0f);
+            s.throwMinesWithoutPin = r.getBool("Throw", "bMinesWithoutPin", s.throwMinesWithoutPin);
+            s.throwThrownWithoutPin = r.getBool("Throw", "bThrownWeaponsWithoutPin", s.throwThrownWithoutPin);
+            s.throwKnifeHoldFromBack = std::clamp(r.getFloat("Throw", "fKnifeHoldFromBack", s.throwKnifeHoldFromBack), 0.0f, 1.0f);
+            s.throwArrowsAsThrown = r.getBool("Throw", "bArrowsFlyAsThrown", s.throwArrowsAsThrown);
+            s.throwPastHandsSeconds = std::clamp(r.getFloat("Throw", "fPastHandsSeconds", s.throwPastHandsSeconds), 0.0f, 5.0f);
+            s.throwModelFromProjectile = r.getBool("Throw", "bModelFromProjectile", s.throwModelFromProjectile);
             floatsInto(r.getString("Throw", "sBack", "-8,-30,25,40"), s.throwBack, 4);
             s.throwBackLevel = r.getBool("Throw", "bBackLevel", s.throwBackLevel);
             s.throwBeforeHolsters = r.getBool("Throw", "bBeforeHolsters", s.throwBeforeHolsters);

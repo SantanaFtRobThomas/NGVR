@@ -735,6 +735,13 @@ namespace ngvr
         std::string throwPinParts;                // [Throw] sPinParts: model|box;...: the throwable's own pin, its parts in the box taken off it at the pull
         bool        throwCook = true;             // [Throw] bCook: the fuse burns from the pin, not the throw
         float       throwMinCookSeconds = 0.0f;   // [Throw] fMinCookSeconds: a shorter fuse burns this long in the hand
+        float       throwCookFrom = 2;            // [Throw] fCookFrom: a fuse shorter than this starts at the throw, not at the pin
+        bool        throwMinesWithoutPin = true;      // [Throw] bMinesWithoutPin: a mine comes into the hand armed, no pin; its fuse starts at the throw
+        bool        throwThrownWithoutPin = true;     // [Throw] bThrownWeaponsWithoutPin: so does a knife or dart (an arrow with no timed fuse)
+        float       throwKnifeHoldFromBack = 0.25f;   // [Throw] fKnifeHoldFromBack: a knife held this share of its length from its back; 0, its middle
+        bool        throwArrowsAsThrown = true;       // [Throw] bArrowsFlyAsThrown: a knife, dart or stick grenade at the throw's speed, the world's gravity
+        float       throwPastHandsSeconds = 0.3f;     // [Throw] fPastHandsSeconds: NGVR's hand and weapon bodies touch nothing this long from a throw
+        bool        throwModelFromProjectile = true;  // [Throw] bModelFromProjectile: one whose own model draws nothing is held as its projectile's
         float       throwBack[4]{ -8, -30, 25, 40 };   // [Throw] sBack: over the shoulder: forward, below from, below to, side; cm from the headset
         bool        throwBackLevel = true;             // [Throw] bBackLevel: sBack from the head held level, not along its own axes
         bool        throwBeforeHolsters = true;        // [Throw] bBeforeHolsters: at sBack with one to take, the grip is the throw's, not [Holsters]'

@@ -78,6 +78,17 @@ namespace ngvr::throwing
         return { a_h.v[best].x * k, a_h.v[best].y * k, a_h.v[best].z * k };
     }
 
+    // [Throw] fKnifeHoldFromBack: where along its y a throwing knife is held, a_share of its length from its back (-y) end, from its model's box.
+    // False if it's no knife: under 20 units (28 cm), or less than 4 times as long as it's wide or deep.
+    template <class V>
+    bool KnifeHoldAlong(const V& a_lo, const V& a_hi, float a_share, float& a_along)
+    {
+        const float length = a_hi.y - a_lo.y, wide = a_hi.x - a_lo.x, deep = a_hi.z - a_lo.z;
+        if (!std::isfinite(length) || !std::isfinite(a_share) || !(length >= 20) || !(length >= 4 * wide) || !(length >= 4 * deep)) return false;
+        a_along = a_lo.y + a_share * length;
+        return true;
+    }
+
     // The cooking. A fuse of 0 is none (it goes off when it hits): no cooking. In the hand it burns for the budget: its fuse, or
     // minimum if that's longer. Thrown after cooked seconds of the budget, it has that share of its own fuse left, and the game starts
     // the countdown at the launch, so that's shortened; minLeft keeps a frame's countdown so it still goes off.
@@ -86,6 +97,8 @@ namespace ngvr::throwing
         if (!std::isfinite(a_fuse) || !(a_fuse > 0)) return 0;
         return std::isfinite(a_minimum) && a_minimum > a_fuse ? a_minimum : a_fuse;
     }
+    // [Throw] fCookFrom: the fuse that cooks in the hand: 0 for one shorter than a_from, which starts at the throw however long it's held.
+    inline float FuseToCook(float a_fuse, float a_from) { return std::isfinite(a_fuse) && std::isfinite(a_from) && a_fuse >= a_from ? a_fuse : 0; }
     inline float FuseLeft(float a_fuse, float a_budget, float a_cooked, float a_minLeft = 0.01f)
     {
         if (!std::isfinite(a_fuse) || !(a_fuse > 0)) return a_fuse;
@@ -147,11 +160,14 @@ namespace ngvr::throwing
         Vec   velocity;                // the on-hand's, metres a second
         float dt = 0;                  // seconds since the last step, in the game's time
         float fuse = 0;                // the throwable's fuse, seconds; 0 none
+        // No pin to pull ([Throw] bMinesWithoutPin, bThrownWeaponsWithoutPin): it comes into the hand armed, with nothing to cook, so its
+        // fuse starts at the throw; let go behind the back (atBack), it goes back, as one with its pin in does wherever it's let go.
+        bool  pinless = false;
     };
     struct Step
     {
         bool  summon = false;   // into the hand
-        bool  cancel = false;   // back to the inventory: let go before the pin was out
+        bool  cancel = false;   // back to the inventory: let go before the pin was out (one with none: let go behind the back)
         bool  pin = false;      // the pin's out: the cooking starts
         bool  thrown = false;   // let go, or cooked off: launch it with velocity
         bool  cookedOff = false;
@@ -182,7 +198,7 @@ namespace ngvr::throwing
         case Stage::kIdle:
             if (onPress && a_in.atBack && a_in.free) {
                 if (!a_in.have) { out.none = true; break; }
-                a_st.stage = Stage::kHeld;
+                a_st.stage = a_in.pinless ? Stage::kArmed : Stage::kHeld;
                 a_st.cooked = a_st.budget = 0;
                 a_st.ticked = 0;
                 a_st.history = {};
@@ -219,6 +235,12 @@ namespace ngvr::throwing
                 out.thrown = out.cookedOff = true;
                 a_st.stage = Stage::kIdle;
                 a_st.history = {};
+                break;
+            }
+            if (!a_in.onGrip && a_in.pinless && a_in.atBack) {
+                a_st.stage = Stage::kIdle;
+                a_st.history = {};
+                out.cancel = true;
                 break;
             }
             if (!a_in.onGrip) {

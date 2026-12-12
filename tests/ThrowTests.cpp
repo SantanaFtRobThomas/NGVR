@@ -244,6 +244,90 @@ namespace
         for (int i = 0; i < 20; ++i) CHECK(!Update(st, in, s).cookedOff);
     }
 
+    // A mine, a knife or a dart ([Throw] bMinesWithoutPin, bThrownWeaponsWithoutPin): armed as it comes into the hand, no pin, no cooking
+    // however long it's held; let go in front it's thrown, let go behind the back it goes back.
+    void PinlessArmedAtOnce()
+    {
+        const Settings s;
+        State st;
+        Input in = Reaching(false);
+        in.pinless = true;
+        in.fuse = 0;   // Throw.cpp gives a pinless one no fuse to cook
+        Update(st, in, s);
+        in.onGrip = true;
+        Step step = Update(st, in, s);
+        CHECK(step.summon && !step.pin && st.stage == Stage::kArmed);
+        in.atBack = false;
+        in.dt = 1.0f;
+        for (int i = 0; i < 20; ++i) {
+            step = Update(st, in, s);
+            CHECK(!step.cookedOff && !step.thrown && !step.tick);
+        }
+        // Swung and let go in front: thrown, no cooking to take off.
+        in.dt = 0.011f;
+        in.velocity = { 0, 6, 2 };
+        Update(st, in, s);
+        in.onGrip = false;
+        step = Update(st, in, s);
+        CHECK(step.thrown && !step.cancel && Length(step.velocity) > 1 && Near(step.budget, 0));
+        CHECK(st.stage == Stage::kIdle);
+        // Taken again and let go behind the back: put back, nothing thrown.
+        in.atBack = true;
+        Update(st, in, s);
+        in.onGrip = true;
+        CHECK(Update(st, in, s).summon);
+        in.onGrip = false;
+        step = Update(st, in, s);
+        CHECK(step.cancel && !step.thrown && st.stage == Stage::kIdle);
+        // With a pin, let go behind the back after it's out is a throw as before.
+        Input pinned = Reaching(false);
+        State p;
+        Update(p, pinned, s);
+        pinned.onGrip = true;
+        Update(p, pinned, s);
+        CHECK(p.stage == Stage::kHeld);
+    }
+
+    // [Throw] fCookFrom 2: the short fuses of the user's weapon test of 12 December start at the throw, held as long as you like.
+    void ShortFusesStartAtTheThrow()
+    {
+        CHECK(FuseToCook(0.8f, 2) == 0);    // the Artillery Smoke Grenade, the Homing Beacon
+        CHECK(FuseToCook(1.0f, 2) == 0);    // the Energy Relay
+        CHECK(Near(FuseToCook(2.5f, 2), 2.5f) && Near(FuseToCook(5.5f, 2), 5.5f) && Near(FuseToCook(2, 2), 2));   // the frag, the stick grenades
+        CHECK(Near(FuseToCook(0.8f, 0), 0.8f) && FuseToCook(0, 0) == 0);    // 0: every fuse cooks
+        Settings s;
+        State st;
+        Input in;
+        in.have = in.free = in.atBack = true;
+        in.dt = 0.5f;
+        in.fuse = FuseToCook(0.8f, 2);
+        Update(st, in, s);   // the hand open first: the grip has to be a press
+        in.onGrip = true;
+        CHECK(Update(st, in, s).summon);
+        in.atBack = false;
+        in.lit = true;
+        const Step armed = Update(st, in, s);
+        CHECK(armed.pin && armed.budget == 0);
+        in.lit = false;
+        for (int i = 0; i < 20; ++i) CHECK(!Update(st, in, s).cookedOff);   // 10 s in the hand
+        in.onGrip = false;
+        CHECK(Update(st, in, s).thrown);
+        CHECK(Near(FuseLeft(0.8f, st.budget, st.cooked), 0.8f));
+    }
+
+    // [Throw] fKnifeHoldFromBack: the two knives' boxes as the game read them (tbk3, tbk4), and other throwables' (tbc1, tbc6).
+    void AKnifeByItsHandle()
+    {
+        float along = 99;
+        CHECK(KnifeHoldAlong(Vec{ -2.0f, -12.8f, -0.2f }, Vec{ 2.0f, 12.8f, 0.2f }, 0.25f, along) && Near(along, -6.4f));
+        CHECK(KnifeHoldAlong(Vec{ -1.3f, -12.0f, -2.6f }, Vec{ 1.3f, 14.2f, 2.6f }, 0.25f, along) && Near(along, -5.45f));
+        CHECK(KnifeHoldAlong(Vec{ -1.3f, -12.0f, -2.6f }, Vec{ 1.3f, 14.2f, 2.6f }, 0.5f, along) && Near(along, 1.1f));
+        along = 99;
+        CHECK(!KnifeHoldAlong(Vec{ -3.2f, -3.9f, -3.4f }, Vec{ 3.8f, 4.0f, 3.4f }, 0.25f, along) && Near(along, 99));      // the Baseball Grenade
+        CHECK(!KnifeHoldAlong(Vec{ -14.4f, -3.5f, -3.4f }, Vec{ 14.4f, 3.5f, 3.5f }, 0.25f, along) && Near(along, 99));   // long along x
+        CHECK(!KnifeHoldAlong(Vec{ -1.4f, -6.3f, -1.4f }, Vec{ 1.4f, 7.9f, 2.5f }, 0.25f, along) && Near(along, 99));     // a dart (ChemBleedDart.nif)
+    }
+
     void FuseLeftAndSpeed()
     {
         CHECK(Near(FuseLeft(3, 3, 1), 2));
@@ -287,6 +371,9 @@ int main()
     ArmedAndLetGoSlowlyIsDropped();
     CooksOffInTheHand();
     NoFuseNoCooking();
+    PinlessArmedAtOnce();
+    ShortFusesStartAtTheThrow();
+    AKnifeByItsHandle();
     FuseLeftAndSpeed();
     std::printf("throw tests passed\n");
     return 0;
