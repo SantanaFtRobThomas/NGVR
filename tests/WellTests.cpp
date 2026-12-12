@@ -478,6 +478,21 @@ int main()
         const Placed side = CollideTurned(xm, { 6, 0, 3 }, I, beside);
         CHECK(side.inWell && Near(side.top, { 0, 0, 3 }) && Near(side.depth, 3));
         CHECK(!CollideTurned(xm, { 9, 0, 3 }, I, beside).inWell);   // still only within the catch
+        // The user's own refused tries (play log 2026-12-12 14:46:17.9 and 14:46:23.5), each after a frame against the gun below the
+        // mouth: 3.8 below the seat, 3.3 off, 13 degrees (after 4.5 up, 8.3 off); 0.4 up, 1.5 off, 18 degrees (after 3.3 up, 6.5 off).
+        const auto turnedBy = [](float a_deg) { const float r = math::Rad(a_deg); return math::FromColumns({ std::cos(r), 0, -std::sin(r) }, { 0, 1, 0 }, { std::sin(r), 0, std::cos(r) }); };
+        const struct { Vec3 was, now; float deg; } tries[]{ { { 8.3f, 0, 4.5f }, { 3.3f, 0, -3.8f }, 13 }, { { 6.5f, 0, 3.3f }, { 1.5f, 0, 0.4f }, 18 } };
+        for (const auto& t : tries) {
+            Memory m;
+            m.known = true;
+            m.top = t.was;
+            m.turn = turnedBy(t.deg);
+            xm.fromAnySide = false;
+            CHECK(!CollideTurned(xm, t.now, turnedBy(t.deg), m).inWell);
+            xm.fromAnySide = true;
+            const Placed taken = CollideTurned(xm, t.now, turnedBy(t.deg), m);
+            CHECK(taken.inWell && Near(math::Mul(taken.placedTurn, Vec3{ 0, 0, 1 }), { 0, 0, 1 }));
+        }
     }
     std::printf("WellTests passed\n");
     {   // bSeatClearsParts: a part over the slot, that the seated cell overlaps, holds it back on its way down; left out, it goes in.
