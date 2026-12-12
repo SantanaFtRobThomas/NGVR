@@ -11052,3 +11052,47 @@ being seen to go in. 1212x-01 asks whether it ever loads before the user meant i
 the seat, 3.3 off, 13 degrees; 0.4 up, 1.5 off, 18 degrees, each after a frame below the mouth) are now WellTests checks: refused
 off, taken straight on (2634e3a). The session had one NOK, not two: one End press; ten next-gun OKs, five of them 3 to 4 s apart
 (1210d-07 to 11: the LAERs, the LAERiachi, the IF-88s).
+
+### 12 December, evening: throwables (the weapon test's 17 NOKs of 15:45 to 16:04)
+
+The user threw 1212g-01 to 73 (results.json; play log logs/play/NGVR-20261212-154527.log): 56 OK, 17 NOK, stopped at the mines: "In
+general, mines should not need the "pull the pin" mechanic". Commit 55d5bdb, installed.
+
+| NOK | Cause | Fix | Proof | Measured or inferred |
+|---|---|---|---|---|
+| Baseball Grenade "explodes immediately after letting go"; the same on Lucky Rabbit's Foot, Overloaded Alien Round, Damaged and Overclocked Fusion Core, Tesla Conduit, Concussion Grenade, Frag Bouquet | a grenade with no AltTrigger flag goes off on what it hits, and it's launched from the held model's middle on the hand bone, inside [Physics]' hand capsule and the gun's hulls (the gun's hidden then, its bodies aren't). A longer one's middle is clear of them: Acidic Vapor's is 14 units off the bone, the Baseball's 7 | `[Throw] fPastHandsSeconds` (0.3): physics::LetThrowPast puts bit 14 (touches nothing) on the hands' and the weapon's bodies before the fire, and takes it off after | tbc2 (0): "it hits a part of the weapon in hand", gone off 0.07 s out. tbc3 (0, [Physics] off) and tbc1 (0.3): 10.5 to 11.6 m, gone off on the ground. tbc4 the repo INI. tbc5 to tbca the Rabbit's Foot, the Damaged Core, the Concussion Grenade, the Conduit, the Alien Round and the Bouquet: 10 to 11 m, gone off on the ground; tbd4 the Overclocked Core, the same from 17.8 m/s | measured |
+| Energy Relay "fuse too short"; Artillery Smoke Grenade, Homing Beacon (dropped about a metre out) | fuses of 1 and 0.8 s, cooked from the pin: 0.06 to 0.37 s left at the let-go | `fCookFrom` (2): a shorter fuse starts at the throw, not the pin | tbd7: 2.34 s in the hand, all 0.8 s left, gone off 0.83 s out (5.0 m at 0.5 s); tbd8 the Beacon, the same; tbd9 the Relay: 1.0 s left, landed 10 m out and gone off at 1.04 s | measured |
+| Fire Bomb, Energized Sentry Rockets "explodes before I can throw it" | mines with a 0.2 s fuse, cooked off in the hand | `bMinesWithoutPin` (1): a mine comes into the hand armed, nothing cooking; let go behind the back it goes back | tbm1: 8.5 s in the hand, thrown, gone off 0.21 s out at 2 m (its own fuse); tbd3, the Rockets: the same, 0.24 s out | measured |
+| The throwing knives: "the throwing arc is preprogrammed rather than it being a physics object"; "shouldn't need the pin pulling" | an arrow projectile (PARW) has no body. The game sets its velocity again after the launch, at 0.69 of what's asked, and drops it at its record's gravity, 0.5 (345 units a second squared; tbk1) | `bArrowsFlyAsThrown` (1): the velocity written each frame till it hits, the throw's and the world's gravity; `bThrownWeaponsWithoutPin` (1): no pin for an arrow with no timed fuse | tbk3: 809 u/s asked, 798 at 0.1 s, 10.6 m, stuck. tbs1, the Frag Stick Grenade: 10.9 m, stuck, its 5.5 s fuse kept | measured; that this is the arc the user meant, inferred |
+| Two of them "no model in hand" | Weaponsmith Extended 2's Jk knives' own model is a dummy, a node with no shapes; their mods hang the parts on it | `bModelFromProjectile` (1): a model that draws nothing is held as its projectile's | tbk4, the stills: the knife in the hand | measured |
+| Nitroglycerin (no note) | none found: in the log, a grip 50 cm below the eyes that took nothing | none | tbd5 (the new build): 10.7 m, gone off on the ground. It has no AltTrigger either, so it may have been the first row's | not known |
+
+The knives were then held round the blade's root (tbk3, tbk4: their middles in the palm): `fKnifeHoldFromBack` (0.25), by the handle,
+for one over 20 units long and 4 times its width (the darts are 14.2, the stick grenades keep a pin and their own hold): tbk5, tbk6 (stills), tbk7
+the explosive one, whose pin stays (a 5 s fuse), and tbd6 the venomous one, which lands and goes at 1.04 s.
+
+What led nowhere, from the logs and the records: the grab highlight, the gun being drawn, the PROJ flags, layer and radius, and the
+collision layer baked in the models. batch-2229 took one of [Physics]' bodies away at a time (bWeapon 0, bHands 0, bTouch 0, no gun) and the
+Baseball still went off each time: either body left was enough. The [Throw] bLog line "it hits" (GrenadeProjectile::AddImpact, slot
+0xE4, as AimLog.cpp's) named it in one run.
+
+The Follow() log's "flight 0.01 s out: the projectile's gone, its speed never set (no body)" on the knives, darts and stick grenades
+was the logger's: it only knew PGRE and PMIS. They flew.
+
+The Baseball Grenade's ring: the repo's sPinParts is empty and the user's names the frag and the two Nuka-World ones only. An entry for it,
+`Weapons\Grenade\BaseballGrenade.nif|-3.4,2.1,-0.8,-0.9,4.2,0.95`, takes 260 of its 634 triangles: tbp5, the ring off the ball and
+with the left hand, the lever left on. The user's INI line is theirs to change; asked.
+
+Mines: tbm2, the Fragmentation Mine thrown with no pin: 10.8 m, then still at 11.8 m for the 3 s logged, not gone off. tbm4: an
+enemy set down 57 units from it 6.8 s after the throw, the game started its 0.2 s fuse at once and it went off (tbm3 put the enemy nowhere: several
+setpos in one timed entry keep only one; 0.1 s apart they all hold). Whether a mine should do more by hand, such as stick to a wall, isn't asked for or built.
+
+fMinCookSeconds 2.5 was tried first and dropped: tbd1, 2.35 s in the hand, left the Artillery Smoke Grenade 0.05 s. Its default is 0 as before.
+
+Harness: at 300 to 440 fps the fake swing's eight frames are 20 ms and over before a let-go 24 ms later, so on the repo INI the throw
+left at 0 m/s (tbr1); Debug.fFakePaceHz=72 in batch-2230 and 2231. Batches 2229 (tbb, tba, tbr, tbk1-2,
+tbm1), 2230 (tbc, tbk3-4, tbs1, tbm2, tbp1), 2231 (tbk5-7, tbp2, tbm3, tbd1-6), 2232 (tbd7-9, tbp3, tbm4), 2233 (tbp4), 2234 (tbp5).
+shots/work/s1112/tools/throwend.sh RUN... prints each run's throw.
+
+Retests 1212r-01 to 20 in the user's queue.json before 1212g-74, whose words and the other mines' no longer say "pull the pin" (466
+configs; the copy before is queue.json.before-1210j; shots/work/queue-2026-12-12d.json).
