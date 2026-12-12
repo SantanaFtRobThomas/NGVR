@@ -838,24 +838,27 @@ namespace ngvr::throwing
                 ownHold = HoldFor(path, own);
                 if (ownHold && s.throwLog) REX::INFO("throw: 'meshes\\{}' held by its own [Throw] sHoldModels: {},{},{},{},{},{}", path, own[0], own[1], own[2], own[3], own[4], own[5]);
             }
-            const float* h = ownHold ? own : s.throwHold;
-            hands::Xform x;
-            x.r = hands::FromEulerDegrees(h[3], h[4], h[5]);
-            x.t = m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(a_side), s.grabSeatUnits + kHalfUnits)), m::Vec3{ h[0], h[1], h[2] });
-            // [Throw] fKnifeHoldFromBack: a throwing knife by its handle. An arrow flies along its model's y, so its point's at the front of
-            // it and its handle at the back; held by its middle, the hand was round the blade's root (tbk3, tbk4). The darts, 14 units long, aren't knives.
+            // A throwing knife by its handle ([Throw] fKnifeHoldFromBack), turned by sKnifeHold. An arrow flies along its model's y, so its
+            // point's at the front of it and its handle at the back; held by its middle, the hand was round the blade's root (tbk3, tbk4), and by
+            // the repo's sHold, unturned, the blade ran back through the wrist (tbq1, tbq2). The darts, 14 units long, aren't knives.
+            float knifeAlong = 0, knifeHold[6]{};
+            bool knife = false, knifeTurned = false;
             if (!ownHold && s.throwKnifeHoldFromBack > 0 && FliesAsArrow(a_t) && (asProjectile || !(FuseOf(a_t) > 0))) {
                 shape::Box box;
                 int unread = 0;
                 ModelBox(copy, copy, box, unread);
-                float along = 0;
-                if (unread == 0 && !box.Empty() && KnifeHoldAlong(box.lo, box.hi, s.throwKnifeHoldFromBack, along)) {
-                    x.t = hands::Apply(x, m::Vec3{ 0, -along, 0 });
-                    if (s.throwLog)
-                        REX::INFO("throw: a knife, {:.1f} units long: held {:.1f} along it from its model's origin, {:.2f} of it from its back ([Throw] fKnifeHoldFromBack)",
-                            box.hi.y - box.lo.y, along, s.throwKnifeHoldFromBack);
-                }
+                knife = unread == 0 && !box.Empty() && KnifeHoldAlong(box.lo, box.hi, s.throwKnifeHoldFromBack, knifeAlong);
+                knifeTurned = knife && std::sscanf(s.throwKnifeHold.c_str(), "%f,%f,%f,%f,%f,%f", &knifeHold[0], &knifeHold[1], &knifeHold[2], &knifeHold[3],
+                    &knifeHold[4], &knifeHold[5]) == 6;
+                if (knife && s.throwLog)
+                    REX::INFO("throw: a knife, {:.1f} units long: held {:.1f} along it from its model's origin, {:.2f} of it from its back ([Throw] fKnifeHoldFromBack), by {}",
+                        box.hi.y - box.lo.y, knifeAlong, s.throwKnifeHoldFromBack, knifeTurned ? "sKnifeHold" : "sHold");
             }
+            const float* h = ownHold ? own : knifeTurned ? knifeHold : s.throwHold;
+            hands::Xform x;
+            x.r = hands::FromEulerDegrees(h[3], h[4], h[5]);
+            x.t = m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(a_side), s.grabSeatUnits + kHalfUnits)), m::Vec3{ h[0], h[1], h[2] });
+            if (knife) x.t = hands::Apply(x, m::Vec3{ 0, -knifeAlong, 0 });
             hands::FromXform(x, copy->local);
             bone->AttachChild(copy, true);
             g_held.reset(copy);

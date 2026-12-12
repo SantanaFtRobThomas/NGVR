@@ -1358,6 +1358,7 @@ namespace ngvr
             s.throwMinesWithoutPin = r.getBool("Throw", "bMinesWithoutPin", s.throwMinesWithoutPin);
             s.throwThrownWithoutPin = r.getBool("Throw", "bThrownWeaponsWithoutPin", s.throwThrownWithoutPin);
             s.throwKnifeHoldFromBack = std::clamp(r.getFloat("Throw", "fKnifeHoldFromBack", s.throwKnifeHoldFromBack), 0.0f, 1.0f);
+            s.throwKnifeHold = r.getString("Throw", "sKnifeHold", s.throwKnifeHold);
             s.throwArrowsAsThrown = r.getBool("Throw", "bArrowsFlyAsThrown", s.throwArrowsAsThrown);
             s.throwPastHandsSeconds = std::clamp(r.getFloat("Throw", "fPastHandsSeconds", s.throwPastHandsSeconds), 0.0f, 5.0f);
             s.throwModelFromProjectile = r.getBool("Throw", "bModelFromProjectile", s.throwModelFromProjectile);

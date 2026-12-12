@@ -739,6 +739,7 @@ namespace ngvr
         bool        throwMinesWithoutPin = true;      // [Throw] bMinesWithoutPin: a mine comes into the hand armed, no pin; its fuse starts at the throw
         bool        throwThrownWithoutPin = true;     // [Throw] bThrownWeaponsWithoutPin: so does a knife or dart (an arrow with no timed fuse)
         float       throwKnifeHoldFromBack = 0.25f;   // [Throw] fKnifeHoldFromBack: a knife held this share of its length from its back; 0, its middle
+        std::string throwKnifeHold = "-3,1,0,-90,180,0";   // [Throw] sKnifeHold: a knife's hold in place of sHold: blade up out of the fist; empty, sHold
         bool        throwArrowsAsThrown = true;       // [Throw] bArrowsFlyAsThrown: a knife, dart or stick grenade at the throw's speed, the world's gravity
         float       throwPastHandsSeconds = 0.3f;     // [Throw] fPastHandsSeconds: NGVR's hand and weapon bodies touch nothing this long from a throw
         bool        throwModelFromProjectile = true;  // [Throw] bModelFromProjectile: one whose own model draws nothing is held as its projectile's
