@@ -11019,3 +11019,27 @@ Correction: NGVR-WeaponMods' sCovers comment said "the two LAERs on LAERreceiver
 Tuned, Improved) is that model; sCovers now lists six laer.esp guns.
 
 Still open from the afternoon: on the repo's NGVR.ini The Final Minute never finishes its draw.
+
+### 12 December: the XM73's coil (the weapon test's NOK of 14:46:26)
+
+The one NOK of the 12 December weapon test (results.json; play log logs/play/NGVR-20261212-144433.log), 1210d-03, the XM73 with its
+Standard Coils: "it goes in at 45 degrees from the right. Make it far more permissive and go in straight". The other ten 1210d
+retests were OK. Commit 20bf92a, installed. Retests 1212x-01 to 04 in the user's queue.json, before the throwables and melee the user
+asked for (1212g, 1212m; 446 configs; the copy before is queue.json.before-1210h; shots/work/queue-2026-12-12c.json).
+
+| What | Cause | Fix | Proof | Measured or inferred |
+|---|---|---|---|---|
+| The coil slid down the line tilted | The user's INI catches a cell up to fCellCatchUnits=8 off the line and fWellAlignDegrees=45 turned, as far as 8 units above the mouth (5.3). CollideTurned's straightening share starts only below the mouth, so above it the coil was drawn as held. Their three tries were taken 7.5 to 7.7 off the line, 5.4 to 9.1 up it, turned 18 to 32 degrees | `[Reload] bCellGoesInStraight` (1): a cell in its well is drawn at its seat's turn at once (WellLogic Gun::straightAtOnce) | xtl1: taken 13.2 up the line, drawn 0 degrees from seated from 12.5 up to 3.6, seated 1.9 cm, count 7, fired. xtl0 (off): the same catch drawn 66, 122 and 115 degrees from seated | measured (the new "turned N degrees from seated" on the log's drawn line); the stills show the Pip-Boy arm, not the coil |
+| Not taken from the side | CollideTurned's cameUp takes a magazine only coming down the line from beyond the mouth. The XM73's coil sits on the gun's top; brought in from the side at the gun's height, the user's was pushed off the parts 3.6, 5.3 and 12.0 units | `[Reload] bCellFromAnySide` (1): cameUp is dropped for cells (Gun::fromAnySide); `fCellAlignDegrees` (60) is a cell's turn limit in place of fWellAlignDegrees (0 = that) | User INI: xsd1 taken from beside the gun, seated 1.5 cm, fired; xsd0 (off) slid to the line 1.8 up and down to the seat, never taken (ammo 7 against 0 in the stills). Repo INI: xss1 taken 2.5 up and 1.7 off, drawn 0 degrees from seated, seated 1.5 cm, fired; xss0 (off) pushed 4.3 to 9.2 off, never taken | measured |
+
+Batches: 2224 (xsd1, xsd0; its STOP left out its other runs), 2225 (xtl1, xtl0, xsr1), 2226 and 2227 (probes xsp1, xsp2), 2228 (xss1,
+xss0). In xsd1 the catch came at the hand's first pose beside the gun: the user INI's bCellEitherEnd and bCellAnyRoll turned the coil
+about its middle, which moved its top from 0.1 up and 16.7 off to 8.8 up and 7.3 off, inside the catch; off, the same frame wasn't
+taken, so the pair still stands. The harness's left hold (LA pitch 40) has the coil 97 degrees off its line, about the hand's right
+(its round axis): pitch barely turns it (xsp1: 82 and 96 at pitch -57 and 137), a roll of 90 brings it to 10 (xsp2). On the repo INI
+(either end off, a 2-unit catch) xsr1's pitch-40 hold was never taken: inconclusive, not a failure; xss1/xss0 use the rolled hold.
+
+The keys touch every cell gun (sCellWeapons: the Gauss rifles, the Institute and laser rifles, the plasma guns, the Flamers' tanks,
+the Gatling Laser's core, the Minigun's drum, the alien blasters, the Baseball Launcher's can). Only the XM73 was run; the Gauss
+Rifle, the Flamer and the laser rifle are among the retests. With fCellAlignDegrees 60, below the mouth the limit doubles to the
+89 cap, so a cell turned up to 89 degrees there is taken and drawn straight at once.
