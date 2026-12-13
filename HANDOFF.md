@@ -11089,7 +11089,7 @@ December, below.
 
 Mines: tbm2, the Fragmentation Mine thrown with no pin: 10.8 m, then still at 11.8 m for the 3 s logged, not gone off. tbm4: an
 enemy set down 57 units from it 6.8 s after the throw, the game started its 0.2 s fuse at once and it went off (tbm3 put the enemy nowhere: several
-setpos in one timed entry keep only one; 0.1 s apart they all hold). Whether a mine should do more by hand, such as stick to a wall, isn't asked for or built.
+setpos in one timed entry keep only one; 0.1 s apart they all hold). A mine does no more by hand than in the flat game: the user, 13 December (below).
 
 fMinCookSeconds 2.5 was tried first and dropped: tbd1, 2.35 s in the hand, left the Artillery Smoke Grenade 0.05 s. Its default is 0 as before.
 fCookFrom also changes four the user OK'd with 1 s fuses (Dirty Bomb, Synth Beacon, Synth Relay, Summon The Bones): retests 1212r-21 to 24.
@@ -11248,3 +11248,27 @@ then 0x1402d8040 called (see above). Its cost isn't measured.
 
 Retests 1213r-01 to 15 in the user's queue.json before 1212m-001 (496 configs; the copy before is queue.json.before-1210n;
 shots/work/queue-2026-12-13b.json; made by shots/work/s1112/tools/retest1213.py).
+
+### 13 December, night: mines as in the base game (checked, nothing to build)
+
+The user, asked whether mines should do more than lose their pin, such as stick to walls, and whether a VR control should set charges off:
+"Mines should work as they do in the base game. No, a detonator is fine". So the Fragmentation Mine (0E56C2) was thrown by the game's own
+throw and by hand, in the test cell, and the two held against each other (batch-2244, all measured):
+
+| What | The game's own throw | By hand |
+|---|---|---|
+| lies | flat, 1.5 m ahead (mineg9, mineg11, mineg12) | flat where it's thrown: 11.6 m hard (mineh1), 7.4 m softer (mines1), or set down at the feet (mined1); once on its back against a barrier (mineh3) |
+| its state as it lands | flags 0x18104, then 0x418104 | the same |
+| the player standing on it for 3 s | nothing (mineg11, mineg12) | nothing (mineh2, mined2) |
+| a raider brought nearer, 110 then 100 units | off at 100, 0.18 s later | off at 98 to 99, 0.18 to 0.19 s later (mineh2, mined2; miner1 on the repo INI) |
+| the raider then | 30 to -120 health (mineg12) | 30 to -120 (mined2, miner1); 30 still where a barrier stood by the mine (mineh2, mineh3), which is taken to have shielded them |
+| pointed at, with Activate | not run | "Disarm", then "Take": 4 to 5 carried (mineq1) |
+| the grip at it, a hand over it | not run | nothing: it stays, live (mineq2, minet1) |
+
+The record's timer is 1.5 s; the 0.2 s from the trigger to the blast is the game's, as both throws have it. Mines other than this one weren't
+run beside the game's throw. They go through the same code.
+
+`[Throw] bLog` now follows the player's last grenade or mine however it was thrown ("throw: watch"): each change of its flags and fuse, where it
+lies, and who's nearest. The game's own throw in the harness needs Throw.bEnabled=1 (the hook is only in then: mineg4 to mineg6 say nothing),
+Holsters.bEnabled=0, GunPalette.bStickMenu=0, Melee.bGunGripBash=1 and fThrowDelay:Controls under 10. It leaves as the grip is let go. One of
+four such runs threw nothing (mineg10, not looked into).

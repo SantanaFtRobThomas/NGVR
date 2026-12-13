@@ -1063,6 +1063,81 @@ namespace ngvr::throwing
             g_struck = {};
         }
 
+        // [Throw] bLog: the player's last grenade or mine, thrown by hand or by the game's own throw, followed till it's gone: each change of
+        // its state, its fuse and whoever is nearest it, to hold one kind of throw against the other (a mine lies, arms, is set off and is
+        // disarmed as the game has it).
+        struct Watch
+        {
+            RE::ObjectRefHandle handle;
+            const char*         by = "";
+            std::chrono::steady_clock::time_point at{};
+            m::Vec3             from;
+            std::uint64_t       flags = 0;
+            bool                fused = false, resting = false, first = true;
+            float               lastFuse = 0, said = 0;
+            int                 lines = 0;
+        };
+        Watch g_watch;
+        std::string WatchState(RE::Projectile* a_p)
+        {
+            auto* const node = a_p->Get3D();
+            const m::Vec3 at = node ? m::Vec3{ node->world.translate.x, node->world.translate.y, node->world.translate.z } :
+                                      m::Vec3{ a_p->data.location.x, a_p->data.location.y, a_p->data.location.z };
+            std::string up = "no model";
+            if (node) {
+                const auto r = hands::ToXform(node->world).r;
+                up = std::format("its axes' rise ({:.2f} {:.2f} {:.2f})", m::Column(r, 0).z, m::Column(r, 1).z, m::Column(r, 2).z);
+            }
+            float nearest = 1e9f;
+            std::string who = "nobody";
+            if (auto* const lists = RE::ProcessLists::GetSingleton()) {
+                for (const auto& h : lists->highActorHandles) {
+                    const auto a = h.get();
+                    if (!a || a->IsDead(false)) continue;
+                    const float d = m::Length(m::Sub({ a->data.location.x, a->data.location.y, a->data.location.z }, at));
+                    if (d < nearest) { nearest = d; who = std::format("{:08X} '{}' {:.0f} units", a->GetFormID(), a->GetDisplayFullName(), d); }
+                }
+            }
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            const float own = player ? m::Length(m::Sub({ player->data.location.x, player->data.location.y, player->data.location.z }, at)) : 0;
+            return std::format("at ({:.0f} {:.0f} {:.1f}), {}, flags {:#x}, fuse {:.2f}, blink {:.2f}, age {:.2f}, mine {}; the player {:.0f} units off, nearest {}", at.x, at.y, at.z, up,
+                a_p->flags, a_p->explosionTimer > 1e6f ? -1.0f : a_p->explosionTimer, a_p->blinkTimer, a_p->age, a_p->IsMine(), own, who);
+        }
+        void StartWatch(const RE::ObjectRefHandle& a_handle, const char* a_by)
+        {
+            g_watch = {};
+            g_watch.handle = a_handle;
+            g_watch.by = a_by;
+            g_watch.at = std::chrono::steady_clock::now();
+        }
+        void WatchOn()
+        {
+            if (!*g_watch.by) return;
+            const float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - g_watch.at).count();
+            const auto ref = g_watch.handle.get();
+            if (!ref || ref->GetFormType() != RE::ENUM_FORM_ID::kPGRE || ref->IsDeleted()) {
+                REX::INFO("throw: watch ({}) {:.2f} s out: gone; its fuse last {:.2f}", g_watch.by, seconds, g_watch.fused ? g_watch.lastFuse : -1.0f);
+                g_watch = {};
+                return;
+            }
+            auto* const p = static_cast<RE::Projectile*>(ref.get());
+            m::Vec3 body;
+            const bool resting = grab::BodyVelocity(p, body) && m::Length(body) < 1 && seconds > 0.3f;
+            const bool fused = std::isfinite(p->explosionTimer) && p->explosionTimer < 1e6f;
+            const char* const why = g_watch.first ? "made" : p->flags != g_watch.flags ? "its flags changed" : fused != g_watch.fused ? "its fuse changed" :
+                resting && !g_watch.resting ? "at rest" : seconds - g_watch.said >= 5 ? "still there" : nullptr;
+            if (why && g_watch.lines < 60) {
+                ++g_watch.lines;
+                REX::INFO("throw: watch ({}) {:.2f} s out, {}: {}", g_watch.by, seconds, why, WatchState(p));
+                g_watch.said = seconds;
+            }
+            g_watch.first = false;
+            g_watch.flags = p->flags;
+            g_watch.fused = fused;
+            g_watch.resting = g_watch.resting || resting;
+            g_watch.lastFuse = p->explosionTimer;
+        }
+
         void Follow()
         {
             KeepLying();
@@ -1298,6 +1373,8 @@ namespace ngvr::throwing
             if (asObject) record->data.flags = flags;
             if (!g_armed.on) {
                 if (a_data && result) vats::Launched(result->get().get(), a_data->shooter);   // [VATS] bFireCrit
+                if (GetSettings().throwLog && a_data && result && a_data->shooter == RE::PlayerCharacter::GetSingleton())
+                    if (const auto made = result->get(); made && made->GetFormType() == RE::ENUM_FORM_ID::kPGRE) StartWatch(*result, "the game's own throw");
                 return result;
             }
             if (!a_data || !result) return result;
@@ -1323,6 +1400,7 @@ namespace ngvr::throwing
                 std::scoped_lock lock(g_struckMutex);
                 g_struck = {};
             }
+            if (s.throwLog && type == RE::ENUM_FORM_ID::kPGRE) StartWatch(*result, "by hand");
             g_flight.object = asObject && type == RE::ENUM_FORM_ID::kPGRE;
             g_object = g_flight.object ? p : nullptr;
             if (g_flight.object) {
@@ -1656,6 +1734,7 @@ namespace ngvr::throwing
         auto* const player = RE::PlayerCharacter::GetSingleton();
         TestThrow(s, player);
         Follow();
+        if (GetSettings().throwLog) WatchOn();
         g_onSide = s.gunHand == 0 ? 0 : 1;
         const int on = g_onSide, off = 1 - on;
         g_claimSide = -1;   // set again below from this frame's hand
