@@ -559,6 +559,7 @@ namespace ngvr::hands
         // The hand's fingers from the controller, as whole poses: the game's animation moves underneath, so a turn from what it left would never open the hand.
         std::mutex                            g_fingerTipMutex;
         m::Vec3                               g_fingerTip[2]{};
+        m::Vec3                               g_knuckle[2]{};   // and the middle finger's knuckle
         std::chrono::steady_clock::time_point g_fingerTipAt[2]{};
 
         void PoseFingers(RE::BSFlattenedBoneTree* a_tree, const Bones& a_bones, int a_side, const Controller& a_hand, float a_dt)
@@ -692,8 +693,20 @@ namespace ngvr::hands
                 bones = bone >= 0;
                 if (bones) tip = Compose(tip, LocalOf(a_tree, bone));
             }
+            // And the middle finger's knuckle, for [Throw] bPinInFingers: out is away from the joints either side of it, or from where the next
+            // bone curls to when the finger's straight.
+            m::Vec3 knuckle{};
+            if (const int a = a_bones.finger[a_side][2][0], b2 = a_bones.finger[a_side][2][1], c = a_bones.finger[a_side][2][2]; a >= 0 && b2 >= 0 && c >= 0) {
+                const Xform first = LocalOf(a_tree, a), second = Compose(first, LocalOf(a_tree, b2)), third = Compose(second, LocalOf(a_tree, c));
+                const auto& rows = kFingerPoses[a_side][2][1].closed;   // its first row is where the second bone's x goes as it curls
+                m::Vec3 out = m::Sub(second.t, m::Scale(m::Add(first.t, third.t), 0.5f));
+                if (m::Length(out) < 0.2f) out = m::Mul(first.r, m::Vec3{ 0, -rows[1], -rows[2] });
+                out = m::Normalized(out);
+                knuckle = m::Add(second.t, m::Scale(out, s.grabFingerRadius));
+            } else bones = false;
             if (bones) {
                 std::scoped_lock l(g_fingerTipMutex);
+                g_knuckle[a_side] = knuckle;
                 g_fingerTip[a_side] = Apply(tip, m::Vec3{ s.grabFingerTip, 0, 0 });
                 g_fingerTipAt[a_side] = std::chrono::steady_clock::now();
             }
@@ -4193,6 +4206,15 @@ namespace ngvr::hands
         std::scoped_lock l(g_fingerTipMutex);
         if (std::chrono::steady_clock::now() - g_fingerTipAt[a_side] > std::chrono::milliseconds(250)) return false;
         a_out = g_fingerTip[a_side];
+        return true;
+    }
+
+    bool KnuckleInHand(int a_side, math::Vec3& a_out)
+    {
+        if (a_side < 0 || a_side > 1) return false;
+        std::scoped_lock l(g_fingerTipMutex);
+        if (std::chrono::steady_clock::now() - g_fingerTipAt[a_side] > std::chrono::milliseconds(250)) return false;
+        a_out = g_knuckle[a_side];
         return true;
     }
 

@@ -197,6 +197,7 @@ namespace ngvr::grab
             tes->ForEachReferenceInRange(RE::NiPoint3{ a_at.x, a_at.y, a_at.z }, a_radius, [&](RE::TESObjectREFR* a_ref) {
                 const auto next = RE::BSContainer::ForEachResult::kContinue;
                 if (!a_ref || a_ref->IsActor() || a_ref->IsDeleted() || a_ref->IsDisabled() || !a_ref->GetObjectReference()) return next;
+                if (throwing::JustThrown(a_ref)) return next;
                 if (a_from) {
                     const m::Vec3 at{ a_ref->data.location.x, a_ref->data.location.y, a_ref->data.location.z };
                     const bool near = a_offLine > 0 && PullOffLine(*a_from, *a_along, at, a_radius * 1.2f, 2.0f, a_offLine) >= 0;
@@ -2045,7 +2046,9 @@ namespace ngvr::grab
         // floor turns a thing more up than across (trf2: 1.33 across, 1.10 up, the thing against the raider's legs). And touching them:
         // a ray from its centre to their middle at its height meets them first, within its size, so a wall or a counter beside someone
         // that the thing hit doesn't name them.
-        RE::NiPointer<RE::Actor> Struck(RE::PlayerCharacter* a_me, const Landing& a_l, const m::Vec3& a_v, const m::Vec3& a_at)
+        // a_over (a throwable's, [Throw] bThrownAsObjects): one that isn't touching them level is looked for toward their chest too, so one that
+        // glances off the top of a head counts: a ray level from there passes over them (objd). a_point: where toward them it was found.
+        RE::NiPointer<RE::Actor> Struck(RE::PlayerCharacter* a_me, const Landing& a_l, const m::Vec3& a_v, const m::Vec3& a_at, bool a_over = false, m::Vec3* a_point = nullptr)
         {
             constexpr float kRadius = 35, kHeight = 180;   // units: a capsule a little wider than a person's, a super mutant's height
             constexpr float kLow = 15, kLeastAcross = 0.3f;  // units over its size above their feet; m/s across, for a way to point
@@ -2064,15 +2067,24 @@ namespace ngvr::grab
                 if (flat > a_l.size + kRadius || a_at.z < p.z - 10 || a_at.z > p.z + kHeight) continue;
                 if (a_at.z < p.z + a_l.size + kLow && across < change.z) continue;
                 if (flat > 1 && (change.x * dx + change.y * dy) < 0.3f * across * flat) continue;
-                const m::Vec3 middle{ p.x, p.y, std::clamp(a_at.z, p.z + 10, p.z + kHeight - 10) };
-                const m::Vec3 to = m::Sub(middle, a_at);
-                const float far = m::Length(to);
-                if (far > 1) {
-                    const m::Vec3 along = m::Scale(to, 1.0f / far);
-                    auto touch = rays::Cast(a_at, middle, a_l.layer);
-                    for (int i = 0; i < 2 && touch.hit && touch.body == a_l.body; ++i) touch = rays::Cast(m::Add(touch.point, along), middle, a_l.layer);
-                    const bool them = touch.hit && touch.object && RE::TESObjectREFR::FindReferenceFor3D(touch.object) == a.get();
-                    if (!them || m::Length(m::Sub(touch.point, a_at)) > a_l.size + kTouch) {
+                m::Vec3 middle{ p.x, p.y, std::clamp(a_at.z, p.z + 10, p.z + kHeight - 10) };
+                if (m::Length(m::Sub(middle, a_at)) > 1) {
+                    rays::Hit touch;
+                    bool them = false;
+                    const auto toward = [&] {
+                        const m::Vec3 to = m::Sub(middle, a_at), along = m::Scale(to, 1.0f / m::Length(to));
+                        touch = rays::Cast(a_at, middle, a_l.layer);
+                        for (int i = 0; i < 2 && touch.hit && touch.body == a_l.body; ++i) touch = rays::Cast(m::Add(touch.point, along), middle, a_l.layer);
+                        them = touch.hit && touch.object && RE::TESObjectREFR::FindReferenceFor3D(touch.object) == a.get();
+                        return them && m::Length(m::Sub(touch.point, a_at)) <= a_l.size + kTouch;
+                    };
+                    bool touching = toward();
+                    constexpr float kChest = 90;   // units over their feet
+                    if (!touching && a_over && a_at.z > p.z + kChest + 1) {
+                        middle.z = p.z + kChest;
+                        touching = toward();
+                    }
+                    if (!touching) {
                         if (GetSettings().grabLog)
                             REX::INFO("grab: body {} by {:08X} but not touching them: the ray to their middle {}", a_l.body, a->GetFormID(),
                                 !touch.hit ? std::string{ "met nothing" } : !them ? std::format("met layer {} first", touch.layer)
@@ -2080,7 +2092,11 @@ namespace ngvr::grab
                         continue;
                     }
                 }
-                if (flat < nearest) { nearest = flat; best = a; }
+                if (flat < nearest) {
+                    nearest = flat;
+                    best = a;
+                    if (a_point) *a_point = middle;
+                }
             }
             return best;
         }
@@ -2810,6 +2826,98 @@ namespace ngvr::grab
         if (id == kNoBody) return false;
         world->ActivateBody(IdOf(id));
         world->SetBodyLinearVelocity(IdOf(id), ToHk(m::Scale(a_velocity, kHavokPerUnit)));
+        return true;
+    }
+
+    float WentThrough(const m::Vec3& a_at, const m::Vec3& a_nowAt, m::Vec3& a_point, m::Vec3& a_normal)
+    {
+        const m::Vec3 way = m::Sub(a_nowAt, a_at);
+        const float   length = m::Length(way);
+        if (length < 0.01f) return 0;
+        const m::Vec3 along = m::Scale(way, 1.0f / length);
+        // As the pathing's rays go: they meet the world and nothing that moves, the thing itself among them (as its own layer goes, the ray
+        // began inside it, and starting again past it skipped the floor just under it: objs).
+        // Water and boxes only the pathing minds are gone through.
+        m::Vec3 from = a_at;
+        for (int i = 0; i < 4; ++i) {
+            const auto hit = rays::Cast(from, a_nowAt, rays::kPath);
+            if (!hit.hit) return 0;
+            using L = RE::COL_LAYER;
+            const auto on = static_cast<L>(hit.layer);
+            if (on == L::kStatic || on == L::kAnimStatic || on == L::kTransparent || on == L::kTransparentSmall || on == L::kTransparentSmallAnim || on == L::kTrees ||
+                on == L::kTerrain || on == L::kGround || on == L::kInvisibleWall) {
+                if (m::Length(hit.normal) < 0.9f) return 0;
+                a_normal = m::Dot(hit.normal, along) > 0 ? m::Scale(hit.normal, -1) : hit.normal;
+                a_point = hit.point;
+                return std::max(0.0f, -m::Dot(m::Sub(a_nowAt, hit.point), a_normal));
+            }
+            from = m::Add(hit.point, m::Scale(along, 0.05f));
+            if (m::Dot(m::Sub(a_nowAt, from), along) <= 0) return 0;
+        }
+        return 0;
+    }
+
+    RE::NiPointer<RE::Actor> WhomItMet(RE::TESObjectREFR* a_thing, const m::Vec3& a_was, const m::Vec3& a_now, const m::Vec3& a_at,
+        const m::Vec3& a_nowAt, float a_dt, m::Vec3& a_point, bool& a_onWay)
+    {
+        auto* const me = RE::PlayerCharacter::GetSingleton();
+        auto* const world = a_thing ? WorldOfPlayer() : nullptr;
+        const std::uint32_t id = world && me ? BodyIdOf(world, a_thing) : kNoBody;
+        if (id == kNoBody) return {};
+        Landing l;
+        l.ref = a_thing->GetHandle();
+        l.body = id;
+        l.layer = BodyOf(world, id)->m_collisionFilterInfo & 0x7F;
+        l.size = std::clamp(a_thing->Get3D()->worldBound.fRadius, 1.0f, 60.0f);
+        l.v = m::Scale(a_was, kHavokPerUnit);
+        l.at = m::Scale(a_at, kHavokPerUnit);
+        const m::Vec3 now = m::Scale(a_now, kHavokPerUnit);
+        // A fast one can be through them between two physics steps, its way unchanged: then whom its middle passed.
+        const bool landed = Landed(l.v, now, GetSettings().grabLandChange);
+        rays::Hit hit;
+        if (landed) hit = LandedOn(l, a_dt);
+        else if (const m::Vec3 way = m::Sub(a_nowAt, a_at); m::Length(way) > 1) {
+            hit = rays::Cast(a_at, a_nowAt, l.layer);
+            for (int i = 0; i < 2 && hit.hit && hit.body == id; ++i) hit = rays::Cast(m::Add(hit.point, m::Scale(way, 1.0f / m::Length(way))), a_nowAt, l.layer);
+        }
+        auto* const on = hit.hit && hit.object ? RE::TESObjectREFR::FindReferenceFor3D(hit.object) : nullptr;
+        if (auto* const who = on && on != me ? on->As<RE::Actor>() : nullptr) {
+            a_point = hit.point;
+            a_onWay = true;
+            return RE::NiPointer<RE::Actor>{ who };
+        }
+        if (!landed) return {};
+        a_onWay = false;
+        return Struck(me, l, now, a_nowAt, true, &a_point);
+    }
+
+    bool PlaceBody(RE::TESObjectREFR* a_ref, const hands::Xform& a_root, const m::Vec3& a_velocity, const m::Vec3& a_spin, std::uint32_t a_layer)
+    {
+        auto* const world = a_ref ? WorldOfPlayer() : nullptr;
+        RE::bhkNPCollisionObject* collision = nullptr;
+        const std::uint32_t id = world ? BodyIdOf(world, a_ref, &collision) : kNoBody;
+        if (id == kNoBody || !collision) return false;
+        // The body needn't be its root's: it's moved by what the root has to be.
+        auto at = BodyOf(world, id)->m_transform;
+        const hands::Xform now = hands::ToXform(a_ref->Get3D()->world);
+        const Xform body = hands::Compose(hands::Compose(InHavok(a_root), hands::Inverse(InHavok(now))), XformOf(*BodyOf(world, id)));
+        for (int c = 0; c < 3; ++c) {
+            const m::Vec3 column = m::Column(body.r, c);
+            at.m_rotation.m_col[c][0] = column.x;
+            at.m_rotation.m_col[c][1] = column.y;
+            at.m_rotation.m_col[c][2] = column.z;
+        }
+        at.m_translation[0] = body.t.x;
+        at.m_translation[1] = body.t.y;
+        at.m_translation[2] = body.t.z;
+        if (a_layer > 0) {
+            const std::uint32_t filter = BodyOf(world, id)->m_collisionFilterInfo, ours = (filter & ~0x7Fu) | (a_layer & 0x7F);
+            if (ours != filter) world->SetBodyCollisionFilterInfo(IdOf(id), ours);
+            if (GetSettings().throwLog) REX::INFO("throw: its body {}'s collision layer {}, now {} (filter {:#x} to {:#x})", id, filter & 0x7F, a_layer & 0x7F, filter, ours);
+        }
+        collision->SetTransform(at);
+        world->ActivateBody(IdOf(id));
+        world->SetBodyVelocity(IdOf(id), ToHk(m::Scale(a_velocity, kHavokPerUnit)), ToHk(a_spin));
         return true;
     }
 

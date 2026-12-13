@@ -536,6 +536,39 @@ namespace ngvr::grab
         std::size_t m_count = 0, m_next = 0;
     };
 
+    // The same for how a thing turns: its spin over the last a_window seconds, radians a second about the world's axes, or none.
+    class RecentTurn
+    {
+    public:
+        void Clear() { m_count = 0; m_next = 0; }
+
+        void Push(float a_time, const math::Mat3& a_rot)
+        {
+            m_samples[m_next] = { a_time, a_rot };
+            m_next = (m_next + 1) % m_samples.size();
+            m_count = std::min(m_count + 1, m_samples.size());
+        }
+
+        math::Vec3 Spin(float a_window) const
+        {
+            if (m_count < 2) return {};
+            const auto at = [&](std::size_t a_back) -> const Sample& { return m_samples[(m_next + m_samples.size() - 1 - a_back) % m_samples.size()]; };
+            const Sample& newest = at(0);
+            const Sample* oldest = nullptr;
+            for (std::size_t i = 1; i < m_count; ++i) {
+                if (newest.time - at(i).time > a_window) break;
+                oldest = &at(i);
+            }
+            if (!oldest || newest.time - oldest->time < 1e-4f) return {};
+            return physics::DriveTo({}, oldest->rot, {}, newest.rot, newest.time - oldest->time, 1e9f).angular;
+        }
+
+    private:
+        struct Sample { float time = 0; math::Mat3 rot; };
+        std::array<Sample, 32> m_samples{};
+        std::size_t m_count = 0, m_next = 0;
+    };
+
     // [Grab] bKeepUpWithPlayer and bCarryContents: the player's own movement, from its place each frame. Step gives the change in its
     // velocity since the step before, in the units its places are in a second: nothing for the first two steps, and nothing again after
     // its place jumps more than a_jump in one step (a door, a load, setpos), which starts it over.

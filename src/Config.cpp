@@ -1352,6 +1352,7 @@ namespace ngvr
             s.throwLighterFlameUp = r.getBool("Throw", "bLighterFlameUp", s.throwLighterFlameUp);
             floatsInto(r.getString("Throw", "sLighterFlameAt", "0,1.5,7"), s.throwLighterFlameAt, 3);
             s.throwPinParts = r.getString("Throw", "sPinParts", s.throwPinParts);
+            s.throwPinInFingers = r.getBool("Throw", "bPinInFingers", s.throwPinInFingers);
             s.throwCook = r.getBool("Throw", "bCook", s.throwCook);
             s.throwCookFrom = std::clamp(r.getFloat("Throw", "fCookFrom", s.throwCookFrom), 0.0f, 60.0f);
             s.throwMinCookSeconds = std::clamp(r.getFloat("Throw", "fMinCookSeconds", s.throwMinCookSeconds), 0.0f, 30.0f);
@@ -1360,6 +1361,8 @@ namespace ngvr
             s.throwKnifeHoldFromBack = std::clamp(r.getFloat("Throw", "fKnifeHoldFromBack", s.throwKnifeHoldFromBack), 0.0f, 1.0f);
             s.throwKnifeHold = r.getString("Throw", "sKnifeHold", s.throwKnifeHold);
             s.throwArrowsAsThrown = r.getBool("Throw", "bArrowsFlyAsThrown", s.throwArrowsAsThrown);
+            s.throwAsObjects = r.getBool("Throw", "bThrownAsObjects", s.throwAsObjects);
+            s.throwObjectHitSpeed = std::clamp(r.getFloat("Throw", "fObjectHitMetresPerSecond", s.throwObjectHitSpeed), 0.0f, 40.0f);
             s.throwPastHandsSeconds = std::clamp(r.getFloat("Throw", "fPastHandsSeconds", s.throwPastHandsSeconds), 0.0f, 5.0f);
             s.throwModelFromProjectile = r.getBool("Throw", "bModelFromProjectile", s.throwModelFromProjectile);
             floatsInto(r.getString("Throw", "sBack", "-8,-30,25,40"), s.throwBack, 4);

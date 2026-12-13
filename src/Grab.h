@@ -45,6 +45,18 @@ namespace ngvr::grab
     // thread. False if it has no body there ([Throw]: a grenade's flight is its body's, not its projectile's velocity).
     bool BodyVelocity(RE::TESObjectREFR* a_ref, math::Vec3& a_out);
     bool SetBodyVelocity(RE::TESObjectREFR* a_ref, const math::Vec3& a_velocity);
+    // The fixed world between a_at, where a thrown thing's middle was last clear of it, and a_nowAt, where it is: how far through it is, in
+    // units along the surface's normal, the place, and the unit normal, facing where it came from. 0 when its way is clear. On the game's
+    // update thread.
+    float WentThrough(const math::Vec3& a_at, const math::Vec3& a_nowAt, math::Vec3& a_point, math::Vec3& a_normal);
+    // Whom a thrown thing met since last frame, if anybody, by how its way changed, as [Grab] bThrownHurts finds them: from a_was to a_now
+    // (units a second), its middle at a_at last frame and a_nowAt now. a_point is where on them (a_onWay: along its way; else it was off
+    // its middle, and the point is their middle at its height). On the game's update thread.
+    RE::NiPointer<RE::Actor> WhomItMet(RE::TESObjectREFR* a_thing, const math::Vec3& a_was, const math::Vec3& a_now, const math::Vec3& a_at,
+        const math::Vec3& a_nowAt, float a_dt, math::Vec3& a_point, bool& a_onWay);
+    // The same, with its model's root put at a_root (world, units) and a_spin (radians a second about the world's axes) as well;
+    // a_layer over 0, its collision layer too (a COL_LAYER).
+    bool PlaceBody(RE::TESObjectREFR* a_ref, const hands::Xform& a_root, const math::Vec3& a_velocity, const math::Vec3& a_spin, std::uint32_t a_layer = 0);
 
     // [Grab] bSavedHolds, for the adjust mode, on any thread. The hand that holds a thing now, the off hand first, or -1.
     int HoldingSide();

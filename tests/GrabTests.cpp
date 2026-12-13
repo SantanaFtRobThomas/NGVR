@@ -413,6 +413,14 @@ namespace
         for (int i = 0; i < 500; ++i) many.Push(i * 0.01f, { i * 0.03f, 0, 0 });
         CHECK(Near(many.Velocity(0.1f), math::Vec3{ 3, 0, 0 }));
 
+        // How it turns, the same way: 3 radians a second about z.
+        RecentTurn turn;
+        CHECK(Near(turn.Spin(0.1f), math::Vec3{}));
+        for (int i = 0; i < 100; ++i) turn.Push(i * 0.01f, math::RotZ(i * 0.03f));
+        CHECK(Near(turn.Spin(0.1f), math::Vec3{ 0, 0, 3 }));
+        turn.Clear();
+        CHECK(Near(turn.Spin(0.1f), math::Vec3{}));
+
         // A long frame is older than the window: there's nothing to go on, so no throw from it.
         Recent slow;
         slow.Push(0, {});

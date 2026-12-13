@@ -120,6 +120,14 @@ namespace ngvr::throwing
         if (due > a_ticked) { a_ticked = due; return true; }
         return false;
     }
+    // Off a surface it was found through, whose unit normal is a_n: what went into it turned back at a_back of it, the rest at a_along.
+    inline Vec OffSurface(const Vec& a_v, const Vec& a_n, float a_back, float a_along)
+    {
+        const float into = a_v.x * a_n.x + a_v.y * a_n.y + a_v.z * a_n.z;
+        if (into >= 0) return a_v;
+        const Vec flat{ a_v.x - into * a_n.x, a_v.y - into * a_n.y, a_v.z - into * a_n.z };
+        return { flat.x * a_along - into * a_back * a_n.x, flat.y * a_along - into * a_back * a_n.y, flat.z * a_along - into * a_back * a_n.z };
+    }
     // Launch angles from a velocity, z up: yaw from +y towards +x, pitch positive down.
     inline bool Angles(const Vec& a_v, float& a_yaw, float& a_pitch)
     {

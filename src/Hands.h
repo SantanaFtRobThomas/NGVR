@@ -46,6 +46,9 @@ namespace ngvr::hands
     // bone's units, as NGVR last posed that hand's fingers. Any thread. False when NGVR hasn't posed them in the last quarter second
     // ([Hands] bFingers off, or a gun's animation has them).
     bool FingerTipInHand(int a_side, math::Vec3& a_out);
+    // The front of the middle finger's knuckle, a finger's thickness ([Grab] fFingerRadiusUnits) out from its second joint: where a
+    // ring hooked on it shows ([Throw] bPinInFingers). As FingerTipInHand otherwise.
+    bool KnuckleInHand(int a_side, math::Vec3& a_out);
 
     // [Physics] bHandsAtView: what WorldHand and WorldWeapon add to the camera root's place, so that what's called from the camera's update
     // before the headset places the camera (physics, grab, melee, reload, workshop) has the hands where they're drawn. Nothing with it off.

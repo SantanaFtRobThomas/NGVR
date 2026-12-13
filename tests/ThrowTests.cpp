@@ -356,6 +356,10 @@ namespace
         CHECK(Angles({ 1, 1, 0 }, yaw, pitch) && Near(yaw, 0.7853982f) && Near(pitch, 0));
         CHECK(Angles({ 0, 1, 1 }, yaw, pitch) && Near(pitch, -0.7853982f));
         CHECK(!Angles({ 0, 0, 0 }, yaw, pitch));
+        // Back off the floor: what went into it at a third, what went along it at the half; going away from it, as it was.
+        const Vec off = OffSurface({ 4, 0, -9 }, { 0, 0, 1 }, 1.0f / 3, 0.5f);
+        CHECK(Near(off.x, 2) && Near(off.y, 0) && Near(off.z, 3));
+        CHECK(Near(OffSurface({ 4, 0, 9 }, { 0, 0, 1 }, 0.3f, 0.5f).z, 9));
     }
 }
 

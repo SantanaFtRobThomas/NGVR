@@ -40,6 +40,8 @@ namespace ngvr::throwing
     bool SavedThumb(int a_side, float (&a_degrees)[3]);
     // A throwable in the hand: the reload and the two-handed hold leave the hands alone. Any thread.
     bool Active();
+    // This left the hand less than half a second ago: [Grab] doesn't point at it or light it as it goes. Any thread.
+    bool JustThrown(const RE::TESObjectREFR* a_ref);
 
     // From the fire's launch preparation (Hands.cpp), on the main thread: true if this launch is a throw by hand, whose origin and angles
     // it has just set; the gun's aiming leaves it alone then.

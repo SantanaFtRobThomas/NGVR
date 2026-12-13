@@ -26,6 +26,7 @@
 #include "HandLogic.h"
 #include "Hands.h"
 #include "HeldPoseLogic.h"
+#include "HiggsLogic.h"
 #include "Headset.h"
 #include "MenuRef.h"
 #include "Physics.h"
@@ -36,6 +37,7 @@
 #include <memory>
 #include <d3d11.h>
 #include <mutex>
+#include <optional>
 #include <chrono>
 #include <cstring>
 #include <cstdio>
@@ -388,6 +390,27 @@ namespace ngvr::throwing
             g_own.push_back(std::move(own));
             return copy;
         }
+        // A hold's place (as sHold) from the palm, on the hand's bone.
+        m::Vec3 PalmPlace(int a_side, const float* a_hold)
+        {
+            const auto& s = GetSettings();
+            return m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(a_side), s.grabSeatUnits)), m::Vec3{ a_hold[0], a_hold[1], a_hold[2] });
+        }
+        // [Throw] bPinInFingers: the pulled pin hooked on the middle finger's knuckle as it's drawn now, or at sPinHold's
+        // place when NGVR hasn't posed the fingers. Returns where its middle is, on the hand's bone.
+        m::Vec3 KeepPinInFingers(int a_side)
+        {
+            auto* const shape = g_pinShape ? g_pinShape->IsTriShape() : nullptr;
+            m::Vec3 at;
+            // Its middle on the skin, half of it out: 0.4 of its radius off, air showed between them (pinh1); in the crook, it was hidden (ping1).
+            if (!hands::KnuckleInHand(a_side, at)) at = PalmPlace(a_side, GetSettings().throwPinHold);
+            if (!shape) return at;
+            hands::Xform x = hands::ToXform(shape->local);
+            const auto& c = shape->modelBound.center;
+            x.t = m::Sub(at, m::Mul(x.r, m::Scale(m::Vec3{ c.x, c.y, c.z }, x.s)));
+            hands::FromXform(x, shape->local);
+            return at;
+        }
         // At the pull: the pin's parts off the throwable in the hand onto the off hand. False if sPinParts has nothing for it.
         bool ShowOwnPin(int a_side)
         {
@@ -451,15 +474,19 @@ namespace ngvr::throwing
             const hands::Xform originalWorld = hands::Compose(onHandAt, chain);
             if (parent) parent->AttachChild(body, true);
             original->SetAppCulled(true);
-            // The pin on the off hand's bone, where it is on the throwable now.
-            const hands::Xform onHand = hands::Compose(hands::Inverse(offHandAt), originalWorld);
+            // The pin on the off hand's bone, turned as it is on the throwable now. Its middle goes to the fingers: it kept its gap from the
+            // hand, up to fPinReachCm and the pin's own way off the throwable's middle, and hung in the air beside it (the user's weapon
+            // test of 13 December, the Pulse Grenade: "it floats near the left hand").
+            hands::Xform onHand = hands::Compose(hands::Inverse(offHandAt), originalWorld);
+            const m::Vec3 wasAt = hands::Apply(onHand, m::Vec3{ pin->modelBound.center.x, pin->modelBound.center.y, pin->modelBound.center.z });
             hands::FromXform(onHand, pin->local);
             pin->local.scale = 1.0f;
             bone->AttachChild(pin, true);
             g_pinShape.reset(pin);
+            const m::Vec3 nowAt = s.throwPinInFingers ? KeepPinInFingers(a_side) : wasAt;
             if (s.throwLog)
-                REX::INFO("throw: the pin's own parts ([Throw] sPinParts): {} of {} triangles of 'meshes\\{}' onto the {} hand, at ({:.1f} {:.1f} {:.1f}) on its bone", taken, tris.size(), path,
-                    a_side == 0 ? "left" : "right", onHand.t.x, onHand.t.y, onHand.t.z);
+                REX::INFO("throw: the pin's own parts ([Throw] sPinParts): {} of {} triangles of 'meshes\\{}' onto the {} hand, its middle at ({:.1f} {:.1f} {:.1f}) on its bone, {:.1f} cm from where it was{}", taken, tris.size(), path,
+                    a_side == 0 ? "left" : "right", nowAt.x, nowAt.y, nowAt.z, m::Length(m::Sub(nowAt, wasAt)) * kCmPerUnit, s.throwPinInFingers ? " ([Throw] bPinInFingers)" : "");
             return true;
         }
 
@@ -502,7 +529,7 @@ namespace ngvr::throwing
             copy->local.rotate.MakeIdentity();
             hands::Xform x;
             x.r = hands::FromEulerDegrees(a_hold[3], a_hold[4], a_hold[5]);
-            x.t = m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(a_side), s.grabSeatUnits)), m::Vec3{ a_hold[0], a_hold[1], a_hold[2] });
+            x.t = PalmPlace(a_side, a_hold);
             hands::FromXform(x, copy->local);
             copy->local.scale = a_scale;
             if (a_point) *a_point = hands::Apply(x, m::Scale(*a_point, a_scale));
@@ -953,13 +980,94 @@ namespace ngvr::throwing
             std::chrono::steady_clock::time_point lastAt{};
             m::Vec3             lastAt3D;   // where it was last frame, world units
             float               flown = 0;  // its flight's seconds, by how far it went (VATS holds it still: vke5)
+            // [Throw] bThrownAsObjects: a knife, a dart or a stick grenade, made as a grenade, so it has a body: how its model's root was
+            // held, the spin it leaves with and how it was going last frame.
+            bool                object = false;
+            hands::Xform        root;
+            m::Vec3             spin;       // radians a second
+            m::Vec3             going;      // units a second
+            m::Vec3             goingAt;    // and its middle, world units
+            m::Vec3             clearAt;    // its middle when it was last clear of the world
+            std::chrono::steady_clock::time_point goingWhen{};
         };
         constexpr float kGravity = 9.81f * m::kUnitsPerMetre;   // Havok's, units a second squared (thr4's flight fits 9.3 to 10)
         Flight g_flight;
+
+        // [Throw] bThrownAsObjects. A knife's, a dart's or a stick grenade's projectile is an arrow: no body, so it can't tumble, bounce or
+        // lie down. Which class the game makes is read from its record's motion bits at the launch (0x140e421e0), so the throw is launched
+        // with the grenade's there instead, put back right after, and the game makes it one with its model's own body. What such a grenade
+        // strikes it doesn't cut: so when it hits somebody (HookedImpact, which may be on a physics thread) the game's own arrow is launched
+        // there the same way it was going, on the next update, and takes its place, with the weapon's damage, its effects and its fuse.
+        std::atomic<RE::Projectile*> g_object{ nullptr };   // the one in flight
+        std::atomic<const RE::TESObjectREFR*> g_justThrown{ nullptr };   // JustThrown: the last throw's, only compared
+        std::atomic<std::int64_t>             g_justUntil{ 0 };          // steady clock ticks
+        struct Struck
+        {
+            bool                on = false;
+            m::Vec3             at;     // world units
+            RE::ObjectRefHandle who;
+            bool                onWay = true;   // at is where its way met them; else it's their middle, off its way
+        };
+        std::mutex g_struckMutex;
+        Struck     g_struck;
+        std::optional<RE::ProjectileLaunchData>& g_launchData = Forever<std::optional<RE::ProjectileLaunchData>>();   // the throw's launch, to launch the arrow with
+        bool LaunchArrow(RE::Projectile* a_object, const m::Vec3& a_from, const m::Vec3& a_velocity, const char* a_why);
+
+        // The thrown ones still about. A projectile's record says how long one lasts; an arrow takes no notice, and Weaponsmith Extended 2's
+        // throwing knives say half a second, which as a grenade ended them in the air (obj5, obj6). They last what the rest do instead.
+        struct Lying
+        {
+            RE::ObjectRefHandle                   handle;
+            std::chrono::steady_clock::time_point since{};
+        };
+        constexpr float    kLasts = 100;   // seconds: the game's grenades' own
+        std::vector<Lying> g_lying;
+        void KeepLying()
+        {
+            if (g_lying.empty()) return;
+            const auto now = std::chrono::steady_clock::now();
+            std::erase_if(g_lying, [&](const Lying& a_l) {
+                const auto ref = a_l.handle.get();
+                if (!ref || ref->IsDeleted() || ref->GetFormType() != RE::ENUM_FORM_ID::kPGRE) return true;
+                if (std::chrono::duration<float>(now - a_l.since).count() > kLasts) return true;
+                auto* const p = static_cast<RE::Projectile*>(ref.get());
+                auto* const base = p->GetObjectReference() ? p->GetObjectReference()->As<RE::BGSProjectile>() : nullptr;
+                const float lifetime = base ? base->data.lifetime : 0;
+                if (lifetime > 0 && lifetime < kLasts && p->age > 0.5f * lifetime) p->age = 0.5f * lifetime;
+                return false;
+            });
+        }
+        // Its record names no collision layer, as an arrow needs none: the Jk knives flew through the raider and the walls (obj6). The other
+        // throwables' is L_WEAPON.
+        bool NoLayer(RE::Projectile* a_p)
+        {
+            auto* const base = a_p->GetObjectReference() ? a_p->GetObjectReference()->As<RE::BGSProjectile>() : nullptr;
+            return base && !base->data.collisionLayer;
+        }
+        // It goes off on what it lands on: an explosion with no fuse, and one that does something (the venomous knife's is the game's 1-point
+        // stagger, for whom it strikes: on the ground it only lies there).
+        bool GoesOffOnTheGround(const RE::BGSProjectile* a_record)
+        {
+            using Flags = RE::BGSProjectile::BGSProjectileFlags;
+            if (!a_record || !(a_record->data.flags & static_cast<std::uint32_t>(Flags::kExplosion)) || (a_record->data.flags & static_cast<std::uint32_t>(Flags::kExplosionAltTrigger)))
+                return false;
+            return a_record->data.explosionType && a_record->data.explosionType->data.damage > 1;
+        }
+
+        void EndObject()
+        {
+            g_object = nullptr;
+            g_flight.object = false;
+            g_launchData.reset();
+            std::scoped_lock lock(g_struckMutex);
+            g_struck = {};
+        }
+
         void Follow()
         {
+            KeepLying();
             static const float kAt[kFlightSamples]{ 0.1f, 0.25f, 0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f, 5.0f };
-            if (g_flight.next >= kFlightSamples && !g_flight.cookPending && !g_flight.speedPending && !g_flight.keepSpeed && !g_flight.arrow) return;
+            if (g_flight.next >= kFlightSamples && !g_flight.cookPending && !g_flight.speedPending && !g_flight.keepSpeed && !g_flight.arrow && !g_flight.object) return;
             const float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - g_flight.at).count();
             const auto ref = g_flight.handle.get();
             auto* const object = ref.get();
@@ -970,6 +1078,7 @@ namespace ngvr::throwing
                     g_flight.speedPending ? ", its speed never set (no body)" : "");
                 g_flight.next = kFlightSamples;
                 g_flight.cookPending = g_flight.speedPending = g_flight.keepSpeed = g_flight.arrow = false;
+                if (g_flight.object) EndObject();
                 return;
             }
             auto* const p = static_cast<RE::Projectile*>(object);
@@ -978,6 +1087,95 @@ namespace ngvr::throwing
             m::Vec3 body;
             const bool hasBody = grab::BodyVelocity(p, body);
             const auto now = std::chrono::steady_clock::now();
+            if (g_flight.object) {
+                Struck struck;
+                {
+                    std::scoped_lock lock(g_struckMutex);
+                    std::swap(struck, g_struck);
+                }
+                // As it was going before the hit: the body's own has been turned back by it.
+                m::Vec3     going = m::Length(g_flight.going) > 1 ? g_flight.going : g_flight.velocity;
+                const float speed = m::Length(going);
+                auto* const node = p->Get3D();
+                m::Vec3 middle = node ? m::Vec3{ node->worldBound.center.x, node->worldBound.center.y, node->worldBound.center.z } : at;
+                // The game tells its own grenades of what they land on, but not of somebody (obja: off the raider's chest at 10.8 m/s, no
+                // impact): whom it met is found by how its way changed, as [Grab] bThrownHurts finds whom a grabbed thing's thrown at.
+                if (!struck.on && hasBody && !g_flight.speedPending && m::Length(g_flight.going) > 1) {
+                    const float dt = std::chrono::duration<float>(now - g_flight.goingWhen).count();
+                    if (const auto who = dt < 0.25f ? grab::WhomItMet(p, g_flight.going, body, g_flight.goingAt, middle, dt, struck.at, struck.onWay) : nullptr) {
+                        struck.on = true;
+                        struck.who = who->GetHandle();
+                    }
+                }
+                if (static int s_said = 0; !g_flight.speedPending && g_flight.flown == 0 && m::Length(g_flight.going) > 1 && GetSettings().throwLog && s_said < 20) {
+                    ++s_said;
+                    const float dt = std::chrono::duration<float>(now - g_flight.goingWhen).count();
+                    const m::Vec3 off = m::Sub(middle, m::Add(g_flight.goingAt, m::Scale(g_flight.going, dt)));
+                    REX::INFO("throw: its middle is ({:.1f} {:.1f} {:.1f}) units off where it was held and {:.3f} s of its way", off.x, off.y, off.z, dt);
+                }
+                // Thin and fast, it can go into a floor or a wall point first and sink through (objl: 63 units under the floor, till the game
+                // brought it back 30 over it): then it's put back on the side it came from, all of it clear, and off it.
+                constexpr float kThrough = 1.5f;   // units: less is only lying on it
+                m::Vec3 point, normal;
+                const float through = !struck.on && hasBody && node && !g_flight.speedPending && seconds < 10 ? grab::WentThrough(g_flight.clearAt, middle, point, normal) : 0;
+                if (through <= 0) g_flight.clearAt = middle;
+                if (through > kThrough) {
+                    constexpr float kClear = 2.5f, kBack = 0.3f, kAlong = 0.7f;   // units off it; the shares of its speed back and along it
+                    const auto off = OffSurface({ g_flight.going.x, g_flight.going.y, g_flight.going.z }, { normal.x, normal.y, normal.z }, kBack, kAlong);
+                    // And laid along it, its length its model's y: on its tip it went in again (objs).
+                    const m::Vec3 to = m::Add(point, m::Scale(normal, kClear));
+                    hands::Xform root = hands::ToXform(node->world);
+                    const m::Vec3 length = m::Column(root.r, 1);
+                    const m::Vec3 flat = m::Sub(length, m::Scale(normal, m::Dot(length, normal)));
+                    const m::Vec3 inModel = hands::Apply(hands::Inverse(root), middle);
+                    if (m::Length(flat) > 0.05f) root.r = m::Mul(m::TurnFromTo(length, flat), root.r);
+                    root.t = m::Sub(to, m::Mul(root.r, inModel));
+                    g_flight.spin = m::Scale(g_flight.spin, 0.5f);
+                    grab::PlaceBody(p, root, { off.x, off.y, off.z }, g_flight.spin);
+                    if (GetSettings().throwLog)
+                        REX::INFO("throw: {:.2f} s out it went through what's at ({:.0f} {:.0f} {:.0f}), by {:.1f} units: put back on this side, going ({:.0f} {:.0f} {:.0f})", seconds,
+                            point.x, point.y, point.z, through, off.x, off.y, off.z);
+                    g_flight.keepSpeed = false;
+                    g_flight.clearAt = middle = to;
+                    body = { off.x, off.y, off.z };
+                }
+                // [Throw] bLog: where it goes in the second after its first hit, each frame: does it go into what it lands on?
+                if (static std::string s_path; GetSettings().throwLog && !g_flight.speedPending && !g_flight.keepSpeed) {
+                    static int s_frames = 0;
+                    if (s_path.empty()) s_frames = 0;
+                    if (s_frames < 60) s_path += std::format(" {:.0f}", middle.z);
+                    if (++s_frames == 60) REX::INFO("throw: its middle's height each frame from the hit:{}", s_path);
+                } else if (g_flight.speedPending) {
+                    s_path.clear();
+                }
+                g_flight.goingAt = middle;
+                g_flight.goingWhen = now;
+                if (struck.on) {
+                    const auto who = struck.who.get();
+                    const bool hard = speed >= GetSettings().throwObjectHitSpeed * m::kUnitsPerMetre;
+                    REX::INFO("throw: {:.2f} s out it struck '{}' at {:.1f} m/s: {}", seconds, who ? who->GetDisplayFullName() : "?", speed / m::kUnitsPerMetre,
+                        hard ? "the game's own projectile goes on from there" : "too slow to hurt ([Throw] fObjectHitMetresPerSecond), it bounces off");
+                    constexpr float kBefore = 24;   // units short of where it touched, so the game's own pick finds them
+                    m::Vec3 from = m::Sub(struck.at, m::Scale(going, speed > 1 ? kBefore / speed : 0));
+                    // Toward a hand's breadth inside them from where it touched: it may have only brushed them, and the game's own, a line, then
+                    // passes them by (objg, over the raider's head).
+                    if (who && struck.onWay) {
+                        constexpr float kInside = 12, kLow = 10, kChest = 90;   // units; the last two over their feet
+                        const auto& feet = who->data.location;
+                        const m::Vec3 in = m::Sub({ feet.x, feet.y, std::clamp(struck.at.z, feet.z + kLow, feet.z + kChest) }, struck.at);
+                        const m::Vec3 to = m::Sub(m::Length(in) > kInside ? m::Add(struck.at, m::Scale(in, kInside / m::Length(in))) : m::Add(struck.at, in), from);
+                        if (m::Length(to) > 1) going = m::Scale(to, speed / m::Length(to));
+                    }
+                    if (const m::Vec3 to = m::Sub(struck.at, middle); !struck.onWay && m::Length(to) > 1) {   // it caught them with an end: from its middle to theirs
+                        from = middle;
+                        going = m::Scale(to, speed / m::Length(to));
+                    }
+                    if (hard && LaunchArrow(p, from, going, "it struck somebody")) return;
+                } else if (g_flight.speedPending && !hasBody && seconds > 0.3f && p->Get3D()) {
+                    REX::INFO("throw: its model has no body to throw ([Throw] bThrownAsObjects): it flies as the game's own");
+                    if (LaunchArrow(p, at, g_flight.velocity, "no body")) return;
+                }
+            }
             if (type == RE::ENUM_FORM_ID::kPARW && g_flight.speedPending) {
                 g_flight.speedPending = false;
                 g_flight.arrow = GetSettings().throwArrowsAsThrown && m::Length(g_flight.velocity) > 1;
@@ -1005,7 +1203,20 @@ namespace ngvr::throwing
             }
             if (g_flight.speedPending && hasBody) {
                 g_flight.speedPending = false;
-                const bool set = grab::SetBodyVelocity(p, g_flight.velocity);
+                // Its middle where the held one's was: what flies can be another model than what's held, with its own origin (the plain throwing
+                // knife's are 6 units apart, objmid1).
+                if (auto* const node = g_flight.object ? p->Get3D() : nullptr) {
+                    const auto& c = node->worldBound.center;
+                    const m::Vec3 inModel = hands::Apply(hands::Inverse(hands::ToXform(node->world)), m::Vec3{ c.x, c.y, c.z });
+                    if (node->worldBound.fRadius > 0.5f && m::Length(inModel) < 60) g_flight.root.t = m::Sub(g_flight.from, m::Mul(g_flight.root.r, inModel));
+                }
+                const bool set = g_flight.object ? grab::PlaceBody(p, g_flight.root, g_flight.velocity, g_flight.spin, NoLayer(p) ? static_cast<std::uint32_t>(RE::COL_LAYER::kWeapon) : 0) : grab::SetBodyVelocity(p, g_flight.velocity);
+                if (g_flight.object) {
+                    at = g_flight.root.t;
+                    body = g_flight.velocity;
+                    g_flight.goingAt = g_flight.clearAt = g_flight.from;
+                    REX::INFO("throw: it leaves as it was held, turning at {:.1f} rad/s ([Throw] bThrownAsObjects)", m::Length(g_flight.spin));
+                }
                 REX::INFO("throw: its body {:.2f} s out was going ({:.0f} {:.0f} {:.0f}) {:.0f} u/s; {} ({:.0f} {:.0f} {:.0f}) {:.0f} u/s", seconds, body.x, body.y, body.z,
                     m::Length(body), set ? "set to" : "NOT set to", g_flight.velocity.x, g_flight.velocity.y, g_flight.velocity.z, m::Length(g_flight.velocity));
                 g_flight.keepSpeed = set && GetSettings().throwKeepSpeed;
@@ -1024,18 +1235,23 @@ namespace ngvr::throwing
                 g_flight.flown += flew;
                 const m::Vec3 ballistic = m::Add(g_flight.lastSet, { 0, 0, -kGravity * flew });
                 const float off = m::Length(m::Sub(body, ballistic));
-                if (dt <= 0 || dt > 0.25f || g_flight.flown > 5 || off > 0.25f * m::Length(g_flight.lastSet) + 50) {
+                // A knife's tip that touches slows it less than a grenade's round side: its speed put back then drove it into the floor (objn:
+                // half in, then down through it). The drag takes about a fiftieth a 72nd of a second (thr8).
+                const float most = g_flight.object ? 2.5f * dt * m::Length(g_flight.lastSet) + 20 : 0.25f * m::Length(g_flight.lastSet) + 50;
+                if (dt <= 0 || dt > 0.25f || g_flight.flown > 5 || off > most) {
                     g_flight.keepSpeed = false;
                     if (GetSettings().throwLog)
                         REX::INFO("throw: {:.2f} s out the body's ({:.0f} {:.0f} {:.0f}) is {:.0f} u/s off its flight: it hit something, the game's from here", seconds, body.x, body.y,
                             body.z, off);
                 } else {
                     grab::SetBodyVelocity(p, ballistic);
+                    body = ballistic;
                     g_flight.lastSet = ballistic;
                     g_flight.lastAt = now;
                     g_flight.lastAt3D = at;
                 }
             }
+            if (g_flight.object && hasBody) g_flight.going = body;
             if (g_flight.cookPending && std::isfinite(p->explosionTimer) && p->explosionTimer > 0 && p->explosionTimer < 1000) {
                 g_flight.cookPending = false;
                 const float was = p->explosionTimer;
@@ -1058,6 +1274,9 @@ namespace ngvr::throwing
             m::Vec3    velocity;             // units a second
             float      cooked = 0, budget = 0;
             RE::TESObjectWEAP* form = nullptr;
+            bool         object = false;   // [Throw] bThrownAsObjects: launched as a grenade, from how it's held
+            hands::Xform root;             // its model's root in the hand, world units
+            m::Vec3      spin;             // radians a second
         };
         Armed           g_armed;
         bool            g_launched = false;   // the armed throw's projectile was made
@@ -1066,7 +1285,17 @@ namespace ngvr::throwing
 
         RE::ObjectRefHandle* HookedLaunch(RE::ObjectRefHandle* a_out, RE::ProjectileLaunchData* a_data)
         {
+            using Flags = RE::BGSProjectile::BGSProjectileFlags;
+            constexpr auto kTypes = static_cast<std::uint32_t>(Flags::kMotionTypes), kArrow = static_cast<std::uint32_t>(Flags::kMotionArrow);
+            auto* const record = g_armed.on && g_armed.object && a_data ? a_data->projectileBase : nullptr;
+            const std::uint32_t flags = record ? record->data.flags : 0;
+            const bool asObject = record && (flags & kTypes) == kArrow;
+            if (asObject) {
+                g_launchData.emplace(*a_data);
+                record->data.flags = (flags & ~kTypes) | static_cast<std::uint32_t>(Flags::kMotionGrenade);
+            }
             auto* const result = (*g_launchHook)(a_out, a_data);
+            if (asObject) record->data.flags = flags;
             if (!g_armed.on) {
                 if (a_data && result) vats::Launched(result->get().get(), a_data->shooter);   // [VATS] bFireCrit
                 return result;
@@ -1087,7 +1316,20 @@ namespace ngvr::throwing
                 return result;
             }
             g_launched = true;
+            g_justUntil = (std::chrono::steady_clock::now() + std::chrono::milliseconds(500)).time_since_epoch().count();
+            g_justThrown = p;
             g_flight = { *result, g_armed.from, std::chrono::steady_clock::now(), 0, m::Length(g_armed.velocity) };
+            {
+                std::scoped_lock lock(g_struckMutex);
+                g_struck = {};
+            }
+            g_flight.object = asObject && type == RE::ENUM_FORM_ID::kPGRE;
+            g_object = g_flight.object ? p : nullptr;
+            if (g_flight.object) {
+                g_lying.push_back({ *result, std::chrono::steady_clock::now() });
+                g_flight.root = g_armed.root;
+                g_flight.spin = g_armed.spin;
+            }
             const RE::NiPoint3 was = p->velocity;
             const float fuse = p->explosionTimer, power = p->power, speedMult = p->speedMult;
             // The game gives it its velocity after this, along the launch's angles (TakeLaunch: the swing's), at its projectile's speed:
@@ -1128,7 +1370,7 @@ namespace ngvr::throwing
         std::uint32_t HookedImpact(RE::Projectile* a_this, const RE::Projectile::ImpactCreation& a_impact)
         {
             static std::atomic<int> s_said{ 0 };
-            if (a_this && a_this->shooter.get().get() == RE::PlayerCharacter::GetSingleton() && s_said < 60) {
+            if (GetSettings().throwLog && a_this && a_this->shooter.get().get() == RE::PlayerCharacter::GetSingleton() && s_said < 60) {
                 ++s_said;
                 auto* const ref = a_impact.collidee;
                 auto* const base = ref ? ref->GetObjectReference() : nullptr;
@@ -1139,6 +1381,23 @@ namespace ngvr::throwing
                 REX::INFO("throw: it hits {} at ({:.0f} {:.0f} {:.0f}): reference {:08X} '{}', body {}, layer {}, filter {:#x}", ours ? ours : "something", a_impact.contactPoint.x,
                     a_impact.contactPoint.y, a_impact.contactPoint.z, ref ? ref->GetFormID() : 0, ref == RE::PlayerCharacter::GetSingleton() ? "the player" : name ? name : "",
                     a_impact.collisionBodyId.m_value, filter & 0x7F, filter);
+            }
+            // [Throw] bThrownAsObjects: somebody it strikes is the game's own projectile's, launched on the next update (Follow). None of the
+            // game's grenade's: one impact is all that keeps, and it stops the body dead.
+            if (a_this && a_this == g_object.load() && a_impact.collidee && a_impact.collidee->IsActor()) {
+                if (a_impact.collidee != RE::PlayerCharacter::GetSingleton()) {
+                    std::scoped_lock lock(g_struckMutex);
+                    if (!g_struck.on) g_struck = { true, { a_impact.contactPoint.x, a_impact.contactPoint.y, a_impact.contactPoint.z }, a_impact.collidee->GetHandle() };
+                }
+                return 0xFFFFFFFF;   // none added, as the game's own says it
+            }
+            // And on the ground, one with nothing to go off only lies where it stops.
+            if (a_this && a_this->GetFormType() == RE::ENUM_FORM_ID::kPGRE) {
+                auto* const base = a_this->GetObjectReference();
+                auto* const record = base ? base->As<RE::BGSProjectile>() : nullptr;
+                using Flags = RE::BGSProjectile::BGSProjectileFlags;
+                const bool ours = record && (record->data.flags & static_cast<std::uint32_t>(Flags::kMotionTypes)) == static_cast<std::uint32_t>(Flags::kMotionArrow);
+                if (ours && !GoesOffOnTheGround(record)) return 0xFFFFFFFF;
             }
             return (*g_impactHook)(a_this, a_impact);
         }
@@ -1164,8 +1423,75 @@ namespace ngvr::throwing
             }
         }
 
-        // The game's fire of the throwable, from the hand along a_velocity. On the main thread, outside the fire's own handling.
-        bool FireNow(const Throwable& a_t, const m::Vec3& a_from, const m::Vec3& a_velocity, float a_cooked, float a_budget, const char* a_why)
+        bool CallLaunch(RE::ObjectRefHandle* a_out, RE::ProjectileLaunchData* a_data)
+        {
+            __try {
+                (*g_launchHook)(a_out, a_data);
+                return true;
+            } __except (Caught(GetExceptionInformation())) {
+                return false;
+            }
+        }
+        // Projectile::Kill, ID 2236961 (0x140e43740): gone, with nothing set off.
+        bool CallKill(void (*a_kill)(RE::Projectile*), RE::Projectile* a_p)
+        {
+            __try {
+                a_kill(a_p);
+                return true;
+            } __except (Caught(GetExceptionInformation())) {
+                return false;
+            }
+        }
+
+        // [Throw] bThrownAsObjects: the game's own projectile, an arrow, in place of a_object: from a_from at a_velocity (world units, a
+        // second), with what's left of its fuse. Follow keeps it to its flight from there, as it does any arrow ([Throw] bArrowsFlyAsThrown).
+        bool LaunchArrow(RE::Projectile* a_object, const m::Vec3& a_from, const m::Vec3& a_velocity, const char* a_why)
+        {
+            if (g_fault || !g_launchData) return false;
+            auto  data = *g_launchData;
+            float yaw = 0, pitch = 0;
+            data.origin = { a_from.x, a_from.y, a_from.z };
+            if (!Angles({ a_velocity.x, a_velocity.y, a_velocity.z }, yaw, pitch)) return false;
+            data.zAngle = yaw;
+            data.xAngle = pitch;
+            data.parentCell = a_object->GetParentCell();
+            RE::ObjectRefHandle made;
+            const bool called = CallLaunch(&made, &data);
+            const auto ref = made.get();
+            auto* const object = called ? ref.get() : nullptr;
+            if (!object || object->GetFormType() != RE::ENUM_FORM_ID::kPARW) {
+                g_fault = g_fault || !called;
+                REX::WARN("throw: the game's own projectile wasn't made ({}): {}", a_why, called ? "the launch gave none" : "the launch faulted; throwing by hand is off till the game restarts");
+                return false;
+            }
+            auto* const p = static_cast<RE::Projectile*>(object);
+            const float speed = m::Length(a_velocity);
+            auto* const record = data.projectileBase;
+            if (record && record->data.speed > 1 && std::isfinite(record->data.speed)) p->speedMult = speed / record->data.speed;
+            p->velocity = { a_velocity.x, a_velocity.y, a_velocity.z };
+            // Its fuse, if it has one: what the first's had left.
+            const bool  fused = record && (record->data.flags & static_cast<std::uint32_t>(RE::BGSProjectile::BGSProjectileFlags::kExplosionAltTrigger)) && record->data.explosionTimer > 0;
+            const float left = a_object->explosionTimer;
+            const bool  cook = fused && std::isfinite(left) && left > 0 && left < record->data.explosionTimer;
+            REX::INFO("throw: the game's own projectile {} launched from ({:.0f} {:.0f} {:.0f}) at {:.1f} m/s ({}){}", static_cast<const void*>(p), a_from.x, a_from.y, a_from.z,
+                speed / m::kUnitsPerMetre, a_why, cook ? std::format(", {:.2f} s of its fuse left", left) : std::string{});
+            static REL::Relocation<void (*)(RE::Projectile*)> s_kill{ REL::ID{ 2236961 } };
+            if (!CallKill(s_kill.get(), a_object)) REX::WARN("throw: the thrown one couldn't be taken away");
+            EndObject();
+            Flight flight{ made, a_from, std::chrono::steady_clock::now(), 0, speed };
+            flight.speedPending = true;
+            flight.velocity = a_velocity;
+            flight.cookPending = cook;
+            flight.budget = cook ? record->data.explosionTimer : 0;
+            flight.cooked = cook ? flight.budget - left : 0;
+            g_flight = flight;
+            return true;
+        }
+
+        // The game's fire of the throwable, from the hand along a_velocity. On the main thread, outside the fire's own handling. a_root and
+        // a_spin: how its model's root was held and how it turned, for one that leaves as an object ([Throw] bThrownAsObjects).
+        bool FireNow(const Throwable& a_t, const m::Vec3& a_from, const m::Vec3& a_velocity, float a_cooked, float a_budget, const char* a_why,
+            const hands::Xform* a_root = nullptr, const m::Vec3& a_spin = {})
         {
             const auto& s = GetSettings();
             auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -1176,7 +1502,7 @@ namespace ngvr::throwing
             static REL::Relocation<FireFn*> s_fire{ RE::ID::TESObjectWEAP::Fire };
             const std::int32_t before = CountOf(player, a_t.form);
             const RE::BGSObjectInstanceT<RE::TESObjectWEAP> instance{ a_t.form, a_t.instance };
-            g_armed = { true, a_from, a_velocity, a_cooked, a_budget, a_t.form };
+            g_armed = { true, a_from, a_velocity, a_cooked, a_budget, a_t.form, a_root != nullptr, a_root ? *a_root : hands::Xform{}, a_spin };
             g_launched = false;
             physics::LetThrowPast(s.throwPastHandsSeconds);   // before its body is made: it starts inside the hand's, and the gun's
             static_assert(sizeof(RE::BGSEquipIndex) == 4);
@@ -1231,6 +1557,10 @@ namespace ngvr::throwing
                 a_s.testThrow[2], cooked);
             FireNow(t, hand.t, v, cooked, cooked > 0 ? fuse : 0, "sTestThrow");
         }
+
+        // [Throw] bThrownAsObjects: its middle beside the player, and how the hand turned, as [Grab] keeps a held thing's.
+        grab::Recent     g_swing;
+        grab::RecentTurn g_turn;
 
         std::chrono::steady_clock::time_point g_last{};
         m::Vec3 g_lastHand;
@@ -1290,6 +1620,10 @@ namespace ngvr::throwing
     }
     bool OwnsTrigger(int a_side) { return a_side == g_onSide && g_active.load(); }
     bool Active() { return g_active.load(); }
+    bool JustThrown(const RE::TESObjectREFR* a_ref)
+    {
+        return a_ref && a_ref == g_justThrown.load() && std::chrono::steady_clock::now().time_since_epoch().count() < g_justUntil.load();
+    }
 
     bool TakeLaunch(RE::ProjectileLaunchData* a_data)
     {
@@ -1340,6 +1674,7 @@ namespace ngvr::throwing
         };
         if (!s.throwEnabled || !player || !ui) { if (g_state.stage != Stage::kIdle || g_held) reset("off"); else g_ownsOnGrip = g_ownsOffGrip = false; return; }
         if (ui->GameIsPaused()) { g_lastValid = false; return; }   // the fuse doesn't burn in a menu
+        if (g_pinShape && s.throwPinInFingers) KeepPinInFingers(off);
         if (player->IsDead(false)) { reset("death"); return; }
         // [Throw] bInVats=0: nothing taken from behind the back while VATS is up, and one in the hand goes back as it opens (the user,
         // 2026-11-16: grenades suppressed in VATS for now). The game's own VATS throw is untouched.
@@ -1415,6 +1750,16 @@ namespace ngvr::throwing
         }
         if (handOk) { g_lastHand = hand.t; g_lastRoot = rootAt; }
         g_lastValid = handOk;
+        static const auto s_since = now;
+        const float clock = std::chrono::duration<float>(now - s_since).count();
+        if (handOk && g_held) {
+            // With bFromPlayer off the run's the throw's, as it is for the rest.
+            g_swing.Push(clock, m::Sub(hands::Apply(hand, g_heldLocal), s.throwFromPlayer ? rootAt : m::Vec3{}));
+            g_turn.Push(clock, hand.r);
+        } else {
+            g_swing.Clear();
+            g_turn.Clear();
+        }
         m::Vec3 heldAt;
         hands::Xform offHand;
         // From the off-hand's palm, where Grab takes things, to the throwable.
@@ -1510,14 +1855,42 @@ namespace ngvr::throwing
             // From where it's drawn in the hand, or the hand, or where the hand was last seen.
             m::Vec3 from;
             if (!HeldAt(on, from)) from = handOk ? hand.t : g_lastHand;
+            m::Vec3 swing = m::Scale(m::Vec3{ step.velocity.x, step.velocity.y, step.velocity.z }, m::kUnitsPerMetre);
+            // [Throw] bThrownAsObjects: a knife, a dart or a stick grenade leaves as a thing let go with [Grab] does: at its own middle's speed
+            // over [Grab] fThrowSeconds, not the wrist's fastest frame, turning as the hand did.
+            m::Vec3 spin;
+            hands::Xform root;
+            const bool object = s.throwAsObjects && handOk && g_held && FliesAsArrow(t);
+            if (object) {
+                {
+                    std::scoped_lock box(g_heldBoxMutex);
+                    root = hands::Compose(hand, g_heldBox.hold);
+                }
+                const m::Vec3 own = g_swing.Velocity(s.grabThrowSeconds);
+                const float speed = std::min(m::Length(own) / m::kUnitsPerMetre, s.throwMaxSpeed);
+                const float scale = throwing::Ease(speed, s.throwFullSpeed) * s.throwStrength;
+                const m::Vec3 wrist = swing;
+                swing = m::Scale(own, scale);
+                if (const float most = s.throwMaxSpeed * m::kUnitsPerMetre; m::Length(swing) > most) swing = m::Scale(swing, most / m::Length(swing));
+                const m::Vec3 turn = g_turn.Spin(s.grabThrowSeconds);
+                const float rate = m::Length(turn);
+                float across = 0;
+                if (rate > 1e-4f) {
+                    const m::Vec3 axis = m::Scale(turn, 1.0f / rate), out = m::Sub(from, hands::Apply(hand, { s.grabPalm, 0, 0 }));
+                    across = m::Length(m::Sub(out, m::Scale(axis, m::Dot(out, axis)))) / m::kUnitsPerMetre;
+                }
+                spin = m::Scale(turn, higgs::ThrowSpinShare(rate, across, s.grabThrowSpinScale, s.grabThrowSpinMost));
+                REX::INFO("throw: let go at {:.1f} m/s over {:.2f} s, times {:.2f}: ({:.0f} {:.0f} {:.0f}), turning at {:.1f} rad/s; the wrist's fastest frame had ({:.0f} {:.0f} {:.0f})",
+                    speed, s.grabThrowSeconds, scale, swing.x, swing.y, swing.z, rate, wrist.x, wrist.y, wrist.z);
+            }
             Unshow();
             g_heldForm = nullptr;
-            const m::Vec3 swing = m::Scale(m::Vec3{ step.velocity.x, step.velocity.y, step.velocity.z }, m::kUnitsPerMetre);
             const m::Vec3 run = s.throwFromPlayer ? g_run : m::Vec3{};
             const m::Vec3 v = m::Add(swing, run);
             if (s.throwLog && s.throwFromPlayer)
                 REX::INFO("throw: the swing {:.0f} units a second after fStrength, the run {:.0f} added as it is ([Throw] bFromPlayer)", m::Length(swing), m::Length(run));
-            FireNow(t, from, v, step.cooked, step.budget, step.cookedOff ? "cooked off in the hand" : m::Length(swing) > 0 ? "let go" : "let go slowly: dropped");
+            FireNow(t, from, v, step.cooked, step.budget, step.cookedOff ? "cooked off in the hand" : m::Length(swing) > 0 ? "let go" : "let go slowly: dropped",
+                object ? &root : nullptr, spin);
         }
         // The grips, each ours from its press to its let-go: the on-hand's if, as it was pressed, it was behind the back with one to take
         // (as Input saw it, last frame's claim) or it took one; the off-hand's if it was within reach of the pin or took it. While a
@@ -1554,10 +1927,10 @@ namespace ngvr::throwing
         g_launchHook = &hook;
         hook.Init();
         REX::INFO("throw: the fire's launch hooked: {}", hook.Enable() ? "installed" : "FAILED");
-        if (GetSettings().throwLog) {
+        if (GetSettings().throwLog || GetSettings().throwAsObjects) {
             static REL::THookVFT<AddImpact_t> impact{ "GrenadeProjectile::AddImpact", REL::Offset{ RE::VTABLE::GrenadeProjectile[0].offset() }, 0xE4, &HookedImpact };
             g_impactHook = &impact;
-            REX::INFO("throw: a thrown grenade's impacts {} ([Throw] bLog)", impact.Init() && impact.Enable() ? "watched" : "NOT watched: the hook failed");
+            REX::INFO("throw: a thrown grenade's impacts {} ([Throw] bThrownAsObjects, bLog)", impact.Init() && impact.Enable() ? "watched" : "NOT watched: the hook failed");
         }
     }
 }
