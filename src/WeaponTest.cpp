@@ -865,6 +865,20 @@ namespace ngvr::weapontest
                     player->AddObjectToContainer(ammo, nullptr, given, nullptr, RE::ITEM_REMOVE_REASON::kNone);
                 }
             }
+            // What the queue gives with it: one, if none's carried (a charge's detonator: the user's weapon test of 13 December, "I don't know
+            // how to make it go off").
+            if (const auto* q = QueuedById(g_queueId))
+                for (const auto& key : q->give) {
+                    const auto bar = key.find('|');
+                    auto* const handler = RE::TESDataHandler::GetSingleton();
+                    auto* const found = handler && bar != std::string::npos ?
+                                            handler->LookupForm(static_cast<std::uint32_t>(std::strtoul(key.c_str() + bar + 1, nullptr, 16)) & 0xFFFFFF, key.substr(0, bar)) : nullptr;
+                    auto* const thing = found ? found->As<RE::TESBoundObject>() : nullptr;
+                    const int have = thing ? static_cast<int>(player->GetInventoryObjectCount(thing)) : 0;
+                    if (thing && have < 1) player->AddObjectToContainer(thing, nullptr, 1, nullptr, RE::ITEM_REMOVE_REASON::kNone);
+                    if (thing) REX::INFO("weapon test: {} '{}' given with it, {} carried", key, std::string(RE::TESFullName::GetFullName(*thing)), std::max(have, 1));
+                    else REX::WARN("weapon test: {}, to be given with {}, isn't in this game", key, g.key);
+                }
             g_builtAmmo = { gun->GetFormID(), ammo, std::max(topUp, 0), Clock::now() + std::chrono::seconds(20) };
             // And whatever an earlier copy held as it was put away isn't this one's ([Reload] bKeepCount): it comes as the game loads it.
             reload::ForgetKept(gun->GetFormID());

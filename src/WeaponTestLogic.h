@@ -310,6 +310,7 @@ namespace ngvr::weapontest::logic
     {
         std::string id, weapon, scope, magazine, why;
         std::vector<std::string> mods;
+        std::vector<std::string> give;   // things given with it, as the Charge Detonator with a charge
     };
 
     // The queue file read. Entries without an id or a weapon, and ids seen before, are named in a_problems and left out.
@@ -332,12 +333,13 @@ namespace ngvr::weapontest::logic
                 a_problems.push_back("entry " + std::to_string(n) + " isn't an object");
                 continue;
             }
-            Queued q{ e.text("id"), NormalKey(e.text("weapon")), NormalKey(e.text("scope")), NormalKey(e.text("magazine")), e.text("why"), {} };
-            if (const auto* mods = e.get("mods"); mods && mods->kind == mcm::Json::Kind::Array)
-                for (const auto& m : mods->items) {
-                    const auto key = m.kind == mcm::Json::Kind::String ? NormalKey(m.s) : std::string();
-                    if (!key.empty() && std::ranges::find(q.mods, key) == q.mods.end()) q.mods.push_back(key);
-                }
+            Queued q{ e.text("id"), NormalKey(e.text("weapon")), NormalKey(e.text("scope")), NormalKey(e.text("magazine")), e.text("why"), {}, {} };
+            for (auto [name, keys] : { std::pair{ "mods", &q.mods }, std::pair{ "give", &q.give } })
+                if (const auto* given = e.get(name); given && given->kind == mcm::Json::Kind::Array)
+                    for (const auto& m : given->items) {
+                        const auto key = m.kind == mcm::Json::Kind::String ? NormalKey(m.s) : std::string();
+                        if (!key.empty() && std::ranges::find(*keys, key) == keys->end()) keys->push_back(key);
+                    }
             if (q.id.empty() || q.weapon.empty()) {
                 a_problems.push_back("entry " + std::to_string(n) + " has no " + (q.id.empty() ? "id" : "weapon"));
                 continue;

@@ -141,11 +141,13 @@ int main()
             {"id": "q1", "weapon": "x"},
             {"id": "q3"},
             "text",
-            {"id": "q4", "weapon": "DLCRobot.esm|0001", "mods": ["Fallout4.esm|47A8D", 3, "", "fallout4.esm|047a8d", "DLCRobot.esm|0x0B"]}]})", why, problems);
+            {"id": "q4", "weapon": "DLCRobot.esm|0001", "mods": ["Fallout4.esm|47A8D", 3, "", "fallout4.esm|047a8d", "DLCRobot.esm|0x0B"],
+                "give": ["Weaponsmith Extended 2.esp|8B061"]}]})", why, problems);
         CHECK(why.empty());
         CHECK(q.size() == 3);
         CHECK(q[0].mods.empty());
         CHECK((q[2].mods == std::vector<std::string>{ "fallout4.esm|047a8d", "dlcrobot.esm|00000b" }));   // made as NGVR's keys, once each
+        CHECK(q[0].give.empty() && (q[2].give == std::vector<std::string>{ "weaponsmith extended 2.esp|08b061" }));
         CHECK(q[0].why == "the short scope's eyepiece");
         CHECK(q[0].weapon == "fallout4.esm|004822" && q[0].scope == "fallout4.esm|00000a");
         CHECK(q[1].scope.empty() && q[1].magazine == "fallout4.esm|00000f");
