@@ -1977,7 +1977,7 @@ Each is a setting with the old behaviour as its default. The batches are `shots/
 | `[Sight] bWorldEndDepthOnlyInArmor=1` | with `bWorldEndDepth`, the copy of each eye's depth is taken only in power armor, whose frame the 3D interface draws into the depth after the world (pbk4); out of it the depth holds the world (pbk6). The copy was the whole of the 0.3 ms the user INI's non-AO render keys cost at the user's Sanctuary spot (see "Sanctuary at 15 ms a frame") | sxg1, sxg1b (on, out of the armor): 11.45, 11.45 ms GPU, as sxd1 (`bWorldEndDepth=0`) and against sxf1's 11.75; "read as it is, out of power armor". pbl1 (in the T-60, on): "copied as each eye's world ends", the 10mm hides the beam's start, 118 red pixels (pbk7 117); pbl0 (`bWorldEndDepth=0`): the beam over the gun, 136 (pbk8 138); pbl2 (out of the armor): no copy, the beam from the muzzle into the empty armor ahead, 87 red pixels over pbk6's span (84); pbl3 (out of the armor, `bWorldEndDepthOnlyInArmor=0`, the copy kept): the same 87 over the same span |
 | `[HandHud] sOn=enemy`, `[HandHud.EnemyBar]` | the game's enemy health bar (TopCenterGroup_mc.EnemyHealthMeter_mc) over the enemy's head, as FO4VR's world_enemyBar: in VATS over VATS's target, else (`bEnemyGameChoice`, 73f927e, on in the user's INI) over the actor the game itself ranked for the bar, as FO4VR, else over the actor nearest where you look with the bar's name. The game's choice: HUDDataModel (ID 4801904) holds the bar's controller at +0x5C0, whose update (0x140a331f0) ranks three BSTValueEventSinks of a ref handle (handle +8, has +0xC): VATSCommandTargetEvent at +0x00 (rank 0), PlayerAutoAimActorEvent at +0x20 (rank 1, unless the same as the pick), PlayerActivatePickRefEvent at +0x40 (rank 2), the rank at +0xA0. FO4VR (1.2.72, 0x140af3970) ranks the same and adds the actor to its event. The auto-aim actor comes from 0x140da2dd0 (ID 2233942): each actor within fAutoAimMaxDistance (2500) is projected through the world scene graph's camera (ID 2698065, +0x140) and must overlap the middle fAutoAimScreenPercentage of the view (7 in the exe, 6 in the game: `getgs` in egh6, so a game setting the ESM sets; fAutoAimMaxDegrees reads 1); FO4VR's 0x140f7a870 is the same through its scene camera (+0x180) with fAutoAimScreenPercentageVR:VRUI 25, so in both it follows the head (FO4VR's camera following the headset is inferred), and only the after-loop aim line uses the weapon node in FO4VR. egh5/egh4: the test cell's line of 'Raider's, off hung the bar over FE009964 (1.9 degrees from the gaze) while the game chose FE009963, on over FE009963. Not done: the barrel choosing the auto-aim actor (an NGVR extra, FO4VR doesn't), and FO4VR's wider window. The name is the game's HUDEnemyHealthDisplayEvent's, heard by NGVR's own sink on the event's source (the singleton at ID 4802021, its BSTEventSource at +0x10; the sender is ID 2221048, its notify ID 2220923). The event's value is a BSFixedString name, two floats and three flags, with the optional's flag at 0x18, and no actor. FallUI's HUDMenu.swf leaves the bar's text a space, so the text (sEnemyNameElement) is only the fallback. fEnemyUpUnits 45, fEnemyScale 0.6, fEnemyScaleFromUnits 40, fEnemyScalePerUnit 0.003, FO4VR's numbers | ebr1 (VATS): 5.01 m away, 1.19 m across, over the raider. ebr5 (FallUI, by the text): "no actor near is named ' '". ebr6 (by the event): 'raider', the actor 1.8 degrees from the view, the bar over his head in the still |
 | `[Prompts] sHiddenHints` `Menu.path@Open` | an element of a menu's movie hidden only while another menu is open, shown again as it closes: `ButtonBarMenu.ButtonBarHolder_mc@VATSMenu` takes VATS's SELECT and CYCLE TARGET out of the view (Q24, F10 1356). They're ButtonBarMenu's, the bar every menu shares, found by `[Debug] bDumpButtonHints` (vhn1) | vhn2 (the entry): gone from the VATS still; vhn3 (none): there. vhn4: hidden as VATS opened, shown again as it closed (4e45d18) |
-| `[Throw] sPinParts` | per model, a box in its units: at the pull the model's parts wholly inside it (the frag grenade's ring and pin) go onto the off hand's bone where they were, the rest stays in the throwing hand; no asset. Default empty; the frag grenade's is `Weapons\Grenade\GrenadeFrag.nif|-3,1.9,-1,-0.6,4.7,0.9` (Q2: the wedding ring floated) | tpp6 (on): the grenade's wire ring and pin by the left hand, turning with it; tpp7 (off): the wedding ring; tpp8 the same build trimmed (aabcab7) |
+| `[Throw] sPinParts` | per model, a box in its units: at the pull the model's parts wholly inside it (the frag grenade's ring and pin) go onto the off hand's bone where they were, the rest stays in the throwing hand; no asset. Default empty then; since 13 December (a51b5d8) every grenade with a pin, and several boxes for one model add up. The frag grenade's is `Weapons\Grenade\GrenadeFrag.nif|-3,1.9,-1,-0.6,4.7,0.9` (Q2: the wedding ring floated) | tpp6 (on): the grenade's wire ring and pin by the left hand, turning with it; tpp7 (off): the wedding ring; tpp8 the same build trimmed (aabcab7) |
 
 Also from the play test:
 - `[Throw] fStrength` was already the multiplier; 1.5 in the user's INI. FO4VR's fMinThrowVelocity:VR (0.2) is read only through its setting object (no direct read in its code was found), so its throw scale wasn't taken.
@@ -11113,7 +11113,7 @@ The user, asked about adding the Baseball Grenade to their line: "sPinParts shou
 throwables of the load order (88 models) were read and drawn with each separate piece in its own colour
 (shots/work/s1112/tools/pincensus.py, pinpics.py), the pins picked by eye, and the boxes made and checked by pinboxes.py: each model
 gives exactly the pieces picked, none from another shape. The list is now the default of `sPinParts` (it was empty) and in the user's
-INI line (copy first: shots/work/NGVR.user-before-20261213-pins.ini; the reference refreshed). Commit a51b5d8, installed.
+INI line (copy first: shots/work/NGVR.user-before-20261213-pins.ini; the reference refreshed). Commits a51b5d8 and 372c415, installed.
 
 | Model | Triangles taken | Run |
 |---|---|---|
@@ -11121,6 +11121,7 @@ INI line (copy first: shots/work/NGVR.user-before-20261213-pins.ini; the referen
 | Baseball: ring and pin (yesterday's box took the ring alone) | 320 of 634 | pna1; psa3, pulled and thrown on the user INI: 19.2 m/s, gone off on the ground at 1.30 s |
 | Predator; Piggy Bank (its shape sits 35 units off its model's origin, so a box of its own) | 320 of 442 | pna2; pna3 |
 | Pulse and its Dud; Institute EM Pulse, Synth Relay, Institute Beacon | 96 of 1188 | pna4; pna5 |
+| Pulse Stick Grenade (the pulse grenade's fuse head, in a shape of its own) | 96 of 1188 | psk1 (repo INI), psk2 (user INI) |
 | Nuka; Nuka Quantum, Nuka Cherry | 102 of 1207; 102 of 1187 | pna6; pna7, pna8 |
 | Concussion: ring and the pin's eye | 406 of 1264 | pgr1 (repo INI), psa1 (user INI) |
 | Flash Bang: both rings and both pins | 756 of 1432 | pnaa; pgr3, pulled and thrown on the repo INI |
@@ -11128,7 +11129,9 @@ INI line (copy first: shots/work/NGVR.user-before-20261213-pins.ini; the referen
 | Incendiary and its Dud: ring and the pin's eye | 528 of 2450 | pgr2 (repo INI), psa2 (user INI) |
 
 All measured: each log's count is the script's, and the stills (pnaf's not looked at) show the ring and prongs off the grenade and with the left hand (batches
-2237 on the user INI with the list as an override, 2238 the repo INI's default, 2239 the user INI's own line).
+2237 on the user INI with the list as an override, 2238 the repo INI's default, 2239 the user INI's own line, 2240 the stick grenade on both).
+The stick grenades were only glanced at in the first pass; then every model was searched for the frag, baseball, pulse, Nuka and
+concussion rings by their vertex and triangle counts, and the Pulse Stick Grenade was the one grenade missing.
 
 **Several entries for one model now add up** (`shape::PartsInBoxes`; the first used to win). The flash bang's two rings sit either side
 of the fuse head and their pins run through it, so one box round ring and pin would take the head too: one box for the rings, one for
@@ -11138,14 +11141,14 @@ rather than each corner against each (the incendiary grenade has 2586).
 
 Picked by shape, not by a name in the model: the pulse and Nuka grenades' loop, a ring on a crossbar with two prongs into the fuse
 block, beside a lever. Not picked: the gas grenades' (HalluciGen, Fury, Persuasion) two wire loops, opposite each other halfway down the can, like
-strap loops; the Holy Hand Grenade's cross; mines, which have no pin to pull (the Frag Bouquet's six frag grenades and the Piggy Bank Mine keep their rings on). Every other
+strap loops; the Holy Hand Grenade's cross; the Frag and Plasma Stick Grenades, which have no ring; mines, which have no pin to pull (the Frag Bouquet's frag grenades, the Piggy Bank Mine and the nuke and pulse charges keep theirs on). Every other
 throwable has no pin and shows sPinModel, as before.
 
 The pin still comes off from where it was, so it's held as far from the hand as the hand was from it: fPinReachCm (12) is from the throwable's middle,
 and the Nuka grenades' loop is about 10 cm from that.
 
-Retests 1212r-25 to 34 in the user's queue.json before 1212g-74, and 1212r-01, 07 and 23 also ask about the pin (480 configs; the copy
-before is queue.json.before-1210l; shots/work/queue-2026-12-13.json).
+Retests 1212r-25 to 35 in the user's queue.json before 1212g-74, and 1212r-01, 07 and 23 also ask about the pin (481 configs; the copies
+before are queue.json.before-1210l and -1210m; shots/work/queue-2026-12-13.json).
 
 Harness: after a restart Steam isn't up and testrun.sh refuses every run; `systemd-run --user --unit=steam-silent --collect steam -silent`
-puts it in the tray (it signs in offline, the user's setting).
+puts it in the tray (it came up offline; that this is the user's setting is inferred, from no logon since 7 December).
