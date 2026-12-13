@@ -93,6 +93,14 @@ int main()
         // A box round the body's first half alone takes nothing of it, as the twin ties it to the far corner.
         const auto half = PartsInBox(points, idx, { 4, -1, -1 }, { 7, 2, 1 });
         CHECK(!half[2] && !half[3]);
+        // PartsInBoxes: a part goes if one box holds all of it. Two boxes that share a part between them don't take it.
+        const auto box = [](Vec3 a_lo, Vec3 a_hi) { Box b; b.lo = a_lo; b.hi = a_hi; return b; };
+        const auto two = PartsInBoxes(points, idx, { box({ -1, -1, -1 }, { 2, 2, 1 }), box({ 4, -1, -1 }, { 10, 10, 10 }) });
+        CHECK(two[0] && two[1] && two[2] && two[3]);
+        const auto split = PartsInBoxes(points, idx, { box({ -1, -1, -1 }, { 0.5f, 2, 1 }), box({ 0.5f, -1, -1 }, { 7, 2, 1 }) });
+        CHECK(!split[0] && !split[1] && !split[2] && !split[3]);
+        CHECK(PartsInBoxes(points, idx, {}) == std::vector<char>(4, 0));
+        CHECK(PartsInBoxes({}, {}, { box({ 0, 0, 0 }, { 1, 1, 1 }) }).empty());
     }
 
     {   // Box::Nearest and Merge ([Reload] fMagazineShapeReachUnits): the M249's spent belt link 57 units out and 28 down (m249w) is

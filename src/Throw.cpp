@@ -203,17 +203,20 @@ namespace ngvr::throwing
             a_out = { Trim(a_entry.substr(0, bar)), { f[0], f[1], f[2] }, { f[3], f[4], f[5] } };
             return true;
         }
-        bool PinBoxFor(const char* a_model, PinBox& a_out)
+        // Every box sPinParts gives a model: the flash bang's two rings are one box, and each ring's pin, through the fuse head, its own.
+        std::vector<shape::Box> PinBoxesFor(const char* a_model)
         {
-            if (!a_model) return false;
+            std::vector<shape::Box> out;
+            if (!a_model) return out;
             const std::string want = ToLower(a_model);
             for (const auto& entry : Split(GetSettings().throwPinParts, ';')) {
-                PinBox box;
-                if (!PinBoxOf(entry, box) || ToLower(box.model) != want) continue;
-                a_out = { want, box.lo, box.hi };
-                return true;
+                PinBox one;
+                if (!PinBoxOf(entry, one) || ToLower(one.model) != want) continue;
+                auto& box = out.emplace_back();
+                box.lo = one.lo;
+                box.hi = one.hi;
             }
-            return false;
+            return out;
         }
         // [Throw] sHoldModels: the throwable's own hold, model|x,y,z,pitch,yaw,roll, the model as its form names it. False if none.
         bool HoldFor(const char* a_model, float (&a_out)[6])
@@ -391,9 +394,9 @@ namespace ngvr::throwing
             const auto& s = GetSettings();
             auto* const bone = HandBone(a_side);
             const char* const path = g_heldForm ? static_cast<RE::TESModel*>(g_heldForm)->GetModel() : nullptr;
-            PinBox box;
-            if (!bone || !g_held || !PinBoxFor(path, box)) return false;
-            if (s.throwLog) REX::INFO("throw: sPinParts: taking the pin off 'meshes\\{}'", path);
+            const auto boxes = PinBoxesFor(path);
+            if (!bone || !g_held || boxes.empty()) return false;
+            if (s.throwLog) REX::INFO("throw: sPinParts: taking the pin off 'meshes\\{}', {} box{}", path, boxes.size(), boxes.size() == 1 ? "" : "es");
             // The first of its shapes with some of its parts in the box and some not: the MIRV's (DLC04\Weapons\RaiderGrenades\
             // MIRVGrenadeFrag.nif) first ten are its bomblets, the frag grenade's body with its ring the eleventh (the user, 2026-11-17:
             // "the mirv frag has a pin, but it falls back to the wedding ring").
@@ -408,7 +411,7 @@ namespace ngvr::throwing
                 Mesh m;
                 if (!ReadMesh(candidate, m)) continue;
                 ++read;
-                auto in = shape::PartsInBox(m.points, m.indices, box.lo, box.hi);
+                auto in = shape::PartsInBoxes(m.points, m.indices, boxes);
                 const auto n = std::ranges::count(in, 1);
                 if (n == 0 || n == static_cast<std::ptrdiff_t>(in.size())) continue;
                 original = candidate;

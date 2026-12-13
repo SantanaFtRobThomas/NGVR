@@ -7,6 +7,7 @@
 // VF_FULLPREC 0x400. Without VF_FULLPREC a position is three half floats. The 10mm's shapes agree: flags 0x1b, stride 20, and each
 // vertex buffer's size is its vertex count times 20 (run shp4).
 #include "MathLogic.h"
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -137,8 +138,9 @@ namespace ngvr::shape
     }
 
     // [Throw] sPinParts: a mesh's parts, each the triangles joined by a shared corner or by corners at the same place (a texture's seam
-    // splits a corner in two), and of those the parts whose every corner is inside the box lo to hi. One flag a triangle, 1 for those.
-    inline std::vector<char> PartsInBox(const std::vector<math::Vec3>& a_points, const std::vector<std::uint16_t>& a_indices, const math::Vec3& a_lo, const math::Vec3& a_hi,
+    // splits a corner in two), and of those the parts whose every corner is inside one of the boxes. One flag a triangle, 1 for those.
+    // Several boxes, for a pin whose shank runs through the fuse head: one box round the ring and the shank would hold the head too.
+    inline std::vector<char> PartsInBoxes(const std::vector<math::Vec3>& a_points, const std::vector<std::uint16_t>& a_indices, const std::vector<Box>& a_boxes,
         float a_weld = 1e-3f)
     {
         const std::size_t n = a_points.size(), tris = a_indices.size() / 3;
@@ -152,21 +154,38 @@ namespace ngvr::shape
             join(c[0], c[1]);
             join(c[1], c[2]);
         }
-        for (std::size_t i = 0; i < n; ++i)
-            for (std::size_t j = i + 1; j < n; ++j)
-                if (std::fabs(a_points[i].x - a_points[j].x) <= a_weld && std::fabs(a_points[i].y - a_points[j].y) <= a_weld && std::fabs(a_points[i].z - a_points[j].z) <= a_weld)
-                    join(static_cast<std::uint32_t>(i), static_cast<std::uint32_t>(j));
+        // Along x, so a corner is held against those beside it only: the incendiary grenade's 2586 each against each is 3.3 million pairs.
+        std::vector<std::uint32_t> byX(n);
+        std::iota(byX.begin(), byX.end(), 0u);
+        std::erase_if(byX, [&](std::uint32_t a_v) { return !std::isfinite(a_points[a_v].x); });
+        std::sort(byX.begin(), byX.end(), [&](std::uint32_t a_a, std::uint32_t a_b) { return a_points[a_a].x < a_points[a_b].x; });
+        for (std::size_t k = 0; k < byX.size(); ++k)
+            for (std::size_t l = k + 1; l < byX.size(); ++l) {
+                const auto &p = a_points[byX[k]], &q = a_points[byX[l]];
+                if (!(q.x - p.x <= a_weld)) break;
+                if (std::fabs(p.y - q.y) <= a_weld && std::fabs(p.z - q.z) <= a_weld) join(byX[k], byX[l]);
+            }
         std::vector<char> out(tris, 0);
-        if (n == 0) return out;
-        std::vector<char> outside(n, 0);
-        for (std::size_t i = 0; i < n; ++i) {
-            const auto& p = a_points[i];
-            if (p.x < a_lo.x || p.y < a_lo.y || p.z < a_lo.z || p.x > a_hi.x || p.y > a_hi.y || p.z > a_hi.z) outside[root(static_cast<std::uint32_t>(i))] = 1;
-        }
-        for (std::size_t t = 0; t < tris; ++t) {
-            const std::uint16_t c = a_indices[t * 3];
-            out[t] = c < n && !outside[root(c)] ? 1 : 0;
+        std::vector<char> outside(n);
+        for (const auto& box : a_boxes) {
+            std::fill(outside.begin(), outside.end(), char{ 0 });
+            for (std::size_t i = 0; i < n; ++i) {
+                const auto& p = a_points[i];
+                if (p.x < box.lo.x || p.y < box.lo.y || p.z < box.lo.z || p.x > box.hi.x || p.y > box.hi.y || p.z > box.hi.z) outside[root(static_cast<std::uint32_t>(i))] = 1;
+            }
+            for (std::size_t t = 0; t < tris; ++t) {
+                const std::uint16_t c = a_indices[t * 3];
+                if (c < n && !outside[root(c)]) out[t] = 1;
+            }
         }
         return out;
+    }
+    inline std::vector<char> PartsInBox(const std::vector<math::Vec3>& a_points, const std::vector<std::uint16_t>& a_indices, const math::Vec3& a_lo, const math::Vec3& a_hi,
+        float a_weld = 1e-3f)
+    {
+        Box box;
+        box.lo = a_lo;
+        box.hi = a_hi;
+        return PartsInBoxes(a_points, a_indices, { box }, a_weld);
     }
 }
