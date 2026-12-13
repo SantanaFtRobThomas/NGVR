@@ -11152,3 +11152,22 @@ before are queue.json.before-1210l and -1210m; shots/work/queue-2026-12-13.json)
 
 Harness: after a restart Steam isn't up and testrun.sh refuses every run; `systemd-run --user --unit=steam-silent --collect steam -silent`
 puts it in the tray (it came up offline; that this is the user's setting is inferred, from no logon since 7 December).
+
+### 13 December: NPCs pop in too close (the user: "in general, the pop-in distance is way too short for NPCs")
+
+Not changed yet; the user was playing. Their Fallout4Prefs.ini has `fLODFadeOutMultActors` 4. It was 5 till at least 23 November: the CPU
+test this project asked for (list 27b, item 15, fades at 3/2/3) ended at 4/2.5/4, "seems OK", asked about objects at Diamond City. The
+game's presets: Low and Medium 5, High 9, Ultra 15; its Actor Fade slider runs 5 to 15; FO4VR 9.
+
+- **Read from the exe:** a node shows till distance x lodAdjust / multiplier passes its far distance, less the last 12% (fLODFadeOutPercent
+  0.6, cut at 0.3). Far = 10 x its bound's radius (fLODBoundRadiusMult), at most 8192 less the radius at uGridsToLoad 5. The
+  multipliers are a table (0x142f97308, [4784437]; entry 3 the actors', by base form NPC_ at 0x1402d7e60), filled from the settings at startup and by
+  0x1402d8040 ([2192143]), which the sliders and 0x140d5c673 (not followed) call; a scope's zoom multiplies the actors' entry. The test itself:
+  0x14217e290 ([2316473]). So a value set after the start, as `[Game] sGameSettings` does, needs 0x1402d8040 called after it (inferred, not run).
+- **lodAdjust** is the game's FOV over 80 (0x1421c8ee0), not the eyes' wide view, so NGVR doesn't shorten it in the eyes (read, not
+  measured). NGVR's own scope picture isn't checked.
+- **In stills** (pgr1, repo INI, the user's prefs): 8 of the test range's 27 raiders drawn, the 8th 52 m off, the 9th at 57 m not there. By
+  proportion 9 is about 120 m and 15 about 200, past the 117 to 175 m the loaded cells reach (inferred).
+
+To do with the game shut: count the raiders at 4, 9 and 15 by sGameSettings with the refresh called; the far ones through a scope; a timing
+pair at Diamond City for the actors' fade alone (all three fades 5/3/5 to 3/2/3 were 1.46 ms there). Search tool: shots/work/s1112/tools/xref.py.
