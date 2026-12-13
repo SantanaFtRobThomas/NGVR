@@ -10463,7 +10463,7 @@ ring is 2.2 units across (3.1 cm) in its model's x-y plane, as the wedding ring'
 `DLC04\Weapons\RaiderGrenades\GrenadeFrag.nif` with the same box: Nuka-World's smart frag (DLCNukaWorld 0346FC) is the frag's
 mesh under another path with its own ring and pin (its first shape, Object001, has no part wholly in the box). Scanned too, no
 entry made: the baseball grenade has small separate parts near its top that may be a pin; the plasma, pulse, cryo, Nuka and gas
-grenades show no ring.
+grenades show no ring (wrong for the pulse and Nuka grenades, which have a loop and prongs on the fuse block: 13 December, below).
 
 | Run | What | Result | Kind |
 |---|---|---|---|
@@ -11084,7 +11084,8 @@ was the logger's: it only knew PGRE and PMIS. They flew.
 
 The Baseball Grenade's ring: the repo's sPinParts is empty and the user's names the frag and the two Nuka-World ones only. An entry for it,
 `Weapons\Grenade\BaseballGrenade.nif|-3.4,2.1,-0.8,-0.9,4.2,0.95`, takes 260 of its 634 triangles: tbp5, the ring off the ball and
-with the left hand, the lever left on. The user's INI line is theirs to change: until it has the entry, the ring stays on the ball.
+with the left hand. That box was wrong: it leaves the pin itself, its shank and bent end (60 triangles), in the ball. Replaced on 13
+December, below.
 
 Mines: tbm2, the Fragmentation Mine thrown with no pin: 10.8 m, then still at 11.8 m for the 3 s logged, not gone off. tbm4: an
 enemy set down 57 units from it 6.8 s after the throw, the game started its 0.2 s fuse at once and it went off (tbm3 put the enemy nowhere: several
@@ -11105,3 +11106,46 @@ shots/work/s1112/tools/throwend.sh RUN... prints each run's throw.
 
 Retests 1212r-01 to 24 in the user's queue.json before 1212g-74, whose words and the other mines' no longer say "pull the pin" (470
 configs; the copies before are queue.json.before-1210j and -1210k; shots/work/queue-2026-12-12d.json).
+
+### 13 December: every grenade's own pin ([Throw] sPinParts)
+
+The user, asked about adding the Baseball Grenade to their line: "sPinParts should be updated for all grenades that have pins". All 107
+throwables of the load order (88 models) were read and drawn with each separate piece in its own colour
+(shots/work/s1112/tools/pincensus.py, pinpics.py), the pins picked by eye, and the boxes made and checked by pinboxes.py: each model
+gives exactly the pieces picked, none from another shape. The list is now the default of `sPinParts` (it was empty) and in the user's
+INI line (copy first: shots/work/NGVR.user-before-20261213-pins.ini; the reference refreshed). Commit a51b5d8, installed.
+
+| Model | Triangles taken | Run |
+|---|---|---|
+| Frag, its Dud, Synth Beacon; MIRV; Smart Frag (as before) | 234 of 1044 | pnad, pnae, pnaf |
+| Baseball: ring and pin (yesterday's box took the ring alone) | 320 of 634 | pna1; psa3, pulled and thrown on the user INI: 19.2 m/s, gone off on the ground at 1.30 s |
+| Predator; Piggy Bank (its shape sits 35 units off its model's origin, so a box of its own) | 320 of 442 | pna2; pna3 |
+| Pulse and its Dud; Institute EM Pulse, Synth Relay, Institute Beacon | 96 of 1188 | pna4; pna5 |
+| Nuka; Nuka Quantum, Nuka Cherry | 102 of 1207; 102 of 1187 | pna6; pna7, pna8 |
+| Concussion: ring and the pin's eye | 406 of 1264 | pgr1 (repo INI), psa1 (user INI) |
+| Flash Bang: both rings and both pins | 756 of 1432 | pnaa; pgr3, pulled and thrown on the repo INI |
+| Mole Rat Repellent | 408 of 992 | pnab |
+| Incendiary and its Dud: ring and the pin's eye | 528 of 2450 | pgr2 (repo INI), psa2 (user INI) |
+
+All measured: each log's count is the script's, and the stills (pnaf's not looked at) show the ring and prongs off the grenade and with the left hand (batches
+2237 on the user INI with the list as an override, 2238 the repo INI's default, 2239 the user INI's own line).
+
+**Several entries for one model now add up** (`shape::PartsInBoxes`; the first used to win). The flash bang's two rings sit either side
+of the fuse head and their pins run through it, so one box round ring and pin would take the head too: one box for the rings, one for
+each pin. The concussion grenade's bent pin ends and the incendiary's far pin end stay on: their models draw no shank between those and the
+ring, and taken too they hung in the air beside it (pna9, pnac). The parts' weld runs along x sorted
+rather than each corner against each (the incendiary grenade has 2586).
+
+Picked by shape, not by a name in the model: the pulse and Nuka grenades' loop, a ring on a crossbar with two prongs into the fuse
+block, beside a lever. Not picked: the gas grenades' (HalluciGen, Fury, Persuasion) two wire loops, opposite each other halfway down the can, like
+strap loops; the Holy Hand Grenade's cross; mines, which have no pin to pull (the Frag Bouquet's six frag grenades and the Piggy Bank Mine keep their rings on). Every other
+throwable has no pin and shows sPinModel, as before.
+
+The pin still comes off from where it was, so it's held as far from the hand as the hand was from it: fPinReachCm (12) is from the throwable's middle,
+and the Nuka grenades' loop is about 10 cm from that.
+
+Retests 1212r-25 to 34 in the user's queue.json before 1212g-74, and 1212r-01, 07 and 23 also ask about the pin (480 configs; the copy
+before is queue.json.before-1210l; shots/work/queue-2026-12-13.json).
+
+Harness: after a restart Steam isn't up and testrun.sh refuses every run; `systemd-run --user --unit=steam-silent --collect steam -silent`
+puts it in the tray (it signs in offline, the user's setting).
