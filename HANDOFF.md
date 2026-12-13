@@ -11212,7 +11212,11 @@ over `[Grab] fThrowSeconds`, not the wrist's fastest frame (33 degrees down wher
 | finB2 | Explosive Throwing Knife at the raider | 30 to 28, never goes off (the mod's own, below) |
 | finD1, finD2 | Pulse and Plasma Stick Grenades on the ground | off 3.5 s after the throw (cooked 2.0 of 5.5 s) |
 | finD3 | Pulse Stick Grenade at the raider | sticks, off 5.2 s after it struck |
-| finE2 | frames 0.02 s apart as the plain knife leaves | no glow, tumbles, lies still |
+| finE2 | frames 0.02 s apart as the plain knife leaves | none of the highlight's blue in seven frames over the first half second, tumbles, lies still |
+| revC2, revD1 | Jk knife and plain knife at a terminal's upright back, 10.9 and 15.5 m/s | 5.4 and 1.8 units in, put back, fall on the near side |
+| revD2 | plain knife at a concrete panel | off it by itself, lies at 0 |
+| revA1, revA2 | plain knife and Frag Stick Grenade with bLog=0 | the same: raider to -50; off on its fuse |
+| revA3, revA4 | the frag grenade and a molotov, which aren't changed | off on its fuse; breaks on the ground |
 
 Stuck in somebody, a stick grenade's fuse starts again: 5.2 s from the hit, whatever was cooked (finB1, finD3). The old way does too (finE1), so it's the game's own.
 Harness: the stick grenades but the Frag (which has the user's saved hold) sit so that PIN=1's pull doesn't free the pin: UP=1 (finB3, finB4
@@ -11223,7 +11227,7 @@ Throwing Knife never goes off once it has hit somebody, the old way too (ob9o): 
 
 **`[Throw] bPinInFingers`** (1). A pin of the throwable's own kept its gap from the hand (pfi3 shows the user's floating pin). At sPinHold's place it hung 3 cm past
 the closed fingers (pfi1), in the finger's crook it was hidden (ping1), so it hangs from the middle finger's front knuckle as it's drawn that frame
-(`hands::KnuckleInHand`, beside the forefinger's tip the palette uses): pinj1 the pulse grenade, pinj2 the frag grenade, at the real 12 cm fPinReachCm, batch-2242.
+(`hands::KnuckleInHand`, beside the forefinger's tip the palette uses): pinj1 the pulse grenade, pinj2 the frag grenade, at the real 12 cm fPinReachCm, batch-2242. revF1 and revF2 the Flash Bang's two rings and the frag's on the repo INI.
 The stand-in (sPinModel) keeps sPinHold's place: the user hasn't refused it. All measured in stills, from one hold of the hand. Commits 5a20acd and cecee68, installed (NGVR.dll of 17:42:32).
 
 **Charges.** Weaponsmith Extended 2's charges have no fuse and no trigger of their own: the projectile's explosion leaves an invisible
