@@ -11155,7 +11155,7 @@ puts it in the tray (it came up offline; that this is the user's setting is infe
 
 ### 13 December: NPCs pop in too close (the user: "in general, the pop-in distance is way too short for NPCs")
 
-Not changed yet; the user was playing. Their Fallout4Prefs.ini has `fLODFadeOutMultActors` 4. It was 5 till at least 23 November: the CPU
+Set to 9/6/9 that afternoon at their word (the next section). Their Fallout4Prefs.ini had `fLODFadeOutMultActors` 4. It was 5 till at least 23 November: the CPU
 test this project asked for (list 27b, item 15, fades at 3/2/3) ended at 4/2.5/4, "seems OK", asked about objects at Diamond City. The
 game's presets: Low and Medium 5, High 9, Ultra 15; its Actor Fade slider runs 5 to 15; FO4VR 9.
 
@@ -11171,3 +11171,76 @@ game's presets: Low and Medium 5, High 9, Ultra 15; its Actor Fade slider runs 5
 
 To do with the game shut: count the raiders at 4, 9 and 15 by sGameSettings with the refresh called; the far ones through a scope; a timing
 pair at Diamond City for the actors' fade alone (all three fades 5/3/5 to 3/2/3 were 1.46 ms there). Search tool: shots/work/s1112/tools/xref.py.
+
+### 13 December, afternoon: thrown as objects, the pin on the finger, the Charge Detonator, fades 9/6/9
+
+The user: "make it 9/6/9 and I'll report back. Also I've done all the mine and throwable tests so work on those". Session 15:33 to 15:48:
+64 results, 55 OK (all by going on to the next, so "not refused"), 9 NOK.
+
+| NOK | Note | What was done |
+|---|---|---|
+| Throwing Knife 08b32d; with no note: Throwing Knife 08a78b, Venomous 08a78d, Explosive 08a78c, Bleeder Dart 08b327, Frag Stick Grenade 08b346 | "doesn't really go where I throw it. Can you make it act like a physics object?" | `[Throw] bThrownAsObjects`. The five without a note are taken for the same complaint (inferred: all six fly as arrows) |
+| Pulse Grenade | "yes but it floats near the left hand" | `[Throw] bPinInFingers` |
+| Nuke Charge, Ballistic Claymore Trio | "I don't know how to make it go off", "no idea how to detonate this" | the weapon test gives the mod's Charge Detonator |
+
+**`[Throw] bThrownAsObjects`** (1), **`fObjectHitMetresPerSecond`** (2). The game makes a projectile's class at the launch from its record's
+motion bits (0x140e421e0, [2236958]): an arrow's has no body in flight. HookedLaunch gives an arrow-type throwable's record the grenade's bits for
+that one call, so it leaves as a GrenadeProjectile with a body, and then puts them back. It leaves as [Grab]'s things do: the held model's middle
+over `[Grab] fThrowSeconds`, not the wrist's fastest frame (33 degrees down where the hand's throw was 10, obj3), with the hand's spin.
+
+- **Whom it hits.** The game's AddImpact (vfunc 0xE4) is called for the world, not for people (obja: off a raider at 10.8 m/s with no
+  call, no harm). `grab::WhomItMet` finds them by how its velocity changed, as bThrownHurts does. Then the game's own arrow is launched
+  there with the fuse that's left, and the grenade killed ([2236961]), so damage, poison and sticking are the mod's own.
+- **The Jk knives and stick grenades** have no collision layer in their records and went through people and walls; the knives' lifetime is 0.5 s and they
+  vanished. They get the weapon layer (5), and their age is held back.
+- **Through the floor.** The plain knife rested on its tip, then went through the test range's floor in steps (objl, objn: 63 units under, then
+  brought back 30 over it by the game, again and again). Two causes: Follow's put-back of the speed the drag takes (up to a quarter) covered a tip's
+  touch and drove it in, so for these it's 2.5 times the frame's share; and a thin body goes in anyway. `grab::WentThrough` casts a ray
+  from where its middle was last clear, on the pathing layer (it meets no loose things, so not the knife itself; water and the pathing's
+  own boxes are skipped), and it's put back flat, 2.5 units over the surface.
+- **[Grab]** doesn't point at one or light it for half a second after it leaves (`throwing::JustThrown`, finE2).
+
+| Run (batch-2241) | What | Result |
+|---|---|---|
+| objr, objs, objt | plain knife dropped gently, on the half-fixed builds | objr and objt lay at 0; objs still went under |
+| objv, objw, objx, objy, finA1 | the same, and thrown 10 m, on the last builds | all lie at 0 to 2 units |
+| obrep1, obrep2 | the repo INI: plain knife at the raider; Jk knife at nobody | raider 30 to -50; lies at 1 |
+| obgnd8, obgnd9 | Frag Stick Grenade and Explosive Throwing Knife on the ground | off on their fuses 4.4 and 3.0 s after the throw (cooked 1.1 and 2.0 s) |
+| finA2, finA3, finA4 | Venomous and plain Jk knives, the dart at the raider, final build | 30 to 28, 29, 29 |
+| finC2 | plain knife thrown hard at the raider | 30 to -50 |
+| finB1 | Frag Stick Grenade at the raider | sticks, 30 to 29, then -121 |
+| finB2 | Explosive Throwing Knife at the raider | 30 to 28, never goes off (the mod's own, below) |
+| finD1, finD2 | Pulse and Plasma Stick Grenades on the ground | off 3.5 s after the throw (cooked 2.0 of 5.5 s) |
+| finD3 | Pulse Stick Grenade at the raider | sticks, off 5.2 s after it struck |
+| finE2 | frames 0.02 s apart as the plain knife leaves | no glow, tumbles, lies still |
+
+Stuck in somebody, a stick grenade's fuse starts again: 5.2 s from the hit, whatever was cooked (finB1, finD3). The old way does too (finE1), so it's the game's own.
+Harness: the stick grenades but the Frag (which has the user's saved hold) sit so that PIN=1's pull doesn't free the pin: UP=1 (finB3, finB4
+and finC1 threw nothing). Seen in finE2, not looked into: the throwables count shows at its old place for two frames before it's on the hand.
+
+The Jk knives and the dart take 1 to 2 health from a raider of 30, the old way too (ob7o, ob9o); the plain knife 80. The Explosive
+Throwing Knife never goes off once it has hit somebody, the old way too (ob9o): the mod's own.
+
+**`[Throw] bPinInFingers`** (1). A pin of the throwable's own kept its gap from the hand (pfi3 shows the user's floating pin). At sPinHold's place it hung 3 cm past
+the closed fingers (pfi1), in the finger's crook it was hidden (ping1), so it hangs from the middle finger's front knuckle as it's drawn that frame
+(`hands::KnuckleInHand`, beside the forefinger's tip the palette uses): pinj1 the pulse grenade, pinj2 the frag grenade, at the real 12 cm fPinReachCm, batch-2242.
+The stand-in (sPinModel) keeps sPinHold's place: the user hasn't refused it. All measured in stills, from one hold of the hand. Commits 5a20acd and cecee68, installed (NGVR.dll of 17:42:32).
+
+**Charges.** Weaponsmith Extended 2's charges have no fuse and no trigger of their own: the projectile's explosion leaves an invisible
+NPC with 9,900 health, and (Device) Charge Detonator (ALCH `weaponsmith extended 2.esp|08b061`, an aid item) sets off a 5000 unit
+blast that does 10,100 damage to them alone, then gives itself back. A queue entry may now have `"give": ["plugin|id"]`: one of each is handed
+over with the weapon if none's carried (wgv1, batch-2243).
+
+| Run | What | Result |
+|---|---|---|
+| chgo0 | Nuke Charge thrown, no detonator | nothing for 25 s |
+| chgo1, chgo2 | Nuke Charge, Claymore Trio, the detonator used 9 s later | off 1.0 and 1.3 s after it |
+| chgn1, chgn2 | the same with `tai` | nothing: AI off stops the NPC taking the damage. Don't use tai with charges |
+
+**Fades.** fLODFadeOutMultObjects/Items/Actors are 9/6/9 in the user's Fallout4Prefs.ini (were 4/2.5/4; the copy before is
+shots/work/Fallout4Prefs.user-before-20261213-fades.ini). At the range 19 raiders are drawn (pinj2), the last about 112 m off, where 4
+drew 8 to 52 m (pgr1). NGVR's own defaults don't set these. Once the user has reported, making it everyone's needs [Game] sGameSettings and
+then 0x1402d8040 called (see above). Its cost isn't measured.
+
+Retests 1213r-01 to 15 in the user's queue.json before 1212m-001 (496 configs; the copy before is queue.json.before-1210n;
+shots/work/queue-2026-12-13b.json; made by shots/work/s1112/tools/retest1213.py).
