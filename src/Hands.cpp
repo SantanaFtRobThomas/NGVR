@@ -237,7 +237,9 @@ namespace ngvr::hands
         // last differed from what was written, and what was.
         Xform g_animWeapon, g_weaponWrote;
         // [Hands] sGunHandPlaces: the held gun's own place for its hand, on its node, and the model it's for (compared, not held).
-        m::Vec3 g_gunHandPlace{};
+        m::Vec3 g_gunHandPlace{};          // on the gun; g_gunHandPlaceInHold is it in the animation's hold, the right hand's, mirrored left-handed
+        m::Vec3 g_gunHandPlaceInHold{};
+        bool g_gunHandPlaceSwapped = false;   // [Hands] bLeftHandedSwapsPlaces: the left hand on sTwoHandGrips' place, the right on this gun's own
         const RE::NiAVObject* g_gunHandPlaceFor = nullptr;
         KeptHold g_keptHold;                    // [Hands] fGunHoldMostUnits: the last near hold
         float    g_holdLive = 0, g_holdUsed = 0; // [Debug] iTraceAfterPause: how far the animation's hold and the one used are from the hand
@@ -2102,7 +2104,7 @@ namespace ngvr::hands
                 // the origin; the node's written so below.
                 if (inHand && inHand == g_gunHandPlaceFor) {
                     Xform back;
-                    back.t = m::Scale(g_gunHandPlace, -1.0f);
+                    back.t = m::Scale(g_gunHandPlaceInHold, -1.0f);
                     g_animWeapon = Compose(g_animWeapon, back);
                 }
                 if (keep) g_holdForShot = true;
@@ -2217,12 +2219,18 @@ namespace ngvr::hands
                 grip = patched;
                 REX::INFO("hands: {} has a grip from a compatibility patch: {}", s_heldKey, GripText(grip));
             }
-            // [Hands] sGunHandPlaces: a gun held at a place of its own, right-handed.
+            // [Hands] sGunHandPlaces: a gun held at a place of its own. Left-handed, bLeftHandedSwapsPlaces: at the middle of its sTwoHandGrips
+            // place, the left one, and the other hand has this one (below).
             g_gunHandPlaceFor = nullptr;
-            if (m::Vec3 a, b; held && muzzle && !s.leftHanded && !s_heldKey.empty() && reload::PlaceOf(s.gunHandPlaces, s_heldKey, a, b)) {
-                g_gunHandPlace = a;
+            g_gunHandPlaceSwapped = false;
+            if (m::Vec3 a, b, offA, offB; held && muzzle && !s_heldKey.empty() && reload::PlaceOf(s.gunHandPlaces, s_heldKey, a, b)
+                && (!s.leftHanded || (s.leftHandedSwapsPlaces && reload::PlaceOf(s.twoHandGrips, s_heldKey, offA, offB)))) {
+                g_gunHandPlaceSwapped = s.leftHanded;
+                g_gunHandPlace = s.leftHanded ? m::Scale(m::Add(offA, offB), 0.5f) : a;
+                g_gunHandPlaceInHold = s.leftHanded ? m::Vec3{ -g_gunHandPlace.x, g_gunHandPlace.y, g_gunHandPlace.z } : g_gunHandPlace;
                 g_gunHandPlaceFor = held;
-                REX::INFO("hands: {} is held at ({:.1f} {:.1f} {:.1f}) on it, not at its origin ([Hands] sGunHandPlaces)", s_heldKey, a.x, a.y, a.z);
+                REX::INFO("hands: {} is held at ({:.1f} {:.1f} {:.1f}) on it, not at its origin ([Hands] sGunHandPlaces{})", s_heldKey, g_gunHandPlace.x, g_gunHandPlace.y, g_gunHandPlace.z,
+                    s.leftHanded ? ", bLeftHandedSwapsPlaces" : "");
             }
             HeldHolds magazine, round;
             if (s.reloadLearnedHolds) {
@@ -2404,7 +2412,7 @@ namespace ngvr::hands
                 Xform hold = g_animWeapon;
                 if (held == g_gunHandPlaceFor) {   // [Hands] sGunHandPlaces: the animation's own hold, its place added after
                     Xform forward;
-                    forward.t = g_gunHandPlace;
+                    forward.t = g_gunHandPlaceInHold;
                     hold = Compose(hold, forward);
                 }
                 float moved = m::Length(m::Sub(hold.t, s_wristHold.t));
@@ -2655,9 +2663,16 @@ namespace ngvr::hands
         static std::string s_placeKey = "-";
         static bool s_placed = false;
         static GripPlace s_place{};
-        if (s_heldKey != s_placeKey) {
+        static bool s_placeSwapped = false;
+        if (s_heldKey != s_placeKey || s_placeSwapped != g_gunHandPlaceSwapped) {
             s_placeKey = s_heldKey;
+            s_placeSwapped = g_gunHandPlaceSwapped;
             s_placed = !s_heldKey.empty() && reload::PlaceOf(s.twoHandGrips, s_heldKey, s_place.a, s_place.b);
+            if (m::Vec3 a, b; s_placed && s_placeSwapped && reload::PlaceOf(s.gunHandPlaces, s_heldKey, a, b)) {   // as long a stretch, about the gun hand's right-handed place
+                const m::Vec3 across = m::Sub(a, m::Scale(m::Add(s_place.a, s_place.b), 0.5f));
+                s_place.a = m::Add(s_place.a, across);
+                s_place.b = m::Add(s_place.b, across);
+            }
             if (s_placed) REX::INFO("hands: {} has its own place for the off hand, ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) on it ([Hands] sTwoHandGrips)", s_heldKey,
                 s_place.a.x, s_place.a.y, s_place.a.z, s_place.b.x, s_place.b.y, s_place.b.z);
         }

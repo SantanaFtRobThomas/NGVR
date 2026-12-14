@@ -1098,6 +1098,7 @@ namespace ngvr
             s.twoHandWristSideMost = std::clamp(r.getFloat("Hands", "fTwoHandWristSideMostDegrees", s.twoHandWristSideMost), 0.0f, 180.0f);
             s.twoHandGrips = r.getString("Hands", "sTwoHandGrips", s.twoHandGrips);
             s.gunHandPlaces = r.getString("Hands", "sGunHandPlaces", s.gunHandPlaces);
+            s.leftHandedSwapsPlaces = r.getBool("Hands", "bLeftHandedSwapsPlaces", s.leftHandedSwapsPlaces);
             s.twoHandGripKeptInReload = r.getBool("Hands", "bTwoHandGripKeptInReload", s.twoHandGripKeptInReload);
             s.twoHandHoldAfterShotSeconds = std::clamp(r.getFloat("Hands", "fTwoHandHoldAfterShotSeconds", s.twoHandHoldAfterShotSeconds), 0.0f, 10.0f);
             s.recoilByWeapon = r.getBool("Hands", "bRecoilByWeapon", s.recoilByWeapon);
