@@ -11493,3 +11493,22 @@ Not run left-handed: in workshop mode, taking up a placed thing (the pull met no
 box; a VATS crit; dialogue; the crafting benches; a new core in the Gatling Laser; the CZ53-V, Avenger, Vindicator and Personal, whose off-hand places
 are left of the gun hand as the Minigun's is; anything in the headset. No weapon test entries: every fix is left-handed only, so they're items 12 to 18
 of the play-test list.
+
+## 15 December: can Vulkan make it faster? (docs/VULKAN.md)
+
+The user: "look at if and how Vulkan can be used to further optimise performance". The report is docs/VULKAN.md. No setting, INI or installed DXVK
+changed. Batches 2296 and 2297 (`vk*`, `vn*`), the paced rig, `shots/work/s1112/vksum.py` for the medians.
+
+- At the user's settings the GPU limits the frame (Diamond City 13.7 ms, 12.9 of it GPU; the render thread waits 3.9), so what Vulkan is known for,
+  cheaper calls from the processor, doesn't show. Foveation through NGVR's DXVK is worth 0.9 ms there, 0.7 at Sanctuary (measured).
+- DXVK 3.2.1 (the tag) with both patches: `/mnt/600GB/dxvk-ngvr-321`, the patch at `shots/work/s1112/dxvk-321/ngvr-3.2.1.patch`. 0.05 to 0.1 ms quicker than
+  the installed build (measured). The shading-rate state is in its pipeline libraries too, so foveation works with them on (vnpL1), 0.14 ms
+  slower a frame. Not installed, and tools/dxvk is as it was: the user's call.
+- The installed build has descriptor heaps on, which DXVK 3.2.1 turned off on RTX 50 cards for GPU hangs (issue 6067, sourced). No such fault in
+  this machine's kernel log since 1 December. Off, 0.06 ms quicker (vkH0, measured).
+- Not run: DXVK 2.7.1 against the installed one (issue 5987: 74% GPU load against 99% in another game on an RTX 5060 with this driver). The
+  session's permission check refused the batch, so it waits for the user: `shots/work/s1112/batch-2298.sh`, the DLLs in `shots/work/s1112/dxvk-271`.
+- A side effect of batch-2296: DXVK throws away its shader cache when another version opens it, so the runs on Proton's own DXVK emptied the one in
+  the game's prefix (2,944 shaders, then 2,368 of the installed build's kind once its own runs had refilled it). The rest are translated again when
+  first met. Runs with another DXVK now set `DXVK_SHADER_CACHE_PATH` to a folder of their own (batch-2297); a copy of the cache as it is now is in
+  `shots/work/s1112/dxvk-cache-user`.
