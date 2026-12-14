@@ -11441,17 +11441,20 @@ either hand, so a mirrored hold meets it at 88 degrees right-handed and 92 left-
 The user: "yes, left hand. test power armour and everything else you haven't". Fake headset only, R and L of each recipe on the user's INI
 (batches 2290 to 2294, `shots/work/s1112/`), the runs named NAMER and NAMEL. NGVR.dll of the last build is installed; their INI isn't touched.
 
-Fixed, each with a key that's on by default and nothing changed right-handed:
+Fixed, each with a key that's on by default; right-handed nothing changes, but that fix 2 also takes a right-hander who has put the moving stick on the right:
 
 1. **The quick menu** (caff0b6): `[Quick] bLeftHandedAtLaser`: left-handed it opens ahead of the laser's hand, whichever stick opened it. lhmpickbRq, Lq;
    on the repo's INI with `[Quick] bEnabled=1` lhsquickR2, L2 (x +0.20 and -0.20).
 2. **A revolver's hammer by the gun hand's thumb** (57c16dc): `[Reload] bHammerFlickMoveStick`. `bHammerFlick` took the turning stick alone, and the left
    hand has the moving one, so the player walked back instead (lhghamL: 45 units). While the hammer's down and the grip held, the stick is the thumb's
-   from when it's near the middle till it's back there with the grip let go. lhghamR3, L3 the same four shots.
+   from when it's near the middle till it's back there with the grip let go, so there's no walking meanwhile. lhghamR3, L3 the same four shots. On the
+   repo's INI `bHammers` and `bHammerFlick` are 0, so it does nothing there; with both at 1 the recipe's gun never fired (lhghamLd, not looked into).
 3. **The Shrike and the Mk.22** (8c14f01): `[Hands] bLeftHandedSwapsPlaces`. `sGunHandPlaces` was right-handed only, so the left hand held empty space under
-   the receiver (lhgshrikeL, lhgmk22L). A gun on that list and on `sTwoHandGrips` has the two places swapped: lhgshrikeL2, lhgmk22L2.
+   the receiver (lhgshrikeL, lhgmk22L). A gun on that list and on `sTwoHandGrips` has the two places swapped: lhgshrikeL2, lhgmk22L2, and lhgshrikeLd on the repo's INI.
 4. **Workshop mode** (3db422e): `[Workshop] bPointerSwaps`. `sPointer=right` named the hand outright, so a left-hander built with the right while the palette
-   hung on that same hand (Palette.cpp goes by the laser's). lhsshopR, L: in, Furniture, a bed held, turned 90 degrees, placed, out.
+   hung on that same hand (Palette.cpp goes by the laser's). lhsshopR, L: in, Furniture, a bed held, turned 90 degrees, placed, out;
+   the stills have the beam, the ghost, the build menu's pieces and the palette mirrored. lhsshopLk, the key at 0: the beam from the right hand, the
+   palette on it. The repo's `sPointer=head` names no hand, so nothing swaps there.
 
 | Runs (R and L) | What | Left-handed |
 |---|---|---|
@@ -11461,7 +11464,7 @@ Fixed, each with a key that's on by default and nothing changed right-handed:
 | lhgrail2 | Railway Rifle: lid, a spike in, lid, shots | as right-handed |
 | lhglatch | Gatling Laser: the latch and the core out (a new core in not run) | as right-handed |
 | lhwflame, lhwmiss2 | Flamer; Missile Launcher locked on and fired | as right-handed |
-| lhwvats | VATS by the other trigger, a part picked by the gun, shots, out | as right-handed |
+| lhwvats | VATS by the other trigger, a part picked by the gun, shots, out | as right-handed but for the gun: the right's fired 2 and 3 a pull, the left's 1 (rolled builds, inferred) |
 | lhwloot, lhwterm2 | a locker's rows and a wall terminal's list clicked by the laser | as right-handed |
 | lhwlock3 | the safe: the pick by one wrist, the lock by the other's trigger (0 to 90 degrees) | as right-handed |
 | lhwpull | a bear pulled by a flick, caught, thrown | as right-handed |
@@ -11473,11 +11476,15 @@ Fixed, each with a key that's on by default and nothing changed right-handed:
 
 **Open, the user to say: both prompts say A.** With `[Activate] bBothPrompts=1` the game's prompt is the gun hand's and the other hand's lower button
 activates its own. `[Input] bRightASwaps=0` keeps Activate on right A, which left-handed is that other hand's lower button too, so both cards say A, A takes
-the right hand's thing, and X draws the gun (lhsterm2L). What the left hand points at can't be activated while the right one points at something.
+the right hand's thing, and X draws the gun (lhsterm2L, both hands on one terminal). So what the left hand points at can't be activated while the right
+one points at something (from the code: the press is the card's and goes no further).
 With `bRightASwaps=1 bLeftASwaps=1` the cards say X and A and each opens its own (lhsterm2Ls). It's 0 by the user's 7 November design (buttons stay)
 and in their INI, so it was asked, not changed.
 
 Recipe traps: lhmirror.py has `o1 o0 o2 oX oY` (the off hand's lower and upper buttons and stick) and `s16` (the gun hand's stick click); a moved
 locker or safe gave neither hand a pick, even disabled and enabled; the bipod and the Vertibird want `fHeightOffset=0`; a lock left to the
 wrists alone doesn't turn (`bWristTurnsLock=0`): the gun hand's trigger does.
-Not run: dialogue, the crafting benches, a new core in the Gatling Laser, anything in the headset.
+Not run left-handed: in workshop mode, taking up a placed thing (the pull met nothing in both runs), scrap, store, wires, a poke at the palette, the nudge
+box; a VATS crit; dialogue; the crafting benches; a new core in the Gatling Laser; the CZ53-V, Avenger, Vindicator and Personal, whose off-hand places
+are left of the gun hand as the Minigun's is; anything in the headset. No weapon test entries: every fix is left-handed only, so they're items 12 to 18
+of the play-test list.
