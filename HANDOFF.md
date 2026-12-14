@@ -11284,10 +11284,9 @@ in the game folder with CRLF as the others are. No DLL change.
 - **The bat.** The global set, Red Rocket (024FBE) and Diamond City (01CAD5) put on the map, five signal grenades, and a smoke set off at the
   player's feet. `placeatme` with any distance but 0 puts nothing down (vbr5), so the player steps off it; stood on, it lands round them and
   can still be boarded. `AddToMap` from the console works only on a marker with a script of its own (vbr7: Concord's and the Castle's refuse).
-- **Found, not fixed: the panel in flight.** The game opens `VertibirdMenu` (its LAND hint) about 5 s after takeoff, till it starts to land. It
-  isn't in `[UI] sWorldMenus`, so NGVR brings up the whole dimmed panel and the laser, hides the door gun, and the trigger clicks the panel.
-  Added to that list for a run, the panel stays away and the gun shows and fires, but the LAND hint isn't shown anywhere. It wants a hand piece,
-  as SitWaitMenu's has. Whether LAND works wasn't tried either way.
+- **Found: the panel in flight.** The game opens `VertibirdMenu` (its LAND hint) about 5 s after takeoff, till it starts to land. It wasn't in
+  `[UI] sWorldMenus`, so NGVR brought up the whole dimmed panel and the laser, hid the door gun, and the trigger clicked the panel. Fixed the
+  same day, below.
 
 Batch-2263 and 2264, the fake headset, the user INI, Sanctuary, a new character (`shots/work/s1112/tools/shotsper.py` sums up a run):
 
@@ -11301,6 +11300,37 @@ Batch-2263 and 2264, the fake headset, the user INI, Sanctuary, a new character 
 | vbrf | three 3 s pulls of the trigger in flight | no shots; each a click on the panel |
 | vbre | the same with `VertibirdMenu` in `sWorldMenus` | 55 shots a pull, after 1 s of spinning up |
 | vbrc, vbrd | a pull on the ground, then one in flight, the menu in the list; `[Reload] bEnabled` 1 and 0 | 41 and 55 shots, both |
-| vbrb | one pull in flight, the menu in the list | no shots: the one of four such runs, not looked into |
+| vbrb | one pull in flight, the menu in the list | no shots: the only one of these runs; looked into below |
 
-Not run: the repo INI (it lacks `VertibirdMenu` too), the flight to Diamond City, LAND, a companion aboard, power armor, the real headset.
+### 14 December, afternoon: the flight fixed (the user: "yes, fix it, as well as firing the minigun surely", "Look how FO4VR handles vertibird flight first")
+
+**What FO4VR does** (1.2.72, its code and files read, not run). On a mount the gun hangs from `PrimaryVertibirdMinigunOffsetNode`, under the gun
+hand's wand node, so that hand holds and aims it; `fVertibirdWeaponOffset_X:VR` sets it 14 units out. Flight and landing are hand states of their
+own (0x13, 0x14). Its VertibirdMenu takes the gun hand's accept or touchpad as Land and leaves the trigger alone, and $LAND is on that hand's
+touchpad. NGVR's gun sits right in the hand without the offset, so it wasn't taken.
+
+**What changed.**
+- `VertibirdMenu` in `[UI] sWorldMenus`, and the piece `VertibirdHints` (SitWaitHints' place) in `[HandHud] sPieces`, both in the defaults.
+- `[Input] bFlightActions` (1): the flight puts context 29 over play's, so `InGameplay()` is false there and every control went as the pad's
+  button. With bSendActions they now go as actions, as in play, but those whose own pad button the flight's map has (A Land, Y BailOut).
+- The eject button lets go of its press in flight (`actions::Flying()`, in `OwnsEjectPress` and Update). `[Reload] bEjectKeepsPress` took right A,
+  nothing being there to activate, so Land never reached the game (vbro).
+
+**vbrb's lost pull: cause not found.** Its exact run twice more, then 32 short pulls, all fired on the old DLL: 40 of 41 in all. The contexts,
+the route and the config match the runs that fired. It had no event log. The pad's route has no guard against a missed first press, and the
+actions' has (`bStepEachReceiver`), so the new route should be the safer, but passes on it can't prove that fault gone.
+
+| Run | What | Result |
+|---|---|---|
+| vbrk, vbrl | vbrb's run again, old DLL, the menu in the list | fired, both |
+| vbrm, vbrn | sixteen 0.7 s pulls in flight, old DLL | 32 of 32 answered |
+| vbro | a pull, then right A, old DLL | fired; A kept by the eject, flown on to Red Rocket |
+| vbrp | the same, new DLL, the user INI with the two words added | fired as PrimaryAttack; `Land` reached the menu; down by Sanctuary, 199 m short of where vbro came down |
+| vbrq | sixteen 0.7 s pulls, new DLL | 16 of 16 (the log names only the first three presses: count "gun state 7") |
+| vbrr | a pull, then A, the repo INI (the pad's route) | fired (37 muzzle flashes; the shot log needs bLogAim); landed early; LAND on the hand |
+| vbrs | the same on the user INI as installed, nothing overridden | 27 shots; landed early |
+
+A 0.7 s pull is shorter than the gun's 1 s spin-up, so vbrm, vbrn and vbrq prove the trigger answered, not shots. The stills of vbrp and vbrr
+have no panel, the gun in the hand and LAND under its right grip. The user INI has `VertibirdMenu` and `VertibirdHints` since 14 December.
+
+Not run: the flight to Diamond City, a companion aboard, power armor, left-handed, a Vertibird shot down, the real headset.
