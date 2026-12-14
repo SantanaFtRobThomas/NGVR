@@ -45,6 +45,24 @@ namespace ngvr::input
         a_f.down = a_f.down ? a_y < -release : (!a_f.up && leads && a_y <= -a_threshold);
     }
 
+    // [Reload] bHammerFlickMoveStick: the gun hand's stick as the hammer's thumb when it's the moving stick, as left-handed. a_grip: the gun
+    // hand's grip is the hammer's. The stick's the thumb's, and walks nowhere (ours), from when it's near the middle with the grip held,
+    // so a walk already going goes on, till it's back there with the grip let go. True on the poll a flick back begins.
+    struct ThumbStick
+    {
+        bool  ours = false;
+        Flick flick;
+    };
+    inline bool StepThumbStick(ThumbStick& a_t, bool a_grip, float a_x, float a_y, float a_threshold)
+    {
+        const bool middle = std::sqrt(a_x * a_x + a_y * a_y) < a_threshold * 0.5f;
+        a_t.ours = a_grip ? a_t.ours || middle : a_t.ours && !middle;
+        const bool was = a_t.flick.down;
+        if (a_grip && a_t.ours) StepFlick(a_t.flick, a_x, a_y, a_threshold);
+        else a_t.flick = {};
+        return a_t.flick.down && !was;
+    }
+
     // A snap turn: +1 right or -1 left once the stick's x is past a_threshold and more than its y, so a flick up doesn't turn; then
     // nothing until it's back under the threshold.
     inline int StepSnap(bool& a_armed, float a_x, float a_y, float a_threshold)

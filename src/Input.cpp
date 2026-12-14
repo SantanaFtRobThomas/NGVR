@@ -419,10 +419,11 @@ namespace ngvr
                 s_quickWas = click;
             }
             // [Reload] bHammerFlick: with a down hammer to thumb, the gun hand's grip is the hammer's (sRightGrip mustn't bash), and stays so
-            // till it's let go, cocked or not, so the held grip doesn't reach the game as a fresh press the frame it cocks. Only with the
-            // turning stick on the gun hand, whose flick back is the thumb.
+            // till it's let go, cocked or not, so the held grip doesn't reach the game as a fresh press the frame it cocks. With the turning
+            // stick on the gun hand its flick back is the thumb; with the moving stick there, as left-handed, bHammerFlickMoveStick's (below).
             static bool s_thumbGrip = false;
-            const bool thumbStick = s.reloadEnabled && s.reloadHammers && s.reloadHammerFlick && s.stickRoleAt[s.gunHand] == static_cast<int>(input::StickRole::Turn);
+            const bool thumbMoves = s.reloadHammerFlickMoveStick && s.stickRoleAt[s.gunHand] == static_cast<int>(input::StickRole::Move);
+            const bool thumbStick = s.reloadEnabled && s.reloadHammers && s.reloadHammerFlick && (thumbMoves || s.stickRoleAt[s.gunHand] == static_cast<int>(input::StickRole::Turn));
             {
                 const bool gunGrip = (input::PlayButtons(s.gunHand, a_f.hand[s.gunHand].buttons) & kGrip) != 0;
                 const bool was = s_thumbGrip;
@@ -1020,11 +1021,21 @@ namespace ngvr
                 const bool downThumbs = s_thumbGrip && gunMenuHand == s.gunHand && y < 0 && std::fabs(y) >= std::fabs(x);
                 gunpalette::StickMenu(gunMenuOpen, x, downThumbs ? 0.0f : y);
             }
+            // [Reload] bHammerFlickMoveStick: the gun hand's moving stick thumbs the hammer while its grip is the hammer's, and walks nowhere
+            // till it's back in the middle. With the stick menu open the push down is thumbed below, as with the turning stick.
+            static input::ThumbStick s_thumbStick;
+            {
+                const auto& st = a_f.hand[s.gunHand];
+                if (input::StepThumbStick(s_thumbStick, s_thumbGrip && thumbMoves, st.stickX, st.stickY, s.flickThreshold) && !gunMenuOpen) {
+                    reload::ThumbHammerAsked();
+                    REX::INFO("input: the gun hand's moving stick flicked back with its grip held thumbs the hammer ([Reload] bHammerFlickMoveStick)");
+                }
+            }
             for (int h = 0; h < 2; ++h) {
                 const bool want = two && (h == twoOff ? route.browse : route.work);
                 const bool kept = workshop::StickHandOver(s_twoOurs[h], want, a_f.hand[h].stickX, a_f.hand[h].stickY, s.flickThreshold * 0.5f);
                 twoHas[h] = two && s_twoOurs[h] && !kept;
-                g_stickTaken[h] = (two && (s_twoOurs[h] || kept)) || (s_gunMenuStick && h == gunMenuHand);
+                g_stickTaken[h] = (two && (s_twoOurs[h] || kept)) || (s_gunMenuStick && h == gunMenuHand) || (s_thumbStick.ours && h == s.gunHand);
             }
             const auto move = input::MenuStickWith(a_f, input::StickRole::Move);
             float moveX = AfterDeadzone(move.x), moveY = AfterDeadzone(move.y);

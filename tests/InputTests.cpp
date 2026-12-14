@@ -119,6 +119,20 @@ int main()
         CHECK(StepSnap(armed, 0.2f, 0, 0.6f) == 0 && armed);
         CHECK(StepSnap(armed, -0.7f, 0, 0.6f) == -1);
     }
+    {   // bHammerFlickMoveStick: walking on as the grip's taken, the stick thumbs nothing till it has been to the middle
+        ThumbStick t;
+        CHECK(!StepThumbStick(t, false, 0, -1, 0.7f) && !t.ours);
+        CHECK(!StepThumbStick(t, true, 0, -1, 0.7f) && !t.ours);
+        CHECK(!StepThumbStick(t, true, 0, -0.1f, 0.7f) && t.ours);
+        CHECK(!StepThumbStick(t, true, 0, -0.5f, 0.7f) && t.ours);
+        CHECK(StepThumbStick(t, true, 0, -0.9f, 0.7f));    // the flick, once
+        CHECK(!StepThumbStick(t, true, 0, -1, 0.7f) && t.ours);
+        CHECK(!StepThumbStick(t, false, 0, -1, 0.7f) && t.ours);   // the grip let go with the stick still back: no walk yet
+        CHECK(!StepThumbStick(t, false, 0, -0.2f, 0.7f) && !t.ours);
+        CHECK(!StepThumbStick(t, false, 0, -1, 0.7f) && !t.ours);  // and now it's the walk's
+        ThumbStick u;
+        CHECK(!StepThumbStick(u, true, 0, 0, 0.7f) && !StepThumbStick(u, true, 1, -0.75f, 0.7f));   // across isn't back
+    }
     {   // Pad names, and the game's codes for them.
         CHECK(PadBitOf("y") == 0x8000 && PadBitOf("a") == 0x1000 && PadBitOf("rs") == 0x0080 && PadBitOf("dpadleft") == 0x0004);
         CHECK(PadBitOf("lt") == 0x10000 && PadBitOf("rt") == 0x20000);
