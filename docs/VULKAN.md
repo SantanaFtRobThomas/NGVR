@@ -1,8 +1,8 @@
 # Vulkan and NGVR's performance
 
 Written 2026-12-15 for the user's question: "look at if and how Vulkan can be used to further optimise performance". "Measured" means
-an NGVR run, "sourced" a link below or DXVK's code, "inferred" neither. No setting changed, and the installed DXVK is the one that was
-there. DXVK's shader cache in the game's prefix did change (see DXVK 3.2.1).
+an NGVR run, "sourced" a link below or DXVK's code, "inferred" neither. The installed DXVK is the one that was there. Two things changed: descriptor
+heaps are off in the game's `dxvk.conf`, at the user's yes, and DXVK's shader cache was partly emptied (see DXVK 3.2.1).
 
 ## The short answer
 
@@ -11,16 +11,16 @@ there. DXVK's shader cache in the game's prefix did change (see DXVK 3.2.1).
 - At the user's settings the graphics card limits the frame, so only what saves GPU time makes it shorter. That rules out most of what
   Vulkan is known for (cheap draw calls, recording on many threads).
 - A newer DXVK (3.2.1) with NGVR's patches is level: 0.05 to 0.1 ms quicker (measured), about what turning descriptor heaps off gives the
-  installed build (0.06). DXVK 3.2.1 turned them off on RTX 50 cards because they hang the GPU in some games. The installed build has
-  them on, and one line in `dxvk.conf` turns them off there too.
-- One lead could be larger and isn't tested: an older DXVK, 2.7.1. An RTX 5060 on the same driver ran another game at 74% GPU load
-  with it against 99% with 3.1.1 (sourced).
+  installed build (0.06). DXVK 3.2.1 turned them off on RTX 50 cards because they hang the GPU in some games. The installed build had
+  them on; since 15 December a line in `dxvk.conf` has them off there too.
+- An older DXVK, 2.7.1, ran another game at 74% GPU load against 99% with 3.1.1, on an RTX 5060 with the same driver (sourced). Here it's
+  0.07 ms slower than the installed build (measured), so there's nothing in it for this game.
 - The two real engineering projects are DLSS on a second GPU queue and both eyes recorded at once inside DXVK. Neither is a quick win.
 
 ## What was timed
 
 Fake headset paced at 120 Hz, the user's INI and eye (2144x2337), DLSS Performance held still (`[DLSS] bDynamic=0`), three runs each in
-rotated order (batches 2296 and 2297). Frame in ms, the median of each run's windows after the first two.
+rotated order (batches 2296 and 2297; two each in 2298). Frame in ms, the median of each run's windows after the first two.
 
 | DXVK | Foveation | Diamond City, upper stands | Sanctuary | Kind |
 |---|---|---|---|---|
@@ -31,6 +31,8 @@ rotated order (batches 2296 and 2297). Frame in ms, the median of each run's win
 | Installed | off | 14.59, 14.59, 14.54 | 11.96, 11.93, 11.94 | measured |
 | Installed, descriptor heaps off | off | 14.54, 14.47, 14.50 | 11.89, 11.89, 11.88 | measured |
 | Proton's own (3.1.1-240) | off | 14.62, 14.62, 14.60 | 11.95, 11.99, 11.99 | measured |
+| Installed, heaps off in `dxvk.conf`, batch 2298 | off | 14.46, 14.46 | 11.88, 11.88 | measured |
+| 2.7.1, the official release, batch 2298 | off | 14.54, 14.53 | 11.95, 11.95 | measured |
 
 Where the installed build's frame goes, foveation on, in ms:
 
@@ -48,13 +50,28 @@ So the render thread has 4 to 5 ms to spare, and DLSS is 28 to 34% of the GPU's 
 
 | Idea | What it would give | Effort | Kind |
 |---|---|---|---|
-| DXVK 2.7.1's older shader compiler and binding code | Unknown here. 25 points of GPU load in one game on an RTX 5060, nothing on an RTX 4070. DXVK's developer blames the driver. | One test batch; then porting the shading-rate patch back if it wins | sourced; not run |
 | DXVK 3.2.1 under NGVR's patches | 0.05 to 0.1 ms, heaps off on RTX 50, 190 later changes | Built and timed | measured |
 | DLSS on the card's compute queue, the left eye's beside the right eye's world | At most the left eye's 1.8 ms, in practice a part of it. The right eye's has nothing of its own frame to overlap. | High: DXVK has no compute queue, and the left eye's later passes have to wait for the result | inferred |
 | Both eyes' G-buffers recorded at once inside DXVK | Render thread 0.45 ms at Sanctuary, 1.1 at Diamond City, as `bSinglePass` measured, without its 1.1 ms of extra GPU. Nothing on the user's frame while the GPU limits it; it's for slower processors. | High, see below | render thread measured with `bSinglePass`; the rest inferred |
 | Pipeline libraries on with foveation | Fewer stalls when a shader is first met, but 0.14 ms more GPU every frame | Built | frame measured, stalls only suggested |
 
-Not a Vulkan idea, but larger than most of these: DLSS for the middle of each eye only, with something cheaper outside. DLSS's time follows
+## Found on the way: ambient occlusion stays on
+
+Not Vulkan, and larger than any change of DXVK tried here. `[Stereo] bAoForRain=1` keeps ambient occlusion on whenever reflections are off,
+since with both off rain turns wet surfaces white. It does so in dry weather too, so the user's `bAmbientOcclusion=0` has no effect. Frame
+in ms, the installed DXVK, two runs each (batch 2299):
+
+| | Diamond City | Sanctuary | Kind |
+|---|---|---|---|
+| As the user has it | 13.61, 13.63 | 11.21, 11.18 | measured |
+| `bAoForRain=0` | 12.96, 13.00 | 10.57, 10.60 | measured |
+
+So 0.6 ms a frame, all of it GPU. Keeping it on only while it rains or the ground is wet would give that back in dry weather. The game's own
+switches for the effect are plain flags NGVR sets once at the start, so they could follow the weather (inferred, not built).
+
+## DLSS on part of the eye
+
+Not a Vulkan idea either: DLSS for the middle of each eye only, with something cheaper outside. DLSS's time follows
 its output size, so half the area would save up to about 1.6 ms (inferred). The seam would need hiding.
 
 ## DXVK 3.2.1
@@ -69,7 +86,8 @@ that match inside a 2x2 block against across blocks, in the outer part of the le
 | vnpV1, libraries off, foveation on | 47.5% | 23.5% | yes | measured |
 | vnpL0, libraries on, foveation off | 29.7% | 29.7% | no | measured |
 
-**Descriptor heaps.** The installed build logs "Binding model: Descriptor heap". DXVK 3.2.1 turned them off on RTX 50 cards (6e41ebf3).
+**Descriptor heaps.** The installed build logged "Binding model: Descriptor heap", and "Descriptor buffer" since the line went in (foveation
+still attaches). DXVK 3.2.1 turned them off on RTX 50 cards (6e41ebf3).
 The reports are GPU hangs on RTX 5060, 5060 Ti and 5070 cards, on drivers 615.78 to 620.85, in some games and not others; in one, only
 with a mod that adds compute passes of its own (sourced). `dxvk.enableDescriptorHeap = False` in `dxvk.conf` does the same for the
 installed build and costs nothing: 0.06 ms quicker, with foveation off in both (measured). So it accounts for most of what 3.2.1 gains (inferred).
@@ -124,12 +142,11 @@ then have to pick its eye's camera.
 | A thread of its own for the game's draw calls (`iSubmitThread`) | 0.4 ms slower | measured earlier |
 | DXVK's older binding model and relaxed barriers | Nothing | measured earlier |
 | Device-generated commands, multi-threaded recording | They save the processor's time, which isn't the limit, and the game still makes every call through D3D11 | inferred |
+| DXVK 2.7.1 | 0.07 ms slower | measured |
 | DLSS Frame Generation | Made frames add delay, and the headset's runtime already fills late ones | inferred |
 
 ## Not tested
 
-- DXVK 2.7.1. The official release is downloaded and the batch written, but the run was refused by this session's permission check, so
-  it waits for the user. It has no shading-rate patch, so it would be timed against the installed build with foveation off.
 - Any of this in the headset.
 - The new build with Vulkan's validation layers, or on another driver or card.
 

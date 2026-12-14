@@ -11496,8 +11496,8 @@ of the play-test list.
 
 ## 15 December: can Vulkan make it faster? (docs/VULKAN.md)
 
-The user: "look at if and how Vulkan can be used to further optimise performance". The report is docs/VULKAN.md. No setting, INI or installed DXVK
-changed. Batches 2296 and 2297 (`vk*`, `vn*`), the paced rig, `shots/work/s1112/vksum.py` for the medians.
+The user: "look at if and how Vulkan can be used to further optimise performance". The report is docs/VULKAN.md. No INI or installed DXVK changed;
+`dxvk.conf` got a line. Batches 2296 to 2298 (`vk*`, `vn*`, `vr*`), the paced rig, `shots/work/s1112/vksum.py` for the medians.
 
 - At the user's settings the GPU limits the frame (Diamond City 13.7 ms, 12.9 of it GPU; the render thread waits 3.9), so what Vulkan is known for,
   cheaper calls from the processor, doesn't show. Foveation through NGVR's DXVK is worth 0.9 ms there, 0.7 at Sanctuary (measured).
@@ -11508,8 +11508,13 @@ changed. Batches 2296 and 2297 (`vk*`, `vn*`), the paced rig, `shots/work/s1112/
   (vkH0, measured), so that's most of 3.2.1's gain (inferred). The kernel log over every boot since 18 November (`journalctl -b all _TRANSPORT=kernel`;
   `-k` reads the current boot only) has two Xid 31 write faults from Fallout4.exe, 27 November 23:48:00 and 1 December 18:44:46, both in the second
   `bQuickExit` ended the process on a quit, and five Xid 109 on 7 and 8 December from a process called "main", not the game. None is the reported hang.
-- Not run: DXVK 2.7.1 against the installed one (issue 5987: 74% GPU load against 99% in another game on an RTX 5060 with this driver). The
-  session's permission check refused the batch, so it waits for the user: `shots/work/s1112/batch-2298.sh`, the DLLs in `shots/work/s1112/dxvk-271`.
+- DXVK 2.7.1 (the official release, batch-2298, the user's yes) against the installed one, foveation off in both: 0.07 ms slower at both places (vrR0,
+  vrN0, measured). Issue 5987's 25 points of GPU load in another game on an RTX 5060 with this driver isn't seen here. Closed.
+- The user's `dxvk.conf` has `dxvk.enableDescriptorHeap = False` since 15 December 09:27, at their yes (before: `shots/work/dxvk.conf.before-heaps-092732`).
+  The log then says "Descriptor buffer", and foveation still attaches (vrPdc, vrPsa).
+- Found in the pass list (vrPdc, vrPsa): `[Stereo] bAoForRain=1` keeps AO on in dry weather too, so the user's `bAmbientOcclusion=0` does nothing. With
+  `bAoForRain=0` the frame is 13.62 to 12.98 ms at Diamond City and 11.20 to 10.59 at Sanctuary (vaA1, vaA0, batch-2299, measured). Open, asked of the
+  user: AO on only while it rains or the ground is wet (Hands.cpp, the `forRain` block sets the effect's flags once at the start).
 - A side effect of batch-2296: DXVK throws away its shader cache when another version opens it, so the runs on Proton's own DXVK emptied the one in
   the game's prefix (2,944 shaders). The installed build's own runs put back the 2,368 the test scenes meet, in two forms (4,736 entries, one form from
   vkH0's setting); up to 576 are translated again when next met. Runs with another DXVK now set `DXVK_SHADER_CACHE_PATH` to a folder of their own (batch-2297); a copy of the cache as it is now is in
