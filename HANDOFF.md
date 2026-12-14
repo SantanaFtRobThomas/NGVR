@@ -11504,11 +11504,13 @@ changed. Batches 2296 and 2297 (`vk*`, `vn*`), the paced rig, `shots/work/s1112/
 - DXVK 3.2.1 (the tag) with both patches: `/mnt/600GB/dxvk-ngvr-321`, the patch at `shots/work/s1112/dxvk-321/ngvr-3.2.1.patch`. 0.05 to 0.1 ms quicker than
   the installed build (measured). The shading-rate state is in its pipeline libraries too, so foveation works with them on (vnpL1), 0.14 ms
   slower a frame. Not installed, and tools/dxvk is as it was: the user's call.
-- The installed build has descriptor heaps on, which DXVK 3.2.1 turned off on RTX 50 cards for GPU hangs (issue 6067, sourced). No such fault in
-  this machine's kernel log since 1 December. Off, 0.06 ms quicker (vkH0, measured).
+- The installed build has descriptor heaps on, which DXVK 3.2.1 turned off on RTX 50 cards for GPU hangs (issue 6067, sourced). Off, 0.06 ms quicker
+  (vkH0, measured), so that's most of 3.2.1's gain (inferred). The kernel log over every boot since 18 November (`journalctl -b all _TRANSPORT=kernel`;
+  `-k` reads the current boot only) has two Xid 31 write faults from Fallout4.exe, 27 November 23:48:00 and 1 December 18:44:46, both in the second
+  `bQuickExit` ended the process on a quit, and five Xid 109 on 7 and 8 December from a process called "main", not the game. None is the reported hang.
 - Not run: DXVK 2.7.1 against the installed one (issue 5987: 74% GPU load against 99% in another game on an RTX 5060 with this driver). The
   session's permission check refused the batch, so it waits for the user: `shots/work/s1112/batch-2298.sh`, the DLLs in `shots/work/s1112/dxvk-271`.
 - A side effect of batch-2296: DXVK throws away its shader cache when another version opens it, so the runs on Proton's own DXVK emptied the one in
-  the game's prefix (2,944 shaders, then 2,368 of the installed build's kind once its own runs had refilled it). The rest are translated again when
-  first met. Runs with another DXVK now set `DXVK_SHADER_CACHE_PATH` to a folder of their own (batch-2297); a copy of the cache as it is now is in
+  the game's prefix (2,944 shaders). The installed build's own runs put back the 2,368 the test scenes meet, in two forms (4,736 entries, one form from
+  vkH0's setting); up to 576 are translated again when next met. Runs with another DXVK now set `DXVK_SHADER_CACHE_PATH` to a folder of their own (batch-2297); a copy of the cache as it is now is in
   `shots/work/s1112/dxvk-cache-user`.
