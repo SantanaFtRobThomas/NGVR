@@ -11355,3 +11355,35 @@ bBothPromptsNotInWorkshop` (1) leaves that card out for the whole of workshop mo
 | wbz7, wbz8 | after: a bed in play, workshop mode, the ghost held, out again | the card in play, none in workshop mode, back on leaving |
 
 Not run: a placed thing pointed at in workshop mode with the fix (the same test leaves it out), left-handed.
+
+### 14 December, afternoon: left-handed mode checked (the user: "do a quick check of left handed mode: reloading, melee weapons, and explosives, pip-boy")
+
+Each run on the user's INI beside the same run right-handed, its poses, grips, triggers and eject mirrored
+(`shots/work/s1112/lhq.sh NAME R|L`, `tools/lhmirror.py`). Nothing changed in the code. Fake headset only.
+
+| Runs (R and L) | What | Left-handed |
+|---|---|---|
+| lhr, lhs | 10mm: eject, a magazine over the shoulder, seated, the slide, shots; the magazine pulled out with the eject button held | as right-handed |
+| lhv | SPAS-12: both hands on, a round through the gate, the trigger before the pump, the pump, shots | as right-handed |
+| lhb, lhk | a bat and a knife swung at a settler | the first swing a blow in every run |
+| lhs1, lhs2 | batch-570's four thrusts of the knife at a raider, mirrored | 8 of 8 stabs, as right-handed |
+| lhs3 | the same, each hand at what the other had hit | 4 of 4 stabs each; a glancing stab (under about 1 unit in) is followed by a blow as the blade comes back, in either hand |
+| lhh?b | both hands on the bat | took hold at the same places |
+| lhd | a raider's bat blocked with the bat across the face | blocked, and broken by some hits, in both |
+| lhe, lhf?b, lhg | frag with its pin pulled; molotov lit with the lighter; frag mine | thrown at 11.4 to 11.6 m/s (11.3 to 11.5 right-handed) |
+| lhpip?2 | the Pip-Boy opened on the right B, INV, DATA and MAP clicked with the left hand's laser, shut | works; an item was highlighted, not clicked |
+| lhtR, lhtL, lhtN | a holotape put into the deck by hand | **broken** |
+
+Two things found, neither fixed:
+
+1. **The tape deck is on the wrong hand.** The Pip-Boy's model stays on the left arm, but `[Pipboy] bHandSwaps=1` makes `pipboyHandAt` the right
+   hand and Holotape.cpp goes by it (`DeckAt`, `InHand`). The right hand is refused a tape ("it's the Pip-Boy's hand", lhtN), and the left's would go
+   in at a spot by the bare right wrist, 15 cm higher than the mirror of the right-handed one (lhtL came to 32 cm from it and stopped). Either the deck
+   goes by the arm the model is on, or the model moves to the right arm. The Pip-Boy's own LOAD doesn't go through this code.
+2. **The gun hand's fingers are open on a gun unless its grip is held.** Right-handed they're the animation's; left-handed PoseFingers puts the
+   controller's there (Hands.cpp, "left-handed, a gun's come from the controllers"), since before this month. `bMirrorByShape` already mirrors the
+   animation's onto melee weapons, and `!gun` leaves guns out. It's the uncommitted mirror work's code, so left alone.
+
+Not run: bolts, levers, revolvers and the other pumps left-handed, the wrist Pip-Boy (`sMode=wrist`), power armor, and any of it in the headset.
+Recipe traps: `R0` after a button that doesn't swap (the Pip-Boy's R2) must stay on the right hand; New Calibers gives each spawned 10mm its own
+caliber, so `shots/work/s1112/ammo-all.txt` gives them all; CombinedArmsNV is at 0E now (the SPAS is 0E01C5E9).
