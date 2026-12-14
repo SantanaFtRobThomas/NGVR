@@ -419,5 +419,5 @@ namespace ngvr::menu
         { "Input", "iSnapTurnDegrees" } };
     inline constexpr Named kHandRows[]{ { "Activate", "sHand" }, { "Activate", "bHandSwaps" }, { "Pipboy", "iHand" }, { "Pipboy", "bHandSwaps" },
         { "Laser", "iHand" }, { "Laser", "bHandSwaps" }, { "Reload", "sEject" }, { "Reload", "bEjectSwaps" }, { "HandHud", "bHandsSwap" },
-        { "Quick", "bLeftHandedAtLaser" } };
+        { "Quick", "bLeftHandedAtLaser" }, { "Workshop", "bPointerSwaps" } };
 }

@@ -98,6 +98,7 @@ namespace ngvr
             s.gunHand = hands::Physical(1, lh);
             s.laserHandAt = hands::OnHand(s.laserHand == 0 ? 0 : 1, s.laserHandSwaps, lh);
             s.quickAheadOf = s.quickLeftAtLaser && lh ? s.laserHandAt : -1;
+            s.workshopPointerHand = s.workshopPointer < 0 ? -1 : hands::OnHand(s.workshopPointer, s.workshopPointerSwaps, lh);
             const int wrist = s.pipboyHand == 1 ? 1 : 0;
             s.pipboyHandAt = hands::OnHand(wrist, s.pipboyHandSwaps, lh);
             s.pipboyMirrored = s.pipboyHandAt != wrist;
@@ -1456,8 +1457,9 @@ namespace ngvr
             s.workshopStickRotatesReversed = r.getBool("Workshop", "bStickRotatesReversed", s.workshopStickRotatesReversed);
             {
                 const auto pointer = config::lower(r.getString("Workshop", "sPointer", "head"));
-                s.workshopPointerHand = pointer == "right" ? 1 : pointer == "left" ? 0 : -1;
-                if (s.workshopPointerHand < 0 && pointer != "head") REX::WARN("config: [Workshop] sPointer={} isn't right, left or head: head", pointer);
+                s.workshopPointer = pointer == "right" ? 1 : pointer == "left" ? 0 : -1;
+                s.workshopPointerSwaps = r.getBool("Workshop", "bPointerSwaps", s.workshopPointerSwaps);
+                if (s.workshopPointer < 0 && pointer != "head") REX::WARN("config: [Workshop] sPointer={} isn't right, left or head: head", pointer);
             }
             {
                 const auto facing = config::lower(r.getString("Workshop", "sFacing", s.workshopFacingPointer ? "pointer" : "head"));

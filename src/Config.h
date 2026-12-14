@@ -1222,7 +1222,9 @@ namespace ngvr
         bool        workshopStickBrowses = false;  // [Workshop] bStickBrowses: in workshop mode the turning stick is the menu's d-pad
         bool        workshopStickRotates = false;  // the turning stick's x rotates what's held, as the game's triggers do, instead of turning
         bool        workshopStickRotatesReversed = false;  // stick right works the left trigger's rotate instead: clockwise seen from above
-        int         workshopPointerHand = -1;   // sPointer: what workshop mode points with, 1 right, 0 left, -1 the head (the game's own)
+        int         workshopPointer = -1;       // sPointer: what workshop mode points with, 1 right, 0 left, -1 the head (the game's own)
+        bool        workshopPointerSwaps = true;   // bPointerSwaps: left-handed, the other hand
+        int         workshopPointerHand = -1;   // the hand it is then (Config.cpp's Placed)
         bool        workshopFacingPointer = true;   // [Workshop] sFacing=pointer: with sPointer a hand, what's held faces by its line's heading, not the head's
         float       workshopSmoothSeconds = 0;   // [Workshop] fSmoothSeconds: the hand's pointing line averaged over this long; 0 = not
         float       workshopSmoothResetUnits = 6;   // [Workshop] fSmoothResetUnits: a held point moved further than this in a frame starts it again
