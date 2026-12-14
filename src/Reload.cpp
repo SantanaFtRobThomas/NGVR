@@ -3910,8 +3910,10 @@ namespace ngvr::reload
             // [Reload] bHandReloadAll: a gun on no list that lacks what a reload by hand needs is loaded as an "all" entry is, at the first of
             // sHandReloadAllGates it has, its ammo's model taken anywhere near the gun (as sGateNearGun). The user's play test of 4 December:
             // "Everything that can use a hand reload, should"; five guns in the play logs had the game's reload.
+            // Never a gun on sCrankWeapons, read below: from 4 to 14 December this took the Laser Musket, whose crank then did nothing.
             bool ammoAny = false;
-            if (!ammoTaken && s.reloadHandReloadAll && !parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && !OnKeys(s.reloadSkipWeapons, key)) {
+            CellEntry cranked;
+            if (!ammoTaken && s.reloadHandReloadAll && !CellOf(s.reloadCrankWeapons, key, cranked) && !parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && !OnKeys(s.reloadSkipWeapons, key)) {
                 std::string_view names = s.reloadHandReloadAllGates;
                 while (!names.empty() && !ammoTaken) {
                     const auto comma = names.find(',');
