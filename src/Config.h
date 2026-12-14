@@ -1608,8 +1608,10 @@ namespace ngvr
         std::string quickAmmoSwitchers = "Items";   // ammo switchers tried in turn for the gun in hand; Items does nothing with no sAmmoItems
         bool        quickAmmoNoneCarried = false;   // [Quick] bAmmoNoneCarried: a patch's kinds of ammo you carry none of shown too
         std::string quickAmmoItems;   // the Items switcher's aid items; NGVR-LoadsOfAmmo.dll gives Loads of Ammo's
-        float       quickDepth = 0.35f;    // metres ahead of the opening hand, along the head's heading
-        float       quickLift = 0.05f;     // metres above the opening hand
+        bool        quickLeftAtLaser = true;   // [Quick] bLeftHandedAtLaser: left-handed, it opens ahead of the laser's hand, whichever stick opened it
+        int         quickAheadOf = -1;         // the hand it opens ahead of whatever opened it; -1 the one that did (Config.cpp's Placed)
+        float       quickDepth = 0.35f;    // metres ahead of that hand, along the head's heading
+        float       quickLift = 0.05f;     // metres above that hand
         float       quickWidth = 0.5f;     // metres
         bool        quickCloseOnSelect = false;
         bool        quickFavouriteWheel = false;   // [Quick] bFavouriteWheel: the Pip-Boy's favouriting on the wheel, not its cross

@@ -97,6 +97,7 @@ namespace ngvr
             s.stickRoleAt[1] = roles[1];
             s.gunHand = hands::Physical(1, lh);
             s.laserHandAt = hands::OnHand(s.laserHand == 0 ? 0 : 1, s.laserHandSwaps, lh);
+            s.quickAheadOf = s.quickLeftAtLaser && lh ? s.laserHandAt : -1;
             const int wrist = s.pipboyHand == 1 ? 1 : 0;
             s.pipboyHandAt = hands::OnHand(wrist, s.pipboyHandSwaps, lh);
             s.pipboyMirrored = s.pipboyHandAt != wrist;
@@ -1960,6 +1961,7 @@ namespace ngvr
             s.quickAmmoSwitchers = r.getString("Quick", "sAmmoSwitchers", s.quickAmmoSwitchers);
             s.quickAmmoNoneCarried = r.getBool("Quick", "bAmmoNoneCarried", s.quickAmmoNoneCarried);
             s.quickAmmoItems = r.getString("Quick", "sAmmoItems", s.quickAmmoItems);
+            s.quickLeftAtLaser = r.getBool("Quick", "bLeftHandedAtLaser", s.quickLeftAtLaser);
             s.quickDepth = std::clamp(r.getFloat("Quick", "fDepth", s.quickDepth), 0.0f, 2.0f);
             s.quickLift = std::clamp(r.getFloat("Quick", "fLift", s.quickLift), -1.0f, 1.0f);
             s.quickWidth = std::clamp(r.getFloat("Quick", "fWidth", s.quickWidth), 0.1f, 2.0f);

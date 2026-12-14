@@ -38,7 +38,7 @@ namespace ngvr::menu
         std::atomic<bool> g_open{ false };
         std::atomic<bool> g_opening{ false };   // set as it opens: the next Update places it ahead of the head and arms the buttons
         std::atomic<bool> g_quick{ false };     // open as the quick menu's wheel ([Quick]) rather than the settings
-        std::atomic<int>  g_quickHand{ 1 };     // the hand whose click opened the wheel: it opens ahead of that hand
+        std::atomic<int>  g_quickHand{ 1 };     // the hand the wheel opens ahead of: the one whose click opened it, or [Quick] bLeftHandedAtLaser's
         // [Input] bOwnKeyboard: open as NGVR's keyboard (KeyboardLogic.h), over the game's menu that asked for text. Its answer: 0 none
         // yet, 1 Done with g_keysText, 2 closed without.
         std::atomic<bool> g_keys{ false };
@@ -122,6 +122,13 @@ namespace ngvr::menu
             g_laserShows = false;
             g_clearHovered = true;   // Toggle and CloseQuick come from the input poll, the camera update and tasks, while Update uses them
             REX::INFO("menu: closed ({})", a_why);
+        }
+
+        // The hand the wheel opens ahead of, by the one that opened it: left-handed, the laser's ([Quick] bLeftHandedAtLaser).
+        int AheadOf(int a_opener)
+        {
+            const int at = GetSettings().quickAheadOf;
+            return at >= 0 ? at : a_opener;
         }
 
         // A font from the Windows fonts folder, read whole and handed to ImGui, which frees it with the atlas.
@@ -1674,10 +1681,11 @@ namespace ngvr::menu
             return;
         }
         g_quick = true;
-        g_quickHand = a_hand;
+        const int at = AheadOf(a_hand);
+        g_quickHand = at;
         g_opening = true;
         g_open = true;
-        REX::INFO("menu: opening the quick menu ahead of the {} hand", a_hand == 0 ? "left" : "right");
+        REX::INFO("menu: opening the quick menu ahead of the {} hand", at == 0 ? "left" : "right");
     }
 
     bool QuickOpen() { return g_open && g_quick; }
@@ -1691,10 +1699,11 @@ namespace ngvr::menu
     {
         if (g_open || !GetSettings().quickEnabled) return;
         g_quick = true;
-        g_quickHand = a_hand;
+        const int at = AheadOf(a_hand);
+        g_quickHand = at;
         g_opening = true;
         g_open = true;
-        REX::INFO("menu: opening the quick menu over the game's menu, ahead of the {} hand", a_hand == 0 ? "left" : "right");
+        REX::INFO("menu: opening the quick menu over the game's menu, ahead of the {} hand", at == 0 ? "left" : "right");
     }
 
     void CloseQuick(std::string_view a_why)
@@ -1794,8 +1803,8 @@ namespace ngvr::menu
         if (!g_placed && a_frame.head.valid) {
             const auto forward = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
             if (quick) {
-                // [Quick] fDepth ahead of the hand that opened it along the head's heading, fLift above it, facing the head, as PALM
-                // puts its wheel ahead of the opening hand.
+                // [Quick] fDepth ahead of the hand that opened it (left-handed the laser's, AheadOf) along the head's heading, fLift above it,
+                // facing the head, as PALM puts its wheel ahead of the opening hand.
                 const auto& hand = a_frame.hand[std::clamp(g_quickHand.load(), 0, 1)];
                 const auto from = hand.pose.valid ? PosOf(hand.pose) : PosOf(a_frame.head);
                 g_pose = ui::PlacePanel(from, forward, s.quickDepth, s.quickLift, s.quickWidth, 1.0f);
