@@ -12,6 +12,7 @@
 #include "Hands.h"
 #include "PoseMath.h"
 #include "Prompts.h"
+#include "Workshop.h"
 
 #include <algorithm>
 #include <atomic>
@@ -288,6 +289,9 @@ namespace ngvr::offprompt
         const auto& s = GetSettings();
         UpdateGame(s);
         std::uint32_t handle = 0;
+        // [Activate] bBothPromptsNotInWorkshop: nothing there can be activated, and that button is the workshop's. The piece held to place
+        // is what the game's pick meets, wherever the hand points, so a bed's ghost had "(X) Sleep" over the left hand (wbz6).
+        if (s.pickBothNotInWorkshop && workshop::InMode()) { Clear(g_other, "workshop mode ([Activate] bBothPromptsNotInWorkshop)"); return; }
         if (!s.pickEitherHand || !s.pickBothPrompts || !hands::OtherHandsRef(handle)) { Clear(g_other, "the other hand's line meets nothing of its own"); return; }
         if (SameCard(s, handle)) return;
         Ask(g_other, handle, OtherGlyph(s), std::nullopt);

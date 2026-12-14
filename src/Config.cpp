@@ -2057,6 +2057,7 @@ namespace ngvr
             s.pickCardWarnColour = r.getBool("Activate", "bCardWarnColour", s.pickCardWarnColour);
             s.pickCardWait = std::clamp(r.getFloat("Activate", "fCardWaitSeconds", s.pickCardWait), 0.0f, 1.0f);
             s.pickBothSameCard = r.getBool("Activate", "bBothPromptsSameCard", s.pickBothSameCard);
+            s.pickBothNotInWorkshop = r.getBool("Activate", "bBothPromptsNotInWorkshop", s.pickBothNotInWorkshop);
             s.pickSmoothSeconds = std::clamp(r.getFloat("Activate", "fSmoothSeconds", s.pickSmoothSeconds), 0.0f, 1.0f);
             s.pickSmoothSnap = std::max(r.getFloat("Activate", "fSmoothSnapUnits", s.pickSmoothSnap), 0.0f);
             s.pickFromHeadsetRoot = r.getBool("Activate", "bPickFromHeadsetRoot", s.pickFromHeadsetRoot);

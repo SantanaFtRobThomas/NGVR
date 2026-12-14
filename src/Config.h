@@ -1676,6 +1676,7 @@ namespace ngvr
         bool        pickCardWarnColour = true;   // [Activate] bCardWarnColour: that card in the HUD's colour for its name, red where the HUD's is
         float       pickCardWait = 0.1f;      // [Activate] fCardWaitSeconds: the HUD's rollover pieces wait this long as they come up, for a card to take their place
         bool        pickBothSameCard = true;  // [Activate] bBothPromptsSameCard: both hands on the one thing with an X line: the other hand shows the game's card, its X the game's
+        bool        pickBothNotInWorkshop = true;   // [Activate] bBothPromptsNotInWorkshop: no card on the other hand in workshop mode, where its button isn't Activate
         float       pickSmoothSeconds = 0;   // [Activate] fSmoothSeconds: the pick's line eased toward the hand's over this, so a hand's shake at an edge doesn't flip it
         bool        pickHandSwaps = true, pipboyHandSwaps = true, laserHandSwaps = true, reloadEjectSwaps = true, reloadLearnGunSwaps = true, handHudSwaps = true;
         // Worked out from those as the settings are read: where each thing is now, 0 left and 1 right.

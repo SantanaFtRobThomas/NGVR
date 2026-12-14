@@ -11341,3 +11341,17 @@ A 0.7 s pull is shorter than the gun's 1 s spin-up, so those runs prove the trig
 have no panel, the gun in the hand and LAND under its right grip. The user INI has `VertibirdMenu` and `VertibirdHints` since 14 December.
 
 Not run: the flight to Diamond City, a companion aboard, power armor, left-handed, a Vertibird shot down, the real headset.
+
+### 14 December, afternoon: no "(X) Sleep" over the left hand in workshop mode (the user: "when a bed is not-yet placed, the "(X) Sleep" prompt appears over the left hand. it shouldn't")
+
+The other hand's card ([Activate] bBothPrompts). In workshop mode the game's pick meets the piece held to place wherever the hand points, so a
+bed's ghost read as a bed to sleep in. Its button activates nothing there: the context is the workshop's (16), not play's. `[Activate]
+bBothPromptsNotInWorkshop` (1) leaves that card out for the whole of workshop mode, so over placed things too. The game's own card
+([Activate] bCardPrompt) never came up there.
+
+| Run | What | Result |
+|---|---|---|
+| wbz5, wbz6 | before: Sanctuary, Furniture, the bed's ghost held, user INI | "Bed (X) Sleep" over the left hand |
+| wbz7, wbz8 | after: a bed in play, workshop mode, the ghost held, out again | the card in play, none in workshop mode, back on leaving |
+
+Not run: a placed thing pointed at in workshop mode with the fix (the same test leaves it out), left-handed.
