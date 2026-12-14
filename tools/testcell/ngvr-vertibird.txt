@@ -1,0 +1,5 @@
+set BoSFastTravelCanUse to 1
+024FBE.cf "ObjectReference.AddToMap" 1
+01CAD5.cf "ObjectReference.AddToMap" 1
+player.additem 56917 5
+player.placeatme 5691A 1

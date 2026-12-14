@@ -11272,3 +11272,35 @@ run beside the game's throw. They go through the same code.
 lies, and who's nearest. The game's own throw in the harness needs Throw.bEnabled=1 (the hook is only in then: mineg4 to mineg6 say nothing),
 Holsters.bEnabled=0, GunPalette.bStickMenu=0, Melee.bGunGripBash=1 and fThrowDelay:Controls under 10. It leaves as the grip is let go. One of
 four such runs threw nothing (mineg10, not looked into).
+
+### 14 December: a Vertibird to ride, and what the ride shows (`bat ngvr-vertibird`)
+
+The user: "We need a way to check if Vertibird rides work properly: figure out a bat script to let me ride a virtibird". `tools/testcell/ngvr-vertibird.txt`,
+in the game folder with CRLF as the others are. No DLL change.
+
+- **How the game runs it.** The signal grenade's smoke (05691A, `BoSVertibirdSmokeGrenadeScript`) sends a story event, which starts the quest VFT
+  (05691C) if `BoSFastTravelCanUse` (056920) is 1 and the smoke is in the Commonwealth worldspace. Never start VFT by hand: its aliases come
+  from the event. Stages: 20 on its way, 25 landed, 30 boarded, 40 flying, 50 landing, 60 landed, 100 over. It waits a game hour to be boarded.
+- **The bat.** The global set, Red Rocket (024FBE) and Diamond City (01CAD5) put on the map, five signal grenades, and a smoke set off at the
+  player's feet. `placeatme` with any distance but 0 puts nothing down (vbr5), so the player steps off it; stood on, it lands round them and
+  can still be boarded. `AddToMap` from the console works only on a marker with a script of its own (vbr7: Concord's and the Castle's refuse).
+- **Found, not fixed: the panel in flight.** The game opens `VertibirdMenu` (its LAND hint) about 5 s after takeoff, till it starts to land. It
+  isn't in `[UI] sWorldMenus`, so NGVR brings up the whole dimmed panel and the laser, hides the door gun, and the trigger clicks the panel.
+  Added to that list for a run, the panel stays away and the gun shows and fires, but the LAND hint isn't shown anywhere. It wants a hand piece,
+  as SitWaitMenu's has. Whether LAND works wasn't tried either way.
+
+Batch-2263 and 2264, the fake headset, the user INI, Sanctuary, a new character (`shots/work/s1112/tools/shotsper.py` sums up a run):
+
+| Run | What | Result |
+|---|---|---|
+| vbr0 | the smoke by `placeatme` | stage 25 46 to 52 s after it |
+| vbr8 | boarded with X, the Pip-Boy's map, Red Rocket, Yes | flown 207 m and off at Red Rocket 37 s later; the panel up for 24 s of it |
+| vbr9 | the installed bat, stepped back off the smoke | lands on the smoke, about 15 m ahead |
+| vbrg | the installed bat, walked back in, X | "Ride" at the hull, then seated at the door gun |
+| vbri | the signal grenade taken over the shoulder, its pin pulled, thrown by hand | it lands about 10 m off and the quest starts; the Vertibird is down 46 to 49 s later |
+| vbrf | three 3 s pulls of the trigger in flight | no shots; each a click on the panel |
+| vbre | the same with `VertibirdMenu` in `sWorldMenus` | 55 shots a pull, after 1 s of spinning up |
+| vbrc, vbrd | a pull on the ground, then one in flight, the menu in the list; `[Reload] bEnabled` 1 and 0 | 41 and 55 shots, both |
+| vbrb | one pull in flight, the menu in the list | no shots: the one of four such runs, not looked into |
+
+Not run: the repo INI (it lacks `VertibirdMenu` too), the flight to Diamond City, LAND, a companion aboard, power armor, the real headset.

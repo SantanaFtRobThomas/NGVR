@@ -52,6 +52,11 @@ The arena    The yard's east end (x 3200 to 6000, y -1760 to -800) has the cell'
                   237B66 where the player stands: the arena one's position is under DebugRange's floor, the play test of 3 December) and `bat ngvr-localleader` (Local Leader 1, 4D88D, and a workshop settler, WorkshopNPC 20593: the farmer has no
                   WorkshopNPCScript. Added to a workshop by `cqf WorkshopParent "WorkshopParentScript.AddActorToWorkshopPUBLIC" REF 250FE`, sjr2).
                   `bat ngvr-rain`: fw 1CA7E4 (CommonwealthRain) rains at once (pud6); setweather did not for the user (30b 21).
+                  `bat ngvr-vertibird` (outdoors in the Commonwealth, `bat ngvr-sanctuary` first from the main menu): a Vertibird to ride. It
+                  allows the Brotherhood's signal grenade before their quests do, puts Red Rocket and Diamond City on the map, gives
+                  five grenades and sets one's smoke (5691A) off at your feet: step off it, the Vertibird lands there about 50 s later.
+                  The console's placeatme puts nothing down at any distance but 0 (vbr5), and AddToMap works only on a map marker with
+                  a script of its own, as those two have (vbr7).
 
 The plugin is light (ESL-flagged), its own form ids 0x800 up. Masters: Fallout4.esm, and DLCRobot.esm for the robot workbench (left out
 with --no-dlc or when it's missing).
