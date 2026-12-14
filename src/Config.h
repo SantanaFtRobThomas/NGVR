@@ -1650,9 +1650,9 @@ namespace ngvr
         std::string gripTriggerMenus = "RobotModMenu";   // [Input] sGripTriggerMenus: menus whose grips are the pad's LT and RT
         std::string triggerPadMenus = "PlayBinkMenu:Y,CreditsMenu:B";   // [Input] sTriggerPadMenus: Menu:Button, both triggers that button there
         // [Hands] bLeftHanded and what goes with it (SideLogic.h). Each control's switch, in map's order: with the gun in the left hand,
-        // that control is on the other hand. The triggers and grips do by default, the buttons, stick clicks and menu buttons don't.
+        // that control is on the other hand. The triggers, the grips, A and X do by default; B and Y, stick clicks and menu buttons don't.
         bool        leftHanded = false;
-        bool        controlSwaps[12]{ true, true, true, true, false, false, false, false, false, false, false, false };
+        bool        controlSwaps[12]{ true, true, true, true, true, false, true, false, false, false, false, false };
         std::string stickRole[2]{ "move", "turn" };   // [Input] sLeftStick, sRightStick: move, turn or none
         bool        sticksSwap = false;    // [Input] bSticksSwap: left-handed, the two sticks' jobs change places
         bool        flickScrollsLoot = false;   // [Input] bFlickScrollsLoot: with the loot list up, a flick steps it (the d-pad) instead

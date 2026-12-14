@@ -11474,12 +11474,16 @@ Fixed, each with a key that's on by default; right-handed nothing changes, but t
 | lhsbipod2 | the bipod latched by the gun hand's stick click, shots, let go, again | as right-handed |
 | lhnwrist | `sMode=wrist` (nobody uses it) | the screen goes to the right arm, the model stays on the left; the click isn't proven in either hand |
 
-**Open, the user to say: both prompts say A.** With `[Activate] bBothPrompts=1` the game's prompt is the gun hand's and the other hand's lower button
+**Both prompts said A: A and X now change hands.** With `[Activate] bBothPrompts=1` the game's prompt is the gun hand's and the other hand's lower button
 activates its own. `[Input] bRightASwaps=0` keeps Activate on right A, which left-handed is that other hand's lower button too, so both cards say A, A takes
-the right hand's thing, and X draws the gun (lhsterm2L, both hands on one terminal). So what the left hand points at can't be activated while the right
+the right hand's thing, and X drew the gun (lhsterm2L, both hands on one terminal). So what the left hand points at couldn't be activated while the right
 one points at something (from the code: the press is the card's and goes no further).
-With `bRightASwaps=1 bLeftASwaps=1` the cards say X and A and each opens its own (lhsterm2Ls). It's 0 by the user's 7 November design (buttons stay)
-and in their INI, so it was asked, not changed.
+With `bRightASwaps=1 bLeftASwaps=1` the cards say X and A and each opens its own (lhsterm2Ls). **The user said yes to it (15 December): both are 1 by
+default now**, in the code, the repo's INI and the user's. Left-handed, X activates, ejects a magazine and talks; A readies the weapon, takes the right
+hand's thing and, held, is the way out of power armor. Menus keep A and X where they are (`sMenuRightA`). Run left-handed with it: both cards
+(lhsterm2Lx), the weapon readied, a shot, put away (lhxreadyL2, and L2d on the repo's INI), a cell out by X (lhmammobLx), and in power armor a shot, a
+reload, a shot, the Pip-Boy and the way out (lhpagunLx). Right-handed nothing changes (lhxreadyR2). `AX=1` makes lhmirror.py mirror the lower buttons
+(M1, M0 for a menu's A). In a conversation the line and its skip hint show in either hand (lhxtalk); a reply picked isn't proven.
 
 Recipe traps: lhmirror.py has `o1 o0 o2 oX oY` (the off hand's lower and upper buttons and stick) and `s16` (the gun hand's stick click); a moved
 locker or safe gave neither hand a pick, even disabled and enabled; the bipod and the Vertibird want `fHeightOffset=0`; a lock left to the
