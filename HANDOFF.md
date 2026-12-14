@@ -11403,8 +11403,14 @@ The user: "yes, fix both then test other weapons, the weapon quick menu opening 
    two-handed gun are the animation's left hand's. lhfistL (10mm) and lhspasL (SPAS-12) closed with no grip held; lhfistL0, the key at 0, open as
    before. The knife (lhkLc), the frag (lheLd, 11.5 m/s) and the empty hand after holstering (lhmhipL) unchanged. **Uncommitted**: it stands on
    `g_animFingers` and `MirrorLogic.h` from the 13 December mirror work, which is uncommitted too. Commit the two together.
-3. **The Laser Musket's crank was dead in both hands from 4 to 14 December** (f37d628): `[Reload] bHandReloadAll` (28944aa) took any gun short of a
-   hand reload's parts, and a gun on `sCrankWeapons` is one. It loaded fusion cells by hand instead. It leaves such a gun alone now (lhcrankRb, Lb).
+3. **The Laser Musket's crank was dead in both hands** (f37d628): `[Reload] bHandReloadAll` (28944aa, 4 December) took any gun short of a hand reload's
+   parts, and a gun on `sCrankWeapons` is one. It loaded fusion cells by hand instead (lhcrankR, L). It leaves such a gun alone now (lhcrankRb, Lb).
+   That it broke on 4 December is inferred from that commit; the kept play logs have no reload lines. Only the user's INI lists the musket: the
+   repo's `sCrankWeapons` is empty, so a new install still loads it by hand, and that key's "they keep the game's reload" is out of date.
+
+On the repo's INI with `bLeftHanded=1` the fingers (lhdfist) and the crank, with the musket listed (lhdcrank), work. **The tape is proven on the user's INI
+only**: tapes by hand are off in the repo's (`bTapeInHand=0`, lhdtape), and with them on the recipe's hand went 36 cm under the tape and never had it (lhdtape2:
+the places are the user's INI's).
 
 | Runs (R and L, the user's INI) | What | Left-handed |
 |---|---|---|
@@ -11414,7 +11420,7 @@ The user: "yes, fix both then test other weapons, the weapon quick menu opening 
 | lhrevolverR, L | Colt Python 0D089D70: opened, emptied, a load from the shoulder, shut, shot | as right-handed |
 | lhcellR, L | a laser 0D087B59: cell out, a new one down into the well, shot | as right-handed |
 | lhlauncherR, L | a launcher 0D08A546: shot, a round in, shot | as right-handed |
-| lhmammoR, L; lhmycR, L | the quick menu on the right stick's click, Ammo, High Voltage for the Laser Gun; switched as the cell came out; a new cell seated and fired (30 to 29) | as right-handed |
+| lhmammoR, L; lhmycR, L | the quick menu on the right stick's click, Ammo, High Voltage for the Laser Gun; switched as the cell came out; a new cell seated and fired (30 to 29) | the menu and the switch as right-handed, the wheel ahead of the right hand in both; the cell: below |
 | lhmpickbR, L | the quick menu: laser, knife, laser again | as right-handed |
 | lhmzoomR, L | the gun stick menu on the gun hand's grip and stick: 10x to 6x; the player didn't move | as right-handed |
 | lhmhipR, L | the pistol drawn from the hip and put back | as right-handed |
@@ -11423,6 +11429,10 @@ The user: "yes, fix both then test other weapons, the weapon quick menu opening 
 By design, not faults: the bolt, the crank and the laser's well are on the gun's left side, so a left-hander's free hand reaches across. The quick
 menu opens ahead of the hand whose stick opened it (`[Quick] sOpen=RightStickClick`, the right), while the left hand points; ahead of the
 pointing hand might suit better, if the user wants it.
-Not run: power armor, the wrist Pip-Boy, the other pumps, anything in the headset.
+Not run: power armor, the chest holster, the wrist Pip-Boy, the other pumps, anything in the headset.
 Recipe traps: a one-sided part left-handed is `gLA` in lhmirror.py (27 cm over with the gun hands at +-10 cm, the palm 3.5 cm to the controller's
-side); a cell held within a degree of crossways to its well isn't taken (89 degrees the limit, lhmammobL): turn the wrist (lhmycL).
+side); New Calibers and the templates roll each spawned gun, so the two runs of a pair often had different builds (cells of 20 and 7).
+
+The Laser Gun's cell: the same motion mirrored seated right-handed and was refused left-handed (lhmammobR, L). Its well opens on the gun's left side in
+either hand, so a mirrored hold meets it at 88 degrees right-handed and 92 left-handed, and 89 is the limit. With the wrist turned 35 degrees both went in
+(lhmycR, L), the left's other end first (127 degrees, `bCellEitherEnd`). Whether a real left hand ever holds it that crossways isn't known.
