@@ -11392,3 +11392,37 @@ lhp, lhr and lhs left-handed had the right A held from 12 s (lhmirror.py's first
 Not run: a swing with both hands on the bat, bolts, levers, revolvers and the other pumps left-handed, the wrist Pip-Boy (`sMode=wrist`), power armor, and any of it in the headset.
 Recipe traps: `R0` after a button that doesn't swap (the Pip-Boy's R2) must stay on the right hand; New Calibers gives each spawned 10mm its own
 caliber, so `shots/work/s1112/ammo-all.txt` gives them all; CombinedArmsNV is at 0E now (the SPAS is 0E01C5E9).
+
+### 14 December, evening: left-handed, the tape deck and the gun hand's fingers fixed; other guns, the quick menu and ammo types tested
+
+The user: "yes, fix both then test other weapons, the weapon quick menu opening up, changing ammo types, etc". Fake headset only.
+
+1. **The tape deck** (d04010d): `[Pipboy] bTapeDeckWhereSeen=1` keeps it on the left arm, where the Pip-Boy's model is, whatever `bHandSwaps`
+   says. lhuaN (`bHandSwaps=1`): the right hand's tape snaps in from 21 cm, loads and plays, as the left's does right-handed (lhuaR).
+2. **The gun hand's fingers**: `[Hands] bMirrorGunFingers=1`: left-handed, they're the animation's right hand's, mirrored, and the off hand's on a
+   two-handed gun are the animation's left hand's. lhfistL (10mm) and lhspasL (SPAS-12) closed with no grip held; lhfistL0, the key at 0, open as
+   before. The knife (lhkLc), the frag (lheLd, 11.5 m/s) and the empty hand after holstering (lhmhipL) unchanged. **Uncommitted**: it stands on
+   `g_animFingers` and `MirrorLogic.h` from the 13 December mirror work, which is uncommitted too. Commit the two together.
+3. **The Laser Musket's crank was dead in both hands from 4 to 14 December** (f37d628): `[Reload] bHandReloadAll` (28944aa) took any gun short of a
+   hand reload's parts, and a gun on `sCrankWeapons` is one. It loaded fusion cells by hand instead. It leaves such a gun alone now (lhcrankRb, Lb).
+
+| Runs (R and L, the user's INI) | What | Left-handed |
+|---|---|---|
+| lhboltRb, Lb | bolt action 14831A: shot, bolt up and back, a round through the gate, bolt home, shot | as right-handed |
+| lhleverR, L | lever action 302C8B0: the wrist works the lever, off hand on the barrel | as right-handed |
+| lhcrankRb, Lb | Laser Musket: two turns, two charges, shot | as right-handed |
+| lhrevolverR, L | Colt Python 0D089D70: opened, emptied, a load from the shoulder, shut, shot | as right-handed |
+| lhcellR, L | a laser 0D087B59: cell out, a new one down into the well, shot | as right-handed |
+| lhlauncherR, L | a launcher 0D08A546: shot, a round in, shot | as right-handed |
+| lhmammoR, L; lhmycR, L | the quick menu on the right stick's click, Ammo, High Voltage for the Laser Gun; switched as the cell came out; a new cell seated and fired (30 to 29) | as right-handed |
+| lhmpickbR, L | the quick menu: laser, knife, laser again | as right-handed |
+| lhmzoomR, L | the gun stick menu on the gun hand's grip and stick: 10x to 6x; the player didn't move | as right-handed |
+| lhmhipR, L | the pistol drawn from the hip and put back | as right-handed |
+| lhsc2R, L | the long scope looked through | the left eye's picture, as the right eye's right-handed |
+
+By design, not faults: the bolt, the crank and the laser's well are on the gun's left side, so a left-hander's free hand reaches across. The quick
+menu opens ahead of the hand whose stick opened it (`[Quick] sOpen=RightStickClick`, the right), while the left hand points; ahead of the
+pointing hand might suit better, if the user wants it.
+Not run: power armor, the wrist Pip-Boy, the other pumps, anything in the headset.
+Recipe traps: a one-sided part left-handed is `gLA` in lhmirror.py (27 cm over with the gun hands at +-10 cm, the palm 3.5 cm to the controller's
+side); a cell held within a degree of crossways to its well isn't taken (89 degrees the limit, lhmammobL): turn the wrist (lhmycL).
