@@ -47,6 +47,11 @@ namespace ngvr::actions
         return out;
     }
 
+    // [Input] bFlightActions: whether a control goes as its action while a vertibird flies you, as it does in play. The flight's context
+    // sits on play's and takes two buttons of the pad (a_flight: A, its Land, and Y, its BailOut); a control whose action is on one of
+    // those (a_pad, the gameplay map's pad button for it, 0 for none) goes on the pad, so the flight's menu hears it.
+    inline constexpr bool FlightSends(std::uint32_t a_pad, std::uint32_t a_flight) { return (a_pad & a_flight) == 0; }
+
     // [Input] bJetpackOnHold: the game's jetpack starts only on a fresh press of Jump, 0 held, while the player is already jumping or in
     // the air (JetpackEffect's handler 0x140b80500, ID 2226248, decompiled); a press held from the ground only jumps. So a held Jump
     // shows let go for one frame once the player is off the ground, then down again, a fresh press; once a hold. Its real let-go still

@@ -1229,6 +1229,8 @@ namespace ngvr
                 // the workshop hints' size: the bar is 94 units across, 2.4 cm at theirs, "too small" (the user's play test of 4 December), 4.7
                 // cm now (sitw0); 0.0005 is the user's own choice for [HandHud.WorkshopHints].
                 { "SitWaitHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.0005f, "ButtonBarHolder_mc.ButtonHintBar_mc", 0, "ButtonBarMenu", "SitWaitMenu" },
+                // LAND, while a vertibird flies you, in the same place: FO4VR has it on the gun hand too, on its touchpad.
+                { "VertibirdHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.0005f, "ButtonBarHolder_mc.ButtonHintBar_mc", 0, "ButtonBarMenu", "VertibirdMenu" },
                 // [VATS] bFloatChance's: the part box VATS has selected, hung above the target. Added to sPieces by that setting.
                 { "VatsChance", "MenuInstance.PartInfos[GraphicInstance.TintedContainer.AnimationInstance.Name]", "vats", "0,0,0,0,0,0", 0.004f, "", 0, "VATSMenu" },
                 // The enemy's name and health bar, hung above that enemy (sOn=enemy), as FO4VR's world_enemyBar. Not in sPieces by default.
@@ -1250,7 +1252,7 @@ namespace ngvr
             s.handHudLog = r.getBool("HandHud", "bLog", s.handHudLog);
             s.handHudEnemyGameChoice = r.getBool("HandHud", "bEnemyGameChoice", s.handHudEnemyGameChoice);
             s.hudPieces.clear();
-            auto pieceNames = stringList(r.getString("HandHud", "sPieces", "Health,Compass,ActionPoints,Ammo,Loot,Info,Crosshair,FusionCore"));
+            auto pieceNames = stringList(r.getString("HandHud", "sPieces", "Health,Compass,ActionPoints,Ammo,Loot,Info,Crosshair,FusionCore,VertibirdHints"));
             if (s.vatsFloatChance && std::ranges::find(pieceNames, std::string("VatsChance")) == pieceNames.end()) pieceNames.emplace_back("VatsChance");
             for (const auto& name : pieceNames) {
                 const PieceDefault* def = nullptr;
@@ -2010,6 +2012,7 @@ namespace ngvr
             s.conversationGrace = std::clamp(r.getFloat("Input", "fConversationGraceSeconds", s.conversationGrace), 0.0f, 5.0f);
             s.flickThreshold = std::clamp(r.getFloat("Input", "fFlickThreshold", s.flickThreshold), 0.2f, 1.0f);
             s.sendActions = r.getBool("Input", "bSendActions", s.sendActions);
+            s.flightActions = r.getBool("Input", "bFlightActions", s.flightActions);
             s.promptOnPad = r.getBool("Input", "bPromptOnPad", s.promptOnPad);
             s.promptByEvent = r.getBool("Input", "bPromptByEvent", s.promptByEvent);
             s.promptControl = config::lower(config::trim(r.getString("Input", "sPromptControl", s.promptControl.c_str())));

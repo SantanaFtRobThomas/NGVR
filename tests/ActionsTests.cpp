@@ -42,6 +42,16 @@ int main()
             for (std::size_t j = i + 1; j < n; ++j) CHECK(Lower(kGameplayActions[i]) != Lower(kGameplayActions[j]));
         }
     }
+    {   // bFlightActions: the flight's pad buttons are A (Land) and Y (BailOut); the trigger, the Pip-Boy's B and an action with no pad
+        // button of its own go as actions, Activate (A) and Jump (Y) on the pad. The context's map not read yet (0): all as actions.
+        constexpr std::uint32_t kLandAndBailOut = 0x1000 | 0x8000;
+        CHECK(FlightSends(0x20000, kLandAndBailOut));
+        CHECK(FlightSends(0x2000, kLandAndBailOut));
+        CHECK(FlightSends(0, kLandAndBailOut));
+        CHECK(!FlightSends(0x1000, kLandAndBailOut));
+        CHECK(!FlightSends(0x8000, kLandAndBailOut));
+        CHECK(FlightSends(0x1000, 0));
+    }
     {   // bJetpackOnHold: a held Jump on the ground shows down; once off the ground, one frame up, then down for good; let go, up; the
         // next hold gets its own. A hold begun in the air shows up for its first frame, then down: a fresh press either way.
         Repress r;

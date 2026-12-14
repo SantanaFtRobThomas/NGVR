@@ -538,6 +538,11 @@ namespace ngvr::actions
             // [VATS] bFire: in VATS the trigger's action goes to the play controls as in play, not to the pad, where VATS's map has the
             // trigger as Pick (queue an attack). vats::TriggerFires: VATSMenu up with fighting let through its layer.
             const bool vatsFire = s.sendActions && !play && vats::TriggerFires();
+            // [Input] bFlightActions: a vertibird flying you, whose own context is over play's: the controls go as their actions there too,
+            // but those on the flight's own buttons. On the pad, a pull of the door gun's trigger was once lost whole (vbrb).
+            constexpr int kFlight = static_cast<int>(RE::UserEvents::INPUT_CONTEXT_ID::kVertibird);
+            const bool flight = s.sendActions && s.flightActions && !play && Flying();
+            const std::uint32_t flightPads = flight ? g_contextPads[kFlight].load() : 0;
             // [Input] bPromptOnPad: the prompt's action left to the pad, which the prompt hears.
             const RE::BSFixedString prompt = s.sendActions && s.promptOnPad && play ? PromptEvent() : RE::BSFixedString{};
             // [Input] sPromptControl: that control presses the pad's button for the prompt instead, and the one set to the prompt's action
@@ -585,7 +590,8 @@ namespace ngvr::actions
                 if (byEvent && toPrompt) feedSlot = i;
                 const bool kept = i == g_promptKeep;
                 const bool ownOff = (toPrompt && (!byEvent || promptSlot >= 0)) || kept;
-                const bool slotSends = (sending && !ownOff) || (vatsFire && slot.userEvent == kPrimaryAttack);
+                const bool slotSends = (sending && !ownOff) || (vatsFire && slot.userEvent == kPrimaryAttack) ||
+                    (flight && !kept && FlightSends(slot.device == RE::INPUT_DEVICE::kGamepad ? input::PadBitOfGameCode(slot.code) : 0, flightPads));
                 g_takes[i] = (slotSends && has) || (byEvent && toPrompt) || (kept && s.sendActions);
                 bool down = slotSends && has && g_down[i].load();
                 slot.down = down;
@@ -945,6 +951,7 @@ namespace ngvr::actions
     bool Takes(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_takes[a_slot].load(); }
     bool InPlay() { return g_inPlay.load(); }
     int  TopContext() { return g_top.load(); }
+    bool Flying() { return g_top.load() == static_cast<int>(RE::UserEvents::INPUT_CONTEXT_ID::kVertibird); }
     int MenuKey(std::uint32_t a_pad)
     {
         if (!g_contextPadsRead.load() || a_pad == 0) return 0;

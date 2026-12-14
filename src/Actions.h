@@ -26,6 +26,8 @@ namespace ngvr::actions
     // The game's input context on top (UserEvents::INPUT_CONTEXT_ID: 0 play, 3 the Pip-Boy, 13 VATS...), as of this frame's events; -1
     // until the first, and always with [Input] bEnabled and [Debug] bLogInputEvents both off.
     int TopContext();
+    // A vertibird is flying you: its own context on top, whose buttons are A (Land) and Y.
+    bool Flying();
     // The contexts on the game's stack, the bottom first (the top last), at most kStackKept of them; returns how many.
     inline constexpr int kStackKept = 8;
     int ContextStack(int (&a_out)[kStackKept]);

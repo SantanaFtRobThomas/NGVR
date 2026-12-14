@@ -1581,7 +1581,7 @@ namespace ngvr
         bool        sitYIsPadY = true;      // [Input] bSitYIsPadY: while you sit (SitWaitMenu) sPadYControl is the pad's Y, the game's Wait
         int         padYSlot = 7;           // [Input] sPadYControl: the control that's the pad's Y with those two, Settings::map's order (7 LeftB), -1 none
         bool        heldIntoMenuLetGo = true;   // [Input] bHeldIntoMenuLetGo: a press held from play into a menu is let go there till released
-        std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu,PromptMenu,GenericMenu,SitWaitMenu";
+        std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu,PromptMenu,GenericMenu,SitWaitMenu,VertibirdMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size
         std::vector<int> windowSizeTargets{ 16, 17, 18, 63 };  // render targets kept at the window's size (the UI's); not 15, the highlight's mask
         // [Menu] NGVR's own menu in the headset, its settings while the game runs
@@ -1654,6 +1654,7 @@ namespace ngvr
         std::string turnStickUp = "y", turnStickDown = "rs";   // [Input] the buttons a flick of the turning stick presses in play
         float       flickThreshold = 0.7f; // [Input] how far up or down a flick is
         bool        sendActions = false;   // [Input] in play, send the game its actions as input events instead of pad buttons
+        bool        flightActions = true;   // [Input] bFlightActions: with bSendActions, so too while a vertibird flies you, but the flight's own buttons (A lands)
         std::string promptControl;          // [Input] sPromptControl: with bPromptOnPad, the control that answers the game's prompt ("" = the one set to its action)
         bool        promptLamp = true;      // [Input] bPromptLamp: with sPromptControl, the Pip-Boy button's hold still lights the lamp while the prompt waits for it
         bool        promptOnPad = true;    // [Input] with a prompt up, its action goes as the pad's button, which the prompt hears

@@ -6,6 +6,7 @@
 // Threads, as Physics does it: the rules, the count and the sounds run on the game's update thread, from where the controllers have the hands. The nodes are written on the render thread once the hands are
 // placed, from what's published here, so what's in the left hand follows it exactly.
 #include "Reload.h"
+#include "Actions.h"
 #include "AimBlock.h"
 #include "Forever.h"
 #include "Rays.h"
@@ -1780,7 +1781,8 @@ namespace ngvr::reload
         static bool s_down = false, s_taken = false;
         if (a_down && !s_down) {
             // As Update's target: the game's activate target, unless the other hand's line has the pick ([Activate] bEitherHand).
-            s_taken = g_ejectLive && !(SomethingToActivate() && !(hands::PickFound() && hands::PickHand() != s.gunHand));
+            // While a vertibird flies you it's the game's: right A is Land there, and it never landed (vbro).
+            s_taken = g_ejectLive && !actions::Flying() && !(SomethingToActivate() && !(hands::PickFound() && hands::PickHand() != s.gunHand));
             if (s_taken && s.reloadLog) REX::INFO("reload: the eject button's press kept from the game, nothing to activate ([Reload] bEjectKeepsPress)");
         }
         if (!a_down) s_taken = false;
@@ -1963,7 +1965,8 @@ namespace ngvr::reload
         const bool gunGripPressed = gunGrip && !s_gunGripWas && !hands::InRetakeZone();
         s_gunGripWas = gunGrip;
         // [Activate] bEitherHand: what the off hand's line meets isn't the gun hand's to activate.
-        const bool target = button && SomethingToActivate() && !(hands::PickFound() && hands::PickHand() != gunSide);
+        // While a vertibird flies you it's the game's: Land, as in OwnsEjectPress.
+        const bool target = button && (actions::Flying() || (SomethingToActivate() && !(hands::PickFound() && hands::PickHand() != gunSide)));
         if (button && !(s.reloadPullOut ? g_hold.down : g_tap.down) && s.reloadLog) REX::INFO("reload: the eject button, with {}", target ? "something to activate: it's the game's" : "nothing to activate");
 
         // Where things are.
