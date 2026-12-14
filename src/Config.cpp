@@ -1720,6 +1720,7 @@ namespace ngvr
             s.pipboyTapeDeckSeconds = std::clamp(r.getFloat("Pipboy", "fTapeDeckSeconds", s.pipboyTapeDeckSeconds), 0.0f, 2.0f);
             s.pipboyTapeSlideSeconds = std::clamp(r.getFloat("Pipboy", "fTapeSlideSeconds", s.pipboyTapeSlideSeconds), 0.0f, 2.0f);
             s.pipboyTapeSnaps = r.getBool("Pipboy", "bTapeSnaps", s.pipboyTapeSnaps);
+            s.pipboyTapeDeckWhereSeen = r.getBool("Pipboy", "bTapeDeckWhereSeen", s.pipboyTapeDeckWhereSeen);
             s.pipboyTapeSnapSeconds = std::clamp(r.getFloat("Pipboy", "fTapeSnapSeconds", s.pipboyTapeSnapSeconds), 0.0f, 1.0f);
             s.pipboyTapeDeckHoldSeconds = std::clamp(r.getFloat("Pipboy", "fTapeDeckHoldSeconds", s.pipboyTapeDeckHoldSeconds), 0.0f, 10.0f);
             s.pipboyTapeDeckHeldOpen = r.getBool("Pipboy", "bTapeDeckHeldOpen", s.pipboyTapeDeckHeldOpen);

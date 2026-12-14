@@ -215,6 +215,15 @@ namespace ngvr::holotape
             return true;
         }
 
+        // The hand whose arm has the tape deck. [Pipboy] bTapeDeckWhereSeen: the left, where the model is whatever hand the gun's in; iHand and
+        // bHandSwaps move only the wrist mode's screen. By them, left-handed, the deck was at the bare right wrist and the right hand was
+        // refused a tape (lhtL, lhtN, batch-2277).
+        int DeckHand()
+        {
+            const auto& s = GetSettings();
+            return s.pipboyTapeDeckWhereSeen ? 0 : std::clamp(s.pipboyHandAt, 0, 1);
+        }
+
         // The Pip-Boy's tape deck where NGVR draws it: it rides the left forearm ('TapeDeck01' under LArm_ForeArm3), taken from the left
         // hand bone onto the hand with the Pip-Boy.
         bool DeckAt(m::Vec3& a_at)
@@ -222,7 +231,7 @@ namespace ngvr::holotape
             auto* const deck = Deck();
             if (!deck) return false;
             const auto& d = deck->world.translate;
-            return Drawn(HandBone(0), std::clamp(GetSettings().pipboyHandAt, 0, 1), m::Vec3{ d.x, d.y, d.z }, a_at);
+            return Drawn(HandBone(0), DeckHand(), m::Vec3{ d.x, d.y, d.z }, a_at);
         }
 
         bool IsTape(RE::TESObjectREFR* a_ref)
@@ -450,7 +459,7 @@ namespace ngvr::holotape
         void InHand()
         {
             const auto& s = GetSettings();
-            const int side = 1 - std::clamp(s.pipboyHandAt, 0, 1);   // the hand without the Pip-Boy
+            const int side = 1 - DeckHand();   // the hand without the Pip-Boy
             const Frame frame = GetLatestFrame();
             const bool pressed = (input::PlayButtons(side, frame.hand[side].buttons) & kGrip) != 0;
             if (!s.pipboyTapeInHand || g_gameLoading) {
