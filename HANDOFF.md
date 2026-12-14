@@ -11316,9 +11316,14 @@ touchpad. NGVR's gun sits right in the hand without the offset, so it wasn't tak
 - The eject button lets go of its press in flight (`actions::Flying()`, in `OwnsEjectPress` and Update). `[Reload] bEjectKeepsPress` took right A,
   nothing being there to activate, so Land never reached the game (vbro).
 
-**vbrb's lost pull: cause not found.** Its exact run twice more, then 32 short pulls, all fired on the old DLL: 40 of 41 in all. The contexts,
-the route and the config match the runs that fired. It had no event log. The pad's route has no guard against a missed first press, and the
-actions' has (`bStepEachReceiver`), so the new route should be the safer, but passes on it can't prove that fault gone.
+**vbrb's lost pull: cause not found, and it never came back.** Its exact run twice more, then 33 more pulls on the old DLL and 33 on the new with
+the pad's route, all fired: 73 of 74 on that route, 50 of 50 as actions. Half the pulls had `bLogInputEvents` on, which nobody plays with, so
+vbrt to vbrw had it off: 16 of 16 each, both routes. The contexts, the route and the config match the runs that fired. The pad's route has no
+guard against a missed first press and the actions' has (`bStepEachReceiver`), so the new route should be the safer, but the passes don't
+prove that fault gone. Turn `bLogInputEvents` on first if a pull is ever reported lost. The default settings (`bSendActions=0`) keep the pad's route.
+
+BailOut, the flight map's other button (Y), does nothing: it's in the exe only in the control map's text, not in the menu's movie, and in none
+of the Vertibird's scripts (the 10,939 in the archives searched).
 
 | Run | What | Result |
 |---|---|---|
@@ -11329,8 +11334,10 @@ actions' has (`bStepEachReceiver`), so the new route should be the safer, but pa
 | vbrq | sixteen 0.7 s pulls, new DLL | 16 of 16 (the log names only the first three presses: count "gun state 7") |
 | vbrr | a pull, then A, the repo INI (the pad's route) | fired (37 muzzle flashes; the shot log needs bLogAim); landed early; LAND on the hand |
 | vbrs | the same on the user INI as installed, nothing overridden | 27 shots; landed early |
+| vbrt, vbru | sixteen 0.7 s pulls each, `bLogInputEvents` off, `bFlightActions=0` | 32 of 32 |
+| vbrv, vbrw | the same as installed | 32 of 32 |
 
-A 0.7 s pull is shorter than the gun's 1 s spin-up, so vbrm, vbrn and vbrq prove the trigger answered, not shots. The stills of vbrp and vbrr
+A 0.7 s pull is shorter than the gun's 1 s spin-up, so those runs prove the trigger answered, not shots. The stills of vbrp and vbrr
 have no panel, the gun in the hand and LAND under its right grip. The user INI has `VertibirdMenu` and `VertibirdHints` since 14 December.
 
 Not run: the flight to Diamond City, a companion aboard, power armor, left-handed, a Vertibird shot down, the real headset.
