@@ -11636,9 +11636,9 @@ every comment and keep what was learned in docs; commit the pending work first (
     `[Input] sMoveRelativeTo` are read case-blind; `[Reload] sSkipWeapons`' code default is NGVR.ini's; PixelTrace sizes 1 to 16-byte formats.
   - `kAtLoad` gained `Stealth.bSolidWeapon` and `Stereo.fNormalAwayLimit` (only at the start); what can be switched off in play stays off the list.
 - Smoke runs, batch-2306: cvA (repo INI) and cvU (the user's) in Sanctuary rain against wjP and whR from the morning: the same warnings, eye
-  brightness the same to three places frame by frame, clean quits. One frame of cvA (flip07) was brighter: lightning, inferred from ltA and ltB
-  (batch-2308, a still every 0.5 s: flashes at random times, both eyes alike, only the lit ground brighter, the sky not; AO is off in rain on
-  the repo INI, and the blit would change the sky too); cvG drew and fired the 10mm, Reload
+  brightness the same to three places frame by frame, clean quits. One frame of cvA (flip07) was brighter: lightning, measured. The build before
+  the review flashes the same (whT of batch-2304, flip191 to 193: the lit ground 0.35 in both eyes, the sky unchanged, gone in 0.3 s), as do
+  ltA and ltB (batch-2308, a still every 0.5 s) at random times; cvG drew and fired the 10mm, Reload
   measured it.
 - b2bb13e, the comments. `tools/comments.py` (515632a) lists them with IDs, applies a file of decisions all or nothing and checks the rules;
   40 agents (Config.h in three slices) decided each one, the default delete: 17,348 comment lines to 5,251. The code is unchanged: GCC's preprocessor
@@ -11653,7 +11653,13 @@ every comment and keep what was learned in docs; commit the pending work first (
   cases backwards; Reload.h said the left grip for the off hand's). `docs/code-notes/` now holds every comment at 4ba07ca that isn't word for
   word in the code (10,067); with the 1,749 kept, all 11,816 are accounted for. The final build's shaders compiled in batch-2309 (kmC, kmV).
 - Address sources lost to the 20 words are in `docs/code-notes/` only; two put back beside the code (SomethingToActivate's ids, the joint
-  copy's deleter and destructors). The house rule above now says so; the user may want it otherwise.
+  copy's deleter and destructors). Per file, the comments name 393 game addresses (688 at 4ba07ca) and 234 Address Library ids (346);
+  the rest are in the notes. The house rule above now says so; the user may want it otherwise.
+- 04bd5ba: every upstream name the pass dropped from a file read back. Credits for ideas put back in one line (PLANCK's held turn hook and
+  knocked stay-down, HIGGS's finger hint, two-hand melee and traps, ROCK as the node update's second source), and the user's own post-fork
+  NVVR code marked again (ReloadLogic.h's lever, bolt, breech, chambers and hammer; GlyphLogic.h; ThrowLogic.h), so it doesn't read as
+  the unlicensed upstream's. Names still dropped are mentions, not credits: compatibility notes (Loads of Ammo, FallUI, XDI, MCM), FO4VR
+  comparisons, and files whose pair keeps the credit (Aggression.h, Holsters.h, PlayerSize.h).
 - Found and left (each needs a decision or a game run):
   - c04-2: the settings menu, Palette and Quick publish a change to a start-only key into the live settings at once, while a file change waits for
     the restart. `[Stereo] fRenderScale` then moves the eye sizes away from the targets made at the start.
