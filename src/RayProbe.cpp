@@ -49,6 +49,14 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
         constexpr int  kWindow = 600;
         constexpr int  kCountEvery = 60;
 
+        struct Span
+        {
+            ID3D11Query* disjoint = nullptr;
+            ID3D11Query* start = nullptr;
+            ID3D11Query* end = nullptr;
+            bool         pending = false;
+        };
+
         struct EyeRes
         {
             UINT                       w = 0, h = 0;
@@ -66,6 +74,8 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
             ID3D11RenderTargetView*    colourRtv = nullptr;
             bool                       traced = false;
             bool                       said = false;
+            UINT64                     waitFor = 0;   // the D3D12 signal D3D11 still has to wait for
+            Span*                      span = nullptr;
         };
 
         struct Slot
@@ -74,14 +84,6 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
             UINT64                  done = 0;   // g_cpuFence's value once its work is through
             int                     eye = -1;
             bool                    stamped = false, counted = false;
-        };
-
-        struct Span
-        {
-            ID3D11Query* disjoint = nullptr;
-            ID3D11Query* start = nullptr;
-            ID3D11Query* end = nullptr;
-            bool         pending = false;
         };
 
         int  g_frameLevel = 0;
@@ -678,6 +680,28 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
             a_s.pending = false;
             if (!dj.Disjoint && dj.Frequency && t1 >= t0) g_span11[a_eye].push_back(1000.0 * static_cast<double>(t1 - t0) / static_cast<double>(dj.Frequency));
         }
+
+        void EndSpan(ID3D11DeviceContext* a_ctx, int a_eye)
+        {
+            auto& e = g_eyes[a_eye];
+            if (!e.span) return;
+            a_ctx->End(e.span->end);
+            a_ctx->End(e.span->disjoint);
+            e.span->pending = true;
+            e.span = nullptr;
+            g_spanNext[a_eye] = (g_spanNext[a_eye] + 1) % kRing;
+        }
+
+        // a wait reached before D3D12's signal idles the card, and under Proton it then wakes about 10 ms late
+        void WaitForRays(ID3D11DeviceContext* a_ctx, int a_eye)
+        {
+            auto& e = g_eyes[a_eye];
+            if (!e.waitFor || g_failed) return;
+            submitq::Direct direct("ray probe");
+            Ok(g_ctx11b->Wait(g_fence11, e.waitFor), "D3D11's wait");
+            e.waitFor = 0;
+            EndSpan(a_ctx, a_eye);
+        }
     }
 
     void AtAo(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx, int a_eye, const EyeInput& a_in)
@@ -691,6 +715,7 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
         if (!Shaders11(a_device)) return;
         if (g_rays && !g_root && !g_failed && level >= kRays && !Rays()) return;
 
+        WaitForRays(a_ctx, a_eye);   // [RayTracing] iProbeWait 2, or 1 when the eye's end never came
         D3D11_TEXTURE2D_DESC dd{};
         a_in.depth->GetDesc(&dd);
         auto& e = g_eyes[a_eye];
@@ -704,10 +729,10 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
 
         Span& span = g_spans[a_eye][g_spanNext[a_eye]];
         HarvestSpan(span, a_eye);
-        const bool timed = !span.pending;
-        if (timed) {
+        if (!span.pending) {
             a_ctx->Begin(span.disjoint);
             a_ctx->End(span.start);
+            e.span = &span;
         }
         CopyDepth(a_ctx, e, w, h);
 
@@ -739,21 +764,19 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
                 g_queue->Signal(g_cpuFence, ++g_cpuValue);
                 slot->done = g_cpuValue;
             }
-            if (!Ok(g_ctx11b->Wait(g_fence11, fromD3d12), "D3D11's wait")) return;
+            e.waitFor = fromD3d12;
             e.traced = e.traced || slot != nullptr;
         }
-        if (timed) {
-            a_ctx->End(span.end);
-            a_ctx->End(span.disjoint);
-            span.pending = true;
-            g_spanNext[a_eye] = (g_spanNext[a_eye] + 1) % kRing;
-        }
+        if (GetSettings().rtProbeWait == 0) WaitForRays(a_ctx, a_eye);
+        if (!e.waitFor) EndSpan(a_ctx, a_eye);
         g_cpu[a_eye].push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
     }
 
-    void Show(ID3D11DeviceContext* a_ctx, int a_eye, ID3D11Texture2D* a_colour, std::uint32_t a_drawnW, std::uint32_t a_drawnH)
+    void EyeDone(ID3D11DeviceContext* a_ctx, int a_eye, ID3D11Texture2D* a_colour, std::uint32_t a_drawnW, std::uint32_t a_drawnH)
     {
-        if (g_frameLevel < kShown || g_failed || a_eye < 0 || a_eye > 1 || !a_ctx || !a_colour || !g_eyes[a_eye].traced) return;
+        if (g_frameLevel == kOff || g_failed || a_eye < 0 || a_eye > 1 || !a_ctx) return;
+        if (GetSettings().rtProbeWait == 1) WaitForRays(a_ctx, a_eye);
+        if (g_frameLevel < kShown || !a_colour || !g_eyes[a_eye].traced || g_eyes[a_eye].waitFor) return;
         auto& e = g_eyes[a_eye];
         if (e.colour != a_colour || !e.colourRtv) {
             Drop(e.colourRtv);
@@ -797,7 +820,7 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
 
     ID3D11Texture2D* Result(int a_eye)
     {
-        return a_eye >= 0 && a_eye <= 1 && g_eyes[a_eye].traced ? g_eyes[a_eye].result11 : nullptr;
+        return a_eye >= 0 && a_eye <= 1 && g_eyes[a_eye].traced && !g_eyes[a_eye].waitFor ? g_eyes[a_eye].result11 : nullptr;
     }
 
     void OnPresent(std::uint64_t a_worldFrames)
@@ -816,7 +839,8 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
         }
         std::string line = std::format("ray probe: level {}, {} AO calls", level, g_calls);
         if (level >= kDepthCopy)
-            line += std::format("; CPU {:.3f} and {:.3f} ms an eye; D3D11 from the copy to after the wait {} and {}", Median(g_cpu[0]), Median(g_cpu[1]),
+            line += std::format("; CPU {:.3f} and {:.3f} ms an eye; D3D11 from the copy to after its wait ([RayTracing] iProbeWait {}) {} and {}", Median(g_cpu[0]), Median(g_cpu[1]),
+                GetSettings().rtProbeWait,
                 Spread(g_span11[0]), Spread(g_span11[1]));
         if (level >= kRays && g_root) {
             const double t = g_counts3[0][0] ? 100.0 / g_counts3[0][0] : 0.0;

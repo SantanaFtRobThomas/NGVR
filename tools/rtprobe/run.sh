@@ -2,7 +2,8 @@
 # tools/rtprobe/run.sh OUTDIR [WINE] [INSTANCES...]: builds rtprobe.exe and rq.cso into OUTDIR, copies the DLLs beside them and runs
 # it once per instance count, output in OUTDIR/out-N.txt. No window opens. Not while the game runs: it times the GPU.
 #   WINE: a wine binary, the system's by default; a Proton game prefix in WINEPREFIX is refused, as the build's system Wine would update it
-#   D3D11/DXGI come from beside Fallout4.exe (NGVR's DXVK if installed), D3D12 from the game prefix (Proton's vkd3d-proton).
+#   D3D11/DXGI come from DXVK_DIR, or beside Fallout4.exe (NGVR's DXVK if installed); D3D12 from the game prefix (Proton's vkd3d-proton).
+#   An INSTANCES of "fence" times the fence between D3D11 and D3D12 instead of rays.
 #   This shell's VK_DRIVER_FILES may name the AMD card only, so the NVIDIA driver is named here.
 set -e
 OUT=${1:?OUTDIR}; WINE=${2:-wine}; shift $(( $# < 2 ? $# : 2 ))
@@ -13,7 +14,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 GAME="/run/media/callum/gam/steamapps/common/Fallout 4"
 SYS32="/run/media/callum/gam/steamapps/compatdata/377160/pfx/drive_c/windows/system32"
 mkdir -p "$OUT"
-cp "$GAME/d3d11.dll" "$GAME/dxgi.dll" "$SYS32/d3d12.dll" "$SYS32/d3d12core.dll" "$OUT/"
+D11=${DXVK_DIR:-$GAME}
+cp "$D11/d3d11.dll" "$D11/dxgi.dll" "$SYS32/d3d12.dll" "$SYS32/d3d12core.dll" "$OUT/"
 dxc -T cs_6_5 -E main -O3 -Fo "$OUT/rq.cso" "$HERE/rq.hlsl"
 cp "$HERE/rtprobe.cpp" "$OUT/"
 (cd "$OUT" && env -u WINEPREFIX -u WINESERVER WINEDEBUG=-all ~/.local/opt/msvc/bin/x64/cl /nologo /std:c++20 /O2 /EHsc /W3 rtprobe.cpp /link /SUBSYSTEM:CONSOLE > build.txt)

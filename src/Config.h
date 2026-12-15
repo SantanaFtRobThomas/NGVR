@@ -120,6 +120,7 @@ namespace ngvr
         bool        dlssInterfaceNoJitter = true;
         float       dlssResetDistance = 300;
         int         rtProbe = 0;   // [RayTracing] iProbe, RayProbeLogic.h's levels
+        int         rtProbeWait = 1;
         bool        zPrePass = false;
         float       normalAwayLimit = 0.95f;   // the game's own limit is 0
         bool        ambientOcclusion = true;

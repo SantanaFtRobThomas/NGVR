@@ -19,9 +19,9 @@ namespace ngvr::rayprobe
 
     // at the game's AO render for eyes 0 and 1, where the depth is final and ray-traced AO would go
     void AtAo(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx, int a_eye, const EyeInput& a_in);
-    // at iProbe 5 before DLSS: darkens the eye's picture by the probe's result
-    void Show(ID3D11DeviceContext* a_ctx, int a_eye, ID3D11Texture2D* a_colour, std::uint32_t a_drawnW, std::uint32_t a_drawnH);
-    // the eye's last result, R32_FLOAT, for a dump; null until traced
+    // before DLSS: D3D11's wait at iProbeWait 1, then at iProbe 5 the result drawn over the eye's picture
+    void EyeDone(ID3D11DeviceContext* a_ctx, int a_eye, ID3D11Texture2D* a_colour, std::uint32_t a_drawnW, std::uint32_t a_drawnH);
+    // the eye's last result, R32_FLOAT, for a dump; null until traced and while D3D12 may still write it
     [[nodiscard]] ID3D11Texture2D* Result(int a_eye);
     // once a frame: reads finished timings back and logs a window of them
     void OnPresent(std::uint64_t a_worldFrames);

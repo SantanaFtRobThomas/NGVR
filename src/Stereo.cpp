@@ -830,7 +830,7 @@ namespace ngvr
                 LogDepthStats("depth given", a_eye, f.depth);
                 LogDepthStats("platform slot 1", a_eye, reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[1].texture));
             }
-            rayprobe::Show(g_context, a_eye, a_colour, f.inputWidth, f.inputHeight);
+            rayprobe::EyeDone(g_context, a_eye, a_colour, f.inputWidth, f.inputHeight);
             if (g_dumpPending)
                 if (auto* const traced = rayprobe::Result(a_eye)) DumpBmp(traced, DumpDir() / std::format("eye{}-rayprobe.bmp", a_eye));
             return dlss::Evaluate(g_context, a_eye, f);

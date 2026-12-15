@@ -12,6 +12,7 @@
 #include <cstring>
 #include <cwchar>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <random>
 #include <vector>
@@ -258,6 +259,88 @@ int main(int a_argc, char** a_argv)
     g_alloc->Reset();
     g_list->Reset(g_alloc.Get(), nullptr);
     std::printf("interop: %s\n", interopOk ? "both ways OK" : "MISMATCH");
+
+    // a fence-only run times each leg, then the probe's order, by polling: an event wait adds its own timeout
+    if (a_argc > 2 && std::strcmp(a_argv[2], "fence") == 0) {
+        LARGE_INTEGER hz{};
+        QueryPerformanceFrequency(&hz);
+        const auto now = [] { LARGE_INTEGER t{}; QueryPerformanceCounter(&t); return t.QuadPart; };
+        const auto ms = [&](LONGLONG a, LONGLONG b) { return 1000.0 * static_cast<double>(b - a) / static_cast<double>(hz.QuadPart); };
+        const auto until = [&](ID3D12Fence* f12, ID3D11Fence* f11, UINT64 target) {
+            const auto t0 = now();
+            while ((f12 ? f12->GetCompletedValue() : f11->GetCompletedValue()) < target)
+                if (ms(t0, now()) > 3000) return false;
+            return true;
+        };
+        UINT64 v = 100;
+        // a few ms of D3D11 copies before the signal, as the game's frame is when the probe signals
+        D3D11_TEXTURE2D_DESC bd{};
+        bd.Width = bd.Height = 4096;
+        bd.MipLevels = bd.ArraySize = 1;
+        bd.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        bd.SampleDesc.Count = 1;
+        bd.Usage = D3D11_USAGE_DEFAULT;
+        bd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        ComPtr<ID3D11Texture2D> bigA, bigB;
+        CHECK(dev11->CreateTexture2D(&bd, nullptr, &bigA));
+        CHECK(dev11->CreateTexture2D(&bd, nullptr, &bigB));
+        const auto busy = [&](int n = 24) { for (int i = 0; i < n; ++i) ctx11->CopyResource((i & 1) ? bigA.Get() : bigB.Get(), (i & 1) ? bigB.Get() : bigA.Get()); };
+        struct Test { const char* name; std::function<double()> run; };
+        const Test tests[]{
+            { "d3d12 own fence, signal to seen", [&] { const auto t0 = now(); g_queue->Signal(g_cpuFence.Get(), ++g_cpuValue);
+                return until(g_cpuFence.Get(), nullptr, g_cpuValue) ? ms(t0, now()) : -1; } },
+            { "d3d11 signal, seen by d3d12", [&] { const auto t0 = now(); ctx11b->Signal(fence11.Get(), ++v);
+                return until(fence12.Get(), nullptr, v) ? ms(t0, now()) : -1; } },
+            { "d3d12 signal, seen by d3d11", [&] { const auto t0 = now(); g_queue->Signal(fence12.Get(), ++v);
+                return until(nullptr, fence11.Get(), v) ? ms(t0, now()) : -1; } },
+            { "d3d12 waits, then d3d11 signals", [&] { const UINT64 a = ++v, b = ++v; g_queue->Wait(fence12.Get(), a); g_queue->Signal(fence12.Get(), b);
+                const auto t0 = now(); ctx11b->Signal(fence11.Get(), a); return until(fence12.Get(), nullptr, b) ? ms(t0, now()) : -1; } },
+            { "d3d12 waits, d3d11 signals 1 ms later", [&] { const UINT64 a = ++v, b = ++v; g_queue->Wait(fence12.Get(), a); g_queue->Signal(fence12.Get(), b);
+                Sleep(1); const auto t0 = now(); ctx11b->Signal(fence11.Get(), a); return until(fence12.Get(), nullptr, b) ? ms(t0, now()) : -1; } },
+            { "d3d11 waits, d3d12 signals 1 ms later", [&] { const UINT64 a = ++v, b = ++v; ctx11b->Wait(fence11.Get(), a); ctx11b->Signal(fence11.Get(), b);
+                Sleep(1); const auto t0 = now(); g_queue->Signal(fence12.Get(), a); return until(fence12.Get(), nullptr, b) ? ms(t0, now()) : -1; } },
+            { "d3d12 waits on a reached value", [&] { const UINT64 a = ++v, b = ++v; ctx11b->Signal(fence11.Get(), a); until(fence12.Get(), nullptr, a);
+                const auto t0 = now(); g_queue->Wait(fence12.Get(), a); g_queue->Signal(fence12.Get(), b); return until(fence12.Get(), nullptr, b) ? ms(t0, now()) : -1; } },
+            { "d3d11 waits, then d3d12 signals", [&] { const UINT64 a = ++v, b = ++v; ctx11b->Wait(fence11.Get(), a); ctx11b->Signal(fence11.Get(), b);
+                const auto t0 = now(); g_queue->Signal(fence12.Get(), a); return until(fence12.Get(), nullptr, b) ? ms(t0, now()) : -1; } },
+            { "d3d11 waits on a reached value", [&] { const UINT64 a = ++v, b = ++v; g_queue->Signal(fence12.Get(), a); until(nullptr, fence11.Get(), a);
+                const auto t0 = now(); ctx11b->Wait(fence11.Get(), a); ctx11b->Signal(fence11.Get(), b); return until(fence12.Get(), nullptr, b) ? ms(t0, now()) : -1; } },
+            { "busy d3d11, signal seen by d3d12", [&] { const auto t0 = now(); busy(); ctx11b->Signal(fence11.Get(), ++v);
+                return until(fence12.Get(), nullptr, v) ? ms(t0, now()) : -1; } },
+            { "busy d3d11, signal, d3d12 waits", [&] { const UINT64 a = ++v, b = ++v; const auto t0 = now(); busy(); ctx11b->Signal(fence11.Get(), a);
+                g_queue->Wait(fence12.Get(), a); g_queue->Signal(fence12.Get(), b); return until(fence12.Get(), nullptr, b) ? ms(t0, now()) : -1; } },
+            { "busy d3d11, the probe's order", [&] { const UINT64 a = ++v, b = ++v, c = ++v; const auto t0 = now(); busy(); ctx11b->Signal(fence11.Get(), a);
+                g_queue->Wait(fence12.Get(), a); g_queue->Signal(fence12.Get(), b); ctx11b->Wait(fence11.Get(), b); ctx11b->Signal(fence11.Get(), c);
+                return until(fence12.Get(), nullptr, c) ? ms(t0, now()) : -1; } },
+            { "busy d3d11 and 3 ms more, signal seen", [&] { const auto t0 = now(); busy(); busy(4); ctx11b->Signal(fence11.Get(), ++v);
+                return until(fence12.Get(), nullptr, v) ? ms(t0, now()) : -1; } },
+            { "busy d3d11, hand-off, 3 ms more, d3d11 waits", [&] { const UINT64 a = ++v, b = ++v, c = ++v; const auto t0 = now(); busy(); ctx11b->Signal(fence11.Get(), a);
+                g_queue->Wait(fence12.Get(), a); g_queue->Signal(fence12.Get(), b); busy(4); ctx11b->Wait(fence11.Get(), b); ctx11b->Signal(fence11.Get(), c);
+                return until(fence12.Get(), nullptr, c) ? ms(t0, now()) : -1; } },
+            { "busy d3d11, hand-off, 0.7 ms more, d3d11 waits", [&] { const UINT64 a = ++v, b = ++v, c = ++v; const auto t0 = now(); busy(); ctx11b->Signal(fence11.Get(), a);
+                g_queue->Wait(fence12.Get(), a); g_queue->Signal(fence12.Get(), b); busy(1); ctx11b->Wait(fence11.Get(), b); ctx11b->Signal(fence11.Get(), c);
+                return until(fence12.Get(), nullptr, c) ? ms(t0, now()) : -1; } },
+            { "busy d3d11, d3d12 submits once reached", [&] { const UINT64 a = ++v, b = ++v; const auto t0 = now(); busy(); ctx11b->Signal(fence11.Get(), a);
+                until(fence12.Get(), nullptr, a); g_queue->Wait(fence12.Get(), a); g_queue->Signal(fence12.Get(), b); return until(fence12.Get(), nullptr, b) ? ms(t0, now()) : -1; } },
+            { "the probe's order, empty", [&] { const UINT64 a = ++v, b = ++v, c = ++v; const auto t0 = now(); ctx11b->Signal(fence11.Get(), a);
+                g_queue->Wait(fence12.Get(), a); g_queue->Signal(fence12.Get(), b); ctx11b->Wait(fence11.Get(), b); ctx11b->Signal(fence11.Get(), c);
+                return until(fence12.Get(), nullptr, c) ? ms(t0, now()) : -1; } },
+        };
+        for (const auto& t : tests) {
+            std::vector<double> got;
+            int lost = 0;
+            for (int i = 0; i < 60; ++i) {
+                const double m = t.run();
+                if (m < 0) { ++lost; v += 10; } else got.push_back(m);
+                Sleep(2);
+            }
+            std::sort(got.begin(), got.end());
+            const auto slow = std::count_if(got.begin(), got.end(), [](double m) { return m > 1.0; });
+            std::printf("fence: %-40s %.3f ms median, %.3f to %.3f (%zu runs, %lld over 1 ms, %d over 3 s)\n", t.name, Median(got), got.empty() ? 0.0 : got.front(),
+                got.empty() ? 0.0 : got.back(), got.size(), static_cast<long long>(slow), lost);
+        }
+        return 0;
+    }
 
     if (o5.RaytracingTier < D3D12_RAYTRACING_TIER_1_1) { std::printf("no inline ray tracing (tier 1.1)\n"); return 0; }
 
