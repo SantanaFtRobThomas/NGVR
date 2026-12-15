@@ -127,7 +127,8 @@ namespace ngvr
         bool        zPrePass = false;      // [Stereo] the game's z-prepass; off, the G-buffer writes depth itself
         float       normalAwayLimit = 0.95f;   // [Stereo] fNormalAwayLimit: how far a G-buffer normal may lean away from the view's centre line (the game: 0)
         bool        ambientOcclusion = true;  // [Stereo] the game's ambient occlusion
-        bool        aoForRain = true;         // [Stereo] bAoForRain: with SSR off, bAmbientOcclusion=0 isn't applied: with both off the game's rain whitens wet surfaces
+        bool        aoForRain = true;         // [Stereo] bAoForRain: with AO and SSR both off, wet surfaces get a blank AO picture; without one the game's rain whitens them
+        bool        aoRunsInWet = false;      // [Stereo] bAoRunsInWet: with bAoForRain, the AO itself runs while surfaces are wet, instead of the blank picture
         float       sharpen = 0.5f;           // [Stereo] contrast adaptive sharpening of each eye, 0 to 1; 0 = none
         bool        screenSpaceReflections = false;  // [Stereo] the game's SSR, which each eye would trace in its own view
         bool        clearZPrepass = true;  // [Stereo] clear the z-prepass list between the eyes, or the right eye redraws the left's

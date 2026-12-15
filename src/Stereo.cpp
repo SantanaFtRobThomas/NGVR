@@ -67,6 +67,7 @@
 #include "UiLogic.h"
 #include "RenderTargets.h"
 #include "WeaponTest.h"
+#include "WetAo.h"
 #include "Where.h"
 #include "Workshop.h"
 #include "SlowWork.h"
@@ -3347,6 +3348,7 @@ namespace ngvr
             treeguard::RenderStarts(s.treeEditsBetweenRenders && g_stereoFrame);   // before the counts: a wait for an edit isn't an overlap; ended at the right eye
             g_pollsAtWorldStart = InputPollCount();
             g_cameraUpdatesAtWorldStart = CameraUpdateCount();
+            wetao::BeforeWorld(false);   // [Stereo] bAoForRain, the scope's render and the left eye's
             g_predicted = g_waitArmed = false;
             // [VR] bWaitWhenLate: the governor says where this frame's wait is made
             g_frameWaitJudged = hs && s.latePoseWait && s.waitAtGBuffer && s.waitWhenLate && g_gBufferWaitHooked && g_stereoFrame;
@@ -3559,6 +3561,7 @@ namespace ngvr
             g_stageEyeMark = std::chrono::steady_clock::now();
             g_stageEyeDraws = g_drawCalls;
             ApplyEye(1);
+            wetao::BeforeWorld(true);
             hands::NoteBeamsAtEye(1);
             KeepEyeCamera(1);
             EyeCameraPlaced(1);
@@ -5568,6 +5571,7 @@ namespace ngvr
             // [Debug] bAoLeftEyeOnly: the right eye's AO not run at all, so the left eye's runs once a frame, its count and both targets
             // taking turns as in the flat game: the reference the per-eye history is measured against. The right eye's picture is wrong.
             if (GetSettings().aoLeftEyeOnly && g_stereoFrame && g_eyeIndex == 1) return;
+            if (wetao::DrawBlank(g_context)) return;   // [Stereo] bAoForRain
             const bool fill = GetSettings().borrowAoDepth && g_stereoFrame && g_eyeIndex == 1;
             // [Stereo] iAoFirstPerson 1: the first person reads as the far plane while the AO runs, on top of the borrowed fill, and the
             // depth goes back before the borrowed fill comes out. Its draw wants the depth bounds test off too.
@@ -6573,6 +6577,7 @@ namespace ngvr
         else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
         if (GetSettings().aoOwnHistory) InstallBorrowAoDepth();
         if (GetSettings().aoFirstPerson == 1) InstallAoFirstPerson();
+        if (!GetSettings().ambientOcclusion && GetSettings().aoForRain && !GetSettings().screenSpaceReflections) InstallBorrowAoDepth();   // the AO's Render, for wetao::DrawBlank
         if (GetSettings().aoDepthView) InstallAoDepthView();
         if (GetSettings().foveatedShading) InstallFoveation();
         if (GetSettings().fixDrawListHang || GetSettings().plantDrawListFault || GetSettings().plantDrawListFaultInLoop) InstallOrderedListGuard();

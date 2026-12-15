@@ -66,8 +66,9 @@ in ms, the installed DXVK, two runs each (batch 2299):
 | As the user has it | 13.61, 13.63 | 11.21, 11.18 | measured |
 | `bAoForRain=0` | 12.96, 13.00 | 10.57, 10.60 | measured |
 
-So 0.6 ms a frame, all of it GPU. Keeping it on only while it rains or the ground is wet would give that back in dry weather. The game's own
-switches for the effect are plain flags NGVR sets once at the start, so they could follow the weather (inferred, not built).
+So 0.6 ms a frame, all of it GPU. Built since (`src/WetAo.cpp`, HANDOFF "15 December: AO off in dry weather"): the AO is off in dry weather,
+and while anything is wet the game's wet shading gets a blank AO picture, so rain draws right with no AO run. Dry Diamond City 12.93 and 13.00
+against 13.64 with AO on, Sanctuary 10.62 against 11.13, Sanctuary in rain 10.83 against 11.24 (batch 2304, measured).
 
 ## DLSS on part of the eye
 

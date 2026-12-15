@@ -190,6 +190,7 @@ namespace ngvr
             s.screenSpaceReflections = r.getBool("Stereo", "bScreenSpaceReflections", s.screenSpaceReflections);
             s.ambientOcclusion = r.getBool("Stereo", "bAmbientOcclusion", s.ambientOcclusion);
             s.aoForRain = r.getBool("Stereo", "bAoForRain", s.aoForRain);
+            s.aoRunsInWet = r.getBool("Stereo", "bAoRunsInWet", s.aoRunsInWet);
             s.sharpen = std::clamp(r.getFloat("Stereo", "fSharpen", s.sharpen), 0.0f, 1.0f);
             s.sunShadowsOnce = r.getBool("Stereo", "bSunShadowsOnce", s.sunShadowsOnce);
             s.rightEyeLights = r.getBool("Stereo", "bRightEyeLights", s.rightEyeLights);

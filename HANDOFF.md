@@ -11513,8 +11513,33 @@ The user: "look at if and how Vulkan can be used to further optimise performance
 - The user's `dxvk.conf` has `dxvk.enableDescriptorHeap = False` since 15 December 09:27, at their yes (before: `shots/work/dxvk.conf.before-heaps-092732`).
   The log then says "Descriptor buffer", and foveation still attaches (vrPdc, vrPsa).
 - Found in the pass list (vrPdc, vrPsa): `[Stereo] bAoForRain=1` keeps AO on in dry weather too, so the user's `bAmbientOcclusion=0` does nothing. With
-  `bAoForRain=0` the frame is 13.62 to 12.98 ms at Diamond City and 11.20 to 10.59 at Sanctuary (vaA1, vaA0, batch-2299, measured). Open, asked of the
-  user: AO on only while it rains or the ground is wet (Hands.cpp, the `forRain` block sets the effect's flags once at the start).
+  `bAoForRain=0` the frame is 13.62 to 12.98 ms at Diamond City and 11.20 to 10.59 at Sanctuary (vaA1, vaA0, batch-2299, measured). Built at the
+  user's yes, below.
+
+### 15 December: AO off in dry weather, rain still right (`WetAo.cpp`)
+
+- Why rain went white. The world's wetness is a float at `*(0x143e5df60) + 0x2f8`, which the weather's update (0x1406b7a30) raises while it rains and
+  lowers after; the console's `SetWetnessLevel` writes it. When it's above 0 the composite's technique gets bit 0x20000, and bit 0x200 when the SAO
+  effect's `saoToggleState` (+0x121) is set or the effects at manager +0x228 or +0x230 are active (0x1421c3ed0, 0x1421f82a0). The wet shader
+  without 0x200 is the white one. NGVR's earlier tries kept `isActive` or `saoEnabled`, never +0x121, so they changed nothing.
+- The fix. With `bAmbientOcclusion=0`, `bScreenSpaceReflections=0` and `bAoForRain=1`, before each eye's world (and the scope's) NGVR sets
+  `saoToggleState` and `isActive` to whether the wetness is above 0, the composite's own test. In the wet, the effect's Render (the hook
+  `bBorrowAoDepth` uses, now installed for this too) only clears the picture it would have made, logical target 39 (`kAmbientOcclusionHalf`, slot
+  28), to 1, and returns. The effect's last pass writes texture 17 of its set-up (0x14220c0f0), logical 0x27. `[Stereo] bAoRunsInWet=1` lets the
+  effect draw in the wet instead.
+- Wrong turns. The first builds cleared logical 37 (the target the effect's stage passes, slot 25): to 1 before the world (wetB, batch-2300), to 0
+  (wexB, batch-2301), and to 1 from inside the Render (wfB, batch-2302). Every wet surface came out black each time. Logical 39 (wgB, batch-2303)
+  is the right one.
+- Proof, the left eye's lower-half mean, both eyes alike (measured): wgB 53.2 against the game's own wet look with SSR on and AO off 53.3 (wetS), the
+  same picture to 2.4 to 3.0 a pixel, about what AO on differs from itself 2 s later; white without it 182.6 (wex0). Rain and clear every 4 s with a
+  still every 0.1 s (whT, 438 a side): no white or black frame, the switch logged the same frame the wetness rose. Drying after `sw` to clear
+  (whS): AO off again when the wetness reached 0. Diamond City in rain (whD), the scope's picture in rain (whG; white with `bAoForRain=0`, whH), the
+  repo's INI with AO off (whN) and as shipped (whP, no "wet ao" lines): all right.
+- Frame, ms, the paced rig (measured, one run each unless two given): dry Diamond City 12.93, 13.00 against AO on 13.64; dry Sanctuary 10.62
+  against 11.13; Sanctuary in rain 10.83 (10.74, 10.78 in batch-2301) against 11.24 (11.23, 11.27). A loop variable reused by `gone` in batch-2304
+  left its second round mostly unrun. Unit tests 72 of 72.
+- Installed 15 December about 11:15: the DLL, and in the user's INI `bAoRunsInWet=0` after `bAmbientOcclusion=0` with a dated comment (before:
+  `shots/work/NGVR.user-before-wetao-1115.ini`).
 - A side effect of batch-2296: DXVK throws away its shader cache when another version opens it, so the runs on Proton's own DXVK emptied the one in
   the game's prefix (2,944 shaders). The installed build's own runs put back the 2,368 the test scenes meet, in two forms (4,736 entries, one form from
   vkH0's setting); up to 576 are translated again when next met. Runs with another DXVK now set `DXVK_SHADER_CACHE_PATH` to a folder of their own (batch-2297); a copy of the cache as it is now is in
