@@ -334,7 +334,7 @@ namespace ngvr::actions
             return *reinterpret_cast<const RE::BSFixedString*>(prompt + 0x10);
         }
 
-        int g_promptKeep = -1;   // main thread only
+        int g_promptKeep = -1;   // under g_lock with the rest of Build's state, as receivers run on workers too
         alignas(RE::ButtonEvent) std::byte g_rawPrompt[sizeof(RE::ButtonEvent)];
 
         RE::BSInputEventUser* PromptHandler(const menus::MenuRef& a_menu)
@@ -478,7 +478,6 @@ namespace ngvr::actions
             int promptSlot = prompt.empty() ? -1 : PromptSlot(s);
             const std::uint32_t promptBit = promptSlot >= 0 ? PadBitOfEvent(prompt) : 0;
             if (promptBit == 0) promptSlot = -1;
-            // the pad's bit stays in g_promptPad so the glyph the game draws for the prompt names that control
             const bool byEvent = !prompt.empty() && s.promptByEvent && PromptTakesEvents();
             int feedSlot = -1;
             static const RE::BSFixedString& kPrimaryAttack = Forever<RE::BSFixedString>("PrimaryAttack");
@@ -496,6 +495,7 @@ namespace ngvr::actions
                 if (!slot.resolved || text != slot.text) Resolve(i, slot, text);
                 const bool has = !slot.userEvent.empty();
                 const bool toPrompt = promptSlot >= 0 ? i == promptSlot : has && !prompt.empty() && slot.userEvent == prompt;
+                // the pad's bit stays in g_promptPad so the glyph the game draws for the prompt names that control
                 g_promptPad[i] = i == promptSlot ? promptBit : 0;
                 if (toPrompt != slot.toPrompt) {
                     slot.toPrompt = toPrompt;
@@ -717,10 +717,10 @@ namespace ngvr::actions
             ~Inside() { g_inside.fetch_sub(1); }
         };
 
-        // the ThumbstickEvent vtable comes from a passing pad event, until then the address library's id 528982
         std::atomic<bool>          g_moveOn{ false };
         std::atomic<bool>          g_moveRest{ false };
         std::atomic<float>         g_moveX{ 0 }, g_moveY{ 0 };
+        // the ThumbstickEvent vtable comes from a passing pad event, until then the address library's id 528982
         std::uintptr_t             g_stickVtable = 0;
         RE::ThumbstickEvent*       g_move = nullptr;
         alignas(RE::ThumbstickEvent) std::byte g_rawMove[sizeof(RE::ThumbstickEvent)];

@@ -259,7 +259,7 @@ namespace ngvr::physics
         constexpr float         kTrapScanUnits = 600;
         constexpr int           kTrapScanFrames = 10;
         constexpr float         kTrapOutUnits = 1;      // a hand is out a unit past fTrapReachUnits, so it doesn't flicker
-        bool                    g_trapsCode = false;
+        bool                    g_trapsCode = false;   // traps set off by a hand are HIGGS's idea (docs/HIGGS.md row 9)
         struct StandIn { std::byte pad[0x10]{}; RE::NiAVObject* scene = nullptr; std::byte rest[0x8]{}; };
         StandIn                 g_standIn;
         struct TrapIn { RE::ObjectRefHandle trap; std::uint32_t form = 0; std::uint32_t body = 0x7FFFFFFF; };

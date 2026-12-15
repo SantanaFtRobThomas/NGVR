@@ -1,5 +1,5 @@
 #pragma once
-// no game types here, so it's tested alone; speed, budget, fuse and ticks from the user's nvvr-hands ThrowLogic.h
+// no game types here, so it's tested alone; speed, budget, fuse and ticks from the user's post-fork nvvr-hands ThrowLogic.h
 #include <cmath>
 
 namespace ngvr::throwing

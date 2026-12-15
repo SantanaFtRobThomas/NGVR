@@ -216,9 +216,10 @@ namespace ngvr::heldwalk
             return true;
         }
 
-        // set after the game's own angle delta, since a moving planner target stalled small turns; atomics: movement threads call it
+        // set after the game's own angle delta, as PLANCK's Character_ModifyMovementData_Hook; a moving planner target stalled small turns
         using Modify_t = void(RE::Actor*, float, RE::NiPoint3&, RE::NiPoint3&);
         REL::THookVFT<Modify_t>* g_modifyHook = nullptr;
+        // atomics: the hook runs on the game's movement threads and only compares the actor's address
         struct Turning
         {
             std::atomic<std::uintptr_t> actor{ 0 };

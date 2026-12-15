@@ -422,6 +422,7 @@ namespace ngvr::hands
         a_two.weight = std::clamp(a_two.weight + (a_two.on ? step : -step), 0.0f, 1.0f);
     }
 
+    // two hands on a swung thing is HIGGS's idea (docs/HIGGS.md row 7)
     using LinePoint = PlacePoint;
     inline LinePoint OnLine(const Xform& a_frame, const Vec3& a_a, const Vec3& a_b, const Vec3& a_point)
     {

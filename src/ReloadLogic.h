@@ -296,6 +296,7 @@ inline int Racked(Gun& g) {
 
 inline bool SlideWanted(const Gun& g) { return !g.cell && (g.locked || g.waiting >= 0); }
 
+// the user's own NVVR design (bWorkLever)
 struct Lever { bool back = false; float share = 0; };
 struct LeverStep { bool reachedBack = false, worked = false; };
 inline LeverStep StepLever(Lever& a, bool a_held, float a_share, float a_full = 0.9f, float a_home = 0.15f) {
@@ -339,7 +340,7 @@ inline Cocking Cocked(Gun& g, int a_count, bool a_loseDropped) {
 inline bool TriggerWithheld(const Gun& g, int a_count, bool a_cocking) { return a_cocking && !g.chambered && a_count > 0; }
 
 // the knob is the point farthest from the turning line, its own y through its origin (BoltDrawn turns it so)
-struct BoltHandle {
+struct BoltHandle {   // the user's own NVVR design (bWorkBolt)
     math::Vec3 at{};
     float      r2 = -1;
     int        points = 0;
@@ -650,6 +651,7 @@ inline bool OwnsGrip(bool wants, bool grip, bool& latched) {
     return wants || latched;
 }
 
+// the user's own post-fork NVVR code (nvvr-hands MagazineLogic.h: StepBreech, StepFlick)
 enum class BreechPhase : std::uint8_t { Closed, Open, Held };
 struct Breech {
     BreechPhase phase = BreechPhase::Closed;
@@ -1261,6 +1263,7 @@ inline int BreechLoaded(bool a_perChamber, int a_loaded, int a_capacity, int a_c
     return next <= a_capacity && next <= a_carried ? next : a_loaded;
 }
 
+// the user's own post-fork NVVR code (nvvr-hands MagazineLogic.h: SpentSince and the chamber order)
 inline int SpentSince(int a_loadedAtClose, int a_count) { return a_loadedAtClose > a_count ? a_loadedAtClose - a_count : 0; }
 
 // the game never says which barrel fired, so the low chambers hold the live rounds and the rest spent cases
@@ -1278,6 +1281,7 @@ inline ChamberSets ChambersNow(int a_count, int a_loadedAtClose, int a_chambers)
     return out;
 }
 
+// the user's own post-fork NVVR code (nvvr-hands MagazineLogic.h: Hammer, StepHammer, HammerFell)
 struct Hammer {
     bool  cocked = true, held = false;
     float share = 1;

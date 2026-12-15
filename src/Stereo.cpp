@@ -422,7 +422,7 @@ namespace ngvr
         UINT g_lastDispatch[3]{};
         bool g_dumpPending = false;
 
-        // node updates (0x1416c8ac0) copy world +0x70 to previousWorld +0xc0, so NGVR's extra updates zero first-person motion vectors
+        // node updates (0x1416c8ac0, as ROCK's HeldScenePresentationPolicy.h) copy world +0x70 to previousWorld +0xc0, so NGVR's extra updates zero first-person motion vectors
         struct NodeHistory { std::unordered_map<const RE::NiAVObject*, RE::NiTransform> last, now; };
         NodeHistory g_fpHistory[2];
         void ForEachNode(RE::NiAVObject* a_object, const std::function<void(RE::NiAVObject*)>& a_fn)

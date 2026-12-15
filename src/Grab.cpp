@@ -2779,6 +2779,7 @@ namespace ngvr::grab
                 REX::INFO("grab: the game's own physics damage {} weighed throws ([Grab] bThrownByWeight)", g_massHookOn ? "leaves out" : "couldn't be kept off");
             }
         }
+        // design after PLANCK's preventGetUpWhenRagdollIsGrabbed and its resets (docs/PLANCK.md row 6); the places are this game's
         if (!s.grabKnockedDown || !s.grabKnockedStaysDown) return;
         // the knock-state update 2232385's slow-enough-to-rise call, and 620845's down time checked by its name
         static REL::Relocation<const char* const*> downTimeName{ REL::ID{ 620845 }, 0x10 };

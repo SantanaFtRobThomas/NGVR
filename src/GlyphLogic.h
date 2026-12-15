@@ -1,4 +1,5 @@
 #pragma once
+// the user's own NVVR glyphs, written after its fork (nvvr-hands/src/ButtonIconLogic.h), brought across
 #include <algorithm>
 #include <cmath>
 #include <cstdint>

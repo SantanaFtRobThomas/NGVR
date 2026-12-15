@@ -601,7 +601,7 @@ namespace ngvr::hands
                     middle.x, middle.y, middle.z);
             }
             if (!closing) s_closingSaid[a_side] = 0;
-            const float hint = grab::FingerHint(a_side);
+            const float hint = grab::FingerHint(a_side);   // a curl on what a press would take, as HIGGS does
             static bool s_hintSaid[2]{};
             if ((hint > 0) != s_hintSaid[a_side] && s.grabLog)
                 REX::INFO("hands: the {} hand's fingers {} {:.2f}; index curl now {:.2f}", a_side == 1 ? "right" : "left", hint > 0 ? "hint, at least" : "lose the hint of", hint, s_curl[a_side][1][0]);
