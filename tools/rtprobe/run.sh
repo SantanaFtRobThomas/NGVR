@@ -1,8 +1,7 @@
 #!/bin/bash
 # tools/rtprobe/run.sh OUTDIR [WINE] [INSTANCES...]: builds rtprobe.exe and rq.cso into OUTDIR, copies the DLLs beside them and runs
 # it once per instance count, output in OUTDIR/out-N.txt. No window opens. Not while the game runs: it times the GPU.
-#   WINE: a wine binary (default: the system's). Never a game's Proton prefix: on 2026-12-15 the build step's system Wine, given
-#   WINEPREFIX, updated Fallout 4's Proton prefix (shots/work/s1112/pfx-incident-1215). So WINEPREFIX under compatdata is refused.
+#   WINE: a wine binary, the system's by default; a Proton game prefix in WINEPREFIX is refused, as the build's system Wine would update it
 #   D3D11/DXGI come from beside Fallout4.exe (NGVR's DXVK if installed), D3D12 from the game prefix (Proton's vkd3d-proton).
 #   This shell's VK_DRIVER_FILES may name the AMD card only, so the NVIDIA driver is named here.
 set -e

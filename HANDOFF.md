@@ -11694,5 +11694,7 @@ every comment and keep what was learned in docs; commit the pending work first (
   INI) then ran normally: the same warning as kmC, a normal picture, and the game wrote to steamuser's folders again. Left over:
   ProfileList's ProfileImagePath is `C:\users\callum` (FO4VR's prefix, the same Proton, has steamuser), empty `drive_c/users/callum`,
   104 files only Wine 11.20 has (`dll-class-after-pxA.txt`), and six `~/.local/share/applications/wine-extension-*.desktop` that
-  open .chm, .crt, .hlp, .msp, .reg and .vbs with the system Wine in the game's prefix. Repair is the user's call. run.sh now refuses
+  open .chm, .crt, .hlp, .msp, .reg and .vbs with the system Wine in the game's prefix (opening one would run the update again), and
+  650 registry keys Proton's run didn't rewrite (`reg-keys-left-after-pxA.txt`: device entries such as WINEBTH and WINEBUS, COM classes,
+  six file associations). Proton's own install was not written (nothing in it changed in the window). Repair is the user's call. run.sh now refuses
   a compatdata prefix and builds with WINEPREFIX unset.

@@ -12,16 +12,17 @@ can we learn anything from community shaders?". It's a study; nothing in NGVR tr
   vkd3d-proton (measured).
 - Sharing between the two devices works under DXVK and vkd3d-proton: a texture and a fence crossed both ways (measured, in a
   standalone probe, not in the game).
-- One ray a pixel is cheap next to the frame. In a synthetic scene a sun-shadow ray costs 0.26 to 0.39 ms an eye at 1430x1559
-  (measured), so about 0.5 to 0.8 ms for both eyes before copies and denoising (inferred). Diamond City's GPU frame is 12.9 ms against
-  13.9 at 72 Hz (measured).
+- One ray a pixel is cheap next to the frame, but the frame has little room. In a synthetic scene a sun-shadow ray costs 0.26 to
+  0.39 ms an eye at 1430x1559 (measured; an AO ray reached 1.2 ms in a denser layout), so about 0.5 to 0.8 ms for both eyes before
+  copies and denoising (inferred). Diamond City's frame is 13.7 ms against 13.9 at 72 Hz, Sanctuary's 11.2 (measured). So at Diamond
+  City a ray pass costs 72 Hz unless it replaces something the game draws now, or dynamic DLSS lowers the render size (inferred).
 - The hard part is the scene, not the rays: getting Fallout 4's precombined meshes, skinned actors, alpha-tested foliage and NGVR's
   own hands and gun into acceleration structures, and keeping them current (sourced and inferred, below).
 - Community Shaders teaches a lot. Skyrim's has a working ray-tracing branch (PR 1658): a D3D12 side device, not built for VR. The
   Fallout 4 port (cs4) has no ray tracing, but it has the D3D12 bridge, the places where each lighting term lives, and a GPU reader of
   the game's own vertex buffers.
 - The best first effects are ray-traced ambient occlusion or sun shadows, one ray a pixel each. Global illumination and reflections
-  cost more than the 1 ms the GPU has left at Diamond City (inferred).
+  cost far more than the 0.2 ms Diamond City has to spare (inferred).
 
 ## Two routes from a Direct3D 11 game to rays
 
@@ -31,7 +32,7 @@ can we learn anything from community shaders?". It's a study; nothing in NGVR tr
 | Who does it this way | No one found | Skyrim CS PR 1658 for ray tracing; cs4 for its D3D12 upscaling and frame generation | sourced |
 | Windows | Only if the game runs through DXVK there too (DXVK runs on Windows, but the whole game then goes through Vulkan) | Natively | inferred |
 | Linux | Proton with NGVR's DXVK | DXVK and vkd3d-proton: works in the probe | measured standalone |
-| Game geometry | DXVK holds the game's vertex and index buffers as Vulkan buffers already, so no copies | DXVK shares only 2D textures, not buffers (its `CreateSharedHandle` takes the texture path and returns `E_INVALIDARG` otherwise), so vertices come from the CPU copies the game keeps, or a D3D11 compute copy into a shared texture | sourced (DXVK 3.1.1-97 code); the copy inferred |
+| Game geometry | DXVK holds the game's vertex and index buffers as Vulkan buffers with device addresses, but without the usage bit Vulkan requires of acceleration-structure build input; the patch would add it, then no copies (sourced, DXVK's `d3d11_buffer.cpp` at a78a467c; enough inferred) | DXVK shares only 2D textures, not buffers (its `CreateSharedHandle` takes the texture path and returns `E_INVALIDARG` otherwise), so vertices come from the CPU copies the game keeps, or a D3D11 compute copy into a shared texture | sourced (DXVK 3.1.1-97 code); the copy inferred |
 | Upkeep | A large patch on DXVK to carry across its updates; DXVK upstream takes no machine-written changes | Plain D3D12 code; two devices and Streamline on both untested together | inferred |
 
 One more point for route B: Skyrim CS's ray tracing turns off CS's own D3D12 upscaler, because "Upscaling also creates a DirectX12
@@ -83,19 +84,22 @@ What the numbers don't include:
 
 | Item, both eyes unless said | GPU ms | Kind |
 |---|---|---|
-| GPU frame, Diamond City upper stands and Sanctuary | 12.9 and 10.5 | measured |
+| Frame, Diamond City upper stands and Sanctuary (render thread plus the GPU's tail; DLSS Performance, foveation on, docs/VULKAN.md) | 13.7 and 11.2 | measured |
+| Of it, the GPU's | 12.9 and 10.5 | measured |
 | The 72 Hz frame | 13.9 | arithmetic |
 | The sun's three 2048x2048 cascades | 1.33; mostly render-thread time: two cascades took the left eye's lights from 1.27 to 0.80 ms of it | measured |
 | AO with the six keys | 1.18 | measured |
 | The two DLSS evaluates | 1.79 each | measured |
 | A sun ray a pixel at 1430x1559, from the probe | 0.52 to 0.77 | inferred for the game |
-| An AO ray a pixel at 1430x1559, from the probe, before denoising | 0.56 to 0.78 | inferred for the game |
+| An AO ray a pixel at 1430x1559, from the probe, before denoising | 0.56 to 0.78; 2.4 in the denser layout | inferred for the game |
 | Top-level rebuild, once a frame for both eyes | 0.1 to 0.36 | measured, synthetic |
 | Copies into D3D12, fence waits, the denoiser | not measured | |
 
-So ray-traced sun shadows would cost about what the cascades cost on the GPU. They would end the cascade steps and free render-thread
-time, which shows only on a slower processor, since the user's frame waits for the GPU (inferred). Ray-traced AO costs about what the
-game's AO costs before a denoiser. Global illumination (two bounces and a shadow ray each, as Skyrim CS does) would be several times that.
+So with 0.2 ms spare at Diamond City, a ray pass has to pay for itself. Ray-traced AO in place of the game's (1.18 ms) costs about the
+same before a denoiser. Ray-traced sun shadows would cost about what the cascades cost on the GPU, but the cascades can only go once
+every shadow caster is in the acceleration structures; until then the rays are extra. They would end the cascade steps and free
+render-thread time, which shows only on a slower processor, since the user's frame waits for the GPU (inferred). Global illumination
+(two bounces and a shadow ray each, as Skyrim CS does) would be several times that.
 
 ## The scene: what Fallout 4 makes hard
 
@@ -177,7 +181,7 @@ isn't (sourced). Its notes are a useful list of what breaks in Fallout 4: precom
 1. An in-game probe: NGVR makes the D3D12 device, shares the depth target, traces a handful of boxes, and times the copy and the
    fence with Streamline running, under Proton's DXVK and NGVR's. This answers the questions the standalone probe can't.
 2. Static and precombined geometry into bottom-level structures at cell load, with a debug view.
-3. Ray-traced AO into the game's AO target, then sun shadows through the shader patch.
+3. Ray-traced AO in place of the game's, into its AO target; sun shadows through the shader patch only once casters are complete.
 4. A denoiser: SVGF (portable, any vendor) or DLSS-RR (NVIDIA only; whether Streamline offers it on D3D11 isn't checked).
 
 ## The user's calls
@@ -194,7 +198,7 @@ isn't (sourced). Its notes are a useful list of what breaks in Fallout 4: precom
 
 ## Sources
 
-- Microsoft's DirectX Raytracing spec, D3D12 only: https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html
+- Microsoft's DirectX Raytracing spec, "raytracing support in D3D12": https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html
 - Skyrim Community Shaders, the ray-tracing issue: https://github.com/community-shaders/skyrim-community-shaders/issues/1657
 - The PR 1658 test build: https://newreleases.io/project/github/community-shaders/skyrim-community-shaders/release/v1.4.6-pr1658
 - FO4-Remix: https://github.com/Kim2091/FO4-Remix
