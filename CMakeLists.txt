@@ -73,6 +73,21 @@ target_precompile_headers(NGVR PRIVATE src/PCH.h)
 target_compile_options(NGVR PRIVATE /W4 /WX)
 target_compile_definitions(NGVR PRIVATE NGVR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NGVR_VERSION_MINOR=${PROJECT_VERSION_MINOR} NGVR_VERSION_PATCH=${PROJECT_VERSION_PATCH} NGVR_VERSION_STRING="${PROJECT_VERSION}")
 set_target_properties(NGVR PROPERTIES PREFIX "" OUTPUT_NAME NGVR)
+# [RayTracing] iProbe's rays are DXIL, which only DXC makes; without DXC NGVR still builds and the probe logs off
+find_program(NGVR_DXC NAMES dxc)
+if(NGVR_DXC)
+  set(NGVR_GENERATED ${CMAKE_CURRENT_BINARY_DIR}/generated)
+  add_custom_command(OUTPUT ${NGVR_GENERATED}/RayProbeCS.h
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${NGVR_GENERATED}
+    COMMAND ${NGVR_DXC} -T cs_6_5 -E main -O3 -Vn kRayProbeCS -Fh ${NGVR_GENERATED}/RayProbeCS.h ${PROJECT_SOURCE_DIR}/src/shaders/RayProbe.hlsl
+    DEPENDS ${PROJECT_SOURCE_DIR}/src/shaders/RayProbe.hlsl
+    VERBATIM)
+  target_sources(NGVR PRIVATE ${NGVR_GENERATED}/RayProbeCS.h)
+  target_include_directories(NGVR PRIVATE ${NGVR_GENERATED})
+  target_compile_definitions(NGVR PRIVATE NGVR_HAVE_DXIL=1)
+else()
+  message(WARNING "dxc not found: NGVR builds without [RayTracing] iProbe's ray shader")
+endif()
 
 # ---- NGVR-WeaponMods.dll: the compatibility patch for Weaponsmith Extended 2 and the weapon mods beside it, through NGVR's API ----
 add_library(NGVR-WeaponMods SHARED patches/WeaponMods/main.cpp)

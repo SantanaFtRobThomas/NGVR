@@ -32,6 +32,7 @@
 #include "PauseEntry.h"
 #include "Markers.h"
 #include "QuestMarkers.h"
+#include "RayProbe.h"
 #include "NudgeAxes.h"
 #include "Scope.h"
 #include "ScopeLogic.h"
@@ -829,6 +830,9 @@ namespace ngvr
                 LogDepthStats("depth given", a_eye, f.depth);
                 LogDepthStats("platform slot 1", a_eye, reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[1].texture));
             }
+            rayprobe::Show(g_context, a_eye, a_colour, f.inputWidth, f.inputHeight);
+            if (g_dumpPending)
+                if (auto* const traced = rayprobe::Result(a_eye)) DumpBmp(traced, DumpDir() / std::format("eye{}-rayprobe.bmp", a_eye));
             return dlss::Evaluate(g_context, a_eye, f);
         }
 
@@ -3929,6 +3933,7 @@ namespace ngvr
         {
             if (gputimer::PassTracing()) gputimer::PassMark("present hook");
             submitq::OnPresent();
+            rayprobe::OnPresent(g_worldFrames);
             ++g_frames;
             DebugFrame();
             FinishTurns();
@@ -5156,6 +5161,19 @@ namespace ngvr
         }
         void HookedSaoRender(void* a_self, void* a_2, void* a_3)
         {
+            if (GetSettings().rtProbe > 0 && g_stereoFrame && (g_eyeIndex == 0 || g_eyeIndex == 1)) {
+                auto* const camera = RE::Main::WorldRootCamera();
+                // as CommonLibF4's CameraStateData: +0xD0 viewProjMat, jittered as the depth was drawn; +0x210 posAdjust, as Borrow uses it
+                const char* const e = camera ? CameraEntry(camera, true) : nullptr;
+                rayprobe::EyeInput in;
+                in.depth = MainDepthTexture();
+                in.drawnW = g_dynFrame.drawn[g_eyeIndex][0];   // the eye's last frame, as NoteEyeDrawn runs after its render
+                in.drawnH = g_dynFrame.drawn[g_eyeIndex][1];
+                in.viewProj = e ? reinterpret_cast<const float*>(e + 0xD0) : nullptr;
+                in.eyePos = e ? reinterpret_cast<const float*>(e + 0x210) : nullptr;
+                in.depthInverted = GetSettings().dlssDepthInverted;
+                rayprobe::AtAo(g_device, g_context, g_eyeIndex, in);
+            }
             if (GetSettings().aoLeftEyeOnly && g_stereoFrame && g_eyeIndex == 1) return;
             if (wetao::DrawBlank(g_context)) return;
             const bool fill = GetSettings().borrowAoDepth && g_stereoFrame && g_eyeIndex == 1;
@@ -6118,6 +6136,7 @@ namespace ngvr
         if (GetSettings().borrowRightEye) InstallBorrow();
         else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
         if (GetSettings().aoOwnHistory) InstallBorrowAoDepth();
+        if (GetSettings().rtProbe > 0) InstallBorrowAoDepth();   // [RayTracing] iProbe runs at the AO's Render
         if (GetSettings().aoFirstPerson == 1) InstallAoFirstPerson();
         if (!GetSettings().ambientOcclusion && GetSettings().aoForRain && !GetSettings().screenSpaceReflections) InstallBorrowAoDepth();   // the AO's Render, for wetao::DrawBlank
         if (GetSettings().aoDepthView) InstallAoDepthView();

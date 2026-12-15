@@ -2123,6 +2123,7 @@ namespace ngvr
             s.dlssSkyCameraMotion = r.getBool("DLSS", "bSkyCameraMotion", s.dlssSkyCameraMotion);
             s.dlssInterfaceNoJitter = r.getBool("DLSS", "bInterfaceNoJitter", s.dlssInterfaceNoJitter);
             s.dlssResetDistance = r.getFloat("DLSS", "fResetDistance", s.dlssResetDistance);
+            s.rtProbe = std::clamp(static_cast<int>(r.getInt("RayTracing", "iProbe", s.rtProbe)), 0, 5);
             s.perEyeTemporal = r.getBool("Stereo", "bPerEyeTemporal", s.perEyeTemporal);
             s.firstPersonHistory = r.getBool("Stereo", "bFirstPersonHistory", s.firstPersonHistory);
             s.startupCommands = r.getString("Debug", "sStartupCommands", s.startupCommands);
