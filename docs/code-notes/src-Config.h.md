@@ -1,6 +1,6 @@
 # Comments from src/Config.h
 
-The comments taken out of `src/Config.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Config.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <vector>`:
 
@@ -111,6 +111,8 @@ the barrel and pushing it home, both hands on the gun. The game's own pump after
 for the hand.
 
 **Line 624**, after `std::string reloadWellMouths = "fallout4.esm|0e5881:3,ccbgsfo4116-heavyflamer.esl|000809:3,dlcnukaworld.esm|007bc6:2,ccsbjfo4003-grenade.esl|000152:3"`: sWellMouths: plugin|id:units, a gun's well taken in from that far down its line
+
+**Line 647**, after `std::string reloadGunSounds = "463F:C7D65,C7D66,C7D67,C7D68|DF42E:C7D65,C7D66,C7D67,C7D68|14831C:B811A,B8119,B8117,B8118|DC8E7:E1F60,DDB83,,DDB84|D1EB`: each gun's own: gun:out,in,back,home|..., the gun in hex or as plugin|id
 
 **Line 654**, after `std::string scopeNode = "P-Scope,P-MarksmanScope,P-Scope2";`: [Scope] sScopeNode: where the scope hangs on the gun, the first of these names the model has
 

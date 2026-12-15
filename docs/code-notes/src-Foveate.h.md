@@ -1,6 +1,6 @@
 # Comments from src/Foveate.h
 
-The comments taken out of `src/Foveate.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Foveate.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `struct ID3D11Device;`:
 
@@ -17,19 +17,19 @@ Kinds of stage, as bits of iFoveatedStages.
 
 Once, with the game's device and context: looks for the interface. False and a line in the log if it's not there.
 
-**Line 19**, before `void Enter(int a_eye, Stage a_stage, ID3D11Texture2D* a_mainDepth);`:
+**Line 18**, before `void Enter(int a_eye, Stage a_stage, ID3D11Texture2D* a_mainDepth);`:
 
 Around one of the game's world stages for an eye (0 or 1), the main depth giving the size it renders at.
 
-**Line 21**, before `void EnterSideBySide(Stage a_stage, ID3D11Texture2D* a_mainDepth);`:
+**Line 20**, before `void EnterSideBySide(Stage a_stage, ID3D11Texture2D* a_mainDepth);`:
 
 [Stereo] bSinglePass's G-buffer, drawn into targets two eyes wide: each eye's rates in its half.
 
-**Line 23**, before `void SetDrawn(float a_x, float a_y);`:
+**Line 22**, before `void SetDrawn(float a_x, float a_y);`:
 
 The part of each eye's target this frame draws, from its top left, as fractions of its sides: the renderer's dynamic resolution
 ([Debug] iDynamicResTestMode 3). 1, 1 (the whole target) unless set; the rates follow the drawn part's axis.
 
-**Line 28**, before `void Pause();`:
+**Line 27**, before `void Pause();`:
 
 Around NGVR's own passes inside those stages that must stay full rate (the borrow mask).

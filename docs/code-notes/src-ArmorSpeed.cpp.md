@@ -1,6 +1,6 @@
 # Comments from src/ArmorSpeed.cpp
 
-The comments taken out of `src/ArmorSpeed.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/ArmorSpeed.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 11**, before `namespace ngvr::armorspeed`:
 
@@ -45,30 +45,30 @@ The way in has the frame as the furniture being entered (currentFurniture), the 
 
 [Camera] fPowerArmorFadeHoldSeconds: since when Activate's been held in the armor (0 = it isn't), and when the hold's fade began (0 = none).
 
-**Line 162**, before `const float seat = SeatFadeAlpha();`:
-
-[Camera] bFadeIntoSitting: a seat's fade (Camera.cpp) and the armor's, whichever is blacker.
-
-**Line 177**, before `const double after = Seconds(now - end) - fade * 0.5;`:
+**Line 166**, before `const double after = Seconds(now - end) - fade * 0.5;`:
 
 Black a moment more as the view lets go and settles where the body now is, then back in.
 
-**Line 196**, before `const float seatSpeed = GetSettings().sitTransitionSpeed;`:
+**Line 174**, before `const float seat = SeatFadeAlpha();`:
+
+[Camera] bFadeIntoSitting: a seat's fade (Camera.cpp) and the armor's, whichever is blacker.
+
+**Line 194**, before `const float seatSpeed = GetSettings().sitTransitionSpeed;`:
 
 [Camera] fSitTransitionSpeed: a seat's way in or out, behind bFadeIntoSitting's black.
 
-**Line 199**, before `const bool animationOnly = GetSettings().sitSpeedAnimationOnly;`:
+**Line 197**, before `const bool animationOnly = GetSettings().sitSpeedAnimationOnly;`:
 
 [Camera] bSitSpeedAnimationOnly: the seat's way faster by the player's animation alone; the clock left to the armor.
 
-**Line 222**, before `if (GetSettings().powerArmorFadeSeconds > 0) {`:
+**Line 220**, before `if (GetSettings().powerArmorFadeSeconds > 0) {`:
 
 [Camera] fPowerArmorFadeSeconds: the way in or out, whatever its speed.
 
-**Line 225**, before `const float holdFor = GetSettings().powerArmorFadeHold;`:
+**Line 223**, before `const float holdFor = GetSettings().powerArmorFadeHold;`:
 
 fPowerArmorFadeHoldSeconds: a hold of Activate in the armor starts the fade before the way out's camera does. Once a press.
 
-**Line 234**, before `static RE::Setting* const s_exitDelay = RE::GetINISetting("fPowerArmorExitDelay:Controls");`:
+**Line 232**, before `static RE::Setting* const s_exitDelay = RE::GetINISetting("fPowerArmorExitDelay:Controls");`:
 
 Let go before the game's own hold was up, there's no way out: back at once. After it, the way out is coming.

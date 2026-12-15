@@ -1,6 +1,6 @@
 # Comments from src/Scope.cpp
 
-The comments taken out of `src/Scope.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Scope.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 19**, before `namespace ngvr::scope`:
 
@@ -55,114 +55,114 @@ a_frame's axes, in the model's order.
 
 Every shape under a_root, culled or not, as a box on a_frame's axes with its lens mark, and all their points.
 
-**Line 194**, before `std::vector<std::string> EquippedModKeys(RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun)`:
+**Line 182**, before `std::vector<std::string> EquippedModKeys(RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun)`:
 
 The mods on a_gun's equipped stack, each as plugin|id.
 
-**Line 214**, before `void LogMagnification(RE::PlayerCharacter* a_player, const Equipped& a_gun)`:
+**Line 202**, before `void LogMagnification(RE::PlayerCharacter* a_player, const equipped::Weapon& a_gun)`:
 
 The gun's magnification as the instance has it, and as each mod attached to the equipped stack sets it.
 
-**Line 271**, before `auto* const node = scope->IsNode();`:
+**Line 259**, before `auto* const node = scope->IsNode();`:
 
 The model's put together over a few frames: wait until the scope has something under it.
 
-**Line 282**, before `struct Found`:
+**Line 270**, before `struct Found`:
 
 The drawn gun's eyepiece on its frame and its magnification, worked out once a model.
 
-**Line 285**, after `RE::NiPointer<RE::NiAVObject> held;`: held, so another gun's model can't come at its address and keep this one's lens
+**Line 273**, after `RE::NiPointer<RE::NiAVObject> held;`: held, so another gun's model can't come at its address and keep this one's lens
 
-**Line 298**, before `struct OwnReticle`:
+**Line 286**, before `struct OwnReticle`:
 
 [Scope] sReticleShapes: the scope's own reticle shapes, held, and where each is from the eyepiece; the furthest first.
 
-**Line 307**, before `struct Hidden`:
+**Line 295**, before `struct Hidden`:
 
 [Scope] sHideNodes with no scope picture (bRender and bLogAim off): the drawn gun's model whose listed parts are hidden.
 
-**Line 318**, before `std::mutex g_eyeMutex;`:
+**Line 306**, before `std::mutex g_eyeMutex;`:
 
 [Debug] bLogAim's copy of the eyepiece, for the game's thread as it fires.
 
-**Line 329**, before `int CullNamed(RE::NiAVObject* a_root, const std::vector<std::string>& a_names, int a_depth = 0)`:
+**Line 317**, before `int CullNamed(RE::NiAVObject* a_root, const std::vector<std::string>& a_names, int a_depth = 0)`:
 
 [Scope] sHideNodes: each object under a_root named in a_names is culled; how many.
 
-**Line 344**, before `void HideListed(RE::NiAVObject* a_scope, RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun)`:
+**Line 332**, before `void HideListed(RE::NiAVObject* a_scope, RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun)`:
 
 [Scope] sHideNodes: the parts listed for the equipped gun's mods, culled under the scope's node.
 
-**Line 358**, before `bool EyepieceGiven(RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun)`:
+**Line 346**, before `bool EyepieceGiven(RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun)`:
 
 [Scope] sEyepieces: whether it gives an eyepiece for one of the equipped gun's mods.
 
-**Line 370**, before `void HideOnly(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)`:
+**Line 358**, before `void HideOnly(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)`:
 
 [Scope] sHideNodes with no scope picture: Find never runs, but the parts are drawn wrong flat too (the MK14 magnifier's dark disc,
 mkf1), so they're hidden all the same, under the scope node once it's put together, or the gun's own after 30 frames with none.
 
-**Line 397**, before `const bool given = !node && EyepieceGiven(player, gun.form);`:
+**Line 385**, before `const bool given = !node && EyepieceGiven(player, gun.form);`:
 
 With no sScopeNode at all, sEyepieces may still give the eyepiece for one of the gun's mods: Weaponsmith Extended 2's M82a3
 AMR has its scope in its receiver's own model and its scope mods none, so the game makes no P-Scope (m8t1) and no picture was
 ever drawn (the user's weapon test of 8 December, F10 15:31:37: "no scope picture"). Its eyepiece is then on the gun's own
 node, after 30 frames, in case a scope node is still to come.
 
-**Line 403**, before `if (s.scopeMeasureWhenStill && node) {`:
+**Line 391**, before `if (s.scopeMeasureWhenStill && node) {`:
 
 [Scope] bMeasureWhenStill: measured with the game running, the gun drawn and not being drawn, and the scope still on the gun
 kStillFrames frames, waiting kWaitFrames of the game running at most. The Pipe Grenade Launcher's scope rides its barrel, which
 swings out 100 degrees to load; as the Pip-Boy closed it was measured swung part way, its eyepiece at (3.29 -2.24 8.25) on the
 gun for (0 4.63 7.09), and the picture went (the user's weapon test of 8 December, F10 18:51:52).
 
-**Line 447**, before `if (auto* const mod = gun.instance->zoomData->isMod; mod && s.scopeNightVision) {`:
+**Line 435**, before `if (auto* const mod = gun.instance->zoomData->isMod; mod && s.scopeNightVision) {`:
 
 [Scope] bNightVision: the zoom data's image-space modifier, by its editor ID or its form ID in hex.
 
-**Line 459**, before `if (s.scopeLensRearFace && g_found.lens.byName && g_found.lens.rearY < g_found.lens.middle.y) {`:
+**Line 447**, before `if (s.scopeLensRearFace && g_found.lens.byName && g_found.lens.rearY < g_found.lens.middle.y) {`:
 
 [Scope] bLensRearFace: a lens shape's picture on its back, not in its middle. With bEyepieceDepth the picture is hidden where
 the eye's depth has something nearer than it, and a lens that bulges back toward the eye was nearer at its middle: the Combat
 Scope (2.5x)'s showed its own glass as a disc in the middle of the picture (the user's weapon test of 27 November, the Combat
 Shotgun and the Deliverer, F10 23:26:33).
 
-**Line 467**, before `if (!s.scopeEyepieces.empty())`:
+**Line 455**, before `if (!s.scopeEyepieces.empty())`:
 
 [Scope] sEyepieces: the eyepiece given for one of the gun's mods, over the one found.
 
-**Line 485**, before `if (halfHeight > 0) {`:
+**Line 473**, before `if (halfHeight > 0) {`:
 
 Five numbers: a window, the picture filling its rectangle (Weaponsmith Extended 2's Holo Sight).
 
-**Line 511**, before `if (!l.found || l.byScreen || s.scopeReticleShapes.empty()) return;`:
+**Line 499**, before `if (!l.found || l.byScreen || s.scopeReticleShapes.empty()) return;`:
 
 [Scope] sReticleShapes: the scope's own reticle, drawn in the picture where the scope points in place of NGVR's crosshair.
 
-**Line 534**, before `g_found.projects = ProjectsReticle(aheads, s.scopeReflexReticleUnits);`:
+**Line 522**, before `g_found.projects = ProjectsReticle(aheads, s.scopeReflexReticleUnits);`:
 
 [Scope] fReflexReticleUnits: a reticle out where you aim is a reflex sight's: no picture.
 
-**Line 547**, before `int gameFrame = -1;`:
+**Line 535**, before `int gameFrame = -1;`:
 
 [Scope] bGameReticle: the overlay frame this scope's picture wants, asked of the reticle menu however Update ends.
 
-**Line 562**, before `const Xform gun = hands::ToXform(a_weaponNode->world);`:
+**Line 550**, before `const Xform gun = hands::ToXform(a_weaponNode->world);`:
 
 The gun's frame as it's drawn now: the eyepiece, and the barrel's way and the gun's up from it, whatever the frame's scale.
 
-**Line 577**, before `if (s.scopeGameReticle && s.scopeDraw && g_found.overlay >= 0 && !l.byScreen && !l.window)   // [Scope] bDraw: else no picture to put it in`:
+**Line 565**, before `if (s.scopeGameReticle && s.scopeDraw && g_found.overlay >= 0 && !l.byScreen && !l.window)   // [Scope] bDraw: else no picture to put it in`:
 
 [Scope] bGameReticle: a scope with kHasScope, which the flat game draws through ScopeMenu, takes that overlay's frame as its
 reticle, before any shape of its own: the flat game culls the gun while ScopeMenu is up, so such a shape is never seen there.
 A round eyepiece only: a window's sight or a recon screen keeps its own.
 
-**Line 583**, before `g_view.reticleCount = 0;`:
+**Line 571**, before `g_view.reticleCount = 0;`:
 
 [Scope] sReticleShapes: each of the scope's own reticle shapes whose texture the game has loaded, read each frame (a material can
 be given another texture).
 
-**Line 630**, before `bool IsInIronSights(RE::Actor& a_self)`:
+**Line 618**, before `bool IsInIronSights(RE::Actor& a_self)`:
 
 Actor.IsInIronSights as the game's native has it (0x141107a80 in 1.11.240: the gun state, bits 14 to 17 of the word at +0x134,
 is 6, sighted, or 8, firing sighted), and also true for the player while an eye looks through NGVR's scope.

@@ -1,6 +1,6 @@
 # Comments from src/Foveate.cpp
 
-The comments taken out of `src/Foveate.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Foveate.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 30**, before `virtual void STDMETHODCALLTYPE SetShadingRateImage(ID3D11Resource*, UINT, UINT) = 0;`:
 
@@ -31,6 +31,6 @@ What the texture holds, read back: proof the rates reached it. The first of each
 
 In the context's order with [Game] iSubmitThread: the call is DXVK's extension's, past the context's calls.
 
-**Line 166**, before `const int stages = GetSettings().foveatedStages & (GetSettings().foveatedForward ? ~0 : ~static_cast<int>(kForward));`:
+**Line 168**, before `const int stages = GetSettings().foveatedStages & (GetSettings().foveatedForward ? ~0 : ~static_cast<int>(kForward));`:
 
 [Stereo] bFoveatedForward=0 leaves the forward stage at full rate: its effects showed their meshes' lines (v18a, v18e).

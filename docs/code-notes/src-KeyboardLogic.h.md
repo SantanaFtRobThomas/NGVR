@@ -1,17 +1,17 @@
 # Comments from src/KeyboardLogic.h
 
-The comments taken out of `src/KeyboardLogic.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/KeyboardLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
-**Line 2**, before `#include <cmath>`:
+**Line 2**, before `#include "Headset.h"`:
 
 KeyboardLogic.h - [Input] bKeyboard's pure parts: the controllers held from the game while the keyboard is up, and [Debug]
 sFakeKeyboard's answer. Keyboard.cpp has the hook and the runtime; tests/KeyboardTests.cpp these.
 
-**Line 13**, before `struct Pad`:
+**Line 14**, before `struct Pad`:
 
 One controller as the hold sees it: Headset.h's VrButton bits, its analog trigger and grip, and its stick.
 
-**Line 20**, before `struct Hold`:
+**Line 21**, before `struct Hold`:
 
 While the keyboard is up the game gets nothing from either controller: the trigger that types on SteamVR's keyboard would
 also click the bench, and B would leave it. Once the keyboard is gone, each control still held from then (the trigger that

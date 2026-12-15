@@ -1,6 +1,6 @@
 # Comments from src/PoseMath.h
 
-The comments taken out of `src/PoseMath.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/PoseMath.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "Headset.h"`:
 

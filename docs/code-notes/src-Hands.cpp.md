@@ -1,6 +1,6 @@
 # Comments from src/Hands.cpp
 
-The comments taken out of `src/Hands.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Hands.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 85**, after `int pipboy = -1;`: PipboyBone, the Pip-Boy's place on LArm_ForeArm3
 
@@ -330,42 +330,35 @@ target piece's ray goes along it too.
 [HandHud] fTargetReachUnits: how far along the pick's line a target piece's point may be; -1 the game's own reach for activating,
 fActivatePickLength:Interface (an INI setting), read once it's there.
 
-**Line 1229**, before `bool PickMetRef(void* a_caster)`:
+**Line 1229**, before `std::uint32_t PickHandle(void* a_caster)`:
 
 What the game's pick met, read as its caller reads it after the pick (2233116 at +0x132): the view caster's getter (2219548,
 0x140994460) copies its 0x24-byte result under its lock, a reference handle first, which LookupRefByHandle (2188681) takes.
-
-**Line 1240**, before `std::uint32_t PickHandle(void* a_caster)`:
-
 The same result's reference as its handle's value, 0 for none or one that's gone.
 
-**Line 1251**, before `std::atomic<std::uint32_t> g_otherRef{ 0 }, g_ownRef{ 0 };`:
-
-[Activate] bBothPrompts: what the other hand's line met at the last pick, and sHand's, as handles' values; when.
-
-**Line 1254**, before `std::atomic<std::uint32_t> g_gameRef{ 0 };`:
+**Line 1245**, before `std::atomic<std::uint32_t> g_gameRef{ 0 };`:
 
 [Activate] bCardPrompt: what the game's own pick met last, on which side's line (-1 the head's), and when.
 
-**Line 1266**, before `bool PickRay(const Frame& a_frame, RE::NiPoint3& a_origin, m::Vec3& a_along, bool a_inUpdate = false, int a_side = -2)`:
+**Line 1257**, before `bool PickRay(const Frame& a_frame, RE::NiPoint3& a_origin, m::Vec3& a_along, bool a_inUpdate = false, int a_side = -2)`:
 
 Where the hand's pick goes from, in the game's world, and along; false when the game's own pick stays ([Hands] sPickHand=head, or no
 tracked hand). Update calls it before it has set g_active, having already got past everything g_active stands for.
 
-**Line 1295**, before `RE::NiPoint3 base = root->world.translate;`:
+**Line 1286**, before `RE::NiPoint3 base = root->world.translate;`:
 
 [Activate] bPickFromHeadsetRoot: from the root as the headset placed it, not as it is now: the game's pick threads met the
 game's own root half the time, 3.79 units off (fwp0), and a still hand's pick flipped between two lockers at their gap.
 
-**Line 1307**, before `bool PickAlong(void* a_caster, void* a_what, const RE::NiPoint3* a_origin, const RE::NiPoint3* a_direction, std::int32_t a_layer, const Frame& a_frame`:
+**Line 1298**, before `bool PickAlong(void* a_caster, void* a_what, const RE::NiPoint3* a_origin, const RE::NiPoint3* a_direction, std::int32_t a_layer, const Frame& a_frame`:
 
 The game's pick along a_side's line (-2: CurrentPickSide's); false, and no pick, when there's no line for it.
 
-**Line 1320**, before `if (s.logPickFlips && a_side >= 0 && a_side <= 1) {`:
+**Line 1311**, before `if (s.logPickFlips && a_side >= 0 && a_side <= 1) {`:
 
 [Debug] bLogPickFlips: a change in what this hand's line meets, with the line now and at the last cast, and who cast it.
 
-**Line 1342**, before `std::uint32_t OwnRayRef(const Frame& a_frame, int a_side)`:
+**Line 1333**, before `std::uint32_t OwnRayRef(const Frame& a_frame, int a_side)`:
 
 [Activate] bBothPromptsOwnRay: what the other hand's line meets, by a ray of NGVR's own (Rays.h) along the same eased line, as
 far as the game's reach for activating, going as iBothPromptsRayLayer (0, as the game's pick leaves its filter's layer), so the
@@ -373,91 +366,91 @@ game's pick goes along sHand's line alone. Off by default: the game's pick along
 but the activate that seemed lost by it was the game's own quick-loot box rule (fwd9, fwe0). The game's pick is wide;
 sBothPromptsRings stands in for that.
 
-**Line 1358**, before `static float s_radius = -1;`:
+**Line 1349**, before `static float s_radius = -1;`:
 
 The game's pick is as wide as fActivatePickRadius:Interface, read once it's there; logged with bLogActivate.
 
-**Line 1372**, before `const auto activatable = [](RE::TESObjectREFR* a_ref) {`:
+**Line 1363**, before `const auto activatable = [](RE::TESObjectREFR* a_ref) {`:
 
 Only what the player can activate counts: a static under or behind a small thing (a table under a can) isn't the find,
 and the rings go on round it.
 
-**Line 1395**, before `const auto& s = GetSettings();`:
+**Line 1386**, before `const auto& s = GetSettings();`:
 
 [Activate] sBothPromptsRings: the game's pick is wide (fActivatePickRadius) and finds small things beside its line (a tin
 can; obh3, the centre ray alone missed it); here rings of 8 rays beside the line, at these parts of that width, nearest
 first, till one meets something to activate.
 
-**Line 1424**, before `static double s_ms = 0, s_worst = 0;`:
+**Line 1415**, before `static double s_ms = 0, s_worst = 0;`:
 
 What it costs, every ten seconds with [Debug] bLogActivate.
 
-**Line 1444**, before `bool PickLine(const Frame& a_frame, int a_side, RE::NiPoint3& origin, m::Vec3& along)`:
+**Line 1435**, before `bool PickLine(const Frame& a_frame, int a_side, RE::NiPoint3& origin, m::Vec3& along)`:
 
 The line a hand's pick goes along, in the game's world: the hand's, eased with [Activate] fSmoothSeconds.
 
-**Line 1449**, before `if (s.pickSmoothSeconds > 0) {`:
+**Line 1440**, before `if (s.pickSmoothSeconds > 0) {`:
 
 [Activate] fSmoothSeconds: the line eased toward the hand's, the game's pick threads sharing one eased line for each hand.
 
-**Line 1461**, before `const float jump = std::sqrt((origin.x - so.x) * (origin.x - so.x) + (origin.y - so.y) * (origin.y - so.y) + (origin.z - so.z) * (origin.z - so.z));`:
+**Line 1452**, before `const float jump = std::sqrt((origin.x - so.x) * (origin.x - so.x) + (origin.y - so.y) * (origin.y - so.y) + (origin.z - so.z) * (origin.z - so.z));`:
 
 [Activate] fSmoothSnapUnits: a start that jumps further than a hand moves (a load, a door, setpos) is taken at once: eased,
 the line swept across the cell from where the hand had been, and the game's pick met things metres off on the way, the
 loot list showing for each (lfr1, 7 to 10 m, the 0.1 s after a load).
 
-**Line 1493**, before `const int first = configured, second = 1 - first;`:
+**Line 1484**, before `const int first = configured, second = 1 - first;`:
 
 [Activate] bEitherHand: sHand's line first, then the other's; the first to meet something to activate has the pick, its
 prompt and its button (the play test of 2026-11-20, Q1: "It should come up for each hand"), so the off hand has it only
 while sHand's meets nothing. The pick is the game's own ray, cast at once (0x140994b80's query is on its stack), so each
 try's result is there to read before the next.
 
-**Line 1498**, before `if (s.pickBothPrompts) {`:
+**Line 1489**, before `if (s.pickBothPrompts) {`:
 
 [Activate] bBothPrompts: the other hand's line first, what it meets kept for a prompt of NGVR's on that hand; sHand's then
 as before, so the game's pick, its prompt and its Activate are still sHand's whenever its line meets something.
 
-**Line 1536**, before `void GunFired(const RE::ProjectileLaunchData* a_data)`:
+**Line 1528**, before `void GunFired(const RE::ProjectileLaunchData* a_data)`:
 
 How hard this gun kicks in the hand, from what it would have done to the view. A shot from the player's gun.
 
-**Line 1557**, before `float scale = 1.0f;`:
+**Line 1549**, before `float scale = 1.0f;`:
 
 bRecoilProfiles scales the kick where it's drawn, so its ceiling and how it dies away are as they were, and 1 is no change.
 
-**Line 1575**, before `struct MuzzleLine`:
+**Line 1567**, before `struct MuzzleLine`:
 
 The line a shot leaves along from the drawn muzzle: the controller as it is now, the gun on it, the muzzle on the gun by the gun's
 own nodes (the animation may have the nodes elsewhere right now). False with a_why where the game's aim stays.
 
-**Line 1620**, before `a_line.along = ShotAlong(at, a_line.gunFrame);`:
+**Line 1612**, before `a_line.along = ShotAlong(at, a_line.gunFrame);`:
 
 [Hands] fMuzzleAwayDegrees: the shot as the laser has it. Only the laser took it, so the M82a3's shots went straight up from
 its turned ProjectileNode and none hit (the user's weapon test of 8 December, 18:41: "Hits aren't registering"; the play
 log's shots along (-0.05 0.01 1.00)).
 
-**Line 1634**, before `if (ok && a_data && player && a_data->shooter == player && (s.spreadScale != 1.0f || s.spreadAtSights || !g_cones.empty())) ScaleSpread(player, a_data`:
+**Line 1626**, before `if (ok && a_data && player && a_data->shooter == player && (s.spreadScale != 1.0f || s.spreadAtSights || !g_cones.empty())) ScaleSpread(player, a_data`:
 
 The spread is added after this, at the launch (alog4: the misses are off the angles set below).
 
-**Line 1640**, before `const auto gameAims = [&](const char* a_why) {`:
+**Line 1632**, before `const auto gameAims = [&](const char* a_why) {`:
 
 [Debug] bLogAim: a shot NGVR doesn't aim, logged as the game has it.
 
-**Line 1651**, before `MuzzleLine line;`:
+**Line 1643**, before `MuzzleLine line;`:
 
 VATS aims for itself (0x140e42fc4 in 1.11.240).
 
-**Line 1661**, before `m::Vec3 eyeOnGun;`:
+**Line 1653**, before `m::Vec3 eyeOnGun;`:
 
 With a scope, the line its picture looks down: the eyepiece on the same gun the shot leaves, along the gun's forward.
 
-**Line 1673**, before `const auto& w = muzzle->world;`:
+**Line 1665**, before `const auto& w = muzzle->world;`:
 
 The muzzle as the last frame drew it, in world space, to show the shot leaves the gun that's on show.
 
-**Line 1691**, before `REL::THook<bool(RE::ProjectileLaunchData*)>* g_flameLaunchHook = nullptr;`:
+**Line 1683**, before `REL::THook<bool(RE::ProjectileLaunchData*)>* g_flameLaunchHook = nullptr;`:
 
 [Hands] bAimFlames: a flame's own update (0x140e2fd30, ID 2236729) prepares its launch again each frame, from the shooter as the game
 aims it (the call at +0x240, to the preparation Fire calls, ID 2236960), and turns the flame onto what it gets. So the Flamer's fire
@@ -465,64 +458,64 @@ went where the view looked, whichever way the gun pointed (the user's weapon tes
 I look"). Each such preparation leaves, as the shot did, from the drawn muzzle along its line. Not a shot: nothing's counted or
 spread.
 
-**Line 1729**, before `struct Kept`:
+**Line 1721**, before `struct Kept`:
 
 Game settings NGVR changes in memory. The game writes its prefs back out when it quits and from its settings menu, and that would keep NGVR's
 choice in the user's Fallout4Prefs.ini for good, flat play included. So each goes back to what it was before NGVR changed it, for the length
 of the write. Kept raw, whatever its type: the value is the 8 bytes at +0x08 of a Setting, which CommonLib keeps private.
 
-**Line 1757**, before `void InstallPrefsGuard()`:
+**Line 1749**, before `void InstallPrefsGuard()`:
 
 SettingCollection's slot 8 is WriteSettings. In from plugin load: the game can write its prefs during startup, 10 s in on 2026-11-06,
 before GameDataReady, and it did with [Pipboy] fScreenScale's sizes in them when this went in at GameDataReady.
 
-**Line 1786**, before `{`:
+**Line 1778**, before `{`:
 
 bRecoilProfiles reads the WeaponType keywords by editor ID. Their form IDs, from ROCK's table (WeaponCollisionInternal.h), are a
 second source: each pair is checked once here, and a keyword that isn't where both say is logged.
 
-**Line 1808**, before `const auto turnOff = [](const char* a_name) {`:
+**Line 1800**, before `const auto turnOff = [](const char* a_name) {`:
 
 Depth of field blurs whatever's close, which in VR is your hands and your gun. In memory only: HookedWritePrefs keeps Fallout4Prefs.ini as it is.
 
-**Line 1821**, after `if (!GetSettings().zPrePass) turnOff("bZPrePass:Display");`: Stereo.cpp makes the G-buffer write depth instead
+**Line 1813**, after `if (!GetSettings().zPrePass) turnOff("bZPrePass:Display");`: Stereo.cpp makes the G-buffer write depth instead
 
-**Line 1822**, before `static REL::Relocation<bool*> reflections{ REL::Offset{ 0x3e5dfc1 } };`:
+**Line 1814**, before `static REL::Relocation<bool*> reflections{ REL::Offset{ 0x3e5dfc1 } };`:
 
 The renderer reads this byte, filled from bScreenSpaceReflections:LightingShader at startup, which has already happened. It's what
 the console's ToggleScreenSpaceReflections (0x1405e6a00) flips, along with whether the SAO effect stays on for SSR's sake.
 
-**Line 1835**, before `if (!GetSettings().ambientOcclusion && GetSettings().aoForRain && !GetSettings().screenSpaceReflections) wetao::Watch();`:
+**Line 1827**, before `if (!GetSettings().ambientOcclusion && GetSettings().aoForRain && !GetSettings().screenSpaceReflections) wetao::Watch();`:
 
 [Stereo] bAoForRain: with SSR off as well, the game's rain turns every wet surface white, the flat game's too with both off in
 Fallout4Prefs.ini (2026-12-02: rn1 and rnf2 white), so WetAo.cpp gives the wet shading an AO picture from the world's first eye on.
 
-**Line 1871**, before `static REL::THook<bool(RE::ProjectileLaunchData*)> hook{ "TESObjectWEAP::Fire prepare launch", REL::ID{ 2198960 }, 0x285, &HookedPrepareLaunch };`:
+**Line 1863**, before `static REL::THook<bool(RE::ProjectileLaunchData*)> hook{ "TESObjectWEAP::Fire prepare launch", REL::ID{ 2198960 }, 0x285, &HookedPrepareLaunch };`:
 
 TESObjectWEAP::Fire (2198960) prepares its launch data at +0x285, the call at 0x140479c35 to 0x140e42ea0, and takes the angles from it for its cone of fire.
 
-**Line 1885**, before `if (!callsite::CallsTo(2198960, 0x285, 2236960)) {`:
+**Line 1877**, before `if (!callsite::CallsTo(2198960, 0x285, 2236960)) {`:
 
 The launch's preparation (2236960), checked as the pick is: the shots, the kick and [Throw] all go through it.
 
-**Line 1894**, before `static REL::THookVFT<void(RE::BeamProjectile*, float)> beam{ "BeamProjectile::UpdateImpl", REL::Offset{ RE::VTABLE::BeamProjectile[0].offset() }, 0xCF`:
+**Line 1886**, before `static REL::THookVFT<void(RE::BeamProjectile*, float)> beam{ "BeamProjectile::UpdateImpl", REL::Offset{ RE::VTABLE::BeamProjectile[0].offset() }, 0xCF`:
 
 BeamProjectile::UpdateImpl, vtable slot 0xCF (see g_beams).
 
-**Line 1906**, before `if (GetSettings().aimFlames && GetSettings().aimFromMuzzle) {`:
+**Line 1898**, before `if (GetSettings().aimFlames && GetSettings().aimFromMuzzle) {`:
 
 [Hands] bAimFlames: the flame's update prepares its launch again each frame, at +0x240 (see HookedFlameLaunch).
 
-**Line 1927**, before `static const RE::BSFixedString& s_scope = Forever<RE::BSFixedString>("ScopeMenu");`:
+**Line 1919**, before `static const RE::BSFixedString& s_scope = Forever<RE::BSFixedString>("ScopeMenu");`:
 
 FRIK's default: through a scope the hands are as they are, so the sight goes where the hand puts it.
 
-**Line 1965**, before `void FindShapes(RE::NiAVObject* a_node, const std::vector<std::string>& a_words, int a_depth, std::vector<RE::NiAVObject*>& a_out)`:
+**Line 1957**, before `void FindShapes(RE::NiAVObject* a_node, const std::vector<std::string>& a_words, int a_depth, std::vector<RE::NiAVObject*>& a_out)`:
 
 The shapes, never the bones (LArm_ForeArm1 and the rest), under a_node whose names have one of a_words; the weapon's
 subtree isn't looked in.
 
-**Line 1979**, before `struct TwoHandHide`:
+**Line 1971**, before `struct TwoHandHide`:
 
 [Hands] sPowerArmorTwoHandHide: in power armor, while both hands hold the gun, the first-person arm plates named are hidden
 (the user's play test of 2026-11-17: "two-hand grip with the power armour causes the arm piece to interfere with the eyes").
@@ -531,110 +524,110 @@ again wherever it is then: out of the armor the pieces are the standing frame's,
 by name they stayed hidden on it (pqd1). That's done again for a second after, so a game thread that wrote back a flags word
 read while hidden can't leave it hidden (the scope's per-render cull latched that way, 4318974).
 
-**Line 1994**, before `void ArmorArmsForTwoHands(TwoHandHide& a_state, RE::NiAVObject* a_root, bool a_hide, std::string_view a_whose)`:
+**Line 1986**, before `void ArmorArmsForTwoHands(TwoHandHide& a_state, RE::NiAVObject* a_root, bool a_hide, std::string_view a_whose)`:
 
 a_root is the first person's (fp3d), or the third person's that [Body] draws in first person: its own plates hung on the
 forearms were still in the view with the first person's hidden (pq1).
 
-**Line 2021**, before `if (a_state.reshown > 0 && a_state.reshownLogs < 20 && now - a_state.reshownSaid > std::chrono::seconds(1)) {`:
+**Line 2013**, before `if (a_state.reshown > 0 && a_state.reshownLogs < 20 && now - a_state.reshownSaid > std::chrono::seconds(1)) {`:
 
 A piece the game shows again each frame would be seen between these looks.
 
-**Line 2039**, before `template <class F>`:
+**Line 2031**, before `template <class F>`:
 
 [Hands] bMirrorByShape: a_each(shape, its renderer data) for every mesh drawn under a_root whose points can be read on the CPU,
 as [Physics] bWeaponShape reads them: none culled or skinned, nor a flame or a glow, drawn by an effect shader.
 
-**Line 2070**, before `struct Unpublished`:
+**Line 2062**, before `struct Unpublished`:
 
 Whatever way this returns before the sight and the markers are worked out, none are drawn: out of first person, a beam would otherwise hang where it was.
 
-**Line 2103**, before `const bool haveGameWeapon = bones.weapon >= 0 && tree->bone[bones.weapon].node;`:
+**Line 2095**, before `const bool haveGameWeapon = bones.weapon >= 0 && tree->bone[bones.weapon].node;`:
 
 [Hands] bPlaceGunParticles: the weapon's node as the game left it, before anything here moves it.
 
-**Line 2107**, before `if (bones.weapon >= 0) {`:
+**Line 2099**, before `if (bones.weapon >= 0) {`:
 
 The weapon's node against the right hand as the animation has it: left-handed, what's there may be what was written last frame.
 
-**Line 2115**, before `auto* const node = tree->bone[bones.weapon].node.get();`:
+**Line 2107**, before `auto* const node = tree->bone[bones.weapon].node.get();`:
 
 A near hold kept from another weapon isn't this one's: a weapon held farther out than fGunHoldMostUnits would keep it for good.
 
-**Line 2120**, before `if (!g_wroteWeapon || g_wroteForShot || apart(now, g_weaponWrote) > 1e-4f) {`:
+**Line 2112**, before `if (!g_wroteWeapon || g_wroteForShot || apart(now, g_weaponWrote) > 1e-4f) {`:
 
 Kept for a shot, it's looked at each frame: the animation may have come back to the very hold written, which would read as nothing new.
 
-**Line 2126**, before `const bool keep = s.reloadHammerHoldStill && reload::SinceHammerFell() < s.reloadHammerHoldStillSeconds;`:
+**Line 2118**, before `const bool keep = s.reloadHammerHoldStill && reload::SinceHammerFell() < s.reloadHammerHoldStillSeconds;`:
 
 [Reload] bHammerHoldStill: the hold before the shot while the fire animation thumbs the hammer back.
 
-**Line 2135**, before `if (inHand && inHand == g_gunHandPlaceFor) {`:
+**Line 2127**, before `if (inHand && inHand == g_gunHandPlaceFor) {`:
 
 [Hands] sGunHandPlaces: the gun moved back in the hand to its own place for it, so the hand holds that place as it would
 the origin; the node's written so below.
 
-**Line 2150**, before `g_support = {};`:
+**Line 2142**, before `g_support = {};`:
 
 The game's own hold for the left hand, before step 1 moves anything.
 
-**Line 2180**, before `const auto apart = [](const Xform& a, const Xform& b) {`:
+**Line 2172**, before `const auto apart = [](const Xform& a, const Xform& b) {`:
 
 Whether the animation wrote the left hand this frame, or it's still what this code left there.
 
-**Line 2195**, before `const m::Vec3 headAt{ root->world.translate.x - player->data.location.x, root->world.translate.y - player->data.location.y, root->world.translate.z - `:
+**Line 2187**, before `const m::Vec3 headAt{ root->world.translate.x - player->data.location.x, root->world.translate.y - player->data.location.y, root->world.translate.z - `:
 
 The head in first-person space: world minus the player's location.
 
-**Line 2199**, before `const m::Mat3 body = m::RotZ(-heading);`:
+**Line 2191**, before `const m::Mat3 body = m::RotZ(-heading);`:
 
 1. The skeleton under the head, by the player's heading alone.
 
-**Line 2214**, before `auto* muzzle = FireNode(tree, bones.weapon);`:
+**Line 2206**, before `auto* muzzle = FireNode(tree, bones.weapon);`:
 
 2. The hands.
 
-**Line 2216**, before `auto* weaponNode = bones.weapon >= 0 ? tree->bone[bones.weapon].node.get() : nullptr;`:
+**Line 2208**, before `auto* weaponNode = bones.weapon >= 0 ? tree->bone[bones.weapon].node.get() : nullptr;`:
 
 A gun goes on the controller and the hand follows, however the animation holds it. Something swung stays in the hand: its
 length runs out of the top of the fist, and laid along the barrel's line it would bend the wrist a quarter turn.
 
-**Line 2239**, before `if (s.strayWeaponInHand) {`:
+**Line 2231**, before `if (s.strayWeaponInHand) {`:
 
 [Hands] bStrayWeaponInHand: the weapon's models, first-person and the body's, off the skeletons' roots and into the hand. Not only
 drawn: equipped and put away, a weapon stays on its bone, where the game hides it, but a stray one stayed on the floor (xbt5).
 
-**Line 2247**, before `RE::NiAVObject* held = drawn && weaponNode && !weaponNode->children.empty() ? weaponNode->children[0].get() : nullptr;`:
+**Line 2239**, before `RE::NiAVObject* held = drawn && weaponNode && !weaponNode->children.empty() ? weaponNode->children[0].get() : nullptr;`:
 
 Which weapon is out, and how it sits.
 
-**Line 2267**, before `g_gunHandPlaceFor = nullptr;`:
+**Line 2259**, before `g_gunHandPlaceFor = nullptr;`:
 
 [Hands] sGunHandPlaces: a gun held at a place of its own. Left-handed, bLeftHandedSwapsPlaces: at the middle of its sTwoHandGrips
 place, the left one, and the other hand has this one (below).
 
-**Line 2282**, before `const auto other = g_savedOther.find(s_heldKey);`:
+**Line 2274**, before `const auto other = g_savedOther.find(s_heldKey);`:
 
 magpose's keys are kept lines of the weapon's section; sMagazine and sRound are LoadGrips' own.
 
-**Line 2284**, before `const WeaponHolds holds = HoldsFromLines(api::WithPatchLines(s_heldKey, other != g_savedOther.end() ? other->second : std::vector<std::string>{}));`:
+**Line 2276**, before `const WeaponHolds holds = HoldsFromLines(api::WithPatchLines(s_heldKey, other != g_savedOther.end() ? other->second : std::vector<std::string>{}));`:
 
 A compatibility patch's magazine and round keys where the section has none of that name (Api.cpp).
 
-**Line 2286**, before `const std::vector<std::string> fitted = holds.magazineByMod.empty() ? std::vector<std::string>{} : FittedModKeys(s_heldForm);`:
+**Line 2278**, before `const std::vector<std::string> fitted = holds.magazineByMod.empty() ? std::vector<std::string>{} : FittedModKeys(s_heldForm);`:
 
 A magazine mod with keys of its own uses them in place of the gun's, all four as a set.
 
-**Line 2301**, before `const int side = 1 - s.gunHand;`:
+**Line 2293**, before `const int side = 1 - s.gunHand;`:
 
 Which hold the hand that isn't the gun's takes, and from which key.
 
-**Line 2311**, before `g_swungSavedOn = false;`:
+**Line 2303**, before `g_swungSavedOn = false;`:
 
 [Hands] bSwungHolds: something swung with a saved hold in the hand (magpose writes sSwungHold): x,y,z units on the hand bone,
 then pitch,yaw,roll degrees, the weapon node's frame as the animation's hold has it.
 
-**Line 2329**, before `auto* const heldWeapon = s_heldForm ? s_heldForm->As<RE::TESObjectWEAP>() : nullptr;`:
+**Line 2321**, before `auto* const heldWeapon = s_heldForm ? s_heldForm->As<RE::TESObjectWEAP>() : nullptr;`:
 
 [Hands] bSwungHolds: the saved hold goes in while the animation has the weapon in the hand, not the open Pip-Boy's 224 units off
 ([Physics] fWeaponLineMostUnits). The drawn node, the left hand's copy of it and the weapon's line all take it from here.
@@ -642,7 +635,7 @@ then pitch,yaw,roll degrees, the weapon node's frame as the animation's hold has
 grip puts the hand on it. With no saved hold, the animation's turned, as it moves.
 Not a weapon worn on the fist, the game's hand-to-hand type: gloves, knuckles, the Power Fist, the Deathclaw Gauntlet, the Meat Hook.
 
-**Line 2337**, before `constexpr m::Vec3 kTwoHandedRest{ 4.511f, -2.634f, 31.748f };   // the five holds measured 17 November (swh2)`:
+**Line 2329**, before `constexpr m::Vec3 kTwoHandedRest{ 4.511f, -2.634f, 31.748f };   // the five holds measured 17 November (swh2)`:
 
 [Hands] sSwungHoldTwoHanded: a two-handed weapon with no saved hold is held there while it's out. The game's animations hold
 one 31.7 units up the weapon at rest and at the bats' 4.9 in a blow, so the Shishkebab and the Chinese Greatsword slid 27 units
@@ -650,37 +643,37 @@ along the hand with each blow and rested with the hand on the blade (the user's 
 is two-handed once the animation has held it at that rest for 0.3 s: not by its type, as the boards' own hold (14.8 units up)
 and the bats' are steady, nor by a long hold alone, as the Pip-Boy's moves anything held 224 units.
 
-**Line 2348**, before `static std::set<std::string> s_twoKeys;`:
+**Line 2340**, before `static std::set<std::string> s_twoKeys;`:
 
 Each weapon found two-handed this session: held there from its next draw's first frame. The first time, the hand was on the
 blade from the draw till the 0.3 s were up, then jumped to the hilt (drw0: 10.4 to 10.9 s, and again on equipping it again).
 The 0.3 s stay: a weapon swapped in has the last one's hold a moment.
 
-**Line 2394**, before `mirror::Plane swungPlane;`:
+**Line 2386**, before `mirror::Plane swungPlane;`:
 
 [Hands] bMirrorByShape: something swung in the left hand, turned about the way it's the same either side of, not its x for all.
 Found from its meshes as it comes into the hand, and again when more of them can be read (the Shishkebab's come half a second
 apart); each weapon's is kept for the session, so drawn again it's there from the first frame.
 
-**Line 2408**, before `const std::uint32_t points = DrawnPoints(held);`:
+**Line 2400**, before `const std::uint32_t points = DrawnPoints(held);`:
 
 Fewer than before for a couple of seconds is another fit of the weapon; for less, its meshes are still coming.
 
-**Line 2439**, before `if (held && !muzzle && bones.weapon >= 0 && !s_heldKey.empty() && (s.weaponLineMost <= 0 || g_holdLive <= s.weaponLineMost)) {`:
+**Line 2431**, before `if (held && !muzzle && bones.weapon >= 0 && !s_heldKey.empty() && (s.weaponLineMost <= 0 || g_holdLive <= s.weaponLineMost)) {`:
 
 The animation's own hold of something swung, as sSwungHold would have it, where magpose starts: logged when it has stayed within
 half a unit for a second, and again if it settles somewhere else (a draw that pauses on the way), so the last line is the hold.
 
-**Line 2447**, before `if (m::Length(m::Sub(g_animLive.t, s_animAt)) > 0.5f || s_animKey != s_heldKey) { s_animAt = g_animLive.t; s_animSince = nowAnim; s_animKey = s_heldKe`:
+**Line 2439**, before `if (m::Length(m::Sub(g_animLive.t, s_animAt)) > 0.5f || s_animKey != s_heldKey) { s_animAt = g_animLive.t; s_animSince = nowAnim; s_animKey = s_heldKe`:
 
 A new weapon's model comes before its animation: the last weapon's hold stays a moment, and mustn't be taken for this one's.
 
-**Line 2454**, before `const float kept = m::Length(m::Sub(g_animWeapon.t, g_animLive.t));`:
+**Line 2446**, before `const float kept = m::Length(m::Sub(g_animWeapon.t, g_animLive.t));`:
 
 NearHold's copy ([Hands] fGunHoldMostUnits) can keep the last weapon's near hold for one held farther out: said, as the
 left-handed path and the shot hold use it.
 
-**Line 2462**, before `m::Vec3 gunWrist{};`:
+**Line 2454**, before `m::Vec3 gunWrist{};`:
 
 [Hands] bTurnsAtWrist: a drawn gun moved on its own axes so the hand its animation draws on it is where its controller has the hand,
 as a pistol's is: the Steyr AUG's animation drew the hand 14 units from there, the 10mm's 1.2, the Combat Rifle's 2.4 and the
@@ -689,77 +682,77 @@ has stayed put for half a second with the gun drawn and nearer the hand than 20 
 that gun: the animation moving it in a shot or a reload clip moves the hand, not the gun. Each gun's is kept for the session, so
 drawn again it's there at once; the first time it eases in.
 
-**Line 2500**, before `const auto gunState = player->gunState;`:
+**Line 2492**, before `const auto gunState = player->gunState;`:
 
 Not in a shot, a reload, a throw or against a wall: the game's gun state then is one of its holds' own.
 
-**Line 2524**, before `const m::Vec3 left = m::Sub(s_wristTo, s_wristUsed);`:
+**Line 2516**, before `const m::Vec3 left = m::Sub(s_wristTo, s_wristUsed);`:
 
 Over about a fifth of a second: the AUG's 14 units at once would be a jump.
 
-**Line 2530**, before `if (gun && held && held == g_gunHandPlaceFor) gunWrist = m::Sub(gunWrist, g_gunHandPlace);`:
+**Line 2522**, before `if (gun && held && held == g_gunHandPlaceFor) gunWrist = m::Sub(gunWrist, g_gunHandPlace);`:
 
 [Hands] sGunHandPlaces: the gun moved back on its controller by its place, the whole of it, so the hand there holds it.
 
-**Line 2536**, before `static auto s_lastAdjust = std::chrono::steady_clock::now();`:
+**Line 2528**, before `static auto s_lastAdjust = std::chrono::steady_clock::now();`:
 
 Adjusting: both sticks held in starts and stops it. Sticks change the grip, right A saves, right B puts it back, left A goes to the default.
 
-**Line 2541**, before `{`:
+**Line 2533**, before `{`:
 
 [Menu] bEnabled: the hold opens and closes NGVR's menu instead, and the menu asks for adjusting by its button.
 
-**Line 2564**, before `const bool magazineHold = held && muzzle && holdingSomething && !menu::IsOpen();`:
+**Line 2556**, before `const bool magazineHold = held && muzzle && holdingSomething && !menu::IsOpen();`:
 
 A magazine in the left hand takes the hold even with the menu on: the menu would drop it (Reload lets go in a menu), so its
 button can't reach it. The user, 2026-11-07: "Holding the magazine and both sticks in just opens the config menu".
 
-**Line 2567**, before `const int objectSide = s.grabSavedHolds && !g_adjusting && !menu::IsOpen() ? grab::HoldingSide() : -1;`:
+**Line 2559**, before `const int objectSide = s.grabSavedHolds && !g_adjusting && !menu::IsOpen() ? grab::HoldingSide() : -1;`:
 
 [Grab] bSavedHolds: a thing picked up takes the hold the same way, the menu would make the hand let go of it too.
 
-**Line 2581**, before `s_holdIsRound = holdingRound;`:
+**Line 2573**, before `s_holdIsRound = holdingRound;`:
 
 A magazine in the left hand: it's the magazine's hold that's adjusted, against where bHeldInGrip puts it. A round
 ([Reload] bSingleRounds) has its own hold, against where the reload puts it.
 
-**Line 2588**, before `g_learningByHand = s.reloadLearnByHand && s.reloadHeldInGrip && !s_holdIsRound;`:
+**Line 2580**, before `g_learningByHand = s.reloadLearnByHand && s.reloadHeldInGrip && !s_holdIsRound;`:
 
 [Reload] bLearnByHand: a magazine's hold is placed by hand. It's a move from where bHeldInGrip puts it, so needs that.
 
-**Line 2602**, before `const bool still = grab::AdjustStillHeld();`:
+**Line 2594**, before `const bool still = grab::AdjustStillHeld();`:
 
 The thing can be dropped, taken from the hand or lost meanwhile: that ends it unsaved.
 
-**Line 2621**, before `const bool bothSticks = (l.buttons & kStickClick) && (r.buttons & kStickClick);`:
+**Line 2613**, before `const bool bothSticks = (l.buttons & kStickClick) && (r.buttons & kStickClick);`:
 
 The magazine can be in the hand, in the gun or gone meanwhile: only the gun put away or changed ends it unsaved.
 
-**Line 2705**, before `static float s_kick = 0;`:
+**Line 2697**, before `static float s_kick = 0;`:
 
 The gun's kick, and the pulse in the controller.
 
-**Line 2719**, before `static TwoHand s_two;`:
+**Line 2711**, before `static TwoHand s_two;`:
 
 Both hands on a gun. This is at the head's place, and the shots' at the origin, which doesn't change where the hands are to each other.
 
-**Line 2729**, before `static Support s_hold;`:
+**Line 2721**, before `static Support s_hold;`:
 
 The game's hold for the left hand on this weapon: this frame's if it's on the gun, or the last one that was, so a reload or a
 swap that takes the animation's hand away doesn't take it off the gun.
 
-**Line 2734**, before `const bool gameReloading = player && static_cast<RE::GUN_STATE>(static_cast<std::uint32_t>(player->gunState)) == RE::GUN_STATE::kReloading;`:
+**Line 2726**, before `const bool gameReloading = player && player->gunState == RE::GUN_STATE::kReloading;`:
 
 [Hands] bTwoHandGripKeptInReload: not while the game reloads. Its animation's left hand can go to a part on top of the barrel that
 still reads as on the gun: the Junk Jet's to its lid, 11.7 units off the line (JunkJet\WPNReload.hkx), so the left hand held on it
 went up to the lid and back (the user's weapon test, 23 Nov).
 
-**Line 2739**, before `static std::string s_placeKey = "-";`:
+**Line 2731**, before `static std::string s_placeKey = "-";`:
 
 [Hands] sTwoHandGrips: this weapon's own place for the off hand. Its off hand isn't moved to the animation's hold: the Minigun's
 animation holds its top handle 30 units along, and the user wanted the rear grip (the weapon test of 27 November).
 
-**Line 2758**, before `constexpr float kHoldBackUnits = 2.0f;`:
+**Line 2750**, before `constexpr float kHoldBackUnits = 2.0f;`:
 
 [Hands] fTwoHandHoldAfterShotSeconds: after a shot from a gun whose action the hand works (bWorkBolt, bWorkPump), or whose hammer
 the hand cocks ([Reload] bHammers), the hold stays where it was until the animation's left hand has left it and come back within
@@ -769,127 +762,127 @@ the drawn hand went with it, the forearm filling the view (rbs1, batch-1874; the
 'work the bolt' animation"). The Pipe Revolver's fire animation thumbs the hammer back and the hand holding it under went up and
 down with that (the user's weapon test of 8 December, 18:53: "as with the remington").
 
-**Line 2803**, before `const Xform gunNow = s_carry.on ? CarriedGun(heldNow, offController, s_carry) : heldNow;`:
+**Line 2795**, before `const Xform gunNow = s_carry.on ? CarriedGun(heldNow, offController, s_carry) : heldNow;`:
 
 Carried by the other hand, the gun's where that hand has it, so the two-hand hold is judged from there.
 
-**Line 2805**, before `HeldBounds box;`:
+**Line 2797**, before `HeldBounds box;`:
 
 [Hands] bTwoHandReachBox: the box round what's held, measured on the weapon node's frame as the gun's here is.
 
-**Line 2812**, before `if (placed && offPressed) {`:
+**Line 2804**, before `if (placed && offPressed) {`:
 
 A weapon with its own place: every press says how far the palm was from it, taken or not, as the play log had no way to say why
 the Minigun's rear grip wasn't taken (the user's play test of 30 November, answer 46).
 
-**Line 2821**, before `if (s_two.on && !wasOn && s.logShots) {`:
+**Line 2813**, before `if (s_two.on && !wasOn && s.logShots) {`:
 
 [Debug] bLogShots: each take, where it took hold against where the palm is on the gun, and how far that turns the gun at full
 weight, about the pivot it turns about ([Hands] bTurnsAtWrist): a take with the palm off the barrel's line turns it at once.
 
-**Line 2836**, before `const m::Vec3 gripOnGun = Apply(HandOnHeldGun(gunSide, gunWrist), m::Vec3{ s.twoHandPalm, 0, 0 });`:
+**Line 2828**, before `const m::Vec3 gripOnGun = Apply(HandOnHeldGun(gunSide, gunWrist), m::Vec3{ s.twoHandPalm, 0, 0 });`:
 
 [Hands] bOffHandCarries: the gun hand's grip lets go with it, and the other hand carries the gun as the two held it. Its palm
 as it would be holding the gun by its grip, against the gun's grip, says when a press takes it back.
 
-**Line 2856**, before `static bool s_wasOn = false;`:
+**Line 2848**, before `static bool s_wasOn = false;`:
 
 The gun hand's wrist against the gun the two hands hold, the user's NVVR design for a lever: in the one-handed gun's own
 axes (x right, y along the barrel, z up) the off palm rises as the wrist turns down. From where it was as they took hold,
 since the palm needn't be on the barrel's line.
 
-**Line 2864**, before `const float reach = m::Length(d);`:
+**Line 2856**, before `const float reach = m::Length(d);`:
 
 [Reload] bWorkPump: and the off palm come back towards the gun hand since they took hold, the forend drawn back. Its
 distance, not its place along the barrel, so the wrist's turn doesn't count.
 
-**Line 2887**, before `const bool reloading = s.handsArmorHideOnReload && (reload::HoldingMagazine() || reload::HoldingRound());`:
+**Line 2879**, before `const bool reloading = s.handsArmorHideOnReload && (reload::HoldingMagazine() || reload::HoldingRound());`:
 
 [Hands] bPowerArmorHideOnReload: and while the off hand holds a magazine or a round, as it comes up to the gun past the
 same plates (the user's play test of 2026-11-19, item 18).
 
-**Line 2897**, before `static TwoHand s_twoMelee;`:
+**Line 2889**, before `static TwoHand s_twoMelee;`:
 
 [Hands] bTwoHandMelee: both hands on something swung, by its line as its physics body has it (WeaponLine, on the same frame).
 
-**Line 2924**, before `static m::Vec3 s_push{};`:
+**Line 2916**, before `static m::Vec3 s_push{};`:
 
 A gun comes back from what it would go through: first the hand, on the line from the head, then the barrel from where the hand ends up.
 Worked out from where the controllers have it, not where it was last drawn, so it doesn't feed on itself. [Physics] bMeleeStopsAtWalls:
 something swung the same way, to the far end of its line (WeaponLine, on the same frame).
 
-**Line 2955**, before `static bipod::Rest s_rest;`:
+**Line 2947**, before `static bipod::Rest s_rest;`:
 
 [Physics] bBipod: the barrel resting on something solid, the gun hand's lone stick click latches it there, and the hand aims it
 about the point it rests on (BipodLogic.h). Worked out here alone, in the world, and handed to the other places as the rested gun
 in the frame of the gun as the controllers have it: their frames differ from this one by a move, so each can take it as it is.
 
-**Line 2998**, before `const m::Vec3 rests = Apply(rested, s_rest.support), muzzleAt = Apply(rested, chain.t);`:
+**Line 2990**, before `const m::Vec3 rests = Apply(rested, s_rest.support), muzzleAt = Apply(rested, chain.t);`:
 
 The point it rests on as the rested gun has it, and its muzzle. The muzzle the game drew is in bLogShots' shot
 lines: the tree here still holds the animation's.
 
-**Line 3010**, before `bipod::Under under[5];`:
+**Line 3002**, before `bipod::Under under[5];`:
 
 What's under the barrel: rays down from five points from the grip to the muzzle, from the top of the barrel's
 capsule to fBipodReachUnits under its underside.
 
-**Line 3026**, before `const m::Vec3 from = drawnWorld.t, to = Apply(drawnWorld, chain.t);`:
+**Line 3018**, before `const m::Vec3 from = drawnWorld.t, to = Apply(drawnWorld, chain.t);`:
 
 Where the barrel is, and what the rays found under each of the five points.
 
-**Line 3040**, before `if (bipod::Latch(s_rest, freeWorld, s_push, under[at].point, grip, kBipodLeast)) {`:
+**Line 3032**, before `if (bipod::Latch(s_rest, freeWorld, s_push, under[at].point, grip, kBipodLeast)) {`:
 
 As it's drawn: after this the push is in what's handed on, and the push itself is 0.
 
-**Line 3074**, before `const m::Vec3 pushOut = s_rest.latched || s_bipodBack >= 0 ? m::Vec3{} : s_push;`:
+**Line 3066**, before `const m::Vec3 pushOut = s_rest.latched || s_bipodBack >= 0 ? m::Vec3{} : s_push;`:
 
 Rested or on the way back, what a wall would do is in the delta already.
 
-**Line 3078**, before `static stab::Pin s_pin;`:
+**Line 3070**, before `static stab::Pin s_pin;`:
 
 [Melee] bStab: a blade stuck in someone held where it went in, moving with that part of them, sliding along its own way as the
 hand does (StabLogic.h), and handed on as the bipod's is. Out when it's pulled back out or the hand's too far from it, then back
 in the hand over fStabReturnSeconds. Where the weapon's drawn, the place Melee.cpp pins it in (DrawnShift): WorldWeapon has the
 game's camera root in it without [Physics] bHandsAtView, 8.5 units off (stb2).
 
-**Line 3110**, before `const stab::Held h = stab::HeldAt(s_pin, ToXform(s_into->world), freeWorld, s.stabPullUnits);`:
+**Line 3102**, before `const stab::Held h = stab::HeldAt(s_pin, ToXform(s_into->world), freeWorld, s.stabPullUnits);`:
 
 [Melee] fStabPullUnits: with a slack, it holds as deep as it has got till the hand's pulled that far back.
 
-**Line 3153**, before `const bool leftGun = s.leftHanded && held && bones.weapon >= 0 && bones.arm[1].hand >= 0 && tree->bone[bones.weapon].parent == bones.arm[1].hand;`:
+**Line 3145**, before `const bool leftGun = s.leftHanded && held && bones.weapon >= 0 && bones.arm[1].hand >= 0 && tree->bone[bones.weapon].parent == bones.arm[1].hand;`:
 
 The gun's hand first: with the game's hold, the other goes on the gun where the first has put it. Each i is a hand as it is, 0 left.
 Left-handed ([Hands] bLeftHanded) the gun is in the left hand, but its node hangs off the right hand bone, so once both are
 posed the node is moved, from the right hand, to where the gun is (below).
 
-**Line 3167**, before `const float stroke = gun && held ? reload::LeverStroke() : 0.0f;`:
+**Line 3159**, before `const float stroke = gun && held ? reload::LeverStroke() : 0.0f;`:
 
 [Reload] bHandOnLever: the lever worked by the wrist, the gun hand is drawn this far from the grip toward where its controller
 has it, so it goes down with the wrist; the gun stays where the two hands hold it. Right-handed the gun's node hangs off that
 hand, so it's put back on the gun below, as left-handed.
 
-**Line 3189**, before `const bool freeHand = gunHand && gun && s_carry.on;`:
+**Line 3181**, before `const bool freeHand = gunHand && gun && s_carry.on;`:
 
 [Hands] bOffHandCarries: the other hand carrying the gun, the gun hand's free, on its controller as the other hand is.
 
-**Line 3193**, after `else if (gunHand && gun && !s.leftHanded) handAt = Compose(gunAt, Inverse(g_animWeapon));`: wherever the animation holds it against the gun (not what NGVR last wrote there)
+**Line 3185**, after `else if (gunHand && gun && !s.leftHanded) handAt = Compose(gunAt, Inverse(g_animWeapon));`: wherever the animation holds it against the gun (not what NGVR last wrote there)
 
-**Line 3196**, before `if (gunHand && held && s.logGrip) {`:
+**Line 3188**, before `if (gunHand && held && s.logGrip) {`:
 
 [Hands] bLogGrip: the drawn gun hand's wrist against where its controller has the hand, twice a second, with how far NGVR has
 turned the weapon off its controller (two hands, the kick) and how far the animation holds it from the hand.
 
-**Line 3226**, before `weaponAt = gun ? gunAt : Compose(handAt, mirror::OtherHand(swungSaved ? g_swungPlace : g_animWeapon, swungPlane));`:
+**Line 3218**, before `weaponAt = gun ? gunAt : Compose(handAt, mirror::OtherHand(swungSaved ? g_swungPlace : g_animWeapon, swungPlane));`:
 
 A gun's frame is where the gun's drawn; something swung hangs off the hand as the animation has it against the right, mirrored.
 
-**Line 3230**, before `const float onGun = !gunHand && haveRightGun && s.twoHandAnimationGrip && s_hold.ok ? s_two.weight : 0.0f;`:
+**Line 3222**, before `const float onGun = !gunHand && haveRightGun && s.twoHandAnimationGrip && s_hold.ok ? s_two.weight : 0.0f;`:
 
 Two hands on the gun: the other swings to where the game's animation holds it, as the hold swings in. The hold is the left hand's;
 left-handed it's mirrored onto the right, its fingers too ([Hands] bMirrorGunFingers).
 
-**Line 3236**, before `bool& s_slideTaken = g_twoHandSlideTaken;`:
+**Line 3228**, before `bool& s_slideTaken = g_twoHandSlideTaken;`:
 
 [Hands] fTwoHandSlideMetres: the hold slid back along the barrel (the gun's y) to the palm's place along it, by up to that,
 never nearer the grip than fTwoHandSlideNearestMetres. The Remington's hold is 17 units beyond a palm held as the user held
@@ -897,101 +890,101 @@ it, so the arm was drawn straight from the shoulder past the eyes (the user's pl
 [Hands] bTwoHandSlideFollows: 0 = slid once, to where the hand took the barrel, and kept there while both hands hold it;
 following the hand, it slid up and down the Remington's barrel (the user's play test of 6 December).
 
-**Line 3268**, before `const float share = std::clamp(s.twoHandAnimationTurn, 0.0f, 1.0f);`:
+**Line 3260**, before `const float share = std::clamp(s.twoHandAnimationTurn, 0.0f, 1.0f);`:
 
 [Hands] fTwoHandAnimationTurn: the hand takes this share of the animation's turn on the gun and the rest of its controller's,
 its palm kept on the animation's place. With all of it the arm came from the controller and the hand from the animation:
 on the Lever Action the wrist bent back with the fingers pointing up (the user's weapon test of 27 November, F10 23:37:33).
 
-**Line 3288**, before `const float onPlace = !gunHand && haveRightGun && placed && s.twoHandAnimationGrip && s_two.atPlace ? s_two.weight : 0.0f;`:
+**Line 3280**, before `const float onPlace = !gunHand && haveRightGun && placed && s.twoHandAnimationGrip && s_two.atPlace ? s_two.weight : 0.0f;`:
 
 bTwoHandAnimationGrip on a weapon with its own place ([Hands] sTwoHandGrips), which has no animation's hold: the hand's palm kept
 on the point of the place it took, turned as its controller is. It was left at the controller, so moving the hand off the
 Minigun's and the CZ53-V's rear handle took it off the handle while the two still held the gun (the user's play test of 4
 December: "I can move my hand away and it doesn't stay wrapped around the handle").
 
-**Line 3304**, before `const float onSwung = !gunHand && haveSwungAt && s.twoHandMeleeHandStays ? s_twoMelee.weight : 0.0f;`:
+**Line 3296**, before `const float onSwung = !gunHand && haveSwungAt && s.twoHandMeleeHandStays ? s_twoMelee.weight : 0.0f;`:
 
 [Hands] bTwoHandMeleeHandStays: two hands on something swung, the off hand's palm kept on the point of its line it took, turned
 as its controller is. Left at the controller, it slid along the Shishkebab's handle as the hands came apart or together, the
 weapon pointed at it (the user's play test of 6 December).
 
-**Line 3319**, before `if (gunHand == s_carry.on) {`:
+**Line 3311**, before `if (gunHand == s_carry.on) {`:
 
 [Reload] bHandOnBolt: holding the bolt, the hand's carried with it, its palm kept where it was on the bolt as it took it, turned
 as its controller is (the bolt turning up shouldn't roll the hand); let go, it's back on its controller. The hand that isn't the
 gun's, or the gun's while the other carries the gun ([Hands] bOffHandCarries).
 
-**Line 3334**, before `const float w = std::clamp(onGun, 0.0f, 1.0f);`:
+**Line 3326**, before `const float w = std::clamp(onGun, 0.0f, 1.0f);`:
 
 [Hands] fTwoHandWrist*MostDegrees: the off hand on the gun turned about the wrist to within them, as much as it's on the gun.
 
-**Line 3340**, before `if (s.fingers && !(gunHand && held && !s.leftHanded && !freeHand)) PoseFingers(tree, bones, i, hand, kickDt);`:
+**Line 3332**, before `if (s.fingers && !(gunHand && held && !s.leftHanded && !freeHand)) PoseFingers(tree, bones, i, hand, kickDt);`:
 
 What's in the right hand has the fingers the animation gave it; left-handed, they come from the controllers but for what's below.
 
-**Line 3342**, before `const bool mirrorFingers = s.fingers && gunHand && leftGun && i == 0 && g_animFingers.have && !throwing::Active();`:
+**Line 3334**, before `const bool mirrorFingers = s.fingers && gunHand && leftGun && i == 0 && g_animFingers.have && !throwing::Active();`:
 
 [Hands] bMirrorByShape: but something swung, in the left, has those the animation gives the right, mirrored: from the controller
 they were open on it unless its grip was held. Not while a throwable's in the hand in its place.
 
-**Line 3346**, before `const bool gunFingers = mirrorFingers && gun && s.mirrorGunFingers && !freeHand;`:
+**Line 3338**, before `const bool gunFingers = mirrorFingers && gun && s.mirrorGunFingers && !freeHand;`:
 
 [Hands] bMirrorGunFingers: and on a gun, but not while the other hand carries it off this one.
 
-**Line 3364**, before `if (gunHand) {`:
+**Line 3356**, before `if (gunHand) {`:
 
 [Reload] bHammerThumbStill: while a hammer's down by hand, the gun hand's thumb as it was before the shot. The game's fire
 animation thumbs the hammer back about 0.6 s after each shot (rvh1, the Pipe Revolver), which does nothing with it held down.
 
-**Line 3369**, before `const bool afterFire = held && s.reloadHammerThumbStill && reload::HammerFireThumbHeld();`:
+**Line 3361**, before `const bool afterFire = held && s.reloadHammerThumbStill && reload::HammerFireThumbHeld();`:
 
 fHammerThumbStillSeconds: and for a while after the gun's own WeaponFire, the hammer seen down or not.
 
-**Line 3372**, before `static Xform s_atShot[3]{};`:
+**Line 3364**, before `static Xform s_atShot[3]{};`:
 
 With [Reload] bLog, for 2.5 s after each of a hand-cocked gun's shots (its graph's WeaponFire): the thumb's turn from where it
 was drawn at the shot, the animation's and as drawn, the most of each, flick strokes left out.
 
-**Line 3405**, before `float thumbStroke = 0;`:
+**Line 3397**, before `float thumbStroke = 0;`:
 
 [Reload] bHammerThumbStroke: a flick's thumb, its three joints bent so its tip goes to the hammer's spur (ReachTurns), and back
 again. Its tip is past its last joint by most of the joint before's length. All measured where NGVR draws them this frame: the
 hand from handAt and the thumb's locals, the spur on the drawn gun. The bones' and the gun's own worlds are the game's last
 pose (the tip was 58 units from the spur by them, trx1); a turn at the base alone left it 5.4 units off (trx3).
 
-**Line 3450**, before `if (onGun > 0 && (!s.leftHanded || s.mirrorGunFingers)) {`:
+**Line 3442**, before `if (onGun > 0 && (!s.leftHanded || s.mirrorGunFingers)) {`:
 
 The off hand's fingers on the barrel: the animation's left hand's, left-handed mirrored onto the right ([Hands] bMirrorGunFingers).
 
-**Line 3476**, before `g_wroteWeapon = false;`:
+**Line 3468**, before `g_wroteWeapon = false;`:
 
 Left-handed: the weapon's node, a child of the right hand bone, moved to the gun in the left. From where the right hand was put,
 not where the bones last were, which the update below hasn't made yet; the right hand where it is, if it wasn't put.
 
-**Line 3480**, before `static bool s_rodeRightWas = false, s_swungWroteWas = false, s_placeWroteWas = false;`:
+**Line 3472**, before `static bool s_rodeRightWas = false, s_swungWroteWas = false, s_placeWroteWas = false;`:
 
 The ride over, the node goes back to the animation's place on the hand, in case the animation doesn't write it every frame:
 what was written for the ride would otherwise be taken for the animation's from the next frame.
 
-**Line 3499**, before `PutLocal(tree, bones.weapon, g_animWeapon);`:
+**Line 3491**, before `PutLocal(tree, bones.weapon, g_animWeapon);`:
 
 [Reload] bHammerHoldStill: the gun where the kept hold has it in the hand, at the controller, not where the fire animation has
 moved it in the hand: the hand's put from the same hold, so without this the gun would go where the hand would have.
 
-**Line 3506**, before `PutLocal(tree, bones.weapon, g_animWeapon);`:
+**Line 3498**, before `PutLocal(tree, bones.weapon, g_animWeapon);`:
 
 [Hands] sGunHandPlaces: the gun moved back in the hand to its own place for it, as g_animWeapon has it.
 
-**Line 3512**, before `PutLocal(tree, bones.weapon, g_swungPlace);`:
+**Line 3504**, before `PutLocal(tree, bones.weapon, g_swungPlace);`:
 
 [Hands] bSwungHolds: the saved hold in the hand in place of the animation's; fSwungTurn*Degrees turned.
 
-**Line 3518**, before `if (s_swungWroteWas && !swungWrote && !g_wroteWeapon && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animLive);   // not NearHold's kept copy`:
+**Line 3510**, before `if (s_swungWroteWas && !swungWrote && !g_wroteWeapon && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animLive);   // not NearHold's kept copy`:
 
 The saved hold over, the node goes back to the animation's, as after the ride above.
 
-**Line 3523**, before `if (bones.pipboy >= 0) {`:
+**Line 3515**, before `if (bones.pipboy >= 0) {`:
 
 [Pipboy] bTapeHoldsPipboy: the game's animation of a tape going into the deck turns the Pip-Boy on the forearm (PipboyBone),
 screen up, from about 0.6 s after the tape went in for a couple of seconds (tpd1), as the flat game lifts it to the face. NGVR's
@@ -999,64 +992,64 @@ forearm is where yours is, so the Pip-Boy turned over on a still wrist (the play
 sort of renders twice?"). Through a load bTapeInHand started, the Pip-Boy keeps the place on the forearm it had before, till
 the animation has it back within a degree for 0.2 s, or fTapeHoldSeconds at most.
 
-**Line 3569**, before `if (weaponNode && drawn) {`:
+**Line 3561**, before `if (weaponNode && drawn) {`:
 
 Where the weapon's node is drawn, in the world (first-person space plus the player's place, as the wall stop has it), for [Physics]
 bLog to set beside where its body is put.
 
-**Line 3577**, before `if (s.reloadLog && gun && weaponNode && bones.arm[gunSide].hand >= 0) {`:
+**Line 3569**, before `if (s.reloadLog && gun && weaponNode && bones.arm[gunSide].hand >= 0) {`:
 
 [Reload] bLog with bHammers: for 2 s after a hammer falls, the gun hand as drawn against the gun as drawn, from how it sat at the
 shot, each 0.1 s, on or off bHammerHoldStill: whether the hand moves along the handle.
 
-**Line 3593**, before `if (s.reloadLog && s.reloadWorkLever && gun && weaponNode && bones.arm[gunSide].hand >= 0 && bones.arm[offSide].hand >= 0) {`:
+**Line 3585**, before `if (s.reloadLog && s.reloadWorkLever && gun && weaponNode && bones.arm[gunSide].hand >= 0 && bones.arm[offSide].hand >= 0) {`:
 
 [Reload] bLog with bWorkLever: through the stroke, the gun hand as drawn against the gun as drawn, from how it sat with the lever
 home, and the gun against the other hand, which mustn't move as the gun hand does (bHandOnLever).
 
-**Line 3613**, before `if (s.logGrip && held && bones.weapon >= 0 && bones.arm[0].hand >= 0 && bones.arm[1].hand >= 0) {`:
+**Line 3605**, before `if (s.logGrip && held && bones.weapon >= 0 && bones.arm[0].hand >= 0 && bones.arm[1].hand >= 0) {`:
 
 bLogGrip: the weapon's node as drawn, against each hand bone, so which hand holds it shows ([Hands] bLeftHanded).
 
-**Line 3622**, before `if (gun) {`:
+**Line 3614**, before `if (gun) {`:
 
 The shot's flash and smoke onto the gun as it's now drawn. bLogShots: where they were, for a while after each shot.
 
-**Line 3631**, before `if (s.logGrip && !s.leftHanded && s_two.on && haveRightGun && s_hold.ok && bones.arm[0].hand >= 0) {`:
+**Line 3623**, before `if (s.logGrip && !s.leftHanded && s_two.on && haveRightGun && s_hold.ok && bones.arm[0].hand >= 0) {`:
 
 bLogGrip: where the left hand is drawn against the drawn weapon, against the game's hold it was meant to take.
 
-**Line 3643**, before `if (s.logHandDamping && bones.arm[gunSide].hand >= 0) {`:
+**Line 3635**, before `if (s.logHandDamping && bones.arm[gunSide].hand >= 0) {`:
 
 bLogHandDamping: the right hand as drawn, from the bones after the update, each frame for a while after its controller jumped.
 
-**Line 3655**, before `{`:
+**Line 3647**, before `{`:
 
 [Laser] bHideWeaponInMenus, bHideWeaponInQuick, bHideWeaponInSettings: the weapon's node culled while that laser shows, so the
 laser's hand is only a hand. The model hangs under the node, so its line and hulls can still be read from it (partsOf starts
 at the model). Its sight, its scope's picture, its physics body and its melee hits go too (WorldWeapon).
 
-**Line 3667**, before `const bool show = drawn && s_hidNode.get() == weaponNode;`:
+**Line 3659**, before `const bool show = drawn && s_hidNode.get() == weaponNode;`:
 
 Shown again only while it's drawn and the node's still this skeleton's: the game culls the node itself while the weapon's
 put away, and shows it again on the draw, so a weapon put away while hidden is left to the game.
 
-**Line 3684**, before `const bool gunUnseen = s.scopeSkipHiddenGun && weaponNode && weaponNode->GetAppCulled();`:
+**Line 3676**, before `const bool gunUnseen = s.scopeSkipHiddenGun && weaponNode && weaponNode->GetAppCulled();`:
 
 [Scope] bSkipHiddenGun: no scope while the gun's node is culled: a throwable in the hand (Throw.cpp), the Pip-Boy (the game's).
 Its picture went on drawing on the eyepiece where the gun wasn't, over a pulled molotov (the user's F10 of 2026-11-17 23:47:54),
 and its render went on costing the GPU (0.30 ms a frame in the harness, smo0).
 
-**Line 3697**, before `static RE::NiPointer<RE::NiAVObject>& s_walked = Forever<RE::NiPointer<RE::NiAVObject>>();`:
+**Line 3689**, before `static RE::NiPointer<RE::NiAVObject>& s_walked = Forever<RE::NiPointer<RE::NiAVObject>>();`:
 
 Each new model at once, then every 30th frame for a blade or other part attached a moment after.
 
-**Line 3711**, before `static RE::NiPointer<RE::NiAVObject>& s_pairedFor = Forever<RE::NiPointer<RE::NiAVObject>>();`:
+**Line 3703**, before `static RE::NiPointer<RE::NiAVObject>& s_pairedFor = Forever<RE::NiPointer<RE::NiAVObject>>();`:
 
 Paired again for each new model, and every 30th frame for an addon attached a moment after (the overheat light comes with
 the first heat). Only a weapon with a light in it pays for the walk after that.
 
-**Line 3729**, before `const m::Vec3 place{ player->data.location.x, player->data.location.y, player->data.location.z };`:
+**Line 3721**, before `const m::Vec3 place{ player->data.location.x, player->data.location.y, player->data.location.z };`:
 
 Where the first-person copy's light is on the drawn weapon: its nodes' own places down from the weapon node as it's drawn (their
 world is still the animation's here), in the world. The renderer copies the light's world place into its BSLight (+0x90, at
@@ -1064,124 +1057,124 @@ world is still the animation's here), in the world. The renderer copies the ligh
 mgf13 to mgf15): written here, as its world or its local, it never reached the eyes (mgf4, mgf6, mgf12). So it's kept for
 NoteBeamsAtEye, which writes it just before each eye.
 
-**Line 3752**, before `if (g_flameHook && gun && muzzle && weaponNode && haveGameWeapon) {`:
+**Line 3744**, before `if (g_flameHook && gun && muzzle && weaponNode && haveGameWeapon) {`:
 
 [Hands] bPlaceFlames: the muzzle as the game's animation holds it and as it's drawn, for the flames' update on the game's thread.
 Kept only when the game has posed the weapon since the last frame drawn, not from what this function wrote last time.
 
-**Line 3767**, after `{`: WorldMuzzle's muzzle on the gun
+**Line 3759**, after `{`: WorldMuzzle's muzzle on the gun
 
-**Line 3777**, before `{`:
+**Line 3769**, before `{`:
 
 The laser sight: from the muzzle along the barrel to what it meets, into tracking space for the eyes. And the grab markers, from the game's world the same way.
 
-**Line 3809**, before `const bool sightOut = !s.sightDrawnOnly || player->weaponState == RE::WEAPON_STATE::kDrawn;`:
+**Line 3801**, before `const bool sightOut = !s.sightDrawnOnly || player->weaponState == RE::WEAPON_STATE::kDrawn;`:
 
 no gun drawn while its magazine is placed by hand, or while a laser shows; [GunPalette] bLaserSwitchSight: off for this gun
 [Sight] bDrawnOnly: and only with the gun out, not as it's drawn or put away. Put away by the side holster's press, the gun is
 hidden at once, but the game holds it drawn through its put-away animation (1.1 s for the SG550), and the beam went on from the
 hidden muzzle as that swung it down (the user's weapon test of 10 December, 11:35: "it shows when holstering").
 
-**Line 3839**, before `{`:
+**Line 3831**, before `{`:
 
 Where the pick meets something, for a HUD piece hung beside what you'd activate ([HandHud.Loot], sOn=target), and this frame's
 way from the game's world to tracking space, for that piece to stay put in the world while you move.
 
-**Line 3846**, before `const bool only = s.handHudTargetOnlyWhilePicked && g_pickHook;`:
+**Line 3838**, before `const bool only = s.handHudTargetOnlyWhilePicked && g_pickHook;`:
 
 [HandHud] bTargetOnlyWhilePicked: a point only while the game's pick is on something, and within the game's reach for it
 along the line: the line could pass over what was picked and meet the floor metres behind, where the list then hung for
 a moment (lfm0, lfm1: 4.6 m off; the user's log, 2 to 3.6 m).
 
-**Line 3851**, before `if (s.handHudTargetOnPickLine && s.pickSmoothSeconds > 0) EasedLine(CurrentPickSide(s), origin, along);`:
+**Line 3843**, before `if (s.handHudTargetOnPickLine && s.pickSmoothSeconds > 0) EasedLine(CurrentPickSide(s), origin, along);`:
 
 [HandHud] bTargetOnPickLine: with [Activate] fSmoothSeconds the game's pick goes along an eased line, behind a moving
 hand, so the hand's own line could miss what the pick met and meet what's behind it (the floor, metres off).
 
-**Line 3883**, before `static std::vector<std::string> s_effectParts;`:
+**Line 3875**, before `static std::vector<std::string> s_effectParts;`:
 
 [Physics] bWeaponShape: every point of each mesh under a_root, on the frame a_onFrame carries a_weaponNode's into, as the line's
 are. From the vertices the game keeps on the CPU (ShapeLogic.h), as Reload measures a magazine; a skinned or culled mesh has none.
 A mesh drawn by an effect shader (a flame, a glow) isn't solid: left out, its name kept for the log ([Physics] bWeaponLineFromMeshes).
 
-**Line 3911**, before `static RE::NiPointer<RE::NiAVObject>& s_lineOf = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen`:
+**Line 3903**, before `static RE::NiPointer<RE::NiAVObject>& s_lineOf = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen`:
 
 What's in the hand, as a line for its body in the physics world. A few frames after it appears, by when its bound has been worked out.
 
-**Line 3925**, before `if (swungPlaneNew) s_lineIn = std::max(s_lineIn, 1);   // [Hands] bMirrorByShape: it's elsewhere in the hand now`:
+**Line 3917**, before `if (swungPlaneNew) s_lineIn = std::max(s_lineIn, 1);   // [Hands] bMirrorByShape: it's elsewhere in the hand now`:
 
 [Physics] fWeaponLineMostUnits, fWeaponLineStillSeconds, fWeaponLineMoveUnits: something swung follows the animation's hold of its
 node, which an open Pip-Boy puts 224 units off and some weapons settle into only after they're drawn.
 
-**Line 3955**, before `const auto& bound = held->worldBound;`:
+**Line 3947**, before `const auto& bound = held->worldBound;`:
 
 Something swung stays in the hand, so its frame is the hand's and the node hangs off that.
 
-**Line 3958**, before `const Xform hold = swungHold;`:
+**Line 3950**, before `const Xform hold = swungHold;`:
 
 Left-handed it hangs off the left hand as the animation has it against the right, mirrored.
 
-**Line 3961**, before `const float apart = m::Length(hold.t);`:
+**Line 3953**, before `const float apart = m::Length(hold.t);`:
 
 [Physics] fWeaponLineMostUnits: held out of sight (a Pip-Boy open, or coming back as it closes), it's measured later.
 
-**Line 3978**, before `const bool mirrorLine = s.leftHanded && s.mirrorByShape;`:
+**Line 3970**, before `const bool mirrorLine = s.leftHanded && s.mirrorByShape;`:
 
 [Hands] bMirrorByShape: the line runs from the node's origin, which isn't on the plane the model's the same either side of,
 so the left's is the right hand's across the frame's x, not its own node's: the Power Fist's and the Deathclaw Gauntlet's
 ran another way (batch-2260's mlnm2).
 
-**Line 3990**, before `if (s.weaponLineFromMeshes && line.any) {`:
+**Line 3982**, before `if (s.weaponLineFromMeshes && line.any) {`:
 
 [Physics] bWeaponLineFromMeshes: the far end where its drawn meshes reach along the line, not where its bound does. The
 Shishkebab's bound reached 144 units from the hand, twice its blade, so walls stopped it far off (the user's play test of
 6 December).
 
-**Line 4002**, before `const bool partial = reach < boundLength * 0.3f;`:
+**Line 3994**, before `const bool partial = reach < boundLength * 0.3f;`:
 
 Under a third of the bound, the meshes may not all be readable yet (the Shishkebab's read 1, then 3, half a second
 apart): the bound's kept.
 
-**Line 4024**, before `if (s.borrowEdgeParts || (s.twoHand && s.twoHandReachBox) || !s.reloadGateNearGun.empty()) {   // and [Hands] bTwoHandReachBox's, [Reload] sGateNearGu`:
+**Line 4016**, before `if (s.borrowEdgeParts || (s.twoHand && s.twoHandReachBox) || !s.reloadGateNearGun.empty()) {   // and [Hands] bTwoHandReachBox's, [Reload] sGateNearGu`:
 
 [Stereo] bBorrowEdgeParts: the box round every point of what's held, on the weapon node's own frame, so the borrow can find
 where it's drawn more closely than its bound's ball says.
 
-**Line 4095**, before `REX::INFO("body: arm {}: the first-person elbow was {:.1f} units from the body's, now {:.1f}; the hand {:.1f} from where it was meant to be; its forea`:
+**Line 4087**, before `REX::INFO("body: arm {}: the first-person elbow was {:.1f} units from the body's, now {:.1f}; the hand {:.1f} from where it was meant to be; its forea`:
 
 The forearm drawn from the elbow to the hand against its own: what's past that stretches the skin at the wrist.
 
-**Line 4124**, before `const std::uint32_t other = g_otherRef.load();`:
+**Line 4116**, before `const std::uint32_t other = g_otherRef.load();`:
 
 sHand's line has the game's pick and meets something; the other's meets something too, at a pick in the last quarter second:
 the same thing as well, as each hand has its own prompt (the play test of 2026-11-20, Q1: "It should come up for each hand").
 
-**Line 4162**, before `static m::Mat3 HoldAxes(int a_side) { return Inverse(Compose(GunOnController(a_side, GunGripDefault()), HandOnGun(a_side))).r; }`:
+**Line 4154**, before `static m::Mat3 HoldAxes(int a_side) { return Inverse(Compose(GunOnController(a_side, GunGripDefault()), HandOnGun(a_side))).r; }`:
 
 That controller's axes in its hand bone's, as the hand is put on its controller, so the sticks move a hold as they move a grip.
 
-**Line 4166**, before `static Xform HoldOf(const HoldSet& a_set, int a_gunHand)`:
+**Line 4158**, before `static Xform HoldOf(const HoldSet& a_set, int a_gunHand)`:
 
 A magazine's or a round's hold, as a turn and a move in the bone's axes of the hand that isn't the gun's: the right hand's own
 (sMagazineRight) as it is, or else the left's mirrored (HeldPoseLogic.h, HoldFor).
 
-**Line 4194**, before `void SetMagazineHoldFrom(const Xform& a_hold)`:
+**Line 4186**, before `void SetMagazineHoldFrom(const Xform& a_hold)`:
 
 HoldOf backwards, for the magazine's hold: what puts it at a_hold, a turn and a move in the bone's axes of the hand that isn't the gun's.
 
-**Line 4205**, before `mirror::Plane MirrorPlaneOf(RE::NiAVObject* a_root, const RE::NiAVObject* a_top, int& a_meshes)`:
+**Line 4197**, before `mirror::Plane MirrorPlaneOf(RE::NiAVObject* a_root, const RE::NiAVObject* a_top, int& a_meshes)`:
 
 A setting in a weapon's section of NGVR-Weapons.ini that the file's writer keeps as it was (magpose's), by its name, case aside.
 
-**Line 4243**, before `auto patched = api::WeaponValue(a_key, a_name);`:
+**Line 4235**, before `auto patched = api::WeaponValue(a_key, a_name);`:
 
 None in the player's file: a compatibility patch's (Api.cpp), never written into it.
 
-**Line 4257**, before `auto patched = api::WeaponValue(a_key, "sBreech");`:
+**Line 4249**, before `auto patched = api::WeaponValue(a_key, "sBreech");`:
 
 A compatibility patch's opening counts as known, so bLearnBreeches doesn't learn and save one over it.
 
-**Line 4328**, before `namespace`:
+**Line 4320**, before `namespace`:
 
 [Physics] bHandsAtView. Called from the camera's update before the headset places the camera, the root is where the game left it: on
 the move it trails the player (23 units at a run in 1.11.240, Camera.cpp) and it sits off the headset's in height (8.5 units with the
@@ -1189,10 +1182,10 @@ fake headset, Reload.cpp's ej2 and ej3), while the arms are drawn from where the
 as the headset's root sat off the player at the last update, as Reload.cpp has done for a magazine let go. Once the headset has placed
 the root this frame, it's nothing.
 
-**Line 4335**, before `m::Vec3 HeadsetOffGame()`:
+**Line 4327**, before `m::Vec3 HeadsetOffGame()`:
 
 The headset's root, as it sat off the player at the last update, against the game's camera root as it is now.
 
-**Line 4381**, before `const bool onGun = a_side == gun && g_gunDrawn && !g_carried;`:
+**Line 4373**, before `const bool onGun = a_side == gun && g_gunDrawn && !g_carried;`:
 
 The gun hand holds the gun by its grip, unless the other hand carries it ([Hands] bOffHandCarries): then it's free, as the other is.

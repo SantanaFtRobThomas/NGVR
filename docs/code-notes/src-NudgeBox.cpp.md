@@ -1,6 +1,6 @@
 # Comments from src/NudgeBox.cpp
 
-The comments taken out of `src/NudgeBox.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/NudgeBox.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 24**, before `int HandOf(const Settings& a_s) { return a_s.workshopPointerHand >= 0 ? a_s.workshopPointerHand : std::clamp(a_s.gunHand, 0, 1); }`:
 
@@ -12,6 +12,6 @@ Nudge mode is the setting (the quick menu's Workshop section switches it); works
 nudge. Not while a new thing from the build menu is held that nudge mode leaves to the pointer ([Workshop] bNudgeNew off):
 the trigger builds it, so "Squeeze to select" would be wrong.
 
-**Line 66**, before `constexpr std::string_view kBefore = "Squeeze ", kAfter = " to select an item";`:
+**Line 65**, before `constexpr std::string_view kBefore = "Squeeze ", kAfter = " to select an item";`:
 
 The second line: "Squeeze", the pointing hand's trigger as its glyph, "to select an item". The glyph is a square a line high.

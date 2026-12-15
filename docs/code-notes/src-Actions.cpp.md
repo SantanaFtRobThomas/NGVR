@@ -1,8 +1,8 @@
 # Comments from src/Actions.cpp
 
-The comments taken out of `src/Actions.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Actions.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
-**Line 25**, before `namespace ngvr::actions`:
+**Line 24**, before `namespace ngvr::actions`:
 
 Each frame the game's input event queue hands its new events, made by its devices from the keyboard, mouse and pad, to each receiver
 of them: PlayerControls and MenuControls, both BSInputEventReceiver, whose slot 0 is PerformInputProcessing(the first new event).
@@ -30,49 +30,49 @@ offset 0, so slot 0 is PerformInputProcessing): PlayerControls 0x142571a30 (ID 1
 MenuControls 0x1425b1ca8 (ID 897854, .?AVMenuControls@@ at 0x143075258), ButtonEvent 0x142538af8 (ID 1072871, .?AVButtonEvent@@ at
 0x142ff84d0).
 
-**Line 60**, before `std::array<std::atomic<bool>, kSlots>          g_down{};`:
+**Line 59**, before `std::array<std::atomic<bool>, kSlots>          g_down{};`:
 
 From the XInput side: each slot held or not. To it: whether a slot goes as an action now, and the pad button for one that names
 an action, when it doesn't.
 
-**Line 71**, before `int                                            g_contextKeys[route::kContexts][18]{};`:
+**Line 70**, before `int                                            g_contextKeys[route::kContexts][18]{};`:
 
 Each context's keyboard key (a virtual key) on the same event as each of its pad buttons, by the button's bit (the triggers 16
 and 17): the mouse mode's keys for bMenuLayout. Written once before g_contextPadsRead.
 
-**Line 81**, before `struct Slot`:
+**Line 80**, before `struct Slot`:
 
 The main thread's side.
 
-**Line 94**, before `bool                            down = false;`:
+**Line 93**, before `bool                            down = false;`:
 
 [Input] bStepEachReceiver: this frame's state as sent, and each receiver's own view of it, its own event and the serial that
 event was last given at (ActionsLogic.h StepSeen).
 
-**Line 119**, before `RE::ButtonEvent* MakeEvent(int a_slot, bool a_jet = false, int a_receiver = -1)`:
+**Line 118**, before `RE::ButtonEvent* MakeEvent(int a_slot, bool a_jet = false, int a_receiver = -1)`:
 
 A ButtonEvent of NGVR's own, the game's vtable on it, its fields as the queue's constructor leaves its pooled ones. a_receiver: one
 receiver's own ([Input] bStepEachReceiver), else the shared one or the jetpack's copy.
 
-**Line 134**, before `void CheckList(const RE::ControlMap::InputContext& a_context)`:
+**Line 133**, before `void CheckList(const RE::ControlMap::InputContext& a_context)`:
 
 Once, as the gameplay map is first read: the actions the Controls page offers that it hasn't, as a mod's control map might
 leave out. A control set to one does nothing.
 
-**Line 159**, before `void Resolve(int a_index, Slot& a_slot, const std::string& a_text)`:
+**Line 158**, before `void Resolve(int a_index, Slot& a_slot, const std::string& a_text)`:
 
 A slot's setting against the game's gameplay map. A pad button's name: the action on that button. Anything else is the name of
 an action, sent as the pad's if the pad has it, else as the keyboard's, else the mouse's, with that device's code. 0xff in the
 map is no key.
 
-**Line 209**, before `bool PlayerAirborne()`:
+**Line 208**, before `bool PlayerAirborne()`:
 
 [Input] bJetpackOnHold: the player jumping or in the air, asked as the game's jetpack asks it, by 0x140c5bdb0 (ID 2229640): true
 with the character controller's state jumping (1) or in the air (2) (decompiled). The jetpack's handler, 0x140b80500 (ID 2226248),
 calls it at +0x32 (re/text.asm 0x140b80532); that call is checked before it's trusted, so a game whose code has moved leaves the
 setting doing nothing, said once.
 
-**Line 229**, before `using JetCanProcess = bool(void*, const RE::InputEvent*);`:
+**Line 228**, before `using JetCanProcess = bool(void*, const RE::InputEvent*);`:
 
 [Debug] bLogInputEvents: the jetpack's own input handler, JetpackEffect's BSInputEventUser at +0xB8 in the effect. Its vtable is
 0x142549a00, the address library's ID 878136 (CommonLibF4's VTABLE::JetpackEffect[2]), whose complete object locator names
@@ -80,38 +80,38 @@ setting doing nothing, said once.
 disassembled) and slot 8 its OnButtonEvent (0x140b80500, ID 2226248, checked before the hook goes in). Logged: each 'Jump' it's
 offered and its answer, and each button event it gets, with the in-the-air check's answer then (the first 80).
 
-**Line 268**, before `const int n = static_cast<int>(map->contextPriorityStack.size());`:
+**Line 267**, before `const int n = static_cast<int>(map->contextPriorityStack.size());`:
 
 The whole stack, bottom first: a menu's own context can sit under an overlay's (the perk chart's 23 over its 22 and 1).
 
-**Line 285**, before `void LogMap()`:
+**Line 284**, before `void LogMap()`:
 
 [Debug] bLogInputEvents: the game's gameplay map, every action with its pad, keyboard and mouse codes, once it's loaded.
 
-**Line 300**, before `for (int c = 1; c < std::to_underlying(RE::UserEvents::INPUT_CONTEXT_ID::kTotal); ++c) {`:
+**Line 299**, before `for (int c = 1; c < std::to_underlying(RE::UserEvents::INPUT_CONTEXT_ID::kTotal); ++c) {`:
 
 The menus' maps too, each device's: which button or key a menu's user event is on (the Pip-Boy's RShoulder, run qfr4;
 the perk chart's ranks on the keyboard's Ctrl and Alt).
 
-**Line 313**, before `void ReadContextPads()`:
+**Line 312**, before `void ReadContextPads()`:
 
 Each context's pad buttons, once its maps are loaded: [Input] bMenuLayout gives a control its menu button only where a menu's
 context has it (RouteLogic.h MenuButtons).
 
-**Line 333**, before `int vk = static_cast<int>(k.inputKey);`:
+**Line 332**, before `int vk = static_cast<int>(k.inputKey);`:
 
 The left or right Shift, Ctrl and Alt as the keyboard sends them, the either-side key.
 
-**Line 348**, before `int PromptSlot(const Settings& a_s)`:
+**Line 347**, before `int PromptSlot(const Settings& a_s)`:
 
 [Input] sPromptControl: which of the twelve controls answers the game's prompt, by its [Input] key's name without the s
 ("LeftTrigger"); -1 for none, so the control set to the prompt's action does.
 
-**Line 364**, before `std::uint32_t PadBitOfEvent(const RE::BSFixedString& a_event)`:
+**Line 363**, before `std::uint32_t PadBitOfEvent(const RE::BSFixedString& a_event)`:
 
 The pad button the game's gameplay map has a user event on, as Input.cpp presses it; 0 for none.
 
-**Line 375**, before `RE::BSFixedString PromptEvent()`:
+**Line 374**, before `RE::BSFixedString PromptEvent()`:
 
 The user event the game's prompt waits for, the level-up notice's Pipboy ("Hold (B) to open Perk chart"); empty with none up.
 PromptMenu's current prompt is at +0x100 (null from its constructor, 0x140af2680), its event at +0x10: the menu's input
@@ -119,7 +119,7 @@ handler (0x140af30a0) matches a ButtonEvent's user event to it, then (0x140af310
 fPrompt_HoldDownSecs (0.3). That handler hears the pad's events, not NGVR's own (lvb1: held 2.5 s, nothing; lvb4, the pad: the
 perk chart).
 
-**Line 390**, before `int g_promptKeep = -1;   // the sPromptControl press the prompt got, kept from its own action till it's let go (main thread)`:
+**Line 389**, before `int g_promptKeep = -1;   // the sPromptControl press the prompt got, kept from its own action till it's let go (main thread)`:
 
 [Input] bPromptByEvent. The prompt's handler is PromptMenu's BSInputEventUser (+0x10), which the UI, a receiver of the input
 queue of its own (RE/U/UI.h: BSInputEventReceiver at 0), offers the queue's events to. NGVR's events go to PlayerControls and
@@ -128,11 +128,11 @@ enabled, a prompt up, the event's user event the prompt's) then OnButtonEvent (s
 heldDownSecs reaches fPrompt_HoldDownSecs, a tap prompt at the release, value 0; either leaves the event handled 2). Both
 checked on the live menu's vtable before the first call: another build or a mod's PromptMenu falls back to the pad's button.
 
-**Line 424**, before `bool SendPrompt(const RE::BSFixedString& a_event, int a_slot, float a_value, float a_held)`:
+**Line 423**, before `bool SendPrompt(const RE::BSFixedString& a_event, int a_slot, float a_value, float a_held)`:
 
 One event to the prompt's handler; whether the prompt ran on it.
 
-**Line 453**, before `void FeedPrompt(const RE::BSFixedString& a_prompt, int a_slot, bool a_keep, double a_now)`:
+**Line 452**, before `void FeedPrompt(const RE::BSFixedString& a_prompt, int a_slot, bool a_keep, double a_now)`:
 
 The control answering the prompt (a_slot, -1 for none) fed to it: each frame of a press begun while it waits, held, then its
 release. A press already down as it came up isn't its (the prompt's control may have been doing its own job). a_keep: the
@@ -142,94 +142,94 @@ Whether a press began before the prompt came up is the control's own press (Pres
 the pad till then is taken only from the prompt's first frame, so Hold's turns on a frame after it, held all along (lpe3);
 and a gate on its job till then (VATS's fVatsNearHeadMetres) had it no press at all (lpe5).
 
-**Line 492**, before `void PromptLamp(const Settings& a_s, int a_promptSlot, const RE::BSFixedString& a_prompt, double a_now)`:
+**Line 491**, before `void PromptLamp(const Settings& a_s, int a_promptSlot, const RE::BSFixedString& a_prompt, double a_now)`:
 
 [Input] bPromptLamp: with sPromptControl taking the game's prompt off its own control (the level-up's "Hold (B) to open Perk
 chart" off B), that control's hold still lights the lamp. While the prompt waits for the Pip-Boy button, the game's own hold of
 it (fPipboyLightDelay:Controls) turns no light (lvM2; the user's 27 November 11:03 session: B held 1.5, 2.1 and 2.5 s, no
 lamp; 0.7 s once the prompt had gone, the lamp), so NGVR turns it once the hold passes that delay, unless the game has since.
 
-**Line 510**, before `if (held != s_slot) { s_slot = held; s_at = a_now; s_done = !waitWas; s_lightWas = player->IsPipboyLightOn(); return; }`:
+**Line 509**, before `if (held != s_slot) { s_slot = held; s_at = a_now; s_done = !waitWas; s_lightWas = player->IsPipboyLightOn(); return; }`:
 
 A hold that began before the prompt came up is the game's own (paB1: it lit the lamp 0.07 s before the prompt, and NGVR's
 turn 0.3 s later put it out again): only a press made while the prompt waits is NGVR's.
 
-**Line 525**, before `void Build()`:
+**Line 524**, before `void Build()`:
 
 Once a frame, at whichever receiver comes first: each slot's event for this frame, if it has one.
 
-**Line 538**, before `const bool vatsFire = s.sendActions && !play && vats::TriggerFires();`:
+**Line 537**, before `const bool vatsFire = s.sendActions && !play && vats::TriggerFires();`:
 
 [VATS] bFire: in VATS the trigger's action goes to the play controls as in play, not to the pad, where VATS's map has the
 trigger as Pick (queue an attack). vats::TriggerFires: VATSMenu up with fighting let through its layer.
 
-**Line 541**, before `constexpr int kFlight = static_cast<int>(RE::UserEvents::INPUT_CONTEXT_ID::kVertibird);`:
+**Line 540**, before `constexpr int kFlight = static_cast<int>(RE::UserEvents::INPUT_CONTEXT_ID::kVertibird);`:
 
 [Input] bFlightActions: a vertibird flying you, whose own context is over play's: the controls go as their actions there too,
 but those on the flight's own buttons. On the pad, a pull of the door gun's trigger was once lost whole (vbrb).
 
-**Line 546**, before `const RE::BSFixedString prompt = s.sendActions && s.promptOnPad && play ? PromptEvent() : RE::BSFixedString{};`:
+**Line 545**, before `const RE::BSFixedString prompt = s.sendActions && s.promptOnPad && play ? PromptEvent() : RE::BSFixedString{};`:
 
 [Input] bPromptOnPad: the prompt's action left to the pad, which the prompt hears.
 
-**Line 548**, before `int promptSlot = prompt.empty() ? -1 : PromptSlot(s);`:
+**Line 547**, before `int promptSlot = prompt.empty() ? -1 : PromptSlot(s);`:
 
 [Input] sPromptControl: that control presses the pad's button for the prompt instead, and the one set to the prompt's action
 stays that action (B the Pip-Boy, its hold the lamp: the user, 26 November, "I asked for LT not B since if you level up
 whilst playing in a dark area it'll be confusing").
 
-**Line 554**, before `const bool byEvent = !prompt.empty() && s.promptByEvent && PromptTakesEvents();`:
+**Line 553**, before `const bool byEvent = !prompt.empty() && s.promptByEvent && PromptTakesEvents();`:
 
 [Input] bPromptByEvent: the answering control sends the prompt an event of its own (FeedPrompt), not the pad's button. The
 pad's bit stays in g_promptPad for the prompt's text, the glyph the game draws for it naming that control.
 
-**Line 561**, before `if (s.logInputEvents) {`:
+**Line 560**, before `if (s.logInputEvents) {`:
 
 For tests: the player's weapon out or away, which a held ReadyWeapon changes.
 
-**Line 588**, before `if (byEvent && toPrompt) feedSlot = i;`:
+**Line 587**, before `if (byEvent && toPrompt) feedSlot = i;`:
 
 With bPromptByEvent: sPromptControl's control is taken (no pad button) with its own action off; the control set to the
 prompt's action stays that action as well. A press the prompt got stays off its own action till it's let go.
 
-**Line 599**, before `static const RE::BSFixedString& kJump = Forever<RE::BSFixedString>("Jump");`:
+**Line 598**, before `static const RE::BSFixedString& kJump = Forever<RE::BSFixedString>("Jump");`:
 
 [Input] bJetpackOnHold: a held Jump let go for one frame once off the ground, then pressed again (ActionsLogic.h).
 
-**Line 621**, before `if (!slot.eventJet) slot.eventJet = MakeEvent(i, true);`:
+**Line 620**, before `if (!slot.eventJet) slot.eventJet = MakeEvent(i, true);`:
 
 The jetpack's receiver gets its own copies: it runs in the effect's update, maybe on another thread than PlayerControls,
 and relinking shared events there could cut PlayerControls' walk short.
 
-**Line 646**, before `const RE::InputEvent* WithOwn(int a_receiver, RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)`:
+**Line 645**, before `const RE::InputEvent* WithOwn(int a_receiver, RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)`:
 
 [Input] bStepEachReceiver: each control stepped at this receiver's turn, from its own view (StepSeen), into events of its own.
 PlayerControls and MenuControls still share what a handler leaves: an event of one takes the handled the other left on the same
 step this headset frame, as the pad's one object would carry it from PlayerControls on to MenuControls.
 
-**Line 695**, before `if (pressed && a_receiver < 2 && slot.seen[1 - a_receiver].track.was && slot.pressSerial[1 - a_receiver] != g_batchSerial && g_logged < kMaxLogged) {`:
+**Line 694**, before `if (pressed && a_receiver < 2 && slot.seen[1 - a_receiver].track.was && slot.pressSerial[1 - a_receiver] != g_batchSerial && g_logged < kMaxLogged) {`:
 
 The case this is for: the other of PlayerControls and MenuControls had this press in a headset frame this one missed.
 
-**Line 713**, before `const RE::InputEvent* WithOurs(int a_receiver, RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)`:
+**Line 712**, before `const RE::InputEvent* WithOurs(int a_receiver, RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)`:
 
 NGVR's events for this frame before the receiver's first new one, once for each receiver.
 Each event takes the receiver's count, which the queue has just set to its own (0x141673ae0), as its time: the pad's have
 theirs from the same count.
 
-**Line 721**, before `const bool dry = DryPresses(), skip = GetSettings().skipActionEvents || dry;`:
+**Line 720**, before `const bool dry = DryPresses(), skip = GetSettings().skipActionEvents || dry;`:
 
 [Debug] fDryPressesAfterSeconds: made and logged, not sent.
 
-**Line 743**, before `void LogEvents(const char* a_who, const RE::InputEvent* a_head, void* a_caller)`:
+**Line 742**, before `void LogEvents(const char* a_who, const RE::InputEvent* a_head, void* a_caller)`:
 
 [Debug] bLogInputEvents: who calls each receiver, and each button event while one is down and as it's let go.
 
-**Line 757**, before `if (b->value != 0.0f && b->heldDownSecs > 0.02f && (e->timeCode % 10) != 0 && e->timeCode != static_cast<std::uint32_t>(-1)) continue;`:
+**Line 756**, before `if (b->value != 0.0f && b->heldDownSecs > 0.02f && (e->timeCode % 10) != 0 && e->timeCode != static_cast<std::uint32_t>(-1)) continue;`:
 
 A held button: its first three events and then every tenth.
 
-**Line 775**, before `void LogTaken(const char* a_who, const RE::InputEvent* a_head, const RE::InputEvent* a_theirs)`:
+**Line 774**, before `void LogTaken(const char* a_who, const RE::InputEvent* a_head, const RE::InputEvent* a_theirs)`:
 
 [Debug] bLogInputEvents: NGVR's own presses and let-gos as a receiver left them, whether one of its handlers took them.
 

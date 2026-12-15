@@ -1,6 +1,6 @@
 # Comments from src/BoneTree.h
 
-The comments taken out of `src/BoneTree.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/BoneTree.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "ArmLogic.h"`:
 
@@ -16,20 +16,20 @@ are what was last drawn.
 [Hands] bFrikArms at one place an arm is solved, for one side: the wrist's smoothing and when it was last stepped. Each place keeps
 its own and passes it once a frame, or the smoothing would go faster.
 
-**Line 44**, before `Arm ArmOf(const RE::BSFlattenedBoneTree* a_tree, int a_side);`:
+**Line 43**, before `Arm ArmOf(const RE::BSFlattenedBoneTree* a_tree, int a_side);`:
 
 A side's arm on this skeleton, 0 left, 1 right; upper -1 if bones are missing.
 
-**Line 47**, before `float ForearmLength(const Arm& a_arm);`:
+**Line 46**, before `float ForearmLength(const Arm& a_arm);`:
 
 The arm's forearm as PoseArm lays it, from its skeleton, before [Hands] fArmScale: ForeArm1's length to the hand when the hand
 hangs off it ([Hands] bHandParentFromSkeleton), otherwise the three bones to the hand.
 
-**Line 51**, before `void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm);`:
+**Line 50**, before `void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm);`:
 
 Puts a folded arm's shoulder back, before the tree's update that PoseArm reads.
 
-**Line 54**, before `void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body, bool a_fold = false,`:
+**Line 53**, before `void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body, bool a_fold = false,`:
 
 The elbow solved, the arm laid from the shoulder to a_hand, in the tree's world. a_body is the body's rotation, for the elbow's hint.
 a_fold: the collarbone and upper arm are shrunk into the elbow, so that a mesh on them ends there.

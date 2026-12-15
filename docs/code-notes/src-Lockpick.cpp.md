@@ -1,6 +1,6 @@
 # Comments from src/Lockpick.cpp
 
-The comments taken out of `src/Lockpick.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Lockpick.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 21**, before `constexpr std::ptrdiff_t kPick = 0x188;      // the pick's angle, degrees, 0 straight up, + to the left`:
 

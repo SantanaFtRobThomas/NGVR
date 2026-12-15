@@ -1,6 +1,6 @@
 # Comments from src/MenuLogic.h
 
-The comments taken out of `src/MenuLogic.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/MenuLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "ConfigLogic.h"`:
 
@@ -33,98 +33,98 @@ a tenth of a second, so a stall doesn't throw the page.
 
 A setting's text as a switch: 1, true, yes and on are on, as config::Reader reads a bool.
 
-**Line 84**, before `inline int DecimalsOf(std::string_view a_default)`:
+**Line 82**, before `inline int DecimalsOf(std::string_view a_default)`:
 
 ---- The page of every setting -------------------------------------------------------------------------------------------
 Decimal places for a float setting, shown and saved: as many as its default has, at least 2 and at most 5.
 
-**Line 96**, before `inline std::string FloatText(double a_value, int a_decimals)`:
+**Line 94**, before `inline std::string FloatText(double a_value, int a_decimals)`:
 
 A float as a setting's text: rounded to a_decimals places, trailing zeros dropped. 0.600 is 0.6, 2.000 is 2, -0.0001 at 2 is 0.
 
-**Line 110**, before `inline float DragSpeed(float a_default, int a_decimals)`:
+**Line 108**, before `inline float DragSpeed(float a_default, int a_decimals)`:
 
 How far one pixel of a drag moves a number: 0.4% of its default's size, and at least one unit of its last decimal place. An
 int moves at least a twentieth of a unit, so it takes 20 pixels a step.
 
-**Line 118**, before `inline bool SameValue(std::string_view a_type, std::string_view a_a, std::string_view a_b)`:
+**Line 116**, before `inline bool SameValue(std::string_view a_type, std::string_view a_a, std::string_view a_b)`:
 
 The same value, as its type reads it: 0.60 is 0.6, and On is 1. Text that doesn't read as the type is compared as text.
 
-**Line 130**, before `inline bool Locked(std::string_view a_section, std::string_view a_key)`:
+**Line 128**, before `inline bool Locked(std::string_view a_section, std::string_view a_key)`:
 
 A setting the page shows and won't change: [Menu] bEnabled, which off would shut the menu that changed it, with no way back.
 
-**Line 136**, before `struct Section`:
+**Line 134**, before `struct Section`:
 
 The settings by section, sections in the order the code first reads them and Debug last, each setting once, by its first record.
 
-**Line 142**, before `inline std::vector<Section> BySection(const std::vector<config::Record>& a_records, bool a_dev = true)`:
+**Line 140**, before `inline std::vector<Section> BySection(const std::vector<config::Record>& a_records, bool a_dev = true)`:
 
 a_dev: whether developers' settings (ConfigDev.h) are listed too.
 
-**Line 161**, before `enum class Tie`:
+**Line 159**, before `enum class Tie`:
 
 ---- How settings bear on each other ----------------------------------------------------------------------------------------
 Features that would otherwise fight, or settings that do nothing in some state, stated once here and shown together on the menu.
 Each is from the code that reads them; a relation that only holds in part (the elbow hints against FRIK's arms: the folded
 first-person arm still takes the hints) isn't listed.
 
-**Line 228**, before `template <class IsOn>`:
+**Line 226**, before `template <class IsOn>`:
 
 Why a setting does nothing as things are set now, or empty if it does: it tunes a switch that's off, a switch that's on replaces
 it, or it's a switch that needs one that's off. a_isOn(section, key) says whether a switch is on now.
 
-**Line 245**, before `inline float SeatedOffset(float a_standingEyes, float a_seatedEyes)`:
+**Line 243**, before `inline float SeatedOffset(float a_standingEyes, float a_seatedEyes)`:
 
 ---- Calibration ---------------------------------------------------------------------------------------------------------------
 [Camera] fHeightOffset for playing seated: what lifts the eyes from where they are seated to where they were standing, to the
 centimetre, never below 0 or above 1.5 m.
 
-**Line 253**, before `struct Named`:
+**Line 251**, before `struct Named`:
 
 The settings the Calibrate page measures, steps or needs, by name: tested to be in NGVR.ini, as the Quick page's are.
 
-**Line 262**, before `inline float Stepped(float a_value, float a_step, float a_least, float a_most)`:
+**Line 260**, before `inline float Stepped(float a_value, float a_step, float a_least, float a_most)`:
 
 A step of a calibration button, kept within a_least and a_most and to the thousandth, so steps of 0.02 don't drift.
 
-**Line 268**, before `struct Switch`:
+**Line 266**, before `struct Switch`:
 
 The Quick page: the switches that change most how the game plays, each a [Section] key in NGVR.ini that can change while the game runs.
 
-**Line 283**, before `struct Choices`:
+**Line 281**, before `struct Choices`:
 
 ---- The Controls page -----------------------------------------------------------------------------------------------------
 A setting offered as a list instead of as text: its values as NGVR.ini spells them, comma-separated. byIndex: an int setting, the
 value being the place in the list (iHand: 0 left, 1 right).
 
-**Line 291**, before `inline constexpr std::string_view kControlValues =`:
+**Line 289**, before `inline constexpr std::string_view kControlValues =`:
 
 A control or a flick: None, the game's actions in play (ActionsLogic.h kGameplayActions, in its order), then the pad's buttons.
 
-**Line 311**, before `struct PerfRow`:
+**Line 309**, before `struct PerfRow`:
 
 ---- The Performance page ---------------------------------------------------------------------------------------------------
 The settings that change the frame's cost most, by what they spend: a heading, then each with a line on what it trades.
 
-**Line 369**, before `inline std::vector<std::string_view> ItemsOf(std::string_view a_values)`:
+**Line 367**, before `inline std::vector<std::string_view> ItemsOf(std::string_view a_values)`:
 
 The list's items, in order.
 
-**Line 381**, before `inline int ChosenOf(const Choices& a_c, std::string_view a_text)`:
+**Line 379**, before `inline int ChosenOf(const Choices& a_c, std::string_view a_text)`:
 
 Which item a setting's text is, either case; -1 for none of them. byIndex: the number itself.
 
-**Line 394**, before `inline std::string ChoiceText(const Choices& a_c, int a_i)`:
+**Line 392**, before `inline std::string ChoiceText(const Choices& a_c, int a_i)`:
 
 What choosing item a_i writes.
 
-**Line 402**, before `struct ControlRow`:
+**Line 400**, before `struct ControlRow`:
 
 The Controls page's buttons: each VR control by name, with its key and its switch for changing hands left-handed, in
 Settings::map's order.
 
-**Line 416**, before `inline constexpr Named kStickRows[]{ { "Input", "sLeftStick" }, { "Input", "sRightStick" }, { "Input", "bSticksSwap" }, { "Input", "sTurnStickUp" },`:
+**Line 414**, before `inline constexpr Named kStickRows[]{ { "Input", "sLeftStick" }, { "Input", "sRightStick" }, { "Input", "bSticksSwap" }, { "Input", "sTurnStickUp" },`:
 
 The page's other settings, by group, each a [Section] key.

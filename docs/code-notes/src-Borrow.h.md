@@ -1,6 +1,6 @@
 # Comments from src/Borrow.h
 
-The comments taken out of `src/Borrow.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Borrow.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `struct ID3D11Device;`:
 
@@ -79,11 +79,7 @@ The depth the right eye borrowed at each pixel, R32 float, 2 where it drew for i
 
 A view of it, if a mask was drawn this eye; else null. For [Stereo] bAoDepthView, between MaskRight and FinishRight.
 
-**Line 76**, before `bool MaskedThisEye();`:
-
-Whether a mask was drawn this eye.
-
-**Line 78**, before `struct ZoneInfo`:
+**Line 76**, before `struct ZoneInfo`:
 
 The first person's zone in the last mask: what was added to the left eye's first person's leftmost and rightmost columns, and how
 many rows either side it was widened by; and the rows bBorrowEdgeParts kept the strip past the edge in, the first after the last for none.

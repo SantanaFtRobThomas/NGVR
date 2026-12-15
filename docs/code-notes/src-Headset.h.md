@@ -1,6 +1,6 @@
 # Comments from src/Headset.h
 
-The comments taken out of `src/Headset.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Headset.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <array>`:
 
@@ -45,41 +45,41 @@ or this frame's wait was already made. WaitFrame then hands the compositor the f
 its wait, which the caller then makes with WaitBeforeEyes at the left eye's G-buffer (its poses unused). True with them in
 a_poses; false when this backend can't, or this frame's wait was already made (then WaitBeforeEyes as before).
 
-**Line 81**, before `virtual std::string     ControllerType() const { return {}; }`:
+**Line 80**, before `virtual std::string     ControllerType() const { return {}; }`:
 
 What the runtime calls the controllers (OpenVR's Prop_ControllerType_String, OpenXR's interaction profile for the right
 hand); empty until it says, or with no runtime. Any thread.
 
-**Line 84**, before `struct FrameTiming`:
+**Line 83**, before `struct FrameTiming`:
 
 The last frame as the runtime timed it (OpenVR's Compositor_FrameTiming); false when it can't say.
 
-**Line 97**, before `virtual void            Haptic(int /*a_hand*/, float /*a_seconds*/, float /*a_strength*/) {}`:
+**Line 96**, before `virtual void            Haptic(int /*a_hand*/, float /*a_seconds*/, float /*a_strength*/) {}`:
 
 A pulse in a controller (0 left, 1 right), over the next a_seconds; a_strength 0 to 1.
 
-**Line 99**, before `virtual bool            ShowKeyboard(const std::string& /*a_description*/, const std::string& /*a_text*/, std::uint32_t /*a_max*/) { return false; }`:
+**Line 98**, before `virtual bool            ShowKeyboard(const std::string& /*a_description*/, const std::string& /*a_text*/, std::uint32_t /*a_max*/) { return false; }`:
 
 [Input] bKeyboard: the runtime's own keyboard, for text the game asks for (Keyboard.cpp). ShowKeyboard: false when the runtime
 has none; it comes up at the next WaitFrame. KeyboardResult: once, 1 when its Done was pressed (a_text then the text), 2 when
 it went without (closed, or it couldn't come up); 0 till then. HideKeyboard takes it down with no result. Any thread.
 
-**Line 107**, before `namespace headset`:
+**Line 106**, before `namespace headset`:
 
 What every backend does to a frame it has read (HeadsetOpenVR.cpp).
 
-**Line 110**, before `void ApplyFakeInput(Frame& a_f);`:
+**Line 109**, before `void ApplyFakeInput(Frame& a_f);`:
 
 [Debug] sFakeInput: every entry whose time has passed applied in order, so the latest state wins.
 
-**Line 112**, before `void HoldHeadWhenOff(Frame& a_f);`:
+**Line 111**, before `void HoldHeadWhenOff(Frame& a_f);`:
 
 [VR] bHoldHeadWhenOff: while the headset is off, the head's pose is the last one read while it was worn. After the fake input.
 
-**Line 116**, before `Headset* GetHeadset();`:
+**Line 115**, before `Headset* GetHeadset();`:
 
 The chosen backend, from [VR] sBackend. Null until Init succeeds.
 
-**Line 118**, before `Headset* OpenXRHeadset();`:
+**Line 117**, before `Headset* OpenXRHeadset();`:
 
 The OpenXR backend ([VR] sBackend=openxr, HeadsetOpenXR.cpp); InitHeadset picks it. Nothing of it runs until its Init.

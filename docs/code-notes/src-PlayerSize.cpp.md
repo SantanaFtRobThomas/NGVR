@@ -1,6 +1,6 @@
 # Comments from src/PlayerSize.cpp
 
-The comments taken out of `src/PlayerSize.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/PlayerSize.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "PlayerSize.h"`:
 
@@ -29,38 +29,38 @@ never finishes.
 
 The instance-0 shape of each compound, as the game made it and as we made it.
 
-**Line 75**, before `RE::hknpShape** BodyField(const std::uint8_t* a_compound)`:
+**Line 76**, before `RE::hknpShape** BodyField(const std::uint8_t* a_compound)`:
 
 The compound's instance-0 shape field, or null if it hasn't one.
 
-**Line 86**, before `std::vector<Vertex> VerticesOf(const RE::hknpShape* a_shape)`:
+**Line 87**, before `std::vector<Vertex> VerticesOf(const RE::hknpShape* a_shape)`:
 
 The vertices of a convex shape (its hkRelArray at +0x30: a count, then an offset from there).
 
-**Line 96**, before `RE::hknpShape* Narrower(const RE::hknpShape* a_from, float a_reach, std::string& a_how)`:
+**Line 97**, before `RE::hknpShape* Narrower(const RE::hknpShape* a_from, float a_reach, std::string& a_how)`:
 
 A copy of the game's body shape a_reach across its middle (Havok metres), or null if it's neither a capsule nor a polytope.
 
-**Line 104**, before `const float length = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));`:
+**Line 105**, before `const float length = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));`:
 
 Its ends where they were: the two points moved out along it by as much as the radius shrinks.
 
-**Line 115**, before `float ring = 0, bottom = 1e9f, top = -1e9f;`:
+**Line 116**, before `float ring = 0, bottom = 1e9f, top = -1e9f;`:
 
 The rings: every vertex well off the up axis. The bottom ring: those below the middle. The bottom point: the lowest.
 
-**Line 145**, before `void Put(int a_i, RE::hknpShape* a_shape, float a_now)`:
+**Line 146**, before `void Put(int a_i, RE::hknpShape* a_shape, float a_now)`:
 
 Puts a_shape in as slot a_i's body. The one it replaces, if it was ours, is released later.
 
-**Line 156**, before `void Restore(const char* a_why, float a_now)`:
+**Line 157**, before `void Restore(const char* a_why, float a_now)`:
 
 The game's bodies back in the compounds we changed.
 
-**Line 219**, before `for (auto& slot : g_slots) {`:
+**Line 223**, before `for (auto& slot : g_slots) {`:
 
 The controller went (a load, the armor), its compounds with it: the game's bodies we kept are released.
 
-**Line 238**, before `bool again = std::fabs(reach - g_applied) > 1e-5f;`:
+**Line 242**, before `bool again = std::fabs(reach - g_applied) > 1e-5f;`:
 
 Again when the setting changes, or the game has put a body of its own back (a compound rebuilt, or its body replaced).

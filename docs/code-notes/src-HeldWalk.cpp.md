@@ -1,6 +1,6 @@
 # Comments from src/HeldWalk.cpp
 
-The comments taken out of `src/HeldWalk.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/HeldWalk.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "HeldWalk.h"`:
 
@@ -74,61 +74,61 @@ opens is skipped for its whole clip and not sent again. None of these came up in
 
 Both slots patched once, if they hold 1.11.240's switches; otherwise neither, and it's said once.
 
-**Line 282**, before `void HookedModify(RE::Actor* a_this, float a_delta, RE::NiPoint3& a_move, RE::NiPoint3& a_angle)`:
+**Line 274**, before `void HookedModify(RE::Actor* a_this, float a_delta, RE::NiPoint3& a_move, RE::NiPoint3& a_angle)`:
 
 A rate of 0 is a halt: no turn and no step, so a walk given speed 0 stops where it is instead of coasting on (hwq4-6).
 
-**Line 315**, before `bool SetTurn(RE::Actor* a_actor, bool a_on, float a_to, float a_rate)`:
+**Line 307**, before `bool SetTurn(RE::Actor* a_actor, bool a_on, float a_to, float a_rate)`:
 
 a_actor turned to a_to (radians) at a_rate a second, or not turned (a_on false). False if it can't be (four at once, no hook).
 
-**Line 338**, before `void* Keep(RE::Actor* a_actor, bool a_letPlay)`:
+**Line 330**, before `void* Keep(RE::Actor* a_actor, bool a_letPlay)`:
 
 Its motion interface kept, a_letPlay as WhyClipsPlay has it now; the interface, or nullptr if it can't be (four at once).
 
-**Line 364**, before `bool ForwardSpeeds(RE::Actor* a_actor, std::array<float, 4>& a_out)`:
+**Line 356**, before `bool ForwardSpeeds(RE::Actor* a_actor, std::array<float, 4>& a_out)`:
 
 Its forward speeds (stand, walk, run, sprint) as its movement type has them now: IMovementState's DoGetCurrentMaxSpeeds, by
 ActorState.
 
-**Line 390**, before `std::string DriveOf(RE::Actor* a_actor)`:
+**Line 382**, before `std::string DriveOf(RE::Actor* a_actor)`:
 
 [Grab] bLog: what drives it now. The controller's movement type (+0x198) and pending request (+0x19c); the planner's own flag,
 the byte SetPlannerDirectControl sets and ClearPlannerDirectControl clears (its interface's +0x63, 0x140dc9a40 and 0x140dc9be0,
 read in 1.11.240); the motion interface's slots 4 and 5 (motion-driven, animation-driven); and the behaviour graph's
 bAnimationDriven and bAllowRotation, which PLANCK's ShouldDoMotionDriven reads (-1: not found).
 
-**Line 415**, before `void FindFitBones(RE::NiAVObject* a_object, int a_depth, Walker& a_w)`:
+**Line 407**, before `void FindFitBones(RE::NiAVObject* a_object, int a_depth, Walker& a_w)`:
 
 [Grab] bLog: the parts of its 3D with a ragdoll body (a bhkNPCollisionObject), as PLANCK fits each of the ragdoll's bodies.
 
-**Line 428**, before `bool BodyFit(RE::Actor* a_actor, Walker& a_w, const m::Vec3& a_root, planck::PlanarFit& a_fit, int& a_parts)`:
+**Line 420**, before `bool BodyFit(RE::Actor* a_actor, Walker& a_w, const m::Vec3& a_root, planck::PlanarFit& a_fit, int& a_parts)`:
 
 [Grab] bLog: PLANCK's whole-body fit (SolvePlanarYaw) of where the ragdoll's parts are against where the animation has them,
 both from the root: its move in the plane and its turn. False if the animation's pose isn't known.
 
-**Line 452**, before `std::string WalkSpeedsOf(RE::Actor* a_actor)`:
+**Line 444**, before `std::string WalkSpeedsOf(RE::Actor* a_actor)`:
 
 [Grab] bLog, at the take: its walk speed each way (left, right, forward, back). One that can't sidestep has none to the sides:
 NGVR's stand-in for PLANCK's IMovementState_CanStrafe, whose Fallout 4 address isn't known.
 
-**Line 464**, before `void EvaluatePackage(RE::Actor* a_actor)`:
+**Line 456**, before `void EvaluatePackage(RE::Actor* a_actor)`:
 
 Papyrus's Actor.EvaluatePackage (2251587): (vm, stack, self, reset AI), its body 2229805 unless self is deleted or disabled.
 
-**Line 504**, before `if ((!GetSettings().grabHeldWalks && !GetSettings().grabLog) || !a_actor || a_side < 0 || a_side > 1) return;`:
+**Line 496**, before `if ((!GetSettings().grabHeldWalks && !GetSettings().grabLog) || !a_actor || a_side < 0 || a_side > 1) return;`:
 
 With bHeldWalks off and [Grab] bLog on, it's only watched: what drives it logged, its planner never taken.
 
-**Line 604**, before `void* const motion = s.grabHeldWalkMotionDriven ? MotionOf(actor) : nullptr;`:
+**Line 596**, before `void* const motion = s.grabHeldWalkMotionDriven ? MotionOf(actor) : nullptr;`:
 
 [Grab] bHeldWalkMotionDriven: PLANCK's StartMotionDriven, after the planner's direct control, which it reads.
 
-**Line 613**, before `if (s.grabHeldWalkNormalised && !w.speedsRead) {`:
+**Line 605**, before `if (s.grabHeldWalkNormalised && !w.speedsRead) {`:
 
 [Grab] bHeldWalkNormalised: the planner takes its speed as PLANCK gives it, against the NPC's own walk, run and sprint.
 
-**Line 632**, before `const float pullHeading = std::atan2(pull.x, pull.y);`:
+**Line 624**, before `const float pullHeading = std::atan2(pull.x, pull.y);`:
 
 [Grab] bHeldWalkTurns: pulled more than fHeldWalkTurnStartDegrees off the way it faces, by fHeldWalkTurnStartUnits or more, it
 stands and turns to face the pull, and walks once it faces it within fHeldWalkTurnStopDegrees. With the pull behind it, it
@@ -137,22 +137,22 @@ the pull swung behind it, 28 units, and the arm was let go 3.4 s after the take)
 turning it round. The heading it turns to is the pull's when the turn began: the held part moves as the body turns, so the
 pull swung after it, and the turn stopped 13 deg short of a pull that had moved 70 deg (hwq0).
 
-**Line 651**, before `const bool halt = s.grabHeldWalkTurns && !w.turning && offDeg > (w.halted ? 60.0f : 95.0f) && far >= (w.halted ? stop * 0.5f : stop);`:
+**Line 643**, before `const bool halt = s.grabHeldWalkTurns && !w.turning && offDeg > (w.halted ? 60.0f : 95.0f) && far >= (w.halted ? stop * 0.5f : stop);`:
 
 Behind it and short of a turn, the pull halts it: given speed 0, its walk coasted on some 20 units past the hand stopped
 beside it, which put the pull behind it, turned it round, and it rocked back and forth (hwq4-6). From 95 deg off and the
 walk's stop distance, kept to 60 deg and half that: kept to 85, it went on and off every few frames (hwq8, hwr2).
 
-**Line 666**, before `if (w.turning || w.halted || (s.grabHeldWalkTurns && offDeg > s.grabHeldWalkTurnStartDegrees)) speed = 0;`:
+**Line 658**, before `if (w.turning || w.halted || (s.grabHeldWalkTurns && offDeg > s.grabHeldWalkTurnStartDegrees)) speed = 0;`:
 
 More than fHeldWalkTurnStartDegrees off, short of a turn, it stands: walking on along its facing took it sideways past the
 hand (hwr2, 85 deg off at 7 units).
 
-**Line 669**, before `const float set = (s.grabHeldWalkNormalised ? grab::PlannerSpeed(speed, w.speeds) : speed) * s.grabHeldWalkSpeedScale;`:
+**Line 661**, before `const float set = (s.grabHeldWalkNormalised ? grab::PlannerSpeed(speed, w.speeds) : speed) * s.grabHeldWalkSpeedScale;`:
 
 Standing, it's sent the way it faces: never given a direction, a taken settler turned in place for 3 s, animation-driven,
 its held part left behind (hwe1, hwe2, 3 December).
 
-**Line 684**, before `const double now = Seconds();`:
+**Line 676**, before `const double now = Seconds();`:
 
 Where it went since the last line, against where it was sent and where it faces; and the whole-body fit beside the pull.

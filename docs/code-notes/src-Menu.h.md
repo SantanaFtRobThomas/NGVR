@@ -1,6 +1,6 @@
 # Comments from src/Menu.h
 
-The comments taken out of `src/Menu.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Menu.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "Headset.h"`:
 
@@ -20,65 +20,60 @@ Opens it ahead of the head, or closes it: the hold in Hands.cpp. It won't open o
 The quick menu ([Quick], Quick.h): the same picture as a wheel, ahead of a_hand as it opens, worked by the same laser. Opens it,
 or closes it if it's open; any thread. It won't open over the settings or a game menu.
 
-**Line 30**, before `void OpenQuick(int a_hand);`:
-
-The quick menu opened ahead of a_hand if nothing of NGVR's is open, as its stick click would; and closed if it's the quick menu
-that's open. Any thread.
-
-**Line 33**, before `void OpenQuickOver(int a_hand);`:
+**Line 32**, before `void OpenQuickOver(int a_hand);`:
 
 The same over a game menu, which keeps it open while quick::Assigning() ([Quick] bFavouriteWheel).
 
-**Line 36**, before `ImFont* QuickFont();`:
+**Line 35**, before `ImFont* QuickFont();`:
 
 The quick menu's font, [Quick] sFont, else the menu's own. On the render thread, while ImGui draws.
 
-**Line 38**, before `void Update(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx, const Frame& a_frame);`:
+**Line 37**, before `void Update(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx, const Frame& a_frame);`:
 
 Once a frame at Present, on the render thread, with the pose the eyes were drawn from: the laser, the buttons and ImGui's frame,
 drawn into the menu's picture. ImGui starts the first time the menu opens.
 
-**Line 41**, before `std::optional<math::Vec3> PointOf(std::string_view a_label, float a_du = 0, float a_dv = 0);`:
+**Line 40**, before `std::optional<math::Vec3> PointOf(std::string_view a_label, float a_du = 0, float a_dv = 0);`:
 
 Where the item with this label is in the room, the middle of it moved a_du and a_dv of the picture's width and height right and
 down, while the menu is open and the item on show: for [Debug] sFakeInput's RM entries, which aim the fake hand at it. The labels
 are as the menu logs them.
 
-**Line 45**, before `void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
+**Line 44**, before `void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
 
 The picture and the laser over one eye, after everything else, with the same pose.
 
-**Line 47**, before `void DrawPalette(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
+**Line 46**, before `void DrawPalette(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
 
 [Workshop] bPalette over one eye, on the off hand as a_frame has it, with the fingertip's dot while it's near. With the UI's overlay.
 
-**Line 49**, before `void DrawNudgeBox(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
+**Line 48**, before `void DrawNudgeBox(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
 
 [Workshop] bNudgeBox: the box by the pointing hand, from the picture's strip (NudgeBox.h).
 
-**Line 51**, before `void DrawPerfMeter(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
+**Line 50**, before `void DrawPerfMeter(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
 
 [PerfMeter]: the meter beside the off hand, from the picture's band under the menu's part (PerfMeter.h).
 
-**Line 53**, before `void DrawMarkerLabel(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
+**Line 52**, before `void DrawMarkerLabel(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
 
 [QuestMarkers] bPlayerMarkerLabel: the label under the marker you set on the map, each eye, after the markers.
 
-**Line 55**, before `void DrawSubtitles(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
+**Line 54**, before `void DrawSubtitles(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
 
 [Subtitles] bOwn: the line, drawn into the picture while the menu's shut, at its place below the eyes (Subtitles.h Pose), over
 one eye. After everything else, as the menu is, so a conversation's panel doesn't cover it.
 
-**Line 58**, before `void DrawWeaponTest(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
+**Line 57**, before `void DrawWeaponTest(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
 
 [WeaponTest]: its panel, drawn into the picture while the menu's shut, at its place (WeaponTest.h Pose), over one eye.
 
-**Line 60**, before `void DrawOffPrompt(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
+**Line 59**, before `void DrawOffPrompt(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);`:
 
 [Activate] bBothPrompts: the other hand's own prompt, drawn into the picture while the menu's shut, on that hand (OffPrompt.h
 Pose), over one eye.
 
-**Line 64**, before `void OpenKeys(std::string a_title, std::string a_text, std::uint32_t a_limit);`:
+**Line 63**, before `void OpenKeys(std::string a_title, std::string a_text, std::uint32_t a_limit);`:
 
 [Input] bOwnKeyboard: NGVR's keyboard (KeyboardLogic.h), open over the game's menu that asked for text, a_text in it, at most
 a_limit characters (0 none). KeysResult: 0 none yet, 1 Done with a_text, 2 closed without; each answer given once. Any thread.

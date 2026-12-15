@@ -1,6 +1,6 @@
 # Comments from src/Grab.cpp
 
-The comments taken out of `src/Grab.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Grab.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 104**, before `bool IsAsleep(std::uint32_t a_preset)`:
 
@@ -515,27 +515,27 @@ cell's (rfl2: 95 of 95, its plugin's records not persistent) and Weaponsmith Ext
 Fallout4.esm's there are 35 of 216 and its loose things 0 of 7. So the flag says something only for a master's reference;
 one in a quest's alias never smashes, whoever made it.
 
-**Line 1970**, before `void Smash(RE::TESObjectREFR* a_ref, const m::Vec3& a_at, float a_speed)`:
+**Line 1968**, before `void Smash(RE::TESObjectREFR* a_ref, const m::Vec3& a_at, float a_speed)`:
 
 [Grab] bSmashGlass: the glass sound at a_at (sSmashSound), the pieces there (sSmashPieces, an explosion), and the thing gone:
 disabled, and one the game made (an FF form, dropped or placed) deleted once it can be, as a script's Delete. On the game's
 main thread, from the landing watch.
 
-**Line 1988**, before `float scaled = 1.0f;`:
+**Line 1986**, before `float scaled = 1.0f;`:
 
 [Grab] fSmashPiecesScale: VertibirdGlassExplosion's pieces are a vertibird's windows, about five times a bottle's (the user's
 play test of 30 November, 14). Its reference made smaller before its 3D comes, the explosion's own scale with it.
 
-**Line 2009**, before `void LookAtDamaged(float a_now)`:
+**Line 2007**, before `void LookAtDamaged(float a_now)`:
 
 For the log: a second after the damage, whether the reference is still there and has the same 3D.
 
-**Line 2022**, before `struct HurtLog final : RE::BSTEventSink<RE::TESHitEvent>`:
+**Line 2020**, before `struct HurtLog final : RE::BSTEventSink<RE::TESHitEvent>`:
 
 [Grab] bThrownHurts with bLog: the game's own hit event for the hit made, so the log shows whom the game takes as the hitter
 (its cause, the HitData's aggressor) at the consumer, not only what was written.
 
-**Line 2042**, before `RE::NiPointer<RE::Actor> Struck(RE::PlayerCharacter* a_me, const Landing& a_l, const m::Vec3& a_v, const m::Vec3& a_at, bool a_over = false, m::Vec3* `:
+**Line 2040**, before `RE::NiPointer<RE::Actor> Struck(RE::PlayerCharacter* a_me, const Landing& a_l, const m::Vec3& a_v, const m::Vec3& a_at, bool a_over = false, m::Vec3* `:
 
 [Grab] bThrownHurts and bThrownPushes: whom a landing the ray didn't name struck. The ray goes from the thing's centre, and a typewriter strikes a
 capsule with a corner its centre passes by (trs2: the raider pushed 57 units back, no landing on him), or meets the head
@@ -547,7 +547,7 @@ that the thing hit doesn't name them.
 a_over (a throwable's, [Throw] bThrownAsObjects): one that isn't touching them level is looked for toward their chest too, so one that
 glances off the top of a head counts: a ray level from there passes over them (objd). a_point: where toward them it was found.
 
-**Line 2104**, before `bool Hurt(RE::PlayerCharacter* a_me, RE::Actor* a_target, RE::TESObjectREFR* a_thing, const Landing& a_l, const rays::Hit& a_hit, float a_speed, const`:
+**Line 2102**, before `bool Hurt(RE::PlayerCharacter* a_me, RE::Actor* a_target, RE::TESObjectREFR* a_thing, const Landing& a_l, const rays::Hit& a_hit, float a_speed, const`:
 
 [Grab] bThrownHurts: PLANCK's ApplyPhysicsDamage in the game's own steps, as the character controller's collision handler (2230727)
 takes them for a thing that hits someone: HitData's constructor (2236839), its fill from a physical hit (2236850: the hit's place,
@@ -557,341 +557,341 @@ fPhysicsDamage1Mass (20 in Fallout4.esm), times 1 + fPhysicsDamageSpeedMult a un
 0. It leaves the aggressor unset (bar Skyrim's telekinesis property, 0xcb2f): PLANCK makes it the player, so does this. Where the
 handler hits on its own this adds nothing: whether it's this or the game's, the throw's hurt someone. True once it's done.
 
-**Line 2133**, before `const float ownUnits = std::max(units, m::Length(a_l.v) / kHavokPerUnit);`:
+**Line 2131**, before `const float ownUnits = std::max(units, m::Length(a_l.v) / kHavokPerUnit);`:
 
 The game's own goes by its own reading of the hit: its speed against them or its own, whichever is more, so as never to
 hurt twice (trf1: 448 against the falling raider, 585 its own, and the game's own had hit).
 
-**Line 2143**, before `float damage = 0;`:
+**Line 2141**, before `float damage = 0;`:
 
 [Grab] bThrownByWeight: by its weight and the thrower's Strength, times the share of the throw's cost paid, less what the game's
 own physics damage does where it hurts too (by the physics mass, so the two add up to the weight's).
 
-**Line 2148**, before `const float own = gameOwn && !g_massHookOn ? planck::ThrownDamage(a_l.kg, ownUnits, mass1, damage1, heavy, speedBase, speedMult, least) : 0.0f;`:
+**Line 2146**, before `const float own = gameOwn && !g_massHookOn ? planck::ThrownDamage(a_l.kg, ownUnits, mass1, damage1, heavy, speedBase, speedMult, least) : 0.0f;`:
 
 Without the hook on the game's own (above), it hurts too, a hit at least this much each frame they touch.
 
-**Line 2187**, before `static_assert(offsetof(RE::HitData, aggressor) == 0x40);`:
+**Line 2185**, before `static_assert(offsetof(RE::HitData, aggressor) == 0x40);`:
 
 The aggressor's handle is the player's reference handle: one handle space, and the library's ActorHandle from a pointer
 doesn't build. HitData's +40 is the handle's 32 bits alone.
 
-**Line 2210**, before `void WatchLandings(RE::hknpBSWorld* a_world, RE::PlayerCharacter* a_me, float a_now, float a_dt)`:
+**Line 2208**, before `void WatchLandings(RE::hknpBSWorld* a_world, RE::PlayerCharacter* a_me, float a_now, float a_dt)`:
 
 Each frame: a frame's change in velocity of fLandChange or more is a landing. The speed it's taken at is last frame's against
 what the ray finds it landed on (nothing found is the ground, still). On someone, nothing: HIGGS leaves actors out too.
 SetActorsDetectionEvent (2231738) is what Papyrus's CreateDetectionEvent calls, from a VM thread; this is the game's main thread.
 
-**Line 2219**, before `const auto self = l.ref.get();`:
+**Line 2217**, before `const auto self = l.ref.get();`:
 
 Still its reference's own body. A freed slot can keep its id and shape: a lunch box's destruction swapped its body out
 and the watcher read a freed motion (brk1, a crash 1.5 s after the damage).
 
-**Line 2237**, before `const bool quiet = a_now < l.quietUntil;`:
+**Line 2235**, before `const bool quiet = a_now < l.quietUntil;`:
 
 bThrownHurts and bThrownPushes look at every landing till the throw's met someone: let go, the palm kicks a thing as it
 parts, a landing that would keep the one on someone 0.05 to 0.19 s later quiet (trl3, trf1).
 
-**Line 2243**, before `const bool parting = changed && !hit.hit && a_now - l.from < s.grabLandPartingSeconds;`:
+**Line 2241**, before `const bool parting = changed && !hit.hit && a_now - l.from < s.grabLandPartingSeconds;`:
 
 [Grab] fLandPartingSeconds: the palm kicks a thing as it parts, 3 to 28 ms after the let-go in mid-air with nothing under
 the ray. Taken as a landing, bThrownBreaks damaged the thing as it left the hand and ended the watch, so its real landing
 made no noise and broke nothing (trs9, the user's INI).
 
-**Line 2259**, before `const auto struck = forSomeone && !onHand && !onSomeone ? Struck(a_me, l, v, at) : RE::NiPointer<RE::Actor>{};`:
+**Line 2257**, before `const auto struck = forSomeone && !onHand && !onSomeone ? Struck(a_me, l, v, at) : RE::NiPointer<RE::Actor>{};`:
 
 bThrownHurts: whom the ray missed but the thing struck, as someone for the noise and the breaking too (lpt3 made both).
 
-**Line 2289**, before `if (s.grabThrownPushes && !l.pushed && !onHand && (onSomeone || struck)) {`:
+**Line 2287**, before `if (s.grabThrownPushes && !l.pushed && !onHand && (onSomeone || struck)) {`:
 
 [Grab] bThrownPushes: the body part it met is pushed along its way, as a blow's is with [Melee] bSoftBody, by its momentum:
 fPushMomentum kilograms metres a second pushes as a blow of fSoftBodyDamageRef. Once a throw.
 
-**Line 2303**, before `const bool fastGlass = !quiet && s.grabSmashGlass && !onHand && speed >= s.grabSmashLeastSpeed;`:
+**Line 2301**, before `const bool fastGlass = !quiet && s.grabSmashGlass && !onHand && speed >= s.grabSmashLeastSpeed;`:
 
 [Grab] bSmashGlass: glass by its model's name that lands this fast smashes, on someone too (after the hurt), not on a
 hand (the user's play test of 29 November, Q1: a glass sound, pieces, and the bottle gone). Not damaged by bThrownBreaks
 first, which ends the watch.
 
-**Line 2311**, before `if (!quiet && s.grabThrownBreaks && !bySomeone && !onHand && speed >= s.grabBreakLeastSpeed) {`:
+**Line 2309**, before `if (!quiet && s.grabThrownBreaks && !bySomeone && !onHand && speed >= s.grabBreakLeastSpeed) {`:
 
 bThrownBreaks: HIGGS's rule. What it lands on is damaged if this is at least as heavy (a static reads as too heavy to
 lift), and this always is. What it lands on isn't this: the ray started past it.
 
-**Line 2332**, before `constexpr float kHavokGravity = 9.81f * m::kUnitsPerMetre * kHavokPerUnit;`:
+**Line 2330**, before `constexpr float kHavokGravity = 9.81f * m::kUnitsPerMetre * kHavokPerUnit;`:
 
 iPullMode 3. Havok's gravity, its metres a second squared (Throw.cpp's thr4 flight fits 9.3 to 10).
 
-**Line 2340**, before `void Aim(RE::hknpBSWorld* a_world, const Launched& a_l, float a_now)`:
+**Line 2333**, before `void Aim(RE::hknpBSWorld* a_world, const Launched& a_l, float a_now)`:
 
 Within fPullAimSeconds of the flick it's given the velocity that brings it to its target in what's left of its flight
 (HiggsLogic.h PullVelocity), with no spin. After that it flies on its own.
 
-**Line 2355**, before `void Launch(RE::hknpBSWorld* a_world, int a_side, RE::TESObjectREFR* a_ref, std::uint32_t a_body, const m::Vec3& a_palm, std::uint32_t a_group, float `:
+**Line 2348**, before `void Launch(RE::hknpBSWorld* a_world, int a_side, RE::TESObjectREFR* a_ref, std::uint32_t a_body, const m::Vec3& a_palm, std::uint32_t a_group, float `:
 
 The flick sends it: woken, kept out of the player's way for its flight and the catch after (g_leaving gives its filter back, or a
 catch takes it from there), and aimed at a_palm (units). Its flight takes HIGGS's time for the distance.
 
-**Line 2388**, before `void StepLaunched(RE::hknpBSWorld* a_world, float a_now)`:
+**Line 2381**, before `void StepLaunched(RE::hknpBSWorld* a_world, float a_now)`:
 
 Each frame: the flicked things aimed, followed, and left alone once they're gone or fPullCatchAfterSeconds past their flight.
 
-**Line 2425**, before `Candidate Catchable(RE::hknpBSWorld* a_world, const m::Vec3& a_palm, int& a_from)`:
+**Line 2418**, before `Candidate Catchable(RE::hknpBSWorld* a_world, const m::Vec3& a_palm, int& a_from)`:
 
 A flicked thing within fPullCatchUnits of a_palm (units), the nearest; a_from says which hand flicked it.
 
-**Line 2451**, before `if (auto& other = g_held[1 - a_side]; g_two.on && other.Any() && other.body == held.body) {`:
+**Line 2444**, before `if (auto& other = g_held[1 - a_side]; g_two.on && other.Any() && other.body == held.body) {`:
 
 bTwoHands: the other hand still has it. It isn't thrown or given its filter back; the other keeps it, with how it's been moving.
 
-**Line 2463**, before `m::Vec3 spin{};`:
+**Line 2456**, before `m::Vec3 spin{};`:
 
 Either way it's set: what it's been told last may be the top speed, pressing it into the floor, and that would go with it.
 
-**Line 2465**, before `const bool justArrived = a_throw && !held.pulling && s.grabPullForgetsSpeed && held.arrivedAt >= 0 && a_now - held.arrivedAt < s.grabThrowSeconds;`:
+**Line 2458**, before `const bool justArrived = a_throw && !held.pulling && s.grabPullForgetsSpeed && held.arrivedAt >= 0 && a_now - held.arrivedAt < s.grabThrowSeconds;`:
 
 [Grab] bPullForgetsSpeed: let go within fThrowSeconds of a pull reaching the hand, it drops beside the player. A throw reads
 the body's last fThrowSeconds (0.1), and a pull "arrives" a few units short and closes them fast, so a grip opened just
 after a catch threw it at the pull's speed from a still hand: 848 a second 0.03 s after (ppl2), 814 with that reading
 started over at the arrival (ppl4); the user's pipe pistol flew off past them.
 
-**Line 2475**, before `const m::Vec3 moving = held.recent.Velocity(s.grabThrowSeconds);`:
+**Line 2468**, before `const m::Vec3 moving = held.recent.Velocity(s.grabThrowSeconds);`:
 
 [Grab] bThrowLikeGrenades: [Throw] fStrength, the grenades' multiplier, in place of fThrowScale. bThrowEased: less of it
 below [Throw] fFullSpeed, as a grenade's (0.1 of it at rest), so a gentle let-go isn't three times the hand's speed.
 bThrowFromPlayer: the multiplier on the hand's speed beside the player's, the player's own added back as it is, so a
 thing let go running isn't thrown at three times the run.
 
-**Line 2492**, before `const float turn = m::Length(held.spin);`:
+**Line 2485**, before `const float turn = m::Length(held.spin);`:
 
 HIGGS's spin (row 13): a share of it, cut so the centre of mass goes round the palm no faster than fThrowSpinMost.
 
-**Line 2504**, before `if (g_player.Known()) v = m::Scale(g_player.velocity, kHavokPerUnit);`:
+**Line 2497**, before `if (g_player.Known()) v = m::Scale(g_player.velocity, kHavokPerUnit);`:
 
 bPullCatchLetDrops: let go in the catch's last stretch, it goes as the player does, and drops beside them. The 28 Nov
 play: a pipe pistol caught 61 units off came at 715 a second, the grip opened 0.04 s later, and it flew on past.
 
-**Line 2508**, before `const auto* const motion = MotionOf(a_world, *BodyOf(a_world, held.body));`:
+**Line 2501**, before `const auto* const motion = MotionOf(a_world, *BodyOf(a_world, held.body));`:
 
 bPullLetKeepsSpeed: let go on its way to the hand, it goes on as it was going.
 
-**Line 2546**, before `if (g_two.on && a_side != g_two.first && !(g_held[g_two.first].Any() && g_held[g_two.first].body == held.body))`:
+**Line 2539**, before `if (g_two.on && a_side != g_two.first && !(g_held[g_two.first].Any() && g_held[g_two.first].body == held.body))`:
 
 bTwoHands: the second hand doesn't drive it. It lets go if it's pulled further than fTwoHandsBreakUnits off its place for fBreakSeconds.
 
-**Line 2561**, before `if (held.pulling) held.pullFor += a_dt;`:
+**Line 2554**, before `if (held.pulling) held.pullFor += a_dt;`:
 
 bPullPresents: turned on the way, from as it was in the hand to presented, its centre of mass kept at the palm.
 
-**Line 2569**, before `const auto ease = [&](float a_share) {`:
+**Line 2562**, before `const auto ease = [&](float a_share) {`:
 
 bSavedHolds: over to its saved hold.
 
-**Line 2583**, before `if (auto& second = g_held[1 - a_side]; g_two.on && a_side == g_two.first && second.Any() && second.body == held.body) {`:
+**Line 2576**, before `if (auto& second = g_held[1 - a_side]; g_two.on && a_side == g_two.first && second.Any() && second.body == held.body) {`:
 
 bTwoHands: where the two holds together put it.
 
-**Line 2593**, before `const m::Vec3 pA = hands::Inverse(held.inHand).t, pB = hands::Inverse(second.inHand).t;`:
+**Line 2586**, before `const m::Vec3 pA = hands::Inverse(held.inHand).t, pB = hands::Inverse(second.inHand).t;`:
 
 The thing's line between the two places against the line between the hands, and how far each hand is from its place.
 
-**Line 2628**, before `Xform target = wanted;`:
+**Line 2621**, before `Xform target = wanted;`:
 
 A flick's pull goes by way of the arc: the place on it for now, where the hand wants it at the end. The servo can go twice the
 arc's own speed, so it keeps up with a hand that moves.
 
-**Line 2636**, before `const m::Vec3 span = m::Sub(wanted.t, held.arcFrom), off = m::Sub(now.t, held.arcFrom);`:
+**Line 2629**, before `const m::Vec3 span = m::Sub(wanted.t, held.arcFrom), off = m::Sub(now.t, held.arcFrom);`:
 
 How far above the straight line from where it set off to the hand it is, where it is along that line.
 
-**Line 2647**, before `const float share = held.pulling ? 1.0f : HeavyShare(MassOf(MotionOf(a_world, body)), s.grabLightKg, s.grabHeavyLeast);`:
+**Line 2640**, before `const float share = held.pulling ? 1.0f : HeavyShare(MassOf(MotionOf(a_world, body)), s.grabLightKg, s.grabHeavyLeast);`:
 
 Heavy things lag: less of the top speed, and less of the turn each frame. A pull keeps its own speed, or a heavy one would run out of time.
 
-**Line 2649**, before `const bool keepUp = ((s.grabKeepUp && !held.pulling) || (s.grabPullKeepsUp && held.pulling && !arcing)) && g_player.Known();`:
+**Line 2642**, before `const bool keepUp = ((s.grabKeepUp && !held.pulling) || (s.grabPullKeepsUp && held.pulling && !arcing)) && g_player.Known();`:
 
 bKeepUpWithPlayer: the top speed is how fast it goes beside the player, not over the ground. Not for a pull.
 bPullKeepsUp: a pull that isn't an arc, too: its speed is beside the player, so it arrives while they run.
 
-**Line 2652**, before `const bool lead = s.grabLead && !held.pulling && g_player.Known();`:
+**Line 2645**, before `const bool lead = s.grabLead && !held.pulling && g_player.Known();`:
 
 bLeadWithPlayer: the player's own velocity on top, so it moves with the player in the step that moves the player, not a step
 behind; toward the hand at no more than the top speed beside the player, as bKeepUpWithPlayer has it.
 
-**Line 2663**, before `held.drivenChange = held.driven && !held.pulling ? m::Scale(m::Sub(v.linear, held.drivenLinear), 1.0f / kHavokPerUnit) : m::Vec3{};`:
+**Line 2656**, before `held.drivenChange = held.driven && !held.pulling ? m::Scale(m::Sub(v.linear, held.drivenLinear), 1.0f / kHavokPerUnit) : m::Vec3{};`:
 
 bCarryContents passes this frame's change on to what rests on it: the same change, in the same physics step.
 
-**Line 2680**, before `if (s.grabSavedHolds) REX::INFO("grab: hand {} holds {} as {}, wanted as {}", a_side, held.key, hands::GripText(GripOf(a_side, HeldIn(InHavok(a_hand),`:
+**Line 2673**, before `if (s.grabSavedHolds) REX::INFO("grab: hand {} holds {} as {}, wanted as {}", a_side, held.key, hands::GripText(GripOf(a_side, HeldIn(InHavok(a_hand),`:
 
 Where the body is in the hand, as the adjust mode and NGVR-Holds.ini have a hold: what its saved hold is checked against.
 
-**Line 2695**, before `const auto driver = [](int a_side) {`:
+**Line 2688**, before `const auto driver = [](int a_side) {`:
 
 The hand that drives a held side's body: with both hands on one thing, the first.
 
-**Line 2700**, before `const auto kickOf = [&](int a_side, m::Vec3& a_change) {`:
+**Line 2693**, before `const auto kickOf = [&](int a_side, m::Vec3& a_change) {`:
 
 Its change this frame, in units a second; fCarryMostChange: a frame whose change is a spike passes on no more than this.
 
-**Line 2706**, before `struct Carried { std::uint32_t body; int side; float seen; };`:
+**Line 2699**, before `struct Carried { std::uint32_t body; int side; float seen; RE::ObjectRefHandle ref; };`:
 
 A thing stays carried kCarryLinger after it was last seen resting, so a change and the one that takes it back both reach it
 even if the first moves it out of the bounds: as HIGGS's player-space bodies get last frame's added velocity taken off.
 
-**Line 2746**, before `static int s_lines = 0;`:
+**Line 2742**, before `static int s_lines = 0;`:
 
 The log's proof: each frame with a change of speed to pass on, where each carried thing is on the held thing's own axes and
 how fast it's going beside it, up to 400 lines a time things are carried.
 
-**Line 2838**, before `m::Vec3 from = a_at;`:
+**Line 2834**, before `m::Vec3 from = a_at;`:
 
 As the pathing's rays go: they meet the world and nothing that moves, the thing itself among them (as its own layer goes, the ray
 began inside it, and starting again past it skipped the floor just under it: objs).
 Water and boxes only the pathing minds are gone through.
 
-**Line 2875**, before `const bool landed = Landed(l.v, now, GetSettings().grabLandChange);`:
+**Line 2871**, before `const bool landed = Landed(l.v, now, GetSettings().grabLandChange);`:
 
 A fast one can be through them between two physics steps, its way unchanged: then whom its middle passed.
 
-**Line 2900**, before `auto at = BodyOf(world, id)->m_transform;`:
+**Line 2896**, before `auto at = BodyOf(world, id)->m_transform;`:
 
 The body needn't be its root's: it's moved by what the root has to be.
 
-**Line 3006**, before `if (!callsite::CallsTo(2230727, 0x155, 2277946)) {`:
+**Line 3002**, before `if (!callsite::CallsTo(2230727, 0x155, 2277946)) {`:
 
 bThrownByWeight: the collision handler's mass of the thing it's met, before its physics damage (above HookedPhysicsMass).
 
-**Line 3017**, before `static REL::Relocation<const char* const*> downTimeName{ REL::ID{ 620845 }, 0x10 };`:
+**Line 3013**, before `static REL::Relocation<const char* const*> downTimeName{ REL::ID{ 620845 }, 0x10 };`:
 
 bKnockedStaysDown: the knock-state update's call to its "slow enough to get up?", and the down time's setting, by its name.
 
-**Line 3077**, before `static const RE::BSFixedString& s_loading = Forever<RE::BSFixedString>("LoadingMenu");`:
+**Line 3073**, before `static const RE::BSFixedString& s_loading = Forever<RE::BSFixedString>("LoadingMenu");`:
 
 Through a door or a coc there's no PreLoadGame, and references are being made and freed all the while, so their 3D isn't to be read.
 
-**Line 3095**, before `bool clear = false, over = false;`:
+**Line 3090**, before `bool clear = false, over = false;`:
 
 [Grab] fLeaveClearUnits: clear of the player, it's solid at once. Held things are in the player's group too (Take), so one
 let go over another still in hand fell through it (item 31).
 
-**Line 3105**, before `for (const auto& h : g_held) {`:
+**Line 3100**, before `for (const auto& h : g_held) {`:
 
 [Grab] bLeaveOverHeld: or over what a hand still holds, within the two's sizes across the floor and above its middle. A
 plate is held close, inside fLeaveClearUnits, and a can let go onto it still fell through (the user's play test,
 2026-11-19, item 13).
 
-**Line 3131**, before `m::Vec3 roomAt{ me->data.location.x, me->data.location.y, me->data.location.z };`:
+**Line 3126**, before `m::Vec3 roomAt{ me->data.location.x, me->data.location.y, me->data.location.z };`:
 
 bKeepUpWithPlayer: the player's movement this frame, as the camera root's place, which the hands are placed from
 (hands::WorldHand), as HIGGS takes the room node's. This early in the frame it isn't the player's place: the game has the root
 behind the player at a run, swaying, till Camera.cpp's ApplyHeadset sets it after. Stepped whether they're on or not.
 
-**Line 3147**, before `const bool adjusting = g_adjust.active && g_adjust.side == side && held.Any() && held.body == g_adjust.body;`:
+**Line 3142**, before `const bool adjusting = g_adjust.active && g_adjust.side == side && held.Any() && held.body == g_adjust.body;`:
 
 bSavedHolds' adjust mode: the thing whose hold is adjusted stays in the hand with the grip let go, and after, till the grip's
 pressed again. The adjust mode doesn't make that hand busy, as it does the hands otherwise.
 
-**Line 3157**, before `const bool alone = held.Any() && !g_two.on;`:
+**Line 3152**, before `const bool alone = held.Any() && !g_two.on;`:
 
 Held behind the shoulder, a tap says letting go would put it away; and letting go there does.
 bTwoHands: with both hands on it, it isn't put away, equipped or used.
 
-**Line 3168**, before `const bool trigger = (buttons & kTrigger) != 0;`:
+**Line 3163**, before `const bool trigger = (buttons & kTrigger) != 0;`:
 
 bTriggerEquips: the trigger takes a weapon or armour held and equips it. The press stays from the game till it's let go.
 
-**Line 3177**, before `if (s.grabMouthUse && alone && !held.pulling && tracked && !busy && Edible(held.ref.get().get(), held.key)) {`:
+**Line 3172**, before `if (s.grabMouthUse && alone && !held.pulling && tracked && !busy && Edible(held.ref.get().get(), held.key)) {`:
 
 bMouthUse: food, drink or a chem held at the mouth, steadily, a moment, is used.
 
-**Line 3202**, before `if (alone && !held.pulling && tracked && !busy && Injectable(held.ref.get().get(), held.key)) {`:
+**Line 3197**, before `if (alone && !held.pulling && tracked && !busy && Injectable(held.ref.get().get(), held.key)) {`:
 
 bAidInjects: an injector held against the torso or the other forearm, pointing into it, a moment, is used.
 
-**Line 3208**, before `m::Vec3 back = m::Column(head.r, 2);`:
+**Line 3203**, before `m::Vec3 back = m::Column(head.r, 2);`:
 
 The torso hangs straight down from behind the eyes. Looking straight down there's no telling behind, so it hangs from them.
 
-**Line 3252**, before `const auto& raw = frame.hand[side].rawPos;`:
+**Line 3247**, before `const auto& raw = frame.hand[side].rawPos;`:
 
 bYankUndamped: the controller as it is, as the flick reads it, not as [Hands] bHandDamping steadies it, which lags a
 quick pull and takes off its peak. A frame SteadyHands hasn't seen has none.
 
-**Line 3267**, before `RE::NiPointer<RE::TESObjectREFR> yanked;`:
+**Line 3262**, before `RE::NiPointer<RE::TESObjectREFR> yanked;`:
 
 PLANCK's GetDesiredGrabbedActorAction, the let-go case: a standing one let go by a hand moving faster than
 fYankMetresPerSecond in the room is yanked, after the grip's constraint is gone.
 
-**Line 3278**, before `for (const auto& mo : d.moments)`:
+**Line 3273**, before `for (const auto& mo : d.moments)`:
 
 fYankLookBackSeconds: the fastest of the last moments counts, with the palm's way then. 0: the let-go's alone, PLANCK's.
 
-**Line 3305**, before `const auto& raw = frame.hand[side].rawPos;`:
+**Line 3300**, before `const auto& raw = frame.hand[side].rawPos;`:
 
 [Grab] bFlickUndamped: the flick reads the controller as it is, not as [Hands] bHandDamping steadies it, which lags a quick
 move and takes off its peak. A frame SteadyHands hasn't seen has none.
 
-**Line 3312**, before `if (s.grabPullMode == 3 && down) {`:
+**Line 3307**, before `if (s.grabPullMode == 3 && down) {`:
 
 iPullMode 3: a press, or one up to fPullCatchLeewaySeconds before, with a flicked thing within fPullCatchUnits of the palm
 catches it, pulled the rest of the way into the hand; with bPullCatchHeld, so does the flicking hand's grip held from the flick.
 
-**Line 3336**, before `const m::Vec3 velocity = pending.hand.Velocity(s.grabFlickSeconds);`:
+**Line 3331**, before `const m::Vec3 velocity = pending.hand.Velocity(s.grabFlickSeconds);`:
 
 bFlickUp: up is the tracking space's y. bFlickAway: the hand's velocity turned into the game's axes, along the line from the
 thing's centre to the palm.
 
-**Line 3381**, before `const Candidate what = LookFor(world, side, palm, hand, true);`:
+**Line 3376**, before `const Candidate what = LookFor(world, side, palm, hand, true);`:
 
 Looked at afresh on the press, whatever the last look said, since that may be a few frames old.
 
-**Line 3383**, before `if (s.grabPullMode == 3) {`:
+**Line 3378**, before `if (s.grabPullMode == 3) {`:
 
 iPullMode 3: a press while this hand's flicked thing is still on its way, or on any flicked thing on its way, isn't a new
 lock: it catches the thing if it comes within fPullCatchUnits in fPullCatchLeewaySeconds. Once its flight's time is up,
 a press locks as ever.
 
-**Line 3400**, before `if (s.grabBodies) {`:
+**Line 3395**, before `if (s.grabBodies) {`:
 
 [Grab] bBodies: a dead body's part in reach, unless something loose is nearer.
 
-**Line 3409**, before `if (s.grabStanding && s.grabOutOfFurniture && (!what.ref || what.pulled)) {`:
+**Line 3404**, before `if (s.grabStanding && s.grabOutOfFurniture && (!what.ref || what.pulled)) {`:
 
 [Grab] bOutOfFurniture: someone in reach that only its furniture keeps from being held is let out of it at once, by the
 game's own quick stop (Actor::StopInteractingQuick, as for an actor whose chair unloads), on the game's thread; the grip
 held takes them as they come free.
 
-**Line 3438**, before `auto& pending = g_locked[side];`:
+**Line 3433**, before `auto& pending = g_locked[side];`:
 
 Locked: the dot stays on it, and a flick pulls it.
 
-**Line 3458**, before `if (auto& out = g_outOf[side]; out.form) {`:
+**Line 3453**, before `if (auto& out = g_outOf[side]; out.form) {`:
 
 [Grab] bOutOfFurniture: the one this press let out of its furniture, taken once its body's solid.
 
-**Line 3482**, before `if (++g_scan[side] >= s.grabScanFrames) {`:
+**Line 3477**, before `if (++g_scan[side] >= s.grabScanFrames) {`:
 
 While it's up, whether a press would pick something up, so that the game doesn't see that press at all.
 
-**Line 3486**, before `if (s.grabPullMode == 3) {`:
+**Line 3481**, before `if (s.grabPullMode == 3) {`:
 
 iPullMode 3: a flicked thing near enough to catch has the dot.
 
-**Line 3498**, before `for (int side = 0; side < 2; ++side) {`:
+**Line 3493**, before `for (int side = 0; side < 2; ++side) {`:
 
 [Grab] bFingerHint: the curl each hand's fingers are given before the grip, and just after a let-go.
 
-**Line 3514**, before `const RE::NiPointer<RE::TESObjectREFR> left = g_markRef[0].get(), right = g_markRef[1].get();`:
+**Line 3509**, before `const RE::NiPointer<RE::TESObjectREFR> left = g_markRef[0].get(), right = g_markRef[1].get();`:
 
 [Grab] bHighlight: what each hand's dot is on, lit by the game's own highlight; a hand with nothing of the grab's lights the
 holotape its grip would take ([Pipboy] bTapeLit), which the grab doesn't hold, having no physics.
 
-**Line 3533**, before `{`:
+**Line 3528**, before `{`:
 
 bFingersClose: where each held thing's bounds are in its hand, from the hold it's meant to be in, which doesn't lag as the thing
 does and is already where a pull will bring it.
 
-**Line 3543**, before `if (Xform hand; g_two.on && g_two.known && hands::WorldHand(side, hand)) out.inHand = Compose(HeldIn(hand, InUnits(g_two.target)), held.modelInBody);`:
+**Line 3538**, before `if (Xform hand; g_two.on && g_two.known && hands::WorldHand(side, hand)) out.inHand = Compose(HeldIn(hand, InUnits(g_two.target)), held.modelInBody);`:
 
 bTwoHands: where the two holds together put it, which is neither hand's own hold.

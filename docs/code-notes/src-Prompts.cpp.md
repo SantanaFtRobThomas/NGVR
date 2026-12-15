@@ -1,6 +1,6 @@
 # Comments from src/Prompts.cpp
 
-The comments taken out of `src/Prompts.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Prompts.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Prompts.h"`:
 
@@ -100,112 +100,108 @@ control does (with [Debug] bDryPresses, the presses).
 
 The route's part, with bTrueHints: how the control's press reaches the game, and why it isn't its setting's.
 
-**Line 440**, before `void FixIcon(GV& a_hint, const char* a_holder, const std::string& a_key, MenuHints& a_menu, const Settings& a_s, bool a_pipboy,`:
+**Line 452**, before `void FixIcon(GV& a_hint, const char* a_holder, const std::string& a_key, MenuHints& a_menu, const Settings& a_s, bool a_pipboy,`:
 
 One icon of a hint: the glyph its key or pad button should show, and the label moved up to it.
 
-**Line 461**, before `const std::string before = ours ? mine->second.drawn : now;`:
+**Line 473**, before `const std::string before = ours ? mine->second.drawn : now;`:
 
 Ours from an older route: worked out again from what the game drew. Anything else is the game's own.
 
-**Line 467**, before `std::string map[12];`:
-
-A control set to an action is the pad button the game's gameplay map has it on, the glyph the game draws for it.
-
-**Line 475**, before `Mark mark = honest ? RoutedMark(shown, g_route, g_keyRoute, marks, &meant, &slot) : WantedMark(shown, map, a_s.laserKeys, marks, a_s.laserHandAt, move`:
+**Line 481**, before `Mark mark = honest ? RoutedMark(shown, g_route, g_keyRoute, marks, &meant, &slot) : WantedOf(shown, a_s, marks, &meant);`:
 
 By the route Input.cpp presses by; bTrueHints=0: [Input]'s map as it's set, nothing hidden.
 
-**Line 477**, before `bool favourite = false;`:
+**Line 483**, before `bool favourite = false;`:
 
 [Prompts] bFavouriteStickClick: the Pip-Boy's Favorite is the quick menu's click there ([Quick] bFavouriteWheel), not RB.
 
-**Line 481**, before `if (honest && a_s.promptsWorkshopExit)`:
+**Line 487**, before `if (honest && a_s.promptsWorkshopExit)`:
 
 [Prompts] bWorkshopExit: the workshop's EXIT, the pad's View that nothing sends there, is the off hand's upper button held.
 
-**Line 485**, before `const bool primary = std::string_view(a_holder) == kHolders[0] || std::string_view(a_holder) == kBetterKeys[0];`:
+**Line 491**, before `const bool primary = std::string_view(a_holder) == kHolders[0] || std::string_view(a_holder) == kBetterKeys[0];`:
 
 Hidden while nothing does it here; shown again, as the game has it, once the hint's button is one a control presses.
 
-**Line 502**, after `GV wanted;`: BSButtonHint's own: whether the game shows it
+**Line 508**, after `GV wanted;`: BSButtonHint's own: whether the game shows it
 
-**Line 507**, before `if (g_images && mark.None() && shown.glyph && shown.text.size() == 1 && ImageOfGameGlyph(shown.text[0]) != glyphs::Glyph::None)`:
+**Line 513**, before `if (g_images && mark.None() && shown.glyph && shown.text.size() == 1 && ImageOfGameGlyph(shown.text[0]) != glyphs::Glyph::None)`:
 
 [Prompts] bNvvrGlyphs: a glyph the game draws that's already the right button is drawn as NVVR's as well.
 
-**Line 522**, before `double fieldHeight = 0;`:
+**Line 525**, before `double fieldHeight = 0;`:
 
 [Prompts] fFallUiGlyphSize: a FallUI key field is as tall as its key's text, so a bigger image is cut off at its edge (the
 user's play test of 2026-11-21, 10:40). Its own height, without its scale.
 
-**Line 529**, before `const std::string after = mark.None() ? before`:
+**Line 532**, before `const std::string after = mark.None() ? before`:
 
 None from an older route's mark: the game's own put back.
 A pair (the triggers' J, each half its own control's): both images, both glyphs, or else both as words.
 
-**Line 543**, before `GV label, x;`:
+**Line 546**, before `GV label, x;`:
 
 The label sat right after the old key; it moves by what the icon narrowed or widened.
 
-**Line 562**, before `std::map<std::string, std::string> g_tutorialWritten;`:
+**Line 565**, before `std::map<std::string, std::string> g_tutorialWritten;`:
 
 [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is the game's Activate, whose hold gets you out, so
 the HUD's tutorials there ("Hold (A) to exit Power Armor.") show that button for the pad's A. Each text field under
 HUDNotificationsGroup_mc.TutorialText_mc, to three levels down (FallUI's shadow copy of it too), each time the game writes it.
 
-**Line 566**, before `struct TutorialSource { std::string game; std::uint64_t route = 0; };`:
+**Line 569**, before `struct TutorialSource { std::string game; std::uint64_t route = 0; };`:
 
 The game's own text behind each one written, and the route it was written by: written again from it when the route changes (a
 prompt's control turned over to another by [Input] sPromptControl only once the prompt is up: lvL1, the glyph left at B).
 
-**Line 572**, before `Mark MarkOfGlyph(char a_pad, const Settings& a_s, const Marks& a_marks, const route::Uses* a_route = nullptr)`:
+**Line 575**, before `Mark MarkOfGlyph(char a_pad, const Settings& a_s, const Marks& a_marks, const route::Uses* a_route = nullptr)`:
 
 The mark a hint showing the pad's glyph a_pad would have: through the route Input.cpp presses by, or with bTrueHints=0 [Input]'s
 map as it's set. Under g_tickMutex.
 a_route: the route to go by instead of the one now (FixWorkshopBox: the workshop's under its box).
 
-**Line 592**, before `char TutorialGlyph(char a_c, const Settings& a_s, const Marks& a_marks, const route::Uses* a_route = nullptr)`:
+**Line 589**, before `char TutorialGlyph(char a_c, const Settings& a_s, const Marks& a_marks, const route::Uses* a_route = nullptr)`:
 
 [Prompts] bTutorialGlyphs: a tutorial's glyph as the controls press it. The pad's View is the off hand's upper button with
 [Workshop] bHoldToEnter ("Hold (View) to open the Workshop menu", the user's F10 of 2026-11-20 23:42:47); any other through the
 route, as a hint's would be. 0 to leave it: nothing presses it, or a word, which a glyph run can't show.
 
-**Line 598**, before `const int pointing = a_s.workshopPointerHand >= 0 ? a_s.workshopPointerHand : a_s.controlHand[0];   // as input::RouteNow's`:
+**Line 595**, before `const int pointing = a_s.workshopPointerHand >= 0 ? a_s.workshopPointerHand : a_s.controlHand[0];   // as input::RouteNow's`:
 
 The workshop's box (a_route, FixWorkshopBox): its d-pad arrows ("Move between options with (left) and (right). Press (up) to
 find the object", the font's t u w as wtb1 read it, T U V W too) are the off hand's stick with bTwoModes, which steps the build
 menu as the d-pad does (Spawn): drawn as that stick. Nothing presses the d-pad otherwise: left as the game has them.
 
-**Line 606**, before `if (a_route && a_s.workshopTwoModes && a_c == 'A') {`:
+**Line 603**, before `if (a_route && a_s.workshopTwoModes && a_c == 'A') {`:
 
 Its "press (A) to build it": with bTwoModes, Spawn places on a trigger, the pad's A tapped: the off hand's, or the pointing
 hand's with bPlaceOnPointingTrigger (the user, 2 December: "It's press RT (or LT if left handed)"). The box comes up in
 General, where nothing is pointed at and the route has no trigger for A, so that trigger is named here.
 
-**Line 637**, before `const std::function<std::string(char, bool)> image = g_images && a_s.promptsTutorialGlyphs ?`:
+**Line 634**, before `const std::function<std::string(char, bool)> image = g_images && a_s.promptsTutorialGlyphs ?`:
 
 [Prompts] bNvvrGlyphs with bTutorialGlyphs: each glyph run drawn as NVVR's image, as the hints' are (wse2, the
 workshop's tutorial after leaving workshop mode at Red Rocket).
 
-**Line 643**, before `const std::string from = a_route && a_s.workshopTwoModes ? WithDpadWords(before) : before;`:
+**Line 640**, before `const std::string from = a_route && a_s.workshopTwoModes ? WithDpadWords(before) : before;`:
 
 The workshop's box with bTwoModes: its d-pad glyphs all become one stick, so each gets its way in words (wtb2's
 still read "Move between options with (LS) and (LS). Press (LS)").
 
-**Line 685**, before `void FixPromptMessage(GV& a_root, const Settings& a_s)`:
+**Line 682**, before `void FixPromptMessage(GV& a_root, const Settings& a_s)`:
 
 The level-up notice's "Hold (B) to open Perk chart" is PromptMenu's message, a glyph run in its text as the tutorial's are (the
 user's F10 of 2026-11-22 23:30:01: "(B) is probably the wrong glyph"). FallUI's has it in PromptMenuPanel_mc.MessageHolder_mc.
 
-**Line 693**, before `void FixWorkshopBox(GV& a_root, const Settings& a_s)`:
+**Line 690**, before `void FixWorkshopBox(GV& a_root, const Settings& a_s)`:
 
 [Prompts] bTutorialGlyphs: the workshop's first-time box ("Move between options with (LB) and (RB)... press (A) to build it",
 the user's F10 of 2026-12-02 18:28:03) showed the pad's glyphs. Its glyphs as the workshop's own controls press them once the
 box is gone (input::WorkshopRoute), not the box's: with a box up, every control is as [Input] maps it for the box. Body_tf's
 htmlText, as FixLockBox finds it.
 
-**Line 714**, before `struct CritLabel`:
+**Line 711**, before `struct CritLabel`:
 
 [VATS] bCritPrompt: with bFireCrit, in VATS with the meter full and no critical armed yet, the crit meter's label ("CRIT") shows the
 controls a press of which arms one: those the route gives to it (Why::VatsCrit, vats::CritTakes), the on hand's first, as the
@@ -213,34 +209,34 @@ controllers' marks draw them. The game showed no critical hint with the meter fu
 sHiddenHints hides VATS's button bar (the play test of 2026-11-19, item 2). The label grows to the left. As the game wrote it
 again once a critical's armed or the meter's spent, VATS closes, or the key's off; written again if the game writes it.
 
-**Line 776**, before `bool HideHint(GV& a_hint, const std::string& a_menuName, const std::string& a_path, const Settings& a_s)`:
+**Line 773**, before `bool HideHint(GV& a_hint, const std::string& a_menuName, const std::string& a_path, const Settings& a_s)`:
 
 [Prompts] sHiddenHints: a hint named there by its menu and path is hidden, each frame the game shows it again.
 
-**Line 781**, before `if (!hide && a_s.hiddenHints.find(':') != std::string::npos) {`:
+**Line 778**, before `if (!hide && a_s.hiddenHints.find(':') != std::string::npos) {`:
 
 Menu:LABEL entries: that menu's hint whose label reads LABEL, whatever its place's name. FallUI's bar's buttons are named
 in the order the movie made them (its PLAYER, the "(LT) PLAYER" of the user's play test of 2026-11-22, was instance426).
 
-**Line 804**, before `std::set<std::string> g_whileHidden;`:
+**Line 801**, before `std::set<std::string> g_whileHidden;`:
 
 [Prompts] sHiddenHints' Menu.path@Open entries: that element of Menu's movie hidden while the menu Open is open, and shown
 again once it closes (if it was hidden here). For VATS: ButtonBarMenu.ButtonBarHolder_mc@VATSMenu, the shared button bar's
 SELECT and CYCLE TARGET, which with the gun's pick and trigger say what VR's controls don't do (the play test, F10 1356).
 
-**Line 850**, before `double TintedColour(GV& a_obj, double a_colour)`:
+**Line 847**, before `double TintedColour(GV& a_obj, double a_colour)`:
 
 a_colour as it shows on a_obj: each of its clips' colour transforms on the way up, not the root's, which BoxLayer's sprite has
 too. The sleep menu's text is white, made green above it (bed8: the box white on the layer).
 
-**Line 874**, before `bool BoxLayer(Scaleform::GFx::Movie* a_movie, GV& a_root, GV& a_layer)`:
+**Line 871**, before `bool BoxLayer(Scaleform::GFx::Movie* a_movie, GV& a_root, GV& a_layer)`:
 
 The box's layer: a sprite of its own on top of the menu's root, which the mouse passes through. Drawn on the hint's own graphics,
 the box took the hover off a pointer resting on the hint's edge the frame after it went on, and the game redrew the hint each
 time (the sleep menu's A OK: bed5 78 hover changes a second there with the box, bed7 2 without it; the user's play test of 6
 December, "the transition between the menu option and the box-highlighted menu option").
 
-**Line 898**, before `struct LazyLayer`:
+**Line 895**, before `struct LazyLayer`:
 
 [Prompts] bHoverBox: a hint the pointer is over (the game's own bMouseOver, which the laser's pointer sets as a mouse's would)
 has a box round it in its text's colour, fHoverBoxWidth pixels of the menu's stage wide, on BoxLayer's sprite over the hint's
@@ -254,12 +250,12 @@ moving the laser onto an option"). A box whose hint moves while it shows is draw
 BoxLayer's sprite fetched the first time a pass needs it: a menu nothing's under the pointer in gets none after its advance, the
 HUD none at all.
 
-**Line 1001**, before `static const RE::BSFixedString& s_pipboy = Forever<RE::BSFixedString>("PipboyMenu");`:
+**Line 998**, before `static const RE::BSFixedString& s_pipboy = Forever<RE::BSFixedString>("PipboyMenu");`:
 
 The Pip-Boy's own hints (Favorite, Inspect, Drop) are drawn by ButtonBarMenu while it's open (pyf1), not by PipboyMenu.
 Only those: the perk chart over the Pip-Boy has its own bar, whose NEXT RANK is RB too, and got the stick click (aud3).
 
-**Line 1011**, before `if (IsBetterButton(hint))`:
+**Line 1008**, before `if (IsBetterButton(hint))`:
 
 The glyph first, then the box round the hint as it then is. The other way round, a hint the pointer had just come
 onto was boxed as the game had redrawn it in the advance, with its own glyph (the sleep menu's A OK 50 wide), and
@@ -267,38 +263,38 @@ boxed again the next frame once NGVR's glyph had widened it (54): two boxes for 
 8 December 12:41, [Prompts] bLog; one box with this order, bed15). No picture showed the 50 wide box; the blink the
 user saw was the small panel's own picture ([UI] iOwnImageHoldFrames).
 
-**Line 1023**, before `for (auto it = a_menu.boxed.begin(); it != a_menu.boxed.end();) {`:
+**Line 1020**, before `for (auto it = a_menu.boxed.begin(); it != a_menu.boxed.end();) {`:
 
 A boxed hint hidden, gone or replaced since: its box is on the layer, not on it, so it goes here.
 
-**Line 1039**, before `bool ShowsOf(GV& a_v, GV& a_space, const double (&a_stage)[4], double (&a_box)[4], int a_depth = 0)`:
+**Line 1036**, before `bool ShowsOf(GV& a_v, GV& a_space, const double (&a_stage)[4], double (&a_box)[4], int a_depth = 0)`:
 
 [UI] bSmallPanelFits: the box round what of a display object shows, in a_space's units: its children's that show, four levels
 down, as getBounds counts hidden ones too. A part that covers the whole visible stage (a dimmed backdrop) is gone into instead.
 
-**Line 1068**, before `bool SmallPanelListed(std::string_view a_list, std::string_view a_name)`:
+**Line 1065**, before `bool SmallPanelListed(std::string_view a_list, std::string_view a_name)`:
 
 A menu named in [UI] sSmallPanelMenus (an entry "Menu:" or "Menu@Other:"), so bSmallPanelFits grows its part to what of it
 shows: MessageBoxMenu alone was, and Supply Line's Workshop_CaravanMenu has no measured part (the user's play test of 3 December).
 
-**Line 1135**, before `if (places != hints.places || hints.objects < 0) {`:
+**Line 1132**, before `if (places != hints.places || hints.objects < 0) {`:
 
 A menu's first walk is said even with no hints: a bar the walk can't find shows as "none" (the cap: 5000 objects).
 
-**Line 1147**, before `const bool young = s.promptsNewMenuSeconds > 0 && start - hints.opened < std::chrono::duration<float>(s.promptsNewMenuSeconds);`:
+**Line 1144**, before `const bool young = s.promptsNewMenuSeconds > 0 && start - hints.opened < std::chrono::duration<float>(s.promptsNewMenuSeconds);`:
 
 [Prompts] fNewMenuSeconds: a bar built after the menu opened (FallUI's container's, up to 5 s on: fbx1) is found soon.
 
-**Line 1174**, before `double& slowest = bigWalked ? g_slowestWalk : g_slowestFix;`:
+**Line 1171**, before `double& slowest = bigWalked ? g_slowestWalk : g_slowestFix;`:
 
 The cost, as it grows: a frame with a big menu's walk, and one with only the small ones' and the hints.
 
-**Line 1200**, before `if (!s.logPrompts) return;`:
+**Line 1197**, before `if (!s.logPrompts) return;`:
 
 bLog, every ten seconds: icons written as each frame started were each a frame drawn with the game's glyph (none with
 bFixAfterAdvance, gfl17); those written after a menu's advance were caught before the picture.
 
-**Line 1214**, before `bool WatchBars(GV& a_root, MenuHints& a_menu, const Settings& a_s, const std::string& a_name)`:
+**Line 1211**, before `bool WatchBars(GV& a_root, MenuHints& a_menu, const Settings& a_s, const std::string& a_name)`:
 
 [Prompts] bFixAfterAdvance: a hint the mouse goes onto or off redraws itself in its menu's advance (BSButtonHint's bMouseOver
 setter makes it dirty, and the stage's RENDER event redraws it: BSUIComponent.requestRedraw, onRenderEvent, read in
@@ -313,15 +309,15 @@ FallUI's container builds its bar up to 5 s on, and the walks every fNewMenuWalk
 few frames first (the user's play test of 2026-11-22, item 2: "I can still see a flash of the old ones"). When a watched bar's
 children change, the menu is walked now, so its hints are fixed in the frame they first show. True if it was.
 
-**Line 1283**, before `if (a_menu->menuName == "HUDMenu" && handhud::HideListedIn(movie)) movie->Capture(true);`:
+**Line 1280**, before `if (a_menu->menuName == "HUDMenu" && handhud::HideListedIn(movie)) movie->Capture(true);`:
 
 [UI] sHideHudElements again here: FallUI shows its torch in this advance, after the UI task's hide (tor2).
 
-**Line 1314**, before `template <int N>`:
+**Line 1311**, before `template <int N>`:
 
 One per menu class: each its own vtable's original (the template's N).
 
-**Line 1338**, before `struct AdvanceMenu`:
+**Line 1335**, before `struct AdvanceMenu`:
 
 The menus hints have been found in (the play logs and the harness's, 2026-11-20). Not LockpickingMenu: Minigames.cpp hooks its
 advance, and its hint bar takes no laser. SleepWaitMenu, SitWaitMenu, TerminalMenuButtons and Workshop_CaravanMenu since

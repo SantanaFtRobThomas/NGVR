@@ -1,6 +1,6 @@
 # Comments from src/PlanckLogic.h
 
-The comments taken out of `src/PlanckLogic.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/PlanckLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 39**, before `inline Vec YankSpeedChange(const Vec& a_hand, int a_joints, float a_across, float a_up, float a_down, float a_decay, int a_mostJoints)`:
 
@@ -49,9 +49,9 @@ PLANCK's SolvePlanarYaw, something like the Kabsch algorithm in the plane only: 
 the move in x and y that best take a_rest onto a_phys, each pair weighted by a_weights. All three the same size, or nothing's
 fitted; weights that sum to nothing, nothing either. z is left out of the fit.
 
-**Line 186**, after `bool  fitted = false;`: NGVR's: whether there was anything to fit
+**Line 184**, after `bool  fitted = false;`: NGVR's: whether there was anything to fit
 
-**Line 223**, before `inline void AfterAssault(Aggression& a_a, bool a_hostileNow)`:
+**Line 219**, before `inline void AfterAssault(Aggression& a_a, bool a_hostileNow)`:
 
 After the assault alarm StepAggression asked for: hostile to the player now, they've been assaulted. Not, and the next step asks
 again.

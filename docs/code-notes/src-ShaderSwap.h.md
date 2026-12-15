@@ -1,6 +1,6 @@
 # Comments from src/ShaderSwap.h
 
-The comments taken out of `src/ShaderSwap.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/ShaderSwap.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#pragma once`:
 
@@ -46,24 +46,24 @@ The context's calls below NGVR's hooks of them (null: the context's own), so NGV
 
 **Line 50**, after `void* drawInstanced = nullptr;`: DrawInstanced
 
-**Line 61**, before `void SideAfter(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals);`:
+**Line 62**, before `void SideAfter(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals);`:
 
 After each of the game's draws on a test frame. Modes 1 to 4: the doubled shader's indexed draws drawn again, its other calls
 counted. Mode 5: every draw replayed, the right eye's half with the game's own shader and the right eye's block at buffer 12.
 
-**Line 65**, before `bool ReplayWanted();`:
+**Line 66**, before `bool ReplayWanted();`:
 
 [Debug] iSinglePassReplay (with iRightCameraBlock=1): each of the left eye's G-buffer draws made again right after the game's, with
 the vertex stage's buffer 12 set to the right eye's made block and the viewport set, then both put back, for the main thread's
 cost of a lean replay (bTraceStages' prepass time). 2 = the sets without the draw.
 
-**Line 72**, before `ID3D11Buffer* RightBlockBuffer();`:
+**Line 73**, before `ID3D11Buffer* RightBlockBuffer();`:
 
 [Stereo] bSinglePass's camera blocks (OnePass.cpp), caught as for iRightCameraBlock: NGVR's buffer holding the right eye's block,
 made at each of the left eye's uploads of buffer 12; the game's buffer 12; whether both are there with this frame's blocks made;
 what the game (or NGVR) last put in buffer 12.
 
-**Line 79**, before `std::vector<float> FinishRightBlocks(ID3D11DeviceContext* a_ctx, bool a_write, bool a_keep);`:
+**Line 80**, before `std::vector<float> FinishRightBlocks(ID3D11DeviceContext* a_ctx, bool a_write, bool a_keep);`:
 
 At the right eye's G-buffer, skipped: the block its own last upload would have left in buffer 12, made from the left eye's last
 (empty if none), with a_write written into the game's buffer; with a_keep, this frame's made blocks kept for the next frame's

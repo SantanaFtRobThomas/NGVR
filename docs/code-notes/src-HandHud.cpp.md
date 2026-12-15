@@ -1,6 +1,6 @@
 # Comments from src/HandHud.cpp
 
-The comments taken out of `src/HandHud.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/HandHud.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 43**, before `bool Selected(GV& a_parent, const std::string& a_name, const std::string& a_shown, GV& a_out, bool a_hideOthers)`:
 
@@ -335,7 +335,7 @@ wide as workshop mode opened, and later showed only ") EX": the user's F10 of 18
 
 Its class, as AS3's toString gives it ("[object HUDMeter]"), and a text field's text.
 
-**Line 1276**, before `void HideCrosshairElement()`:
+**Line 1276**, before `static void HideCrosshairElement()`:
 
 [UI] bHideCrosshairElement: on the UI thread, each frame. With bHideCrosshair the game's pref keeps the HUD's crosshair off, but in
 power armor the game shows it anyway: every HUD dump of a run in armor had HUDCrosshair_mc visible at alpha 1 with the pref off
@@ -356,47 +356,47 @@ task: it was drawn dimmed but there (tor1's still, green 63-94 against the groun
 came on). So it's done again after the HUD's advance ([Prompts] bFixAfterAdvance's hook), the movie captured again. True if it
 wrote anything.
 
-**Line 1399**, before `const auto multipliers = [](GV& a_obj, float (&a_to)[3]) {`:
+**Line 1394**, before `const auto multipliers = [](GV& a_obj, float (&a_to)[3]) {`:
 
 [Activate] bCardWarnColour: the colour the game gives the name, the widget's colour transform times the name's own.
 
-**Line 1413**, before `const float* hud = panel::HudShows();`:
+**Line 1408**, before `const float* hud = panel::HudShows();`:
 
 FallUI puts its colour on the widget or on the name itself (rwc1): warned when the two together aren't the HUD's colour.
 
-**Line 1420**, before `if (GV q; a_out.loot && Find(movie, "CenterGroup_mc.QuickContainerWidget_mc", q)) {`:
+**Line 1415**, before `if (GV q; a_out.loot && Find(movie, "CenterGroup_mc.QuickContainerWidget_mc", q)) {`:
 
 [Activate] bCardBenches: the loot list's buttons, a workbench's Craft and Transfer.
 
-**Line 1425**, before `if (static std::string s_was; GetSettings().logRolloverColours && a_out.name + "|" + a_out.activateText != s_was) {`:
+**Line 1420**, before `if (static std::string s_was; GetSettings().logRolloverColours && a_out.name + "|" + a_out.activateText != s_was) {`:
 
 [Debug] bLogRolloverColours (dev): what colours the HUD's rollover has as it changes, to learn how the game shows a prompt red.
 
-**Line 1460**, before `static std::atomic<bool> s_crossAsked{ false };`:
+**Line 1455**, before `static std::atomic<bool> s_crossAsked{ false };`:
 
 [UI] bHideCrosshairElement and sHideHudElements with no hand HUD: their own task.
 
-**Line 1474**, before `const bool everyFrame = s.vatsFloatChance && vats::MenuUp();`:
+**Line 1469**, before `const bool everyFrame = s.vatsFloatChance && vats::MenuUp();`:
 
 [VATS] bFloatChance: the part boxes move with the view each frame, so while VATS is up the pieces are read each frame.
 
-**Line 1481**, before `const bool anyChange = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.shownBy.empty() || !a_piece.withMenu.empty() || !IsH`:
+**Line 1476**, before `const bool anyChange = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.shownBy.empty() || !a_piece.withMenu.empty() || !IsH`:
 
 Between readings, only what can start or stop a piece cutting is looked at: sShownBy, a piece's menus, a covering menu.
 
-**Line 1500**, before `static long Lit(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_tex, const D3D11_BOX& a_box)`:
+**Line 1495**, before `static long Lit(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_tex, const D3D11_BOX& a_box)`:
 
 [VATS] bLog: how many pixels of a_box in a_tex have alpha over 16 of 255; -1 when the format isn't 8 bits a channel.
 
-**Line 1561**, before `const bool byPart = s.hudPieces[i].rest;`:
+**Line 1556**, before `const bool byPart = s.hudPieces[i].rest;`:
 
 sElements=*: each part on its own, so what's between them stays on the overlay (the quest markers, the other menus).
 
-**Line 1572**, before `static std::chrono::steady_clock::time_point s_checked{};`:
+**Line 1567**, before `static std::chrono::steady_clock::time_point s_checked{};`:
 
 [VATS] bLog: once a second, how much of the VATS piece's cut has anything in it (alpha over 16 of 255, 8-bit layers).
 
-**Line 1603**, before `static float s_bodyYaw = 0;`:
+**Line 1598**, before `static float s_bodyYaw = 0;`:
 
 [HandHud] bOneBodyYaw: the body's heading for sOn=body pieces, one for them all, stepped each frame the pieces are drawn, whether a
 body piece shows or not.
@@ -404,7 +404,7 @@ Each piece's own, stepped only while it showed, set the level-up's prompt ahead 
 the body had been when they last showed, so the two crossed till the head's turn passed the deadzone (the user's play test of
 27 November, F10 11:01:43).
 
-**Line 1618**, before `static subtitles::Lag s_hudLag;`:
+**Line 1613**, before `static subtitles::Lag s_hudLag;`:
 
 sOn=lag: one level heading for those pieces, turned as [Subtitles] bOwn's panel is: still while the head is within fLagMinDegrees
 of it, then catching up (fLagAcceleration, up to fLagMaxSpeed), never more than fLagMaxDegrees behind. So a notice comes back ahead
@@ -412,43 +412,43 @@ of the eyes once the head stops, where sOn=body's stays till a turn passes the b
 22:19:35: the notices on the body at the lens's edge). FO4VR's own notices (fvui1, 1 December) stayed where they were on turns
 of 10 and 30 degrees and were dragged about 45 degrees behind on 60 and 120, with no return in the 2.1 s watched.
 
-**Line 1636**, before `const bool keep = piece.on == "target" && s.handHudTargetSettle > 0 && state.anchored &&`:
+**Line 1631**, before `const bool keep = piece.on == "target" && s.handHudTargetSettle > 0 && state.anchored &&`:
 
 [HandHud] fTargetSettleSeconds: a target piece's place is kept through a gap shorter than that, so the game's list closing
 and opening again as its pick flips at the gap between two containers doesn't set it down afresh wherever the line is
 then (the user's log of 2026-11-22: 17:14:02.681 and 17:14:17.848, each just after the list came back).
 
-**Line 1653**, before `const bool rollover = std::ranges::any_of(piece.elements, [](const std::string& e) { return e.find("RolloverWidget_mc") != std::string::npos; });`:
+**Line 1648**, before `const bool rollover = std::ranges::any_of(piece.elements, [](const std::string& e) { return e.find("RolloverWidget_mc") != std::string::npos; });`:
 
 [Activate] bCardPrompt: the HUD's rollover is the game's prompt card's while that's up (OffPrompt.cpp).
 
-**Line 1661**, before `if (rollover && (s.pickCardPrompt || s.pickCardBenches) && s.pickCardWait > 0) {`:
+**Line 1656**, before `if (rollover && (s.pickCardPrompt || s.pickCardBenches) && s.pickCardWait > 0) {`:
 
 [Activate] fCardWaitSeconds: one coming up waits for a card that may be on its way (the weapons bench's loot list hung there
 15 ms before its card was read: bcs1, 21:40:12.598 and .613).
 
-**Line 1670**, before `if (!piece.inGeneralMode && workshop::HidesSpawnPieces()) continue;`:
+**Line 1665**, before `if (!piece.inGeneralMode && workshop::HidesSpawnPieces()) continue;`:
 
 [Workshop] bTwoModes: a Spawn-only piece (bInGeneralMode=0) is still cut from the overlay in General, so it's gone from both.
 
-**Line 1675**, before `const bool onPick = piece.on == "pick";`:
+**Line 1670**, before `const bool onPick = piece.on == "pick";`:
 
 sOn=pick: the hand whose line the game's pick took ([Activate] bEitherHand), its sMount set for the right hand and mirrored on the left.
 
-**Line 1681**, before `math::Vec3 at, head, headTrack;`:
+**Line 1676**, before `math::Vec3 at, head, headTrack;`:
 
 [VATS] bFloatChance: above the target's head, facing you, and larger the further it is, as FO4VR's VATS panel.
 
-**Line 1697**, before `math::Vec3 at, head, headTrack;`:
+**Line 1692**, before `math::Vec3 at, head, headTrack;`:
 
 Above the enemy the HUD's bar is for, facing you, larger the further it is, as FO4VR's world_enemyBar. In VATS, over VATS's box.
 
-**Line 1715**, before `if (a_eyeIndex == 0) {`:
+**Line 1710**, before `if (a_eyeIndex == 0) {`:
 
 Beside what the pick met when it came up, facing you. It moves only when the pick goes further than fTargetMoveMetres from
 there, as to another container, so running the pointer over one doesn't drag it about.
 
-**Line 1720**, before `const std::uint32_t ref = s.handHudTargetMovesWithRef ? hands::PickRef() : 0u;`:
+**Line 1715**, before `const std::uint32_t ref = s.handHudTargetMovesWithRef ? hands::PickRef() : 0u;`:
 
 [HandHud] bTargetMovesWithRef: the game's pick on something else than when it was hung leaves the place at once, and the
 piece is set down afresh where the pick is when the game's list shows again, now the new one's: from the filing cabinet
@@ -461,49 +461,49 @@ Only past 5 cm: at the gap between two lockers the game's pick flips between the
 point where it was, and 131 of the 132 moves it made at once in a sweep (tmw1) were under 2 units. The reference it hung
 by stays the one it was hung by meanwhile, so the move on past the gap counts.
 
-**Line 1749**, before `if (move && state.anchored && s.handHudTargetSettle > 0) {`:
+**Line 1744**, before `if (move && state.anchored && s.handHudTargetSettle > 0) {`:
 
 [HandHud] fTargetSettleSeconds: a move waits till the pick has stayed by its new point that long. Swept over the test
 cell's lockers, the list hung 3.5 m off for 55 ms and came back (the user's log of 2026-11-22, 17:14:02.626 and .681;
 play test item 4: "it looks like it's drawing something briefly when I sweep"), likely the line through a gap.
 
-**Line 1780**, before `const auto f = math::Mul(headRot, math::Vec3{ 0, 0, -1 });`:
+**Line 1775**, before `const auto f = math::Mul(headRot, math::Vec3{ 0, 0, -1 });`:
 
 Ahead of the body, not the head: at the eyes, upright, turned as the body turns, which follows the head only past
 [Body] fYawDeadzoneDegrees, no faster than fYawDegreesPerSecond. So a look to it doesn't carry it off, as on the panel
 (the user's play test: FallUI's feed and the tutorial line were locked to the headset, and couldn't be read).
 sOn=lag: the same, turned by the lagged heading above instead.
 
-**Line 1818**, before `const float perUnit = piece.width > 0 && state.fullW > 0 ? piece.width / state.fullW : unit;`:
+**Line 1813**, before `const float perUnit = piece.width > 0 && state.fullW > 0 ? piece.width / state.fullW : unit;`:
 
 bCutsWhenCovered's shown box: at the whole piece's scale, so an fWidth is the whole box's.
 
-**Line 1820**, before `const auto poseAt = [&](float a_grow, float a_beside) {`:
+**Line 1815**, before `const auto poseAt = [&](float a_grow, float a_beside) {`:
 
 a_beside: how many times further the mount's sideways and upward steps go, so a target piece grown by fTargetMinDegrees
 stays beside what it's for rather than over it.
 
-**Line 1830**, before `if (piece.on == "target" && s.handHudTargetNearest > 0) {`:
+**Line 1825**, before `if (piece.on == "target" && s.handHudTargetNearest > 0) {`:
 
 A target piece brought towards you stops at fTargetNearestMetres, when the thing is close already.
 
-**Line 1839**, before `if (s.handHudFaceEyes && (piece.on == "body" || piece.on == "lag")) TurnToFace(pose, headPos);`:
+**Line 1834**, before `if (s.handHudFaceEyes && (piece.on == "body" || piece.on == "lag")) TurnToFace(pose, headPos);`:
 
 [HandHud] bFaceEyes: a piece ahead of the body turned to face the eyes (HandHudLogic.h).
 
-**Line 1841**, before `if (piece.on == "target" && s.handHudTargetMinDegrees > 0) {`:
+**Line 1836**, before `if (piece.on == "target" && s.handHudTargetMinDegrees > 0) {`:
 
 [HandHud] fTargetMinDegrees: a target piece far off grows till it's that wide as the eyes see it, as FO4VR's dynamic scale
 grows its world-placed bars with distance (its loot list rides on the hand instead, so is always near).
 
-**Line 1881**, before `if (state.parts.size() <= 1 && !piece.rest) {`:
+**Line 1876**, before `if (state.parts.size() <= 1 && !piece.rest) {`:
 
 sElements=* draws by its parts always: its box is the union of parts that may have been trimmed.
 
-**Line 1886**, before `for (const auto& part : state.parts) {`:
+**Line 1881**, before `for (const auto& part : state.parts) {`:
 
 bLeaveOutOthers: each part where it sits on the piece, its corners between the piece's in clip space (the quad is flat).
 
-**Line 1918**, before `const auto bar = entry.find('|'), eq = entry.find('=');`:
+**Line 1913**, before `const auto bar = entry.find('|'), eq = entry.find('=');`:
 
 "Menu|path.member=value": the path below the menu's root, its member, and true, false, a number or else a string.

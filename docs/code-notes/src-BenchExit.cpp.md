@@ -1,6 +1,6 @@
 # Comments from src/BenchExit.cpp
 
-The comments taken out of `src/BenchExit.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/BenchExit.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 11**, before `constexpr std::uintptr_t kSitCall = 0xa5e31b;`:
 

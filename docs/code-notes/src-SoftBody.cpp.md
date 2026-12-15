@@ -1,6 +1,6 @@
 # Comments from src/SoftBody.cpp
 
-The comments taken out of `src/SoftBody.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/SoftBody.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "SoftBody.h"`:
 
@@ -191,50 +191,50 @@ show the ragdoll's own size, or where a copy of NGVR's is at another size. All o
 
 bLog: how far apart each joint's two bodies are, and the bones they're drawn as, in units.
 
-**Line 818**, before `bool LogSpans(RE::Actor* a_actor, const Reaction& a_r, float a_now)`:
+**Line 815**, before `bool LogSpans(RE::Actor* a_actor, const Reaction& a_r, float a_now)`:
 
 bLog, kSpansAt into a reaction: each joint's span against the blow's, and its gap now. False: the world's lock was busy.
 
-**Line 869**, before `bool Start(const Pending& a_blow, float a_now, bool a_touch = false)`:
+**Line 864**, before `bool Start(const Pending& a_blow, float a_now, bool a_touch = false)`:
 
 Starts a reaction, or begins one again. False: try again next frame (the world's lock was busy). a_touch: [Melee] bTouch's, a
 hand near: held at fTouchStiffness, no push, for fTouchSeconds from the last frame a hand was near; a blow during it is a blow's.
 
-**Line 913**, before `if (s.softBodyFitJoints || s.meleeLog) measured = MeasureJoints(driver, world, joints);`:
+**Line 908**, before `if (s.softBodyFitJoints || s.meleeLog) measured = MeasureJoints(driver, world, joints);`:
 
 The joints, as DRS does it: once enrolled, while the bodies still follow the animation. A joint of a kind with no copy
 leaves them all as they are, and the NPC reacts with them.
 
-**Line 995**, before `bool Push(RE::Actor* a_actor, const Pending& a_blow)`:
+**Line 987**, before `bool Push(RE::Actor* a_actor, const Pending& a_blow)`:
 
 The push along the swing, once the bodies are dynamic. False: not yet.
 
-**Line 1021**, before `const m::Vec3 point = m::Scale(a_blow.point, kHavokPerUnit);`:
+**Line 1013**, before `const m::Vec3 point = m::Scale(a_blow.point, kHavokPerUnit);`:
 
 The body struck: the one the weapon's ray ended on, if it's the ragdoll's, or else the one nearest where it landed.
 
-**Line 1060**, before `constexpr std::uint32_t kLeglessCrawl = 7;`:
+**Line 1050**, before `constexpr std::uint32_t kLeglessCrawl = 7;`:
 
 Whether the engine has the ragdoll now: dead, or knocked down. Not a downed essential NPC, nor knock state 7, the legless crawl of
 a feral ghoul that's lost a leg: both are animated, and DRS found each fell through the floor when left dynamic.
 
-**Line 1073**, before `bool End(const Reaction& a_r)`:
+**Line 1063**, before `bool End(const Reaction& a_r)`:
 
 Back to following the animation. Not when the engine has the ragdoll now, nor with the 3D gone.
 False: try again next frame (the world's lock was busy).
 
-**Line 1138**, before `struct TouchSaid { std::uint32_t form = 0; float at = 0; };`:
+**Line 1128**, before `struct TouchSaid { std::uint32_t form = 0; float at = 0; };`:
 
 [Melee] bTouch: PLANCK's active ragdoll (docs/PLANCK.md rows 1 and 2), for the bodies near a hand. PLANCK keeps every actor within
 50 m in the world, driven to its animation; here one is, while a hand or the weapon in it is within fTouchReachUnits of one of
 its ragdoll's bodies, and fTouchSeconds after. The hands' and the weapon's layers touch layer 33 then (Physics.cpp), so a part
 they meet is pushed, and the engine's controller pulls it back at fTouchStiffness. Each frame, on the game thread.
 
-**Line 1192**, before `if (scanSay && nearest <= 3 * reach && nearestId != kNoBody) {`:
+**Line 1182**, before `if (scanSay && nearest <= 3 * reach && nearestId != kNoBody) {`:
 
 bLog, with bTouch on or off: the body nearest a hand, where it is against its actor and against the hand.
 
-**Line 1227**, before `constexpr float kAsideSeconds = 2.5f;`:
+**Line 1215**, before `constexpr float kAsideSeconds = 2.5f;`:
 
 PLANCK's Actor_SetPosition_Hook (docs/PLANCK.md row 15): an actor the game moves through Actor's slot 0xCA (CommonLib) while its
 ragdoll is in the world has the reaction ended first, so its bodies don't stay behind, and is left alone for kAsideSeconds
@@ -243,24 +243,24 @@ under it onto the nearest navmesh, a queued move (2229712 called from 2230320), 
 arena's corner (3291 -948) about 12 s after the load whether touched or not (tou3, touch off); held then, its head was dragged
 2,800 units before this (std0). The console's setpos doesn't come this way (arn2). Slot 0xCA on Actor's own table: NPCs are Actors.
 
-**Line 1283**, before `std::uint32_t watched = kNoBody;`:
+**Line 1271**, before `std::uint32_t watched = kNoBody;`:
 
 The ragdoll's body nearest where it landed, which a reaction moves; the ray's can be another.
 
-**Line 1382**, before `int GiveYank(RE::Actor* a_actor, std::uint32_t a_held, const m::Vec3& a_hand, bool a_log)`:
+**Line 1368**, before `int GiveYank(RE::Actor* a_actor, std::uint32_t a_held, const m::Vec3& a_hand, bool a_log)`:
 
 [Grab] bYank: each moving body of a_actor's ragdoll given PLANCK's speed change for its joints from the part held (PlanckLogic.h
 YankSpeedChange), a_hand the hand's velocity at the let-go in Havok's metres a second. The count of bodies changed, or -1 with
 the world's lock busy.
 
-**Line 1427**, before `a_actor->currentProcess->KnockExplosion(a_actor, player->data.location, s.grabYankKnock);`:
+**Line 1411**, before `a_actor->currentProcess->KnockExplosion(a_actor, player->data.location, s.grabYankKnock);`:
 
 PLANCK's RagdollActor: PushActorAway from the player with no force, the push being the yank's. Fallout 4's is the process's KnockExplosion.
 
-**Line 1479**, before `const auto frame = hands::ToXform(root->world);`:
+**Line 1463**, before `const auto frame = hands::ToXform(root->world);`:
 
 The actor's own frame is its 3D's: the pose is in game units, without the skeleton's size (PoseScale).
 
-**Line 1546**, before `const auto driveAt = REL::ID{ 2256836 }.address() + 0x144;`:
+**Line 1530**, before `const auto driveAt = REL::ID{ 2256836 }.address() + 0x144;`:
 
 Every site as DRS's map has it and text.asm reads it: the driveToPose call, and the two calls to slot 19 whose answer is changed.

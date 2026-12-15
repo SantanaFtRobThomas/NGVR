@@ -1,6 +1,6 @@
 # Comments from src/Throw.cpp
 
-The comments taken out of `src/Throw.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Throw.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Throw.h"`:
 
@@ -54,7 +54,7 @@ For the fingers (FingerBox, from the hands' update): which hand holds it, where 
 
 [Throw] sPinModel: the pin's stand-in in the off hand.
 
-**Line 170**, before `std::string ToLower(std::string a_s)`:
+**Line 170**, before `std::vector<std::string> Split(const std::string& a_s, char a_by)`:
 
 ---- [Throw] sPinParts: the throwable's own pin and ring, taken off its model at the pull and held in the off hand ----
 The game's grenades are one shape, pin and all (GrenadeFrag.nif: one BSTriShape of 862 vertices), but the pin's pieces are
@@ -63,116 +63,116 @@ sPinParts gives for the throwable's model become a shape of their own, the rest 
 the hand. Each is a copy of the original shape (its shader and material as the game set them up) drawing only its triangles
 (ShapeOf). The pin's shape goes onto the off hand's bone where it was on the throwable, so it's pulled away.
 
-**Line 199**, before `bool PinBoxOf(const std::string& a_entry, PinBox& a_out)`:
+**Line 189**, before `bool PinBoxOf(const std::string& a_entry, PinBox& a_out)`:
 
 One model|xmin,ymin,zmin,xmax,ymax,zmax entry, the model trimmed as written. False if it isn't one.
 
-**Line 209**, before `std::vector<shape::Box> PinBoxesFor(const char* a_model)`:
+**Line 199**, before `std::vector<shape::Box> PinBoxesFor(const char* a_model)`:
 
 Every box sPinParts gives a model: the flash bang's two rings are one box, and each ring's pin, through the fuse head, its own.
 
-**Line 224**, before `bool HoldFor(const char* a_model, float (&a_out)[6])`:
+**Line 214**, before `bool HoldFor(const char* a_model, float (&a_out)[6])`:
 
 [Throw] sHoldModels: the throwable's own hold, model|x,y,z,pitch,yaw,roll, the model as its form names it. False if none.
 
-**Line 240**, before `bool PinAtFor(const char* a_model, m::Vec3& a_out)`:
+**Line 230**, before `bool PinAtFor(const char* a_model, m::Vec3& a_out)`:
 
 [Throw] sPinAt: where on its own model the off hand takes the pin, model|x,y,z, the model as its form names it. False if none.
 
-**Line 256**, before `bool LitFor(const char* a_model)`:
+**Line 246**, before `bool LitFor(const char* a_model)`:
 
 [Throw] sLitModels: the models, as their forms name them, lit at the pull instead of pinned.
 
-**Line 274**, before `void Shapes(RE::NiAVObject* a_object, std::vector<RE::BSTriShape*>& a_out, int a_depth = 0)`:
+**Line 264**, before `void Shapes(RE::NiAVObject* a_object, std::vector<RE::BSTriShape*>& a_out, int a_depth = 0)`:
 
 Every shape under a_object, depth first, as FirstShape finds the first.
 
-**Line 288**, before `void ModelBox(RE::NiAVObject* a_object, const RE::NiAVObject* a_top, shape::Box& a_box, int& a_unread, int a_depth = 0)`:
+**Line 278**, before `void ModelBox(RE::NiAVObject* a_object, const RE::NiAVObject* a_top, shape::Box& a_box, int& a_unread, int a_depth = 0)`:
 
 [Throw] bFingersFitModel: the box round the points of every shape under a_object, on a_top's frame, a_top's own place left out (the
 hold replaces it). Shapes whose points aren't on the CPU, or are skinned, are counted in a_unread.
 
-**Line 327**, before `struct OwnGeometry`:
+**Line 317**, before `struct OwnGeometry`:
 
 A copy of a_like drawing only a_mesh's triangles flagged a_want: the original's vertex buffer, and an index buffer of its own
 (the renderer's CreateTriShape never returned, from the camera's update or an F4SE task: tpp2, tpp3). The copy's renderer
 data is NGVR's while it shows; the original's is put back before the copy goes (PutBackGeometry), so the game frees only
 what it made.
 
-**Line 394**, before `m::Vec3 PalmPlace(int a_side, const float* a_hold)`:
+**Line 384**, before `m::Vec3 PalmPlace(int a_side, const float* a_hold)`:
 
 A hold's place (as sHold) from the palm, on the hand's bone. [Hands] bMirrorByShape: the off hand's, so the left's: the right's is
 that across the bones (MirrorLogic.h).
 
-**Line 405**, before `mirror::Plane PlaneOfModel(const std::string& a_model, RE::NiAVObject* a_copy, int& a_meshes)`:
+**Line 395**, before `mirror::Plane PlaneOfModel(const std::string& a_model, RE::NiAVObject* a_copy, int& a_meshes)`:
 
 [Hands] bMirrorByShape: the plane a_model's copy is the same either side of (hands::MirrorPlaneOf), found once a session: 2 to 5 ms.
 
-**Line 418**, before `m::Vec3 KeepPinInFingers(int a_side)`:
+**Line 408**, before `m::Vec3 KeepPinInFingers(int a_side)`:
 
 [Throw] bPinInFingers: the pulled pin hooked on the middle finger's knuckle as it's drawn now, or at sPinHold's
 place when NGVR hasn't posed the fingers. Returns where its middle is, on the hand's bone.
 
-**Line 424**, before `if (!hands::KnuckleInHand(a_side, at)) at = PalmPlace(a_side, GetSettings().throwPinHold);`:
+**Line 414**, before `if (!hands::KnuckleInHand(a_side, at)) at = PalmPlace(a_side, GetSettings().throwPinHold);`:
 
 Its middle on the skin, half of it out: 0.4 of its radius off, air showed between them (pinh1); in the crook, it was hidden (ping1).
 
-**Line 433**, before `bool ShowOwnPin(int a_side)`:
+**Line 423**, before `bool ShowOwnPin(int a_side)`:
 
 At the pull: the pin's parts off the throwable in the hand onto the off hand. False if sPinParts has nothing for it.
 
-**Line 442**, before `std::vector<RE::BSTriShape*> shapes;`:
+**Line 432**, before `std::vector<RE::BSTriShape*> shapes;`:
 
 The first of its shapes with some of its parts in the box and some not: the MIRV's (DLC04\Weapons\RaiderGrenades\
 MIRVGrenadeFrag.nif) first ten are its bomblets, the frag grenade's body with its ring the eleventh (the user, 2026-11-17:
 "the mirv frag has a pin, but it falls back to the wedding ring").
 
-**Line 481**, before `auto* const parent = original->parent;`:
+**Line 471**, before `auto* const parent = original->parent;`:
 
 The rest where the original was; the original hidden.
 
-**Line 483**, before `auto* const onBone = HandBone(g_onSide);`:
+**Line 473**, before `auto* const onBone = HandBone(g_onSide);`:
 
 Where the original is, from the throwing hand and the locals below its bone, both hands as hands::WorldHand gives them,
 in one space: the copy's own world place isn't kept (HeldAt), and from it the pin went 40 units off the off hand (tpp4).
 
-**Line 496**, before `hands::Xform onHand = hands::Compose(hands::Inverse(offHandAt), originalWorld);`:
+**Line 486**, before `hands::Xform onHand = hands::Compose(hands::Inverse(offHandAt), originalWorld);`:
 
 The pin on the off hand's bone, turned as it is on the throwable now. Its middle goes to the fingers: it kept its gap from the
 hand, up to fPinReachCm and the pin's own way off the throwable's middle, and hung in the air beside it (the user's weapon
 test of 13 December, the Pulse Grenade: "it floats near the left hand").
 
-**Line 512**, before `RE::NiAVObject* ModelInHand(int a_side, const std::string& a_model, const float* a_hold, float a_scale, const char* a_key, m::Vec3* a_point = nullptr,`:
+**Line 502**, before `RE::NiAVObject* ModelInHand(int a_side, const std::string& a_model, const float* a_hold, float a_scale, const char* a_key, m::Vec3* a_point = nullptr,`:
 
 A model loaded into a hand (sPinModel, sLighterModel), held from its palm at a_hold (as sHold) and a_scale; null if it won't load.
 a_point, if given, is a place on the model, turned into the same place on the hand's bone. a_part: only a part of it will show, its
 middle on the model's origin (PartsOnly).
 
-**Line 538**, before `bool skinned = false;`:
+**Line 528**, before `bool skinned = false;`:
 
 A worn model (Clothes\Ring\WornRing.nif) is skinned to the body's bones and draws nothing loose (tpn1 to tpn4).
 
-**Line 553**, before `if (a_side == 1 && s.mirrorByShape) {`:
+**Line 543**, before `if (a_side == 1 && s.mirrorByShape) {`:
 
 [Hands] bMirrorByShape: the hold is the off hand's, the left's, and left-handed that's the right hand.
 
-**Line 574**, before `bool PartsOnly(RE::NiAVObject* a_copy, const PinBox& a_box)`:
+**Line 564**, before `bool PartsOnly(RE::NiAVObject* a_copy, const PinBox& a_box)`:
 
 [Throw] sPinModel as model|box: only the model's parts in the box are drawn, their middle on the model's origin, so sPinHold
 places them. The first of its shapes with parts in the box gives them, a copy drawing only those (ShapeOf), and every shape of
 the model is hidden. The user, 2026-12-08: a throwable with no pin of its own shows the frag grenade's, not the wedding ring.
 
-**Line 597**, before `hands::Xform onRoot = ChainTo(candidate, a_copy);`:
+**Line 587**, before `hands::Xform onRoot = ChainTo(candidate, a_copy);`:
 
 Its place under the root, moved so the parts' middle (the copy's bound, ShapeOf) is on the root's origin.
 
-**Line 626**, before `void ShowLighter(int a_side)`:
+**Line 616**, before `void ShowLighter(int a_side)`:
 
 [Throw] sLighterModel: with a throwable that's lit (sLitModels) in the hand, a lighter in the other, from the summon to the throw
 (the user, 2026-11-17, item 16: "it would be nice if the left hand had a lighter in it"). It takes the pin's place, as nothing
 is pinned then.
 
-**Line 638**, before `int changed = 0;`:
+**Line 628**, before `int changed = 0;`:
 
 [Throw] bLighterFlameUp: the flame stands up in the world, as a flame does, whichever way the lighter's held. LighterOn.nif's
 flame is a billboard of mode 1 (NiBillboardNode 'flame'), which the game turns about one of the node's own level axes to
@@ -182,15 +182,15 @@ world's up to face the eye, the way the flame's card faces (lfu7: as full as the
 lighter's top. Its glow (mode 4) is left alone. Tried first: the node or its parent turned upright each frame (lfu1, lfu3),
 mode 0 (lfu2), and mode 5 with the card turned a quarter (lfu5): edge on or gone.
 
-**Line 652**, before `if (!g_flameUp) {`:
+**Line 642**, before `if (!g_flameUp) {`:
 
 Where its flame lights things, standing up: sLighterFlameAt's height over the billboard, from its place.
 
-**Line 671**, before `void PlayPinSound()`:
+**Line 661**, before `void PlayPinSound()`:
 
 [Throw] sPinSound, as plugin|id.
 
-**Line 693**, before `RE::NiPointer<RE::NiAVObject>& g_flames = Forever<RE::NiPointer<RE::NiAVObject>>();`:
+**Line 683**, before `RE::NiPointer<RE::NiAVObject>& g_flames = Forever<RE::NiPointer<RE::NiAVObject>>();`:
 
 ---- [Throw] sLitModels: the rag lit at the pull ----
 The molotov has no pin: its rag is lit. The game's flames aren't on the model in the hand (MolotovCocktail.nif) but on its
@@ -199,114 +199,114 @@ At the pull a copy of the projectile's model, its own lit shapes (the bottle, it
 the hand, moved by where the two models have the shape they share: the projectile's has the bottle 3.2 lower on its root. Its
 addon nodes (a small fire's particles, and what else they name) aren't made, so there's no light from it.
 
-**Line 706**, before `struct ShapeAt`:
+**Line 696**, before `struct ShapeAt`:
 
 Each lit shape's vertex count and its bound's middle on a_root's frame (a_root's own local left out), and how many are drawn by
 an effect shader; a_cullLit hides the lit ones.
 
-**Line 804**, before `bool Draws(const RE::NiAVObject* a_object)`:
+**Line 794**, before `bool Draws(const RE::NiAVObject* a_object)`:
 
 The throwable's own model, copied onto the hand bone at [Throw] sHold, and the gun hidden.
 Whether a model has a shape to draw.
 
-**Line 831**, before `bool asProjectile = false;`:
+**Line 821**, before `bool asProjectile = false;`:
 
 [Throw] bModelFromProjectile: a model that draws nothing is held as its projectile's. Weaponsmith Extended 2's throwing knives
 are a dummy (ThrownKnifeDummy.nif: a node, no shapes) their mods hang the blade and handle on; their projectile's model has
 both (the user's weapon test of 12 December: "no model in hand").
 
-**Line 854**, before `const auto strip = [](auto&& a_self, RE::NiAVObject* a_object) -> void {`:
+**Line 844**, before `const auto strip = [](auto&& a_self, RE::NiAVObject* a_object) -> void {`:
 
 Drawn only: no collision of its own in the hand.
 
-**Line 865**, before `float own[6]{};`:
+**Line 855**, before `float own[6]{};`:
 
 In the palm: Grab's palm point ([Grab] fPalmUnits along the hand bone), moved the way the palm faces by Grab's seat and a
 little more for the throwable's own half, then sHold, or the model's own from sHoldModels.
 
-**Line 869**, before `if (s.throwSavedHolds && a_t.form) {`:
+**Line 859**, before `if (s.throwSavedHolds && a_t.form) {`:
 
 [Throw] bSavedHolds: the throwable's own hold in its section of NGVR-Weapons.ini (magpose writes sThrowHold), before sHoldModels.
 
-**Line 879**, before `std::array<float, 15> savedFingers{};`:
+**Line 869**, before `std::array<float, 15> savedFingers{};`:
 
 [Throw] bSavedFingers: the holding hand's fingers from the throwable's own sThrowFingers, beside its sThrowHold.
 
-**Line 892**, before `if (hasFingers && hands::SavedWeaponValue(key, "sThrowThumb", text)) {`:
+**Line 882**, before `if (hasFingers && hands::SavedWeaponValue(key, "sThrowThumb", text)) {`:
 
 And its sThrowThumb: FRIK's open to closed path can't take the thumb's root where the game's throw has it (44 degrees
 off it), and on that path the thumb lies inside a molotov's bottle at any curl, so magpose saves the turn past it.
 
-**Line 904**, before `float knifeAlong = 0, knifeHold[6]{};`:
+**Line 894**, before `float knifeAlong = 0, knifeHold[6]{};`:
 
 A throwing knife by its handle ([Throw] fKnifeHoldFromBack), turned by sKnifeHold. An arrow flies along its model's y, so its
 point's at the front of it and its handle at the back; held by its middle, the hand was round the blade's root (tbk3, tbk4), and by
 the repo's sHold, unturned, the blade ran back through the wrist (tbq1, tbq2). The darts, 14 units long, aren't knives.
 
-**Line 923**, before `const bool mirrored = a_side == 0 && s.mirrorByShape;`:
+**Line 913**, before `const bool mirrored = a_side == 0 && s.mirrorByShape;`:
 
 [Hands] bMirrorByShape: every hold is the right hand's, and the left has it as it looks in a mirror (MirrorLogic.h). By the same
 numbers it was upside down there: the hands' bones run against each other across the palm.
 
-**Line 938**, before `const auto& bound = loaded->worldBound;`:
+**Line 928**, before `const auto& bound = loaded->worldBound;`:
 
 Its bounds, from the model as loaded (its own frame): the fingers close on the sphere round its middle.
 
-**Line 942**, before `const m::Vec3 inModel = hands::Apply(hands::Inverse(hands::ToXform(loaded->world)), m::Vec3{ bound.center.x, bound.center.y, bound.center.z });`:
+**Line 932**, before `const m::Vec3 inModel = hands::Apply(hands::Inverse(hands::ToXform(loaded->world)), m::Vec3{ bound.center.x, bound.center.y, bound.center.z });`:
 
 The bound is the loaded model's, its root's own transform in it; the copy's root is set to the hold above, the model's
 own turn dropped (the molotov's root turns it 90 degrees: its middle came 14 units off the drawn bottle, tsm3).
 
-**Line 946**, before `shape::Box modelBox;`:
+**Line 936**, before `shape::Box modelBox;`:
 
 [Throw] bFingersFitModel: its own shapes' box, for the fingers, turned as it's held; the sphere's cube was 8 units across the frag
 grenade's 4.2 to 5.5 and the fingers stopped nearly open (frg2: 0.21 0.17 0.17 0.08).
 
-**Line 964**, before `m::Vec3 pinAt;`:
+**Line 954**, before `m::Vec3 pinAt;`:
 
 The pin's place, from the model's own frame as the hold puts it on the bone: the molotov's rag, at its neck, is 16 cm from
 its middle, past fPinReachCm (the user's play test of 2026-11-16).
 
-**Line 986**, before `bool HeldAt(int a_side, m::Vec3& a_out, bool a_pin = false)`:
+**Line 976**, before `bool HeldAt(int a_side, m::Vec3& a_out, bool a_pin = false)`:
 
 Where the throwable is: the hand bone's place with the hold. False with no hand bone.
 The first person's tree is drawn in a space of its own, near its origin (the flipbook's 'skeleton.nif' at (0 0 27)), so the
 copy's own world place isn't the game world's (thr5: 1723 m off): the hand's world place with the copy's place on it is.
 
-**Line 997**, before `constexpr int kFlightSamples = 10;`:
+**Line 987**, before `constexpr int kFlightSamples = 10;`:
 
 ---- the throw ----
 The last throw's flight, at 0.1 to 5 s out: where it is, its velocity and its fuse, till it's gone (gone off, or stopped).
 
-**Line 1007**, before `bool                cookPending = false;`:
+**Line 997**, before `bool                cookPending = false;`:
 
 [Throw] bCook: the cooking to take off its fuse. The game starts the fuse after the launch, so it's taken off on the first
 frame the fuse is set (thr2: no fuse at the launch, 2.41 s left 0.11 s out of its 2.5).
 
-**Line 1011**, before `bool                speedPending = false;`:
+**Line 1001**, before `bool                speedPending = false;`:
 
 [Throw] bSetVelocity: a grenade flies as its physics body, which the game starts at 0.6 to 0.75 of its projectile's own
 velocity (thr2, thr4: 8.4 and 11 m/s across for 14.1 and 18.8 asked), so the body's set on the first frame it has one.
 
-**Line 1015**, before `bool                keepSpeed = false;`:
+**Line 1005**, before `bool                keepSpeed = false;`:
 
 [Throw] bKeepSpeed: the body's air drag taken back each frame till it first hits something (thr8: set to 15 m/s it was
 down to 12.4 at 0.1 s and 5.4 at 0.5 s, and landed 6.5 m out), so it flies as thrown.
 
-**Line 1018**, before `bool                arrow = false;`:
+**Line 1008**, before `bool                arrow = false;`:
 
 [Throw] bArrowsFlyAsThrown: an arrow (a knife, a dart, a stick grenade) has no body. The game sets its velocity again after
 the launch, at 0.7 of what's asked, and drops it at its projectile's share of gravity, half (tbk1: 963 units a second asked,
 667 flown, falling at 345 a second squared), so its velocity's written each frame till it hits: the throw's, and the world's fall.
 
-**Line 1026**, before `bool                object = false;`:
+**Line 1016**, before `bool                object = false;`:
 
 [Throw] bThrownAsObjects: a knife, a dart or a stick grenade, made as a grenade, so it has a body: how its model's root was
 held, the spin it leaves with and how it was going last frame.
 
-**Line 1036**, after `constexpr float kGravity = 9.81f * m::kUnitsPerMetre;`: Havok's, units a second squared (thr4's flight fits 9.3 to 10)
+**Line 1026**, after `constexpr float kGravity = 9.81f * m::kUnitsPerMetre;`: Havok's, units a second squared (thr4's flight fits 9.3 to 10)
 
-**Line 1039**, before `std::atomic<RE::Projectile*> g_object{ nullptr };   // the one in flight`:
+**Line 1029**, before `std::atomic<RE::Projectile*> g_object{ nullptr };   // the one in flight`:
 
 [Throw] bThrownAsObjects. A knife's, a dart's or a stick grenade's projectile is an arrow: no body, so it can't tumble, bounce or
 lie down. Which class the game makes is read from its record's motion bits at the launch (0x140e421e0), so the throw is launched
@@ -314,70 +314,70 @@ with the grenade's there instead, put back right after, and the game makes it on
 strikes it doesn't cut: so when it hits somebody (HookedImpact, which may be on a physics thread) the game's own arrow is launched
 there the same way it was going, on the next update, and takes its place, with the weapon's damage, its effects and its fuse.
 
-**Line 1045**, after `std::atomic<const RE::TESObjectREFR*> g_justThrown{ nullptr };`: JustThrown: the last throw's, only compared
+**Line 1035**, after `std::atomic<const RE::TESObjectREFR*> g_justThrown{ nullptr };`: JustThrown: the last throw's, only compared
 
-**Line 1059**, before `struct Lying`:
+**Line 1049**, before `struct Lying`:
 
 The thrown ones still about. A projectile's record says how long one lasts; an arrow takes no notice, and Weaponsmith Extended 2's
 throwing knives say half a second, which as a grenade ended them in the air (obj5, obj6). They last what the rest do instead.
 
-**Line 1083**, before `bool NoLayer(RE::Projectile* a_p)`:
+**Line 1073**, before `bool NoLayer(RE::Projectile* a_p)`:
 
 Its record names no collision layer, as an arrow needs none: the Jk knives flew through the raider and the walls (obj6). The other
 throwables' is L_WEAPON.
 
-**Line 1090**, before `bool GoesOffOnTheGround(const RE::BGSProjectile* a_record)`:
+**Line 1080**, before `bool GoesOffOnTheGround(const RE::BGSProjectile* a_record)`:
 
 It goes off on what it lands on: an explosion with no fuse, and one that does something (the venomous knife's is the game's 1-point
 stagger, for whom it strikes: on the ground it only lies there).
 
-**Line 1109**, before `struct Watch`:
+**Line 1099**, before `struct Watch`:
 
 [Throw] bLog: the player's last grenade or mine, thrown by hand or by the game's own throw, followed till it's gone: each change of
 its state, its fuse and whoever is nearest it, to hold one kind of throw against the other (a mine lies, arms, is set off and is
 disarmed as the game has it).
 
-**Line 1192**, before `const auto type = object ? object->GetFormType() : RE::ENUM_FORM_ID::kNONE;`:
+**Line 1181**, before `const auto type = object ? object->GetFormType() : RE::ENUM_FORM_ID::kNONE;`:
 
 An arrow (a knife, a dart, a stick grenade) is followed too: it has no body, and flies by the velocity set at its launch.
 
-**Line 1214**, before `m::Vec3     going = m::Length(g_flight.going) > 1 ? g_flight.going : g_flight.velocity;`:
+**Line 1203**, before `m::Vec3     going = m::Length(g_flight.going) > 1 ? g_flight.going : g_flight.velocity;`:
 
 As it was going before the hit: the body's own has been turned back by it.
 
-**Line 1219**, before `if (!struck.on && hasBody && !g_flight.speedPending && m::Length(g_flight.going) > 1) {`:
+**Line 1208**, before `if (!struck.on && hasBody && !g_flight.speedPending && m::Length(g_flight.going) > 1) {`:
 
 The game tells its own grenades of what they land on, but not of somebody (obja: off the raider's chest at 10.8 m/s, no
 impact): whom it met is found by how its way changed, as [Grab] bThrownHurts finds whom a grabbed thing's thrown at.
 
-**Line 1234**, before `constexpr float kThrough = 1.5f;   // units: less is only lying on it`:
+**Line 1223**, before `constexpr float kThrough = 1.5f;   // units: less is only lying on it`:
 
 Thin and fast, it can go into a floor or a wall point first and sink through (objl: 63 units under the floor, till the game
 brought it back 30 over it): then it's put back on the side it came from, all of it clear, and off it.
 
-**Line 1243**, before `const m::Vec3 to = m::Add(point, m::Scale(normal, kClear));`:
+**Line 1232**, before `const m::Vec3 to = m::Add(point, m::Scale(normal, kClear));`:
 
 And laid along it, its length its model's y: on its tip it went in again (objs).
 
-**Line 1260**, before `if (static std::string s_path; GetSettings().throwLog && !g_flight.speedPending && !g_flight.keepSpeed) {`:
+**Line 1249**, before `if (static std::string s_path; GetSettings().throwLog && !g_flight.speedPending && !g_flight.keepSpeed) {`:
 
 [Throw] bLog: where it goes in the second after its first hit, each frame: does it go into what it lands on?
 
-**Line 1278**, before `if (who && struck.onWay) {`:
+**Line 1267**, before `if (who && struck.onWay) {`:
 
 Toward a hand's breadth inside them from where it touched: it may have only brushed them, and the game's own, a line, then
 passes them by (objg, over the raider's head).
 
-**Line 1306**, before `const float dt = std::chrono::duration<float>(now - g_flight.lastAt).count();`:
+**Line 1295**, before `const float dt = std::chrono::duration<float>(now - g_flight.lastAt).count();`:
 
 The time it flew by how far it went, as a body's below: VATS holds it still.
 
-**Line 1324**, before `if (auto* const node = g_flight.object ? p->Get3D() : nullptr) {`:
+**Line 1313**, before `if (auto* const node = g_flight.object ? p->Get3D() : nullptr) {`:
 
 Its middle where the held one's was: what flies can be another model than what's held, with its own origin (the plain throwing
 knife's are 6 units apart, objmid1).
 
-**Line 1345**, before `const float dt = std::chrono::duration<float>(now - g_flight.lastAt).count();`:
+**Line 1334**, before `const float dt = std::chrono::duration<float>(now - g_flight.lastAt).count();`:
 
 Free flight since last frame: what was set, less the drag, plus gravity. Anything else is a hit, and from there it's
 the game's.
@@ -385,159 +385,159 @@ Gravity for the time it flew, by how far it went along what was set, not by a cl
 held still though the game's clock runs at x0.04 (vke5: 0.00 m in 10 s of VATS). By the real second it was falling at
 887 u/s 1.5 s into VATS (vke3); by the game's clock at 144 u/s after 10 s, and it landed 2.1 m out where thr14's went 3.9.
 
-**Line 1356**, before `const float most = g_flight.object ? 2.5f * dt * m::Length(g_flight.lastSet) + 20 : 0.25f * m::Length(g_flight.lastSet) + 50;`:
+**Line 1345**, before `const float most = g_flight.object ? 2.5f * dt * m::Length(g_flight.lastSet) + 20 : 0.25f * m::Length(g_flight.lastSet) + 50;`:
 
 A knife's tip that touches slows it less than a grenade's round side: its speed put back then drove it into the floor (objn:
 half in, then down through it). The drag takes about a fiftieth a 72nd of a second (thr8).
 
-**Line 1456**, before `auto* const base = p->GetObjectReference() ? p->GetObjectReference()->As<RE::BGSProjectile>() : nullptr;`:
+**Line 1446**, before `auto* const base = p->GetObjectReference() ? p->GetObjectReference()->As<RE::BGSProjectile>() : nullptr;`:
 
 The game gives it its velocity after this, along the launch's angles (TakeLaunch: the swing's), at its projectile's speed:
 thr1, a mine set to 700 u/s, flew at 400. The speed's share of the projectile's own is its speed multiplier.
 
-**Line 1487**, before `using AddImpact_t = std::uint32_t(RE::Projectile*, const RE::Projectile::ImpactCreation&);`:
+**Line 1477**, before `using AddImpact_t = std::uint32_t(RE::Projectile*, const RE::Projectile::ImpactCreation&);`:
 
 [Throw] bLog: what a throw of the player's hits, as the game adds the impact: GrenadeProjectile::AddImpact, slot 0xE4 as
 AimLog.cpp has Projectile's, with who was hit, the body and its filter's layer.
 
-**Line 1506**, before `if (a_this && a_this == g_object.load() && a_impact.collidee && a_impact.collidee->IsActor()) {`:
+**Line 1496**, before `if (a_this && a_this == g_object.load() && a_impact.collidee && a_impact.collidee->IsActor()) {`:
 
 [Throw] bThrownAsObjects: somebody it strikes is the game's own projectile's, launched on the next update (Follow). None of the
 game's grenade's: one impact is all that keeps, and it stops the body dead.
 
-**Line 1515**, before `if (a_this && a_this->GetFormType() == RE::ENUM_FORM_ID::kPGRE) {`:
+**Line 1505**, before `if (a_this && a_this->GetFormType() == RE::ENUM_FORM_ID::kPGRE) {`:
 
 And on the ground, one with nothing to go off only lies where it stops.
 
-**Line 1526**, before `using FireFn = void(const void* a_instance, RE::TESObjectREFR* a_shooter, std::uint32_t a_equipIndex, RE::TESAmmo* a_ammo, RE::AlchemyItem* a_poison);`:
+**Line 1516**, before `using FireFn = void(const void* a_instance, RE::TESObjectREFR* a_shooter, std::uint32_t a_equipIndex, RE::TESAmmo* a_ammo, RE::AlchemyItem* a_poison);`:
 
 The game's fire, guarded: a fault in it turns throwing by hand off rather than taking the game down. Nothing here to unwind,
 so the equip index goes as the 32 bits it is (r8d) rather than as its class.
 
-**Line 1535**, after `return 1;`: EXCEPTION_EXECUTE_HANDLER
+**Line 1525**, after `return 1;`: EXCEPTION_EXECUTE_HANDLER
 
-**Line 1556**, before `bool CallKill(void (*a_kill)(RE::Projectile*), RE::Projectile* a_p)`:
+**Line 1546**, before `bool CallKill(void (*a_kill)(RE::Projectile*), RE::Projectile* a_p)`:
 
 Projectile::Kill, ID 2236961 (0x140e43740): gone, with nothing set off.
 
-**Line 1567**, before `bool LaunchArrow(RE::Projectile* a_object, const m::Vec3& a_from, const m::Vec3& a_velocity, const char* a_why)`:
+**Line 1557**, before `bool LaunchArrow(RE::Projectile* a_object, const m::Vec3& a_from, const m::Vec3& a_velocity, const char* a_why)`:
 
 [Throw] bThrownAsObjects: the game's own projectile, an arrow, in place of a_object: from a_from at a_velocity (world units, a
 second), with what's left of its fuse. Follow keeps it to its flight from there, as it does any arrow ([Throw] bArrowsFlyAsThrown).
 
-**Line 1593**, before `const bool  fused = record && (record->data.flags & static_cast<std::uint32_t>(RE::BGSProjectile::BGSProjectileFlags::kExplosionAltTrigger)) && record`:
+**Line 1583**, before `const bool  fused = record && (record->data.flags & static_cast<std::uint32_t>(RE::BGSProjectile::BGSProjectileFlags::kExplosionAltTrigger)) && record`:
 
 Its fuse, if it has one: what the first's had left.
 
-**Line 1612**, before `bool FireNow(const Throwable& a_t, const m::Vec3& a_from, const m::Vec3& a_velocity, float a_cooked, float a_budget, const char* a_why,`:
+**Line 1602**, before `bool FireNow(const Throwable& a_t, const m::Vec3& a_from, const m::Vec3& a_velocity, float a_cooked, float a_budget, const char* a_why,`:
 
 The game's fire of the throwable, from the hand along a_velocity. On the main thread, outside the fire's own handling. a_root and
 a_spin: how its model's root was held and how it turned, for one that leaves as an object ([Throw] bThrownAsObjects).
 
-**Line 1641**, before `bool removed = false;`:
+**Line 1631**, before `bool removed = false;`:
 
 One goes: the fire's own, if it took one, or one taken here.
 
-**Line 1657**, before `void TestThrow(const ngvr::Settings& a_s, RE::PlayerCharacter* a_player)`:
+**Line 1647**, before `void TestThrow(const ngvr::Settings& a_s, RE::PlayerCharacter* a_player)`:
 
 [Debug] sTestThrow: seconds after the load, metres a second, degrees up: the equipped throwable thrown once from the on-hand
 along the headset's heading, with no buttons.
 
-**Line 1668**, before `m::Vec3 ahead = m::Scale(m::Column(head.r, 2), -1);`:
+**Line 1658**, before `m::Vec3 ahead = m::Scale(m::Column(head.r, 2), -1);`:
 
 The head's forward is its -z (x right, y up, z back), flattened to a heading, then raised.
 
-**Line 1682**, before `grab::Recent     g_swing;`:
+**Line 1672**, before `grab::Recent     g_swing;`:
 
 [Throw] bThrownAsObjects: its middle beside the player, and how the hand turned, as [Grab] keeps a held thing's.
 
-**Line 1689**, before `m::Vec3 g_lastRoot, g_run;`:
+**Line 1679**, before `m::Vec3 g_lastRoot, g_run;`:
 
 [Throw] bFromPlayer: the camera root's place last frame, and its velocity (game units a second) as the last frame had it.
 
-**Line 1735**, before `const float flip = a_side == 1 ? -1.0f : 1.0f;`:
+**Line 1725**, before `const float flip = a_side == 1 ? -1.0f : 1.0f;`:
 
 The hands' bones are mirror images across their z, so the right's turn is the left's mirrored: -pitch, -yaw, roll.
 
-**Line 1801**, before `if (!s.throwInVats) {`:
+**Line 1791**, before `if (!s.throwInVats) {`:
 
 [Throw] bInVats=0: nothing taken from behind the back while VATS is up, and one in the hand goes back as it opens (the user,
 2026-11-16: grenades suppressed in VATS for now). The game's own VATS throw is untouched.
 
-**Line 1818**, before `if (g_state.stage != Stage::kIdle && (!equipped || t.form != g_heldForm || CountOf(player, g_heldForm) <= 0)) {`:
+**Line 1808**, before `if (g_state.stage != Stage::kIdle && (!equipped || t.form != g_heldForm || CountOf(player, g_heldForm) <= 0)) {`:
 
 The one in the hand is no longer what's equipped, or none are left (a menu took it): it goes back, the grips still ours
 till they're let go.
 
-**Line 1845**, before `if (atPlace && in.have && s.throwBeforeHolsters) g_claimSide = on;`:
+**Line 1835**, before `if (atPlace && in.have && s.throwBeforeHolsters) g_claimSide = on;`:
 
 [Throw] bBeforeHolsters: there, with one to take, the grip is the throw's and [Holsters] leaves it (Holsters.cpp). Else
 a hand in a slot that would holster or draw isn't reaching for a throwable.
 
-**Line 1849**, before `if (in.onGrip && !g_onDown && in.have && !in.atBack && g_state.stage == Stage::kIdle && from.forward < 0)`:
+**Line 1839**, before `if (in.onGrip && !g_onDown && in.have && !in.atBack && g_state.stage == Stage::kIdle && from.forward < 0)`:
 
 A grip behind the eyes with one to take that takes nothing: where the hand was, to tune sBack from (the user's reach of
 2026-11-24 was logged only by [Holsters], which measures another point).
 
-**Line 1860**, before `m::Vec3 rootAt = hand.t;`:
+**Line 1850**, before `m::Vec3 rootAt = hand.t;`:
 
 [Throw] bFromPlayer: the player's own movement, as the camera root's place the hands are placed from (Grab.cpp's
 bKeepUpWithPlayer reads it so), is taken off the hand's, so fStrength and the speeds are the swing's alone, and it's added back
 as it is at the launch: a grenade thrown running went at fStrength times the run (the user's play test of 28 November, Q5:
 grenades as [Grab] bThrowFromPlayer). A step longer than a run's (a teleport, a load) is none.
 
-**Line 1878**, before `g_swing.Push(clock, m::Sub(hands::Apply(hand, g_heldLocal), s.throwFromPlayer ? rootAt : m::Vec3{}));`:
+**Line 1868**, before `g_swing.Push(clock, m::Sub(hands::Apply(hand, g_heldLocal), s.throwFromPlayer ? rootAt : m::Vec3{}));`:
 
 With bFromPlayer off the run's the throw's, as it is for the rest.
 
-**Line 1887**, before `if (g_state.stage != Stage::kIdle && HeldAt(on, heldAt, true) && hands::WorldHand(off, offHand)) {`:
+**Line 1877**, before `if (g_state.stage != Stage::kIdle && HeldAt(on, heldAt, true) && hands::WorldHand(off, offHand)) {`:
 
 From the off-hand's palm, where Grab takes things, to the throwable.
 
-**Line 1891**, before `static float s_logSince = 0;`:
+**Line 1881**, before `static float s_logSince = 0;`:
 
 [Throw] bLog: once a second while it's in the hand, the way from the off hand's palm to where it takes the pin, in the
 headset's axes, so a test's fake hand can be put there.
 
-**Line 1902**, before `if (s.throwLightReachCm > 0 && g_lighterIn && g_pin && (g_state.stage == Stage::kHeld || g_state.stage == Stage::kPinning)) {`:
+**Line 1892**, before `if (s.throwLightReachCm > 0 && g_lighterIn && g_pin && (g_state.stage == Stage::kHeld || g_state.stage == Stage::kPinning)) {`:
 
 [Throw] fLightReachCm: the lighter's flame held to the rag lights it, as a real one would, with no grab (the user, 2026-11-19,
 item 12: "holding it to the end of the molotov doesn't light it"). The rag is where sPinAt puts the pin.
 
-**Line 1907**, before `if (g_flameUp) {`:
+**Line 1897**, before `if (g_flameUp) {`:
 
 Standing up, the flame rises from its billboard's place along the world's up, not the lighter's: sLighterFlameAt's
 height over the billboard's, up from where the billboard is.
 
-**Line 1913**, before `const m::Vec3 nearest = s.throwLightAlongFlame ? grab::NearestOnSegment(heldAt, base, flame) : flame;`:
+**Line 1903**, before `const m::Vec3 nearest = s.throwLightAlongFlame ? grab::NearestOnSegment(heldAt, base, flame) : flame;`:
 
 [Throw] bLightAlongFlame: anywhere along the flame, base to tip, not its tip alone. The user found 4 cm from the tip hard
 to catch, and each light in their log came with the tip 3.7 cm above the rag, the rag in the flame (play test, 2026-11-19,
 item 10).
 
-**Line 1923**, before `hands::Xform eyes;`:
+**Line 1913**, before `hands::Xform eyes;`:
 
 The way from the flame to the rag in the headset's axes too, so a test's fake hand can be put there.
 
-**Line 1961**, before `if (LitFor(t.form ? static_cast<RE::TESModel*>(t.form)->GetModel() : nullptr)) Light(t);`:
+**Line 1951**, before `if (LitFor(t.form ? static_cast<RE::TESModel*>(t.form)->GetModel() : nullptr)) Light(t);`:
 
 [Throw] sLitModels: a molotov's rag is lit, with no pin to show or hear.
 
-**Line 1977**, before `m::Vec3 from;`:
+**Line 1967**, before `m::Vec3 from;`:
 
 From where it's drawn in the hand, or the hand, or where the hand was last seen.
 
-**Line 1981**, before `m::Vec3 spin;`:
+**Line 1971**, before `m::Vec3 spin;`:
 
 [Throw] bThrownAsObjects: a knife, a dart or a stick grenade leaves as a thing let go with [Grab] does: at its own middle's speed
 over [Grab] fThrowSeconds, not the wrist's fastest frame, turning as the hand did.
 
-**Line 2017**, before `const bool holding = g_state.stage != Stage::kIdle;`:
+**Line 2007**, before `const bool holding = g_state.stage != Stage::kIdle;`:
 
 The grips, each ours from its press to its let-go: the on-hand's if, as it was pressed, it was behind the back with one to take
 (as Input saw it, last frame's claim) or it took one; the off-hand's if it was within reach of the pin or took it. While a
 grip's up, its next press is claimed ahead, as Input reads the grips before this runs.
 
-**Line 2036**, before `if (!GetSettings().throwEnabled && !(GetSettings().testThrow[0] > 0) && !vats::CritWanted()) return;`:
+**Line 2028**, before `if (!GetSettings().throwEnabled && !(GetSettings().testThrow[0] > 0) && !vats::CritWanted()) return;`:
 
 The launch is hooked for throwing, and for [VATS] bFireCrit's critical shot (vats::Install comes first).

@@ -1,6 +1,6 @@
 # Comments from src/Throw.h
 
-The comments taken out of `src/Throw.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Throw.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 3**, before `#include "MathLogic.h"`:
 
@@ -55,6 +55,6 @@ This left the hand less than half a second ago: [Grab] doesn't point at it or li
 From the fire's launch preparation (Hands.cpp), on the main thread: true if this launch is a throw by hand, whose origin and angles
 it has just set; the gun's aiming leaves it alone then.
 
-**Line 50**, before `void Install();`:
+**Line 51**, before `void Install();`:
 
 Once, at the start: the hook after the fire's launch, where the throw's projectile gets its speed and its cooked fuse.

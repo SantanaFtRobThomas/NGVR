@@ -1,6 +1,6 @@
 # Comments from src/Menu.cpp
 
-The comments taken out of `src/Menu.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Menu.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 42**, before `std::atomic<bool> g_keys{ false };`:
 
@@ -137,190 +137,188 @@ sticks, and the settings that name a hand. The same settings as the INI's, so ei
 The settings that change the frame's cost most (MenuLogic.h kPerfGroups), each group under its heading; "restart" on those read
 only as the game starts.
 
-**Line 802**, after `const config::Record keyRecord = *key, swapsRecord = *swaps;`: Set replaces the records these point into
-
-**Line 828**, before `bool McmIsFold(const mcm::Item& a_item) { return a_item.control == mcm::Control::Switcher && a_item.id.empty(); }`:
+**Line 826**, before `bool McmIsFold(const mcm::Item& a_item) { return a_item.control == mcm::Control::Switcher && a_item.id.empty(); }`:
 
 A switch with no setting of its own only folds the controls its group shows, as in MCM's menu: kept here, never written.
 
-**Line 832**, before `void McmSet(std::size_t a_mod, const mcm::Item& a_item, const std::string& a_value)`:
+**Line 830**, before `void McmSet(std::size_t a_mod, const mcm::Item& a_item, const std::string& a_value)`:
 
 A control's value, written at once into the mod's Settings file.
 
-**Line 840**, before `std::string McmFixedBecause(const mcm::Mod& a_mod, const mcm::Item& a_item)`:
+**Line 838**, before `std::string McmFixedBecause(const mcm::Mod& a_mod, const mcm::Item& a_item)`:
 
 Why a control is shown and not changed from here, or nothing if it can be.
 
-**Line 859**, before `std::vector<std::string> McmOptions(const mcm::Mod& a_mod, const mcm::Item& a_item)`:
+**Line 857**, before `std::vector<std::string> McmOptions(const mcm::Mod& a_mod, const mcm::Item& a_item)`:
 
 An option's or a stepper's choices, translated.
 
-**Line 867**, before `void McmValue(std::size_t a_modIndex, const mcm::Item& a_item, const std::string& a_name, const std::string& a_help, const std::string& a_fixed,`:
+**Line 865**, before `void McmValue(std::size_t a_modIndex, const mcm::Item& a_item, const std::string& a_name, const std::string& a_help, const std::string& a_fixed,`:
 
 One control's value cell: a box for a switch, a slider for a range, a drop-down for a list or a stepper, a drag for a number.
 
-**Line 956**, before `void McmPage(float a_height)`:
+**Line 954**, before `void McmPage(float a_height)`:
 
 The mods down the left, each chosen one's pages under it; the page's controls on the right, hidden as its groups say.
 
-**Line 1047**, before `const bool row = it.control != C::Section && it.control != C::Spacer && it.control != C::Text;`:
+**Line 1045**, before `const bool row = it.control != C::Section && it.control != C::Spacer && it.control != C::Text;`:
 
 A table holds each run of controls; a heading, a gap or a text ends it. Begun and ended outside the control's ID, as a
 table keeps its own on ImGui's ID stack.
 
-**Line 1093**, before `void Build()`:
+**Line 1091**, before `void Build()`:
 
 The menu: its pages, then what the setting under the laser does, and saving.
 
-**Line 1178**, before `void BuildStrip(bool a_palette, bool a_box)`:
+**Line 1176**, before `void BuildStrip(bool a_palette, bool a_box)`:
 
 The strip beside the menu, inside an ImGui frame: [Workshop] bPalette from its top, [Workshop] bNudgeBox at its foot, the
 palette kept above the box.
 
-**Line 1188**, before `const bool gun = gunpalette::Shown();`:
+**Line 1186**, before `const bool gun = gunpalette::Shown();`:
 
 [GunPalette] in its own strip, right of that one: it's up with the gun drawn, when the workshop's pieces aren't.
 
-**Line 1238**, before `ui::Rect BuildMeter(const perfmeter::Shown& a_m)`:
+**Line 1242**, before `ui::Rect BuildMeter(const perfmeter::Shown& a_m)`:
 
 [PerfMeter]: CPU and GPU, each its milliseconds and a bar of the headset's period (a tick at the period's end), then the frame
 rate and the refreshes reprojected, then DLSS and the wait, in the game's font and the HUD's colour on dark glass, in the band
 under the menu's part of the picture. Its box.
 
-**Line 1286**, before `ui::Rect BuildOffPrompt(const offprompt::Line& a_line, float a_top = 0.55f)`:
+**Line 1289**, before `ui::Rect BuildOffPrompt(const offprompt::Line& a_line, float a_top = 0.55f)`:
 
 [Activate] bBothPrompts: the other hand's prompt in the picture's lower left, as the game's own on the hand has it: what it is,
 and under it the other hand's lower button and the game's word for what it does, in the game's font and the HUD's colour,
 on dark glass. Its box. a_top: its top in the picture, as a share of its height. [Activate] bCardPrompt's card for the game's
 prompt is the same, lower down, with a second line for a second button.
 
-**Line 1301**, before `struct Row`:
+**Line 1300**, before `struct Row`:
 
 A button's row: its glyph (its name where the glyphs aren't there; nothing for none) and the word.
 
-**Line 1352**, before `ui::Rect BuildMarkerLabel(const questmarkers::Label& a_label, float& a_lines)`:
+**Line 1351**, before `ui::Rect BuildMarkerLabel(const questmarkers::Label& a_label, float& a_lines)`:
 
 [QuestMarkers] bPlayerMarkerLabel: the marker's name and, under it, its distance, dimmer, each centred, in the game's font and
 the HUD's colour, on dark glass, at the top of the strip beside the menu's part (the subtitle and the cards can take the whole of
 that part; the strip is the workshop's, and the label isn't drawn while it's up). Text too wide for the strip is made smaller.
 Its box, and its height in lines of the name's text as first sized.
 
-**Line 1386**, before `a_lines = h / s.menuFontSize;`:
+**Line 1381**, before `a_lines = h / s.menuFontSize;`:
 
 The panel's height in lines of the name at the menu's own size, so a name made smaller for the strip stays smaller in the world.
 
-**Line 1391**, before `ui::Rect BuildTestPanel(const std::vector<std::string>& a_lines)`:
+**Line 1386**, before `ui::Rect BuildTestPanel(const std::vector<std::string>& a_lines)`:
 
 [WeaponTest]: its lines, left-aligned, in the game's font and the HUD's colour on dark glass, at the foot of the strip (the
 nudge box's place: not drawn while the workshop has the strip); a line saying the build differs in orange. Lines too wide for
 the strip are all made smaller together. Its box.
 
-**Line 1407**, before `std::vector<std::pair<std::string, ImU32>> rows;`:
+**Line 1398**, before `std::vector<std::pair<std::string, ImU32>> rows;`:
 
 [WeaponTest] bWrapLines: a line wider than the panel goes on in rows under it, broken between words, at the text's size. Shrunk
 to fit instead, a long NOK note under "last" made every line too small to read (the user's F10 of 2026-11-22 23:19).
 
-**Line 1451**, before `ui::Rect BuildSubtitle(const subtitles::Line& a_line)`:
+**Line 1442**, before `ui::Rect BuildSubtitle(const subtitles::Line& a_line)`:
 
 [Subtitles] bOwn: the line in the picture's top left, as the HUD has it: the speaker's name over it, dimmer, each line centred and
 wrapped to the picture's width, in the game's font ([Quick] sFont) and the HUD's colour, on dark glass; under it, while it can be
 skipped, the glyph of the control that skips it and SKIP. Its box.
 
-**Line 1465**, before `std::vector<std::pair<const char*, const char*>> lines;`:
+**Line 1452**, before `std::vector<std::pair<const char*, const char*>> lines;`:
 
 The line broken where it wraps and where it says.
 
-**Line 1483**, before `const std::string after = skip && image ? a_line.mark.word : std::string();`:
+**Line 1470**, before `const std::string after = skip && image ? a_line.mark.word : std::string();`:
 
 A glyph with a word after it ([Input] bFlickSkipsLine's stick and DOWN).
 
-**Line 1522**, before `void PaletteFrame(ID3D11DeviceContext* a_ctx, bool a_palette, bool a_box, const subtitles::Line* a_line = nullptr, const offprompt::Line* a_off = null`:
+**Line 1509**, before `void PaletteFrame(ID3D11DeviceContext* a_ctx, bool a_palette, bool a_box, const subtitles::Line* a_line = nullptr, const offprompt::Line* a_off = null`:
 
 [Workshop] bPalette or bNudgeBox, or [Subtitles] bOwn's line, with no menu open: a frame of its own, with them alone in it.
 
-**Line 1562**, before `void BuildKeys()`:
+**Line 1549**, before `void BuildKeys()`:
 
 [Input] bOwnKeyboard: the keyboard in the picture's top kKeysHigh rows: what it's for, the text with a caret, and the keys, each
 an ImGui button the laser clicks (KeyboardLogic.h Press), Shift and Caps lit while on. Done or Cancel closes it with the answer.
 
-**Line 1678**, before `if (GetSettings().quickFavouriteWheel) quick::OpenFavouritesCross("the quick menu's click");   // it checks for the Pip-Boy, on the UI thread`:
+**Line 1666**, before `if (GetSettings().quickFavouriteWheel) quick::OpenFavouritesCross("the quick menu's click");   // it checks for the Pip-Boy, on the UI thread`:
 
 [Quick] bFavouriteWheel: in the Pip-Boy, the click favourites the item picked in the inventory, as RB would; the cross that
 shows opens the wheel (quick::WatchFavouriting). The click never reaches the game, so it can't press RB twice.
 
-**Line 1734**, before `palette::Update(a_frame, g_open && !g_quick);`:
+**Line 1722**, before `palette::Update(a_frame, g_open && !g_quick);`:
 
 [Workshop] bPalette first: it's up with or without a menu, but not while the settings menu has the whole picture.
 
-**Line 1745**, before `questmarkers::Label labelLine;`:
+**Line 1733**, before `questmarkers::Label labelLine;`:
 
 [QuestMarkers] bPlayerMarkerLabel, in the strip: not while the workshop's palette or nudge box has it.
 
-**Line 1748**, before `weapontest::Status testLines;`:
+**Line 1736**, before `weapontest::Status testLines;`:
 
 [WeaponTest]'s panel, at the strip's foot: likewise.
 
-**Line 1756**, before `const bool lineSame = subtitle ? g_subtitleDrawn && line.serial == g_subtitleSerial : !g_subtitleDrawn;`:
+**Line 1744**, before `const bool lineSame = subtitle ? g_subtitleDrawn && line.serial == g_subtitleSerial : !g_subtitleDrawn;`:
 
 Drawn already: each of the line and the prompt as it was drawn, or gone and not drawn.
 
-**Line 1801**, before `const int side = std::min(g_w, g_h);`:
+**Line 1789**, before `const int side = std::min(g_w, g_h);`:
 
 The quick menu's wheel is the picture's top left square, drawn over the world with its alpha.
 
-**Line 1806**, before `const auto& hand = a_frame.hand[std::clamp(g_quickHand.load(), 0, 1)];`:
+**Line 1794**, before `const auto& hand = a_frame.hand[std::clamp(g_quickHand.load(), 0, 1)];`:
 
 [Quick] fDepth ahead of the hand that opened it (left-handed the laser's, AheadOf) along the head's heading, fLift above it,
 facing the head, as PALM puts its wheel ahead of the opening hand.
 
-**Line 1813**, before `g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.keyboardDistance > 0 ? s.keyboardDistance : 0.6f, -s.keyboardDrop, s.keyboardOwnWidth,`:
+**Line 1801**, before `g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.keyboardDistance > 0 ? s.keyboardDistance : 0.6f, -s.keyboardDrop, s.keyboardOwnWidth,`:
 
 [Input] bOwnKeyboard: where SteamVR's would be, fKeyboardDistance ahead along the heading and fKeyboardDrop below the eyes.
 
-**Line 1816**, before `const auto toEyes = math::Normalized(math::Sub(PosOf(a_frame.head), g_pose.centre));`:
+**Line 1804**, before `const auto toEyes = math::Normalized(math::Sub(PosOf(a_frame.head), g_pose.centre));`:
 
 Tilted back to face the eyes, its top edge further away, as a keyboard on a desk is to you.
 
-**Line 1827**, before `g_pose.width = quick ? s.quickWidth : keys ? s.keyboardOwnWidth : s.menuWidth;`:
+**Line 1815**, before `g_pose.width = quick ? s.quickWidth : keys ? s.keyboardOwnWidth : s.menuWidth;`:
 
 [Menu] fWidth takes effect at once, about the middle; fDepth and fLift at the next opening, so it doesn't move away as it's used.
 
-**Line 1833**, before `if (quick && s.workshopNudgeBLeaves && workshop::Nudging() && workshop::InMode()) {`:
+**Line 1821**, before `if (quick && s.workshopNudgeBLeaves && workshop::Nudging() && workshop::InMode()) {`:
 
 [Workshop] bNudgeBLeaves: in workshop mode with nudge mode on, the right B that shuts the quick menu switches nudge mode off
 too (Workshop.cpp then puts down what's held, bNudgeOffPlaces). The user's play test, 2026-11-19, item 7.
 
-**Line 1843**, before `const int hand = s.laserHandAt;`:
+**Line 1831**, before `const int hand = s.laserHandAt;`:
 
 The laser, from [Laser] iHand, as the game's panel has it.
 
-**Line 1857**, before `if (g_hit.hit) {`:
+**Line 1845**, before `if (g_hit.hit) {`:
 
 The wheel takes the laser's point on it and the trigger's press itself: no ImGui window, only its draw list.
 
-**Line 1896**, before `if (g_hit.hit) {`:
+**Line 1884**, before `if (g_hit.hit) {`:
 
 [Laser] fSmoothing, fSnapPixels and fClickSlopPixels, taken here as the menu picture's pixels.
 
-**Line 1948**, before `blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, square, 1.0f, false, nullptr, true);`:
+**Line 1936**, before `blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, square, 1.0f, false, nullptr, true);`:
 
 ImGui draws over a target cleared to nothing (above), so the picture is premultiplied: blended as it is, its colours are ImGui's.
 
-**Line 1962**, after `dot.width = dot.height = s.laserDotSize * std::clamp(g_hit.distance / std::max(s.menuDepth, 0.1f), 0.05f, 2.0f);`: [Laser] fDotSize is its size at the menu's own depth
+**Line 1950**, after `dot.width = dot.height = s.laserDotSize * std::clamp(g_hit.distance / std::max(s.menuDepth, 0.1f), 0.05f, 2.0f);`: [Laser] fDotSize is its size at the menu's own depth
 
-**Line 1999**, before `for (const auto which : { offprompt::Which::Other, offprompt::Which::Game }) {`:
+**Line 1994**, before `for (const auto which : { offprompt::Which::Other, offprompt::Which::Game }) {`:
 
 [Activate] bBothPrompts' card on the other hand, and bCardPrompt's for the game's prompt on the hand with the pick.
 
-**Line 2007**, before `if (!(rect.w > 0 && rect.h > 0 && g_w > 0) || !offprompt::Shows(which)) continue;`:
+**Line 2002**, before `if (!(rect.w > 0 && rect.h > 0 && g_w > 0) || !offprompt::Shows(which)) continue;`:
 
 Shows, not Up: bBothPromptsSameCard's card on the other hand isn't up as its own, so it wasn't drawn (bcs1: with the right
 hand on the bench too, the left's card never showed; the user's play test of 2026-11-22c, item 9).
 
-**Line 2139**, before `const auto one = [&](const ui::Rect& a_rect, bool (*a_poseOf)(const Frame&, ui::PanelPose&), bool (*a_tipShown)(const Frame&, math::Vec3&)) {`:
+**Line 2108**, before `const auto one = [&](const ui::Rect& a_rect, bool (*a_poseOf)(const Frame&, ui::PanelPose&), bool (*a_tipShown)(const Frame&, math::Vec3&)) {`:
 
 [Workshop] bPalette's on the off hand, [GunPalette]'s on the gun hand, each from its part of the picture.
 
-**Line 2149**, before `math::Vec3 tip;`:
+**Line 2113**, before `math::Vec3 tip;`:
 
 The fingertip as a dot while it's near, so you can see where a poke will land.

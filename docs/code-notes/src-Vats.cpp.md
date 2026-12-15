@@ -1,6 +1,6 @@
 # Comments from src/Vats.cpp
 
-The comments taken out of `src/Vats.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Vats.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Vats.h"`:
 
@@ -16,14 +16,14 @@ there as the object goes (0x140b17eec). BSInputEnableManager::EnableUserEvent is
 sender, 2, as the object's own calls are. The manager's own record of the layer (its debug name, 'VATS Menu Input Layer', and its
 wrapper at the layer's ID) is checked before the layer is touched.
 
-**Line 42**, after `constexpr std::uintptr_t kObjVtable = 0x2541a80;`: VatsMenuObj's vtable, from the game's base
+**Line 43**, after `constexpr std::uintptr_t kObjVtable = 0x2541a80;`: VatsMenuObj's vtable, from the game's base
 
-**Line 65**, before `void ShowHands(const Settings& a_s, const char* a_where)`:
+**Line 66**, before `void ShowHands(const Settings& a_s, const char* a_where)`:
 
 [VATS] bShowHands: the game culls the first person's root while VATS is up (vat1: 'skeleton.nif' culled, WEAPON not); FO4VR
 keeps it drawn. Put back each frame after the game's update, before the eyes are drawn. The game shows it again as VATS goes.
 
-**Line 82**, before `namespace`:
+**Line 83**, before `namespace`:
 
 ---- [VATS] fShotAPMult: AP per shot, as FO4VR takes it ----
 FO4VR 1.2.72's VatsMenuObj takes each shot's AP in its BSTEventSink<WeaponFiredEvent> (0x140beeef0): the weapon's
@@ -37,19 +37,19 @@ VATSLongBurstKeyword, uVATSNumAutoShots and uVATSNumLongBurstShots are checked a
 and the queued attack's own call of the perk entry point (0x140b1a32a): the weapon's instance, a BGSObjectInstance of the
 target with no instance data, then the cost.
 
-**Line 110**, before `std::int32_t ActionOf(int a_type)`:
+**Line 111**, before `std::int32_t ActionOf(int a_type)`:
 
 The action a weapon's type counts as (ActionPoints::Action), as the action cost's own wrapper maps it.
 
-**Line 120**, before `std::uintptr_t RipTarget(std::uintptr_t a_at, std::size_t a_disp, std::size_t a_len)`:
+**Line 121**, before `std::uintptr_t RipTarget(std::uintptr_t a_at, std::size_t a_disp, std::size_t a_len)`:
 
 A rip-relative operand's target: the instruction at a_at, a_len long, its 32-bit displacement at a_disp.
 
-**Line 147**, before `const std::uint32_t flags = inst ? inst->flags.underlying() : weapon->weaponData.flags.underlying();`:
+**Line 148**, before `const std::uint32_t flags = inst ? inst->flags.underlying() : weapon->weaponData.flags.underlying();`:
 
 The shots of a VATS attack, from the instance's flags or the form's, as 0x140b16900 counts them.
 
-**Line 196**, before `void EndAtNoAP(const Settings& a_s, const void* a_menu)`:
+**Line 197**, before `void EndAtNoAP(const Settings& a_s, const void* a_menu)`:
 
 [VATS] bEndAtNoAP: FO4VR's VatsMenuObj update (0x140bf1060) reads the player's AP each frame and, at 0 or below, calls
 0x140beee50, which sends VATSMenu kHide through the UI message queue (0x1420d69e0, type 3), unless a perk's wait for a shot
@@ -132,41 +132,41 @@ box jumped between two places from one update to the next, and was hidden at one
 picks the next part by its direction on screen. Which way is right and up on the stage is taken from the game's own
 projection of the target's head and points beside it, so only the camera's turn, never its place or zoom, counts.
 
-**Line 623**, before `float hx = 0, hy = 0, hz = 0, rx = 0, ry = 0, rz = 0, ux = 0, uy = 0, uz = 0;`:
+**Line 622**, before `float hx = 0, hy = 0, hz = 0, rx = 0, ry = 0, rz = 0, ux = 0, uy = 0, uz = 0;`:
 
 The stage's sense of right and up, from the game's camera; kept from the last time the head was ahead of it.
 
-**Line 634**, before `const math::Vec3 d{ a_world->x - head.x, a_world->y - head.y, a_world->z - (head.z - 50.0f) };`:
+**Line 633**, before `const math::Vec3 d{ a_world->x - head.x, a_world->y - head.y, a_world->z - (head.z - 50.0f) };`:
 
 About the chest, a little below the head, at the middle.
 
-**Line 725**, before `g_stickGiven = false;`:
+**Line 724**, before `g_stickGiven = false;`:
 
 VATS closed with the stick held: one 'Move' event at rest, or the player walks on until the stick moves again.
 
-**Line 766**, before `const auto id = layer->layerID;`:
+**Line 765**, before `const auto id = layer->layerID;`:
 
 The manager keeps each layer's flags, wrapper and debug name at the layer's ID: the menu's must be the one it named.
 
-**Line 789**, before `if (s.vatsWalk && g_layerOk) {`:
+**Line 788**, before `if (s.vatsWalk && g_layerOk) {`:
 
 [VATS] bWalk: the stick walks while targets are picked, and not while VATS plays the shots out, as in FO4VR (the user's play
 test of 2026-11-17, item 20). VATS's layer blocks movement (0x80a: looking, menus and VATS); the game's own
 bVATSMovementEvents:VATS lets nothing more through (vmw1). Let through, the pad's stick still didn't walk (vwk1), nor did
 the stick written into the player's controls (PlayerControls' moveInputVec, vwl1).
 
-**Line 805**, before `const auto stick = walk ? input::LastMove() : input::Axes{};`:
+**Line 804**, before `const auto stick = walk ? input::LastMove() : input::Axes{};`:
 
 In VATS the pad's stick is 'ChangePart' (vwm2's input events), so it goes as NGVR's own 'Move' events, which the player's
 movement handler takes as it takes the pad's outside VATS (the user, 2026-11-18). vwm2: 960 units in 4.5 s.
 
-**Line 809**, before `static RE::NiPoint3 s_from{};`:
+**Line 808**, before `static RE::NiPoint3 s_from{};`:
 
 [VATS] fWalkAPPerMetre: the walk costs AP by the ground it covers while the stick's sent (the user's play test of
 2026-11-19, items 3 and 25), and stops when there's too little for the next step. The walk's own metres are the
 player's place from frame to frame across the ground, a metre 70 units; a frame's step is short, so it's taken at once.
 
-**Line 854**, before `struct ClothSpan`:
+**Line 853**, before `struct ClothSpan`:
 
 [Debug] bLogStretch: the user saw an NPC's head (its hair) stretch out further and further while VATS was up, and go back as it
 closed (2026-11-16, F10 2332 to 2336). In the harness it's the hair's Havok cloth: FE009970's Hair_Cloth_Root 124 to 430 units
@@ -174,11 +174,11 @@ from its root (vh4), not in every load, as the dummies' looks are picked per loa
 with cloth bones (a name with "Cloth"), the furthest of them from its head node; once a second the three that reached
 furthest, with the least and most over that second. A head's own hair is within about 40 units of it.
 
-**Line 953**, before `if (g_fires.load())`:
+**Line 951**, before `if (g_fires.load())`:
 
 The trigger let through by Update on VATS's first frame; it's set false again as the camera's update returns after VATS.
 
-**Line 960**, before `namespace`:
+**Line 958**, before `namespace`:
 
 ---- [VATS] bFireCrit: the critical button with bFire ----
 VATSMenu's user-event handler (ID 2224757, 0x140b1ae90, the menu's input object at +0xb0) calls ApplyCritical (ID 2224752,
@@ -190,6 +190,6 @@ into each projectile's flags (+0x260, 0x140e5d46c), and the hit's data (0x140e3a
 the gun's critical damage and effect. Here the button arms the meter, and the next projectile of the player's in VATS gets that
 flag; the meter's spent then. VATS closing first leaves it full.
 
-**Line 1022**, before `const int mask = GetSettings().vatsCritHands & (a_hand == GetSettings().gunHand ? 1 : 2);`:
+**Line 1020**, before `const int mask = GetSettings().vatsCritHands & (a_hand == GetSettings().gunHand ? 1 : 2);`:
 
 Not full, or not the hand [VATS] sCritHand names: the press is the button's own.

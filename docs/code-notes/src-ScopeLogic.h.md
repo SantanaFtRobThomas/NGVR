@@ -1,6 +1,6 @@
 # Comments from src/ScopeLogic.h
 
-The comments taken out of `src/ScopeLogic.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/ScopeLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 12**, before `namespace ngvr::scope`:
 
@@ -106,80 +106,75 @@ Not the tube's back: a lens shape as long as the tube, at its back, before the t
 under the scope's node can be the rearmost (the receiver's sight base: kze1). With no tube's ring either, a thin round glass with
 no lens name (kau1); after the ring, so a game scope's front glass, should one be such a disc, doesn't take its picture.
 
-**Line 340**, before `inline bool HiddenNodesOf(std::string_view a_list, std::string_view a_key, std::vector<std::string>& a_names)`:
+**Line 337**, before `inline bool HiddenNodesOf(std::string_view a_list, std::string_view a_key, std::vector<std::string>& a_names)`:
 
 [Scope] sHideNodes: the node names listed for a scope mod, "plugin|id:name/name", comma-separated, added to a_names. False for a
 mod not listed.
 
-**Line 365**, before `inline bool EyepieceOf(std::string_view a_list, std::string_view a_key, Vec3& a_middle, float& a_radius, float* a_halfHeight = nullptr)`:
+**Line 362**, before `inline bool EyepieceOf(std::string_view a_list, std::string_view a_key, Vec3& a_middle, float& a_radius, float* a_halfHeight = nullptr)`:
 
 [Scope] sEyepieces: a scope's eyepiece by its mod, "plugin|id:x/y/z/r", comma-separated: the glass's middle in units on the scope's
 node, in its model's own axes, and the picture's radius. Or "plugin|id:x/y/z/w/h", a window: w and h its half width and half height,
 a_halfHeight h (0 for a disc) and a_radius w. False, the outputs left, for a mod that isn't there or an entry without four or five
 numbers, or with a size not above 0.
 
-**Line 403**, before `inline float PictureTanHalf(float a_fieldDegrees, float a_magnification)`:
+**Line 400**, before `inline float PictureTanHalf(float a_fieldDegrees, float a_magnification)`:
 
 The tangent of half the angle the scope's picture covers: a_fieldDegrees, the whole angle the eyepiece is taken to fill at the eye,
 over the magnification, as a ray through the lens at some angle sees the world at that angle over the magnification. The game's
 field-of-view multiplier divides its view's tangent the same way.
 
-**Line 412**, before `inline float ScreenTanHalf(float a_halfWidth, float a_halfHeight, float a_eyeUnits, float a_magnification)`:
+**Line 409**, before `inline float ScreenTanHalf(float a_halfWidth, float a_halfHeight, float a_eyeUnits, float a_magnification)`:
 
 A screen's picture: the tangent of its frustum's shorter half, so an eye a_eyeUnits behind a screen a_halfWidth by a_halfHeight sees
 it at a_magnification across its longer side.
 
-**Line 420**, before `struct Crop { float x = 1, y = 1; };`:
+**Line 417**, before `struct Crop { float x = 1, y = 1; };`:
 
 How much of the picture a screen shows, as shares of its half width and height, so the picture fills it unstretched: the picture's
 tangents at the eye a_tanX by a_tanY, its frustum made from ScreenTanHalf (so its shorter half is the screen's longer side) and
 carried as a_tanField over that. Both within 0 to 1.
 
-**Line 431**, before `inline void SampleScreen(const Crop& a_crop, float a_u, float a_v, float& a_pu, float& a_pv)`:
+**Line 428**, before `inline void SampleScreen(const Crop& a_crop, float a_u, float a_v, float& a_pu, float& a_pv)`:
 
 A point on the screen, a_u right and a_v down from its top left (0 to 1), as a place in the picture: Blit.cpp's PSScope's screen.
 
-**Line 438**, before `struct Tangents { float x = 0, y = 0; };`:
+**Line 435**, before `struct Tangents { float x = 0, y = 0; };`:
 
 The frustum's tangents for a picture a_width by a_height, so the circle of a_tanHalf fits inside it: the longer side reaches further.
 
-**Line 446**, before `struct Axes { Vec3 forward, up, right; };`:
+**Line 443**, before `struct Axes { Vec3 forward, up, right; };`:
 
 A camera's axes looking along a_forward with a_up as near as can be: up made square to forward, right as forward x up, the game's
 frame being right-handed (north x up = east).
 
-**Line 456**, before `struct EyeCamera`:
+**Line 453**, before `struct EyeCamera`:
 
 An eye's camera as it drew: where it is, its axes, and its frustum's tangents (left and bottom negative), all in one space.
 
-**Line 463**, before `inline bool RectClip(const Vec3& a_middle, const Vec3& a_forward, const Vec3& a_up, float a_halfWidth, float a_halfHeight, const EyeCamera& a_eye,`:
+**Line 475**, before `inline bool RectClip(const Vec3& a_middle, const Vec3& a_forward, const Vec3& a_up, float a_halfWidth, float a_halfHeight, const EyeCamera& a_eye,`:
 
 The eyepiece's disc, a square of a_radius round a_middle facing back along a_forward, as a quad in the eye's clip space (x, y, z, w;
 top left, top right, bottom left, bottom right as the scope's camera sees them, so the picture lands the right way up). False with
 the eye in front of the disc's plane, which would see it through the scope, or a corner not in front of the eye by a_nearest.
 
-**Line 486**, before `inline bool PointsClip(const Vec3 a_points[4], const EyeCamera& a_eye, float a_out[4][4], float a_nearest = 0.1f)`:
-
-Four points as they are, in the same order, into the eye's clip space as RectClip puts its corners; false with one not in front of
-the eye by a_nearest. [Book] bNoteText's page, whose corners come from its shape.
-
-**Line 508**, before `struct EyeOnScope { float x = 0, y = 0, z = 0; };`:
+**Line 494**, before `struct EyeOnScope { float x = 0, y = 0, z = 0; };`:
 
 An eye on the scope's frame: x right of the eyepiece's middle, y up, z how far behind its plane.
 
-**Line 517**, before `inline bool FacesScreen(const EyeOnScope& a_eye, float a_degrees)`:
+**Line 503**, before `inline bool FacesScreen(const EyeOnScope& a_eye, float a_degrees)`:
 
 [Scope] fScreenViewDegrees: an eye behind a screen within a_degrees of its axis.
 
-**Line 524**, before `struct Eyepiece`:
+**Line 510**, before `struct Eyepiece`:
 
 The eyepiece as an eye sees through it, in the gun's units.
 
-**Line 537**, before `inline float Relief(float a_setting, float a_radius, float a_tanField)`:
+**Line 523**, before `inline float Relief(float a_setting, float a_radius, float a_tanField)`:
 
 fEyeRelief 0: where the eyepiece's rim and the field stop meet for an eye on the axis, its radius over the field's tangent.
 
-**Line 543**, before `struct DiscSample`:
+**Line 529**, before `struct DiscSample`:
 
 One point on the disc, a_px right of its middle and a_py up, as a_eye sees it through a real scope. The ray from the eye through the
 point, as tangents off the scope's axis, sees what the scope's camera sees at those tangents over the magnification. So where the
@@ -190,12 +185,12 @@ too far back or too near it narrows the picture to a tunnel. A window (a_e.windo
 own edge (tanX by tanY) is the field's, which only an eye nearer than the window's width over the field reaches, and PSScope leaves
 the window clear past it, as off the pupil, rather than black. Blit.cpp's PSScope is the same, line for line.
 
-**Line 576**, before `inline bool AnyLight(const EyeOnScope& a_eye, const Eyepiece& a_e, int a_steps = 9)`:
+**Line 562**, before `inline bool AnyLight(const EyeOnScope& a_eye, const Eyepiece& a_e, int a_steps = 9)`:
 
 Whether any light through the eyepiece reaches a_eye: SampleDisc on a grid a_steps a side over the disc, its middle and rim among
 them. False draws nothing, so the gun's own eyepiece shows: to the other eye, or with the gun held low.
 
-**Line 591**, before `struct ReticleShape`:
+**Line 577**, before `struct ReticleShape`:
 
 [Scope] sReticleShapes: a shape of the scope's own that is its reticle, a flat square facing back along the barrel with the reticle's
 texture on it, as Weaponsmith Extended 2's sights have (TritiumDot016:0, 0.6 units across and 0.52 in front of the Holo Sight's
@@ -205,7 +200,7 @@ other. NGVR draws its texture in the scope's picture instead, where the scope po
 eyepiece, both on the gun's frame. False for a shape that isn't thin along the barrel (a fifth of its smaller side) or is behind the
 eyepiece by more than a unit.
 
-**Line 613**, before `inline bool ProjectsReticle(const std::vector<float>& a_aheads, float a_reflexUnits)`:
+**Line 599**, before `inline bool ProjectsReticle(const std::vector<float>& a_aheads, float a_reflexUnits)`:
 
 [Scope] fReflexReticleUnits: a sight whose own reticle is further than a_reflexUnits in front of its glass puts its dot out where you
 aim, as a reflex sight does, rather than inside a tube: the laser gun's Reflex Sight (LaserReflexSight, TritiumDot023:0 and
@@ -215,14 +210,14 @@ window and keeps its own. Scopes' reticles sit up to 25 units out (the Tempest's
 10x scopes 20.17, all passed by the user), so the default is 40: at 20 those lost their pictures. a_aheads: each reticle's distance
 in front. 0 or less: by magnification alone.
 
-**Line 628**, before `inline void SampleReticle(const ReticleShape& a_r, float a_eyeZ, float a_tx, float a_ty, float& a_u, float& a_v)`:
+**Line 614**, before `inline void SampleReticle(const ReticleShape& a_r, float a_eyeZ, float a_tx, float a_ty, float& a_u, float& a_v)`:
 
 Where a ray from the eye at tangents a_tx, a_ty off the scope's axis reads a reticle's texture (u right, v down, 0 to 1 across it):
 where it would cross the shape's plane, a_eyeZ + a_ahead units on, were the shape's middle on the eye's line along the axis. So it's
 the size the model's own shape looks from the eye, but at infinity: it stays where the scope points, as the crosshair does. Blit.cpp's
 PSScope is the same.
 
-**Line 639**, before `inline bool DirectionInEye(const Vec3& a_direction, const EyeCamera& a_eye, float& a_x, float& a_y)`:
+**Line 625**, before `inline bool DirectionInEye(const Vec3& a_direction, const EyeCamera& a_eye, float& a_x, float& a_y)`:
 
 Where a direction lands in an eye's picture, as the eye's normalized device coordinates (x right, y up, -1 to 1 across its frustum):
 the scope's axis, for where the crosshair should be. False when it points behind the eye.

@@ -1,6 +1,6 @@
 # Comments from src/OnePass.cpp
 
-The comments taken out of `src/OnePass.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/OnePass.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "OnePass.h"`:
 
@@ -36,25 +36,25 @@ NGVR's view for one of the game's, or null when it isn't a view of one of the G-
 
 One half of NGVR's targets (from x a_fromX) into the game's: the colours by region, depth and stencil by draws.
 
-**Line 254**, before `bool ReadGame(ID3D11DeviceContext* a_ctx, std::vector<std::vector<std::uint8_t>>& a_out, std::size_t& a_pitch)`:
+**Line 231**, before `bool ReadGame(ID3D11DeviceContext* a_ctx, std::vector<std::vector<std::uint8_t>>& a_out, std::size_t& a_pitch)`:
 
 The game's G-buffer targets and depth read back, in its order (the depth last). Slow: check frames only.
 
-**Line 273**, before `void LogCheck(const std::vector<std::vector<std::uint8_t>>& a_own, std::size_t a_depthPitch)`:
+**Line 250**, before `void LogCheck(const std::vector<std::vector<std::uint8_t>>& a_own, std::size_t a_depthPitch)`:
 
 [Debug] iSinglePassCheck: the right eye's G-buffer as one pass put it in, against its own drawn right after; and the block
 written into buffer 12 against what the right eye's own last upload left.
 
-**Line 371**, before `g_strangers = true;`:
+**Line 348**, before `g_strangers = true;`:
 
 a whole set none of which NGVR's were made after: the game's targets were made again (a new size). Noted, for NGVR's to
 be made again after it at the stage's end.
 
-**Line 379**, before `g_ours = true;`:
+**Line 356**, before `g_ours = true;`:
 
 Some of the G-buffer's targets with others: from here the left eye's stage goes on in the game's own, its draws so far put in
 first; the right eye draws its own.
 
-**Line 474**, before `g_checking = ReadGame(a_ctx, g_putIn, g_putInPitch);`:
+**Line 451**, before `g_checking = ReadGame(a_ctx, g_putIn, g_putInPitch);`:
 
 read back as put in; then the right eye's own G-buffer drawn from a cleared depth, as the game would, and read back at its end

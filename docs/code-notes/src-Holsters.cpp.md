@@ -1,6 +1,6 @@
 # Comments from src/Holsters.cpp
 
-The comments taken out of `src/Holsters.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Holsters.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 43**, before `std::atomic<bool>        g_two{ false };`:
 
@@ -88,117 +88,117 @@ equipped weapon in the inventory's order was the frag grenade where it had been 
 
 The slot's weapon's stack now: the one with its instance first, then one by its name, then any of its form; equipped or not.
 
-**Line 419**, before `const bool answered = manager->UnequipObject(a_player, &instance, 1, nullptr, a_w.stack, false, false, true, true, nullptr);`:
+**Line 421**, before `const bool answered = manager->UnequipObject(a_player, &instance, 1, nullptr, a_w.stack, false, false, true, true, nullptr);`:
 
 As Quick.cpp's: its answer isn't whether it happened; the next frames' equipped weapon says.
 
-**Line 422**, before `if (GetSettings().holstersSheathe) {`:
+**Line 424**, before `if (GetSettings().holstersSheathe) {`:
 
 The unequip leaves the fists up, drawn (hol3: weapon state 3, no weapon). Put away 3 updates on, the call was taken and nothing
 changed (hol4): the equip's change seems to raise them again after. So from 0.3 s on, each update till they're down, for 2 s.
 
-**Line 458**, before `void SideHolster(RE::PlayerCharacter* a_player, const Weapon& a_w)`:
+**Line 460**, before `void SideHolster(RE::PlayerCharacter* a_player, const Weapon& a_w)`:
 
 sLayout=Two's side slot: the game's own holstering of what's equipped. With bShow, the weapon's model is copied as it goes
 away, for the slot to show.
 
-**Line 469**, before `static const RE::BSFixedString& kWeaponNode = Forever<RE::BSFixedString>("Weapon");`:
+**Line 471**, before `static const RE::BSFixedString& kWeaponNode = Forever<RE::BSFixedString>("Weapon");`:
 
 [Holsters] bSideHideAtPress: the gun out of the hand at once, not after the game's put-away of about a second (the
 user's play test of 26 November, item 3), and so the copy at the side at once too: still one gun.
 
-**Line 508**, before `bool IsPistol(const Weapon& a_w)`:
+**Line 510**, before `bool IsPistol(const Weapon& a_w)`:
 
 Whether a weapon is a pistol, by its WeaponTypePistol keyword as its mods leave it: the instance's when it has its own.
 
-**Line 528**, before `static bool s_wasLoading = false;`:
+**Line 530**, before `static bool s_wasLoading = false;`:
 
 A load or a new game: what the slots held was this game's.
 
-**Line 540**, before `std::array<Slot, kSlots> slots{};`:
+**Line 542**, before `std::array<Slot, kSlots> slots{};`:
 
 The slots, and the hand against them.
 
-**Line 548**, before `if (const auto parsed = ParseEyesSlot(s.holstersSideSlot, s.holstersRadiusCm, side == 0)) slots[0] = *parsed;`:
+**Line 550**, before `if (const auto parsed = ParseEyesSlot(s.holstersSideSlot, s.holstersRadiusCm, side == 0)) slots[0] = *parsed;`:
 
 [Holsters] sLayout=Two: the side slot, the chest; on the gun hand's side and across from it, mirrored left-handed.
 
-**Line 588**, before `bool eyesOk = false;`:
+**Line 590**, before `bool eyesOk = false;`:
 
 sLayout=Two: from the eyes, the neck fNeckBackCm behind them along the way the head looks (the headset's forward, in the game's
 axes as the hands turn it), so the slots stay put as the head pitches to look at them.
 
-**Line 609**, before `const m::Mat3 body = m::FromColumns(facing.right, facing.forward, facing.up);`:
+**Line 611**, before `const m::Mat3 body = m::FromColumns(facing.right, facing.forward, facing.up);`:
 
 Where a weapon shown in a slot from the eyes goes (ShowOnBody): its middle, turned as the slot says from the body's facing.
 
-**Line 622**, before `const auto weapon = Equipped(player);`:
+**Line 624**, before `const auto weapon = Equipped(player);`:
 
 What's equipped: a slot whose weapon was equipped another way, or is no longer carried, is emptied.
 
-**Line 650**, before `if (g_sideRetryUntil != std::chrono::steady_clock::time_point{}) {`:
+**Line 651**, before `if (g_sideRetryUntil != std::chrono::steady_clock::time_point{}) {`:
 
 [Holsters] fSideRetrySeconds: the side's holster asked again while the game keeps the weapon drawn, its copy at the side kept
 meanwhile (g_sideActedAt). Done once it starts going, or it's unequipped, or the time's up.
 
-**Line 669**, before `const bool zones = two && s.holstersZones;`:
+**Line 670**, before `const bool zones = two && s.holstersZones;`:
 
 [Holsters] bZones (sLayout=Two): the hand's place from the eyes along the body's facing, the gun hand's side right; the zone
 it's in; the drawn weapon's barrel (or the hand's line, with no muzzle seen) and how far below level it points.
 
-**Line 701**, before `const bool sheathed = weapon && !player->GetWeaponMagicDrawn() && state == RE::WEAPON_STATE::kSheathed;`:
+**Line 702**, before `const bool sheathed = weapon && !player->GetWeaponMagicDrawn() && state == RE::WEAPON_STATE::kSheathed;`:
 
 sLayout=Two: the side slot is the game's holstering of what's equipped, the chest a pistol's (HolstersLogic.h).
 
-**Line 703**, before `if (g_sidePending.model) {`:
+**Line 704**, before `if (g_sidePending.model) {`:
 
 [Holsters] bSideShowWhenAway: the side's copy shown once the game has the weapon put away; dropped if it never does, or another
 weapon's equipped meanwhile.
 
-**Line 728**, before `m::Vec3 marked;`:
+**Line 729**, before `m::Vec3 marked;`:
 
 bZones: a drawn weapon goes in only pointing down; an empty hand draws only if the grab has nothing marked for it, as the grab
 takes that press.
 
-**Line 733**, before `bool farFromSlot = false;`:
+**Line 734**, before `bool farFromSlot = false;`:
 
 [Holsters] bZoneDrawAtSlot: an empty hand draws only at the slot itself, within its radius (fMarginCm more once it's acted
 there), not anywhere in the zone: a grip near the body for something the grab hadn't marked drew the gun (the user's play test
 of 27 November, item 6).
 
-**Line 744**, before `const bool throwsHere = act != Act::None && throwing::Claims(side);`:
+**Line 745**, before `const bool throwsHere = act != Act::None && throwing::Claims(side);`:
 
 [Throw] bBeforeHolsters: a hand where a throwable comes from, with one to take, is the throw's. The user's play test of
 2026-11-24: the side zone has no limit behind, and reaching for the grenade put the rifle away.
 
-**Line 749**, before `{`:
+**Line 750**, before `{`:
 
 [Holsters] iShowSlots: which slots are drawn, and where.
 
-**Line 759**, before `const bool handNear = zones ? at == i : handOk && distanceCm[i] <= slots[i].radius + s.holstersShowNearCm;`:
+**Line 760**, before `const bool handNear = zones ? at == i : handOk && distanceCm[i] <= slots[i].radius + s.holstersShowNearCm;`:
 
 bZones: a square at the slot, near meaning the hand is in its zone.
 
-**Line 777**, before `if (at != g_at || act != g_act) {`:
+**Line 778**, before `if (at != g_at || act != g_act) {`:
 
 A pulse coming into a slot that acts.
 
-**Line 789**, before `if (pressed && !g_wasDown && s.holstersLog)`:
+**Line 790**, before `if (pressed && !g_wasDown && s.holstersLog)`:
 
 The press: its start, at a slot that acts. bLog says whose each press is: Input.cpp keeps the holsters' from the game.
 
-**Line 804**, before `if (two && s.holstersShow && std::chrono::steady_clock::now() - g_sideActedAt > std::chrono::seconds(1)) {`:
+**Line 805**, before `if (two && s.holstersShow && std::chrono::steady_clock::now() - g_sideActedAt > std::chrono::seconds(1)) {`:
 
 sLayout=Two, bShow: the side slot shows what's equipped while it's put away. Equipped another way while away (the Pip-Boy, a load),
 its model's copied from the body's Weapon node if it's there, else loaded from its record. Drawn, or nothing equipped: none.
 Not for a second after the side's own holster or draw: the weapon's still drawn for some frames after the holster, still put away
 for some after the draw.
 
-**Line 812**, before `static auto s_triedAt = std::chrono::steady_clock::time_point{};`:
+**Line 813**, before `static auto s_triedAt = std::chrono::steady_clock::time_point{};`:
 
 Copied from the body's Weapon node, or the first person's; neither has it yet, tried again each second, said once.
 
-**Line 839**, before `if (s.holstersLog) {`:
+**Line 840**, before `if (s.holstersLog) {`:
 
 bLog: once a second, the hand's distance from each slot that's on.
 

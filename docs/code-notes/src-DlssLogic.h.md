@@ -1,6 +1,6 @@
 # Comments from src/DlssLogic.h
 
-The comments taken out of `src/DlssLogic.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/DlssLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <algorithm>`:
 
@@ -47,10 +47,6 @@ The texture LOD bias while DLSS runs, added to the game's own. NVIDIA's DLSS Pro
 log2(render width / output width) - 1: -1 at DLAA, where the jittered frames still add up to more than one sample a pixel, and -2
 at Performance. a_override other than 0 wins.
 
-**Line 89**, before `inline float HalfToFloat(std::uint16_t a_half)`:
-
-A 16-bit float as the GPU stores it, for reading a target's pixels back in a trace.
-
-**Line 103**, before `inline Jitter JitterFor(std::uint64_t a_frame, std::uint32_t a_phases, std::uint32_t a_width, std::uint32_t a_height)`:
+**Line 95**, before `inline Jitter JitterFor(std::uint64_t a_frame, std::uint32_t a_phases, std::uint32_t a_width, std::uint32_t a_height)`:
 
 One view's jitter for its a_frame'th frame, from Halton(2, 3) over a_phases steps.

@@ -1,6 +1,6 @@
 # Comments from src/Melee.cpp
 
-The comments taken out of `src/Melee.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+The comments taken out of `src/Melee.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Melee.h"`:
 
@@ -182,93 +182,93 @@ The drawn weapon is on a_list (sStabWeapons, sTriggerWeapons), by itself or by a
 
 Whoever that ray ended on, if it's someone living who isn't you.
 
-**Line 541**, before `void HeldStrikes(RE::Actor* a_me, bool a_on, const m::Vec3& a_moved, const m::Vec3& a_pivot, float a_turned, float a_dt, float a_now, float a_slowest,`:
+**Line 539**, before `void HeldStrikes(RE::Actor* a_me, bool a_on, const m::Vec3& a_moved, const m::Vec3& a_pivot, float a_turned, float a_dt, float a_now, float a_slowest,`:
 
 [Grab] bHeldHits: each hand's held thing, from its middle to its far side, swung into someone lands a blow as a fist's does: the
 game's own blow (LandBlow), scaled by the swing's speed, once per [Melee] fCooldownSeconds on each. Not on what it holds.
 
-**Line 562**, before `if (g_heldSince[i] < 0) g_heldSince[i] = a_now;`:
+**Line 560**, before `if (g_heldSince[i] < 0) g_heldSince[i] = a_now;`:
 
 Not while it's coming into the hand: a caught thing's last stretch to the palm read as a swing of 27 m/s (hhI1).
 
-**Line 643**, before `{`:
+**Line 642**, before `{`:
 
 A throwable in the hand ([Throw]): the swing is a throw, and the gun's out of sight, so neither hand strikes.
 
-**Line 645**, before `const bool on = s.meleeEnabled && !g_gameLoading && me && me->GetWeaponMagicDrawn() && WeaponOnList(me, s.meleeTriggerWeapons);`:
+**Line 644**, before `const bool on = s.meleeEnabled && !g_gameLoading && me && me->GetWeaponMagicDrawn() && WeaponOnList(me, s.meleeTriggerWeapons);`:
 
 [Melee] sTriggerWeapons: read here, on the game's thread, for the input's (TriggerWeaponOut).
 
-**Line 650**, before `if (me && (g_triggerWeapon || s.meleeLog)) {`:
+**Line 649**, before `if (me && (g_triggerWeapon || s.meleeLog)) {`:
 
 The game's own melee attack state (ActorState), as it changes, with a weapon on sTriggerWeapons or [Melee] bLog: whether the
 trigger the game has starts its attack (the Ripper's rev).
 
-**Line 659**, before `const bool heldHits = s.grabHeldHits && !g_gameLoading && me && !throwing::Active() && (grab::Holding(0) || grab::Holding(1));`:
+**Line 658**, before `const bool heldHits = s.grabHeldHits && !g_gameLoading && me && !throwing::Active() && (grab::Holding(0) || grab::Holding(1));`:
 
 [Grab] bHeldHits: what a hand holds strikes too, with or without a weapon out.
 
-**Line 662**, before `const bool shoves = s.meleeShove && s.meleeEnabled && !g_gameLoading && me && !me->GetWeaponMagicDrawn() && !throwing::Active();`:
+**Line 661**, before `const bool shoves = s.meleeShove && s.meleeEnabled && !g_gameLoading && me && !me->GetWeaponMagicDrawn() && !throwing::Active();`:
 
 [Melee] bShove: with no weapon drawn, a bare hand moving fast into someone shoves them (PLANCK's disableShoveWhileWeaponsDrawn).
 
-**Line 682**, before `const float turn = PlayYaw() - PlayHeading();`:
+**Line 681**, before `const float turn = PlayYaw() - PlayHeading();`:
 
 Tracking space is turned into the game's by the anchor's yaw less the heading (HandLogic.h): a change in that is the stick or a snap turn taking
 everything round the camera. Turning your head doesn't change it.
 
-**Line 690**, before `const m::Vec3 pivot = m::Add({ root->world.translate.x, root->world.translate.y, root->world.translate.z }, hands::ViewShift());`:
+**Line 689**, before `const m::Vec3 pivot = m::Add({ root->world.translate.x, root->world.translate.y, root->world.translate.z }, hands::ViewShift());`:
 
 With [Physics] bHandsAtView the segments are on the headset's root, which a turn takes them round, not the game's (hands::ViewShift).
 
-**Line 696**, before `Segment now_[2];`:
+**Line 695**, before `Segment now_[2];`:
 
 What's striking: what's in the right hand, a gun if bashing is allowed, or both fists if nothing is.
 
-**Line 729**, before `if (s.meleeLog && on[1]) {`:
+**Line 728**, before `if (s.meleeLog && on[1]) {`:
 
 With bLog, about once a second: the weapon's line in the world and the way it points, hilt to tip.
 
-**Line 739**, before `static std::uint32_t s_serial = 0;`:
+**Line 738**, before `static std::uint32_t s_serial = 0;`:
 
 A line measured afresh jumps: that isn't a swing.
 
-**Line 743**, before `if (g_pendingStab) {`:
+**Line 742**, before `if (g_pendingStab) {`:
 
 [Melee] fStabDamageDepth: the stab's blow once the blade's in far enough; none if it came out first.
 
-**Line 768**, before `if (const bool stuck = hands::BladeStuck(); stuck != g_stuckWas) {`:
+**Line 767**, before `if (const bool stuck = hands::BladeStuck(); stuck != g_stuckWas) {`:
 
 [Melee] bStab: a blade let go of is coming out of whoever it was in until the weapon's whole line clears them.
 
-**Line 811**, before `const bool gun = !fists && i == 1 && hands::GunOut();`:
+**Line 810**, before `const bool gun = !fists && i == 1 && hands::GunOut();`:
 
 [Melee] fGunBashSlowestMetresPerSecond: a gun's muzzle is far from the wrist, so a flick of it is past fSlowestMetresPerSecond
 (the play test of 28 Nov: blows at 1.6 to 1.8 m/s as the barrel was moved slowly into someone).
 
-**Line 815**, before `const bool logThrusts = s.stab && s.stabLogThrusts && i == 1 && !shoving && !fists && !gun && line.any;`:
+**Line 814**, before `const bool logThrusts = s.stab && s.stabLogThrusts && i == 1 && !shoving && !fists && !gun && line.any;`:
 
 [Melee] bLogThrusts: a blade touching someone too slowly to hit: the blade's own line, once a second a target, if it's on
 sStabWeapons. A push of a blade into someone is no hit at all, stab or blow, under fSlowestMetresPerSecond.
 
-**Line 841**, before `const char* const why = softbody::WhyNotShoved(target);`:
+**Line 840**, before `const char* const why = softbody::WhyNotShoved(target);`:
 
 softbody::WhyNotShoved: a living human, ghoul or super mutant on its feet, not a child, not in power armor or furniture
 (PLANCK's ShouldShoveActor goes by race size instead).
 
-**Line 847**, before `auto* const avs = RE::ActorValue::GetSingleton();`:
+**Line 846**, before `auto* const avs = RE::ActorValue::GetSingleton();`:
 
 [Melee] fShoveActionPoints: PLANCK's shoveStaminaCost; short of it, the hand meets them and nothing more.
 
-**Line 861**, before `if (s.meleeLog || (logThrusts && g_thrustLogs.Take(target->GetFormID(), now, 1.0f)))`:
+**Line 860**, before `if (s.meleeLog || (logThrusts && g_thrustLogs.Take(target->GetFormID(), now, 1.0f)))`:
 
 [Melee] bLogThrusts: a thrust here is refused too, once a second a target.
 
-**Line 867**, before `if (logThrusts && g_thrustLogs.Take(target->GetFormID(), now, s.meleeCooldownSeconds)) {`:
+**Line 866**, before `if (logThrusts && g_thrustLogs.Take(target->GetFormID(), now, s.meleeCooldownSeconds)) {`:
 
 [Melee] bLogThrusts: only a hit's first frame is judged; the frames after it, within the cooldown, are none.
 
-**Line 876**, before `const float hiltSpeed = dt > 1e-5f ? m::Length(m::Sub(now_[i].a, carried.a)) / dt / 70.0f : 0;`:
+**Line 875**, before `const float hiltSpeed = dt > 1e-5f ? m::Length(m::Sub(now_[i].a, carried.a)) / dt / 70.0f : 0;`:
 
 [Melee] bStab: a thrust with a blade on the list goes in and stays (StabLogic.h).
 [Melee] bStabByHilt: or the hilt's move. On a long blade a little turn of the wrist moves the tip across its way: the Super Mutant
@@ -277,64 +277,64 @@ user's play test of 4 December, 12:34:52 to 12:34:56).
 [Melee] fStabHiltLeastMetresPerSecond: a hilt that hardly moves has no way to judge: the Chinese Greatsword's moved 29
 degrees off its blade at 0.11 m/s while its tip swung across at 1.8 (the user's play test of 6 December, 15:18:55).
 
-**Line 884**, before `constexpr float kTurnRadius = 30.0f;   // units along the blade the tip's turn is taken at (stab::TurnShare)`:
+**Line 883**, before `constexpr float kTurnRadius = 30.0f;   // units along the blade the tip's turn is taken at (stab::TurnShare)`:
 
 [Melee] fStabHiltConeDegrees, fStabHiltMostTurn: the hilt's move is a push, the whole blade going along point first, whichever
 way it points (the user's play test of 6 December: "surely it should be any thrusting motion?"), and not a slash's swing
 round a hand that moves a little along it: four of the Chinese Greatsword's slashes stuck in when only the hilt's way was judged.
 
-**Line 893**, before `if (logThrusts) {`:
+**Line 892**, before `if (logThrusts) {`:
 
 [Melee] bLogThrusts: each gate of the stab, as this hit met it.
 
-**Line 920**, before `if (s.meleeTriggerPowerAttack && !s.meleeTrigger && !(!fists && g_triggerWeapon) && (fists || hands::SwungOut())) {`:
+**Line 919**, before `if (s.meleeTriggerPowerAttack && !s.meleeTrigger && !(!fists && g_triggerWeapon) && (fists || hands::SwungOut())) {`:
 
 [Melee] bTriggerPowerAttack: the striking hand's trigger held, with a melee weapon (the weapon's hand) or bare fists (each
 its own) out, not a gun's bash (its trigger fires it), and not while the trigger swings the game's own (bTriggerSwings),
 nor with a weapon on sTriggerWeapons, whose trigger is the game's (the Ripper's rev): every touch while revving would be one.
 
-**Line 941**, before `const bool waits = stabbing && s.stabDamageDepth > 0;`:
+**Line 940**, before `const bool waits = stabbing && s.stabDamageDepth > 0;`:
 
 [Melee] fStabDamageDepth: a stab's blow waits till the blade's in (above, each frame).
 
-**Line 949**, before `RE::NiAVObject* into = hit.object != target->Get3D() ? hit.object : nullptr;`:
+**Line 948**, before `RE::NiAVObject* into = hit.object != target->Get3D() ? hit.object : nullptr;`:
 
 What it went into: the part of the body the ray met, or the node nearest where it met it when that's none or the whole
 of them (a living body's capsule is on its root, 'skeleton.nif', which a stagger moves while the chest stays: stb2).
 
-**Line 960**, before `const m::Vec3 shift = hands::DrawnShift();`:
+**Line 959**, before `const m::Vec3 shift = hands::DrawnShift();`:
 
 The weapon's frame now and its line on it, where it's drawn, which is the hold's place (Hands.cpp): without
 [Physics] bHandsAtView, WorldWeapon's has the game's camera root in it, not the headset's (hands::DrawnShift).
 
-**Line 989**, before `int failed = 0;`:
+**Line 988**, before `int failed = 0;`:
 
 Hooks here are at a call, each checked to go where text.asm has it (1.11.240) before it goes in: a call that's moved is left
 alone, with a warning, not hooked with the wrong signature.
 
-**Line 997**, before `static REL::THook<NativeHit_t> native{ "the queue's melee hit frame", REL::ID{ 2229323 }, 0x7BA, &HookedNativeHit };`:
+**Line 996**, before `static REL::THook<NativeHit_t> native{ "the queue's melee hit frame", REL::ID{ 2229323 }, 0x7BA, &HookedNativeHit };`:
 
 The hit frame (2231149) is called from one place, case 9 of the game's queue of deferred actor commands (2229323).
 
-**Line 1001**, before `static REL::THook<InitMelee_t> init{ "the blow's HitData setup", REL::ID{ 2231181 }, 0x28B, &HookedInitMelee };`:
+**Line 1000**, before `static REL::THook<InitMelee_t> init{ "the blow's HitData setup", REL::ID{ 2231181 }, 0x28B, &HookedInitMelee };`:
 
 And HitData's melee setup (2236845) from the blow itself (2231181), for a blow of ours or of the game's.
 
-**Line 1005**, before `static REL::THook<FinderNearest_t> nearest{ "the limb finder's nearest node", REL::ID{ 2236863 }, 0x727, &HookedFinderNearest };`:
+**Line 1004**, before `static REL::THook<FinderNearest_t> nearest{ "the limb finder's nearest node", REL::ID{ 2236863 }, 0x727, &HookedFinderNearest };`:
 
 The limb finder (2236863): its nearest node (2208700), and with bLog its pick (2237016) and node to limb (2230052).
 
-**Line 1017**, before `const auto eyeAt = REL::ID{ 2236863 }.address() + 0x51D;`:
+**Line 1016**, before `const auto eyeAt = REL::ID{ 2236863 }.address() + 0x51D;`:
 
 And the eye the setup's limb finder looks along (above): FF 90 38 07 00 00, call [rax+0x738]. THook knows only FF 15 and FF 25 calls;
 FF 15 through a trampoline slot is as long, so it goes in place. Read in text.asm and against CommonLib's vfunc 0xE7.
 
-**Line 1032**, before `std::uint32_t PainTopicOf(RE::Actor* a_actor, std::string_view a_list)`:
+**Line 1031**, before `std::uint32_t PainTopicOf(RE::Actor* a_actor, std::string_view a_list)`:
 
 sPainTopics' topic for a_actor: its race's entry (the race's editor ID, a colon, the topic's form ID in hex), or the first
 entry with no race. 0 for none.
 
-**Line 1060**, before `void PainGrunt(RE::Actor* a_actor, const char* a_why)`:
+**Line 1059**, before `void PainGrunt(RE::Actor* a_actor, const char* a_why)`:
 
 [Melee] bPainGrunts: the one handled says its race's Hit topic, as a hit makes it: the game's ObjectReference.Say (its native,
 ID 2253528, jumps to ID 2254291 with the speaker, the topic, null, whom it speaks as, a target and whether in the player's head).
