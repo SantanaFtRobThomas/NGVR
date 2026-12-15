@@ -11273,6 +11273,62 @@ lies, and who's nearest. The game's own throw in the harness needs Throw.bEnable
 Holsters.bEnabled=0, GunPalette.bStickMenu=0, Melee.bGunGripBash=1 and fThrowDelay:Controls under 10. It leaves as the grip is let go. One of
 four such runs threw nothing (mineg10, not looked into).
 
+### 13 December, late: left-handed throwables and melee weapons, the right hand's seen in a mirror
+
+The user: "the game should support left-handed mode. Can they not just take an horizontally-reflected position and the same skeleton values
+for right hand holds?", then "proceed with the fixes". `[Hands] bMirrorByShape` (1; only matters with `bLeftHanded=1`; 0 is the old way).
+
+- **What was wrong.** The hands' bones are mirror images across their z. A throwable took the right hand's six numbers on the left bone as
+  they were, so it hung upside down (the molotov neck down). A melee weapon was mirrored as if every model were the same either side of its
+  own x: 43 of the 103 were over 1.5 units off, the Super Sledge 19, the Meat Hook 20.
+- **The sum** (`src/MirrorLogic.h`, `tests/MirrorTests.cpp`). The left's hold = Sz · K · M, K the right's hold and M the mirror in a plane
+  the model is the same either side of. `PlaneOf` finds that plane from the triangles: the model's x if it's as good as any, else the best
+  of its axes, then refined. `OtherHand` is its own inverse, so it also takes the off hand's holds (sPinHold, sLighterHold) to the right.
+- **Where.** `Throw.cpp` `PlaneOfModel`, `Show`, `PalmPlace`, `ModelInHand`; `Hands.cpp` `MirrorPlaneOf` and the place something swung is
+  drawn. Found once per model, 2 to 5 ms, kept for the session. Guns and their magazines aren't touched.
+- **The strike line** is the right hand's with the frame's x flipped, not the left node's own: it runs from the node's origin, which isn't
+  on the plane. Through the left node the Power Fist's was 7 units off and the Deathclaw Gauntlet's 17 (batch-2260's mlnm2, found by
+  comparing the logs, not seen in the pictures).
+- **Fingers.** A throwable's were right already (curls don't mirror). A melee weapon's in the left hand came from the controller, open
+  unless the grip was held; they're now the animation's right-hand fingers, mirrored joint by joint (`OtherFinger`).
+- **No model keys.** One sSwungHold or sThrowHold serves either hand. magpose's hold page shows the left the same way (`web/mirror.js`) and
+  saves the right's hold whichever hand it's posed in; `test/mirrorcheck` holds page and NGVR together on all 174 models.
+- **Not exact:** the Chainsaw, the Ballistic Claymore Trio and the Behemoth Bolder, 2.1 to 2.4 units off, are lopsided whichever way
+  they're cut. A weapon's writing or a one-sided fitting is on its other side, as on a real one held in the other hand.
+
+Batch-2260, the fake headset in the test cell; left-handed runs have the right-handed ones' controllers mirrored, and their right eye's
+picture, flipped, is compared with the right-handed run's left eye. User INI, then the repo's:
+
+| Run | What | Result |
+|---|---|---|
+| mrot, mrnt | throwables right-handed, the build before and after | every place the same to the digit |
+| mrom, mrnm2 | melee right-handed, before and the final build | the strike lines the same |
+| mlzt, mlzm | left-handed, `bMirrorByShape=0` | the molotov, stick grenade and knife upside down; the Power Fist and Deathclaw Gauntlet turned round on the hand |
+| mlnt2 | molotov, frag, stick grenade, throwing knife, mine, left-handed | the right hand's, mirrored; the molotov's lighter lit in the right hand |
+| mlnm2 | Combat Knife, Super Sledge, Tire Iron, Power Fist, Deathclaw Gauntlet, Baseball Bat, left-handed | the right hand's, mirrored, fingers closed (open in mlnm, before `OtherFinger`) |
+| mlrt, mrrt, mlrm, mrrm | the same on the repo INI | the same; there `bSavedHolds=0`, so the molotov is neck down and the stick grenade lies across in either hand |
+
+Thrown left-handed too (batch-2261, user INI, the same inputs mirrored):
+
+| Run | What | Result |
+|---|---|---|
+| thr1x, thl1x | frag, the pin pulled by the off hand, then thrown | pin out onto the right hand's finger, its middle at the mirrored place; 788 units a second, 803 right-handed |
+| thr2x, thl2x | throwing knife | leaves as it was held, 684 units a second, 679 right-handed; the same flight |
+
+Not run: a left-handed blow on someone (the strike line is the drawn weapon's, above), a two-handed left-handed grip, the real headset.
+
+**Every model, in the game** (batch-2262, user INI; `tools/sweepids.py` makes the ids, `tools/sweepcheck.py` compares; both in shots/work/s1112):
+
+| Runs | What | Result |
+|---|---|---|
+| swl, swl2 to swl4b, swr, swr2 to swr4b | all 102 melee weapons in each hand, the strike line fixed | a plane read for every one; 96 had the same parts in both hands (the console rolls them), 95 of those lines mirrored within 0.14 units |
+| the same | Combat Axe, Disciples Blade, Fire Axe, Gladius, Machete (1400C759), Plasma Sword | other parts in each hand every time: planes read, lines not compared |
+| swt1 to swt3 | all 71 throwables left-handed | a plane read for every one, the offline one; the two Nuka grenades have another as good |
+
+The Tesla Baton's line is the one that differs, and that's older than this, in either hand: its meshes reach 31 units but its bound 134 (a
+glow moves it about), and `bWeaponLineFromMeshes` keeps the bound when the meshes reach under a third of it. So it hits from nearly 2 m away.
+Not touched. `testrun.sh` ends a run at about 300 s whatever `fQuitAfterSeconds` says: swl and swr got 55 weapons in.
+
 ### 14 December: a Vertibird to ride, and what the ride shows (`bat ngvr-vertibird`)
 
 The user: "We need a way to check if Vertibird rides work properly: figure out a bat script to let me ride a virtibird". `tools/testcell/ngvr-vertibird.txt`,

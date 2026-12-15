@@ -2,6 +2,7 @@
 // Hands.h - the first-person arms and weapon on the controllers, and shots from the muzzle.
 #include "Headset.h"
 #include "HandLogic.h"
+#include "MirrorLogic.h"
 #include "WristLogic.h"
 
 #include <memory>
@@ -181,6 +182,11 @@ namespace ngvr::hands
     bool SavedBreech(const std::string& a_key, std::string& a_text, bool* a_fromPatch = nullptr);
     // A setting in a weapon's section of NGVR-Weapons.ini kept as written (magpose's: sSwungHold, sThrowHold), by name, case aside. Any thread.
     bool SavedWeaponValue(const std::string& a_key, std::string_view a_name, std::string& a_value);
+
+    // [Hands] bMirrorByShape: the plane the model under a_root is the same either side of (MirrorLogic.h), on a_top's frame, a_top's own
+    // place left out, from the meshes it draws: none culled, skinned or drawn by an effect shader (a flame). Its x when none can be read.
+    // a_meshes: how many were read. Where the game keeps models still, as their points are read.
+    mirror::Plane MirrorPlaneOf(RE::NiAVObject* a_root, const RE::NiAVObject* a_top, int& a_meshes);
 
     // Keeps a learned sBreech for a weapon and writes NGVR-Weapons.ini with it. Render thread, as the adjust mode saves.
     void SaveBreech(const std::string& a_key, const std::string& a_name, const std::string& a_text);

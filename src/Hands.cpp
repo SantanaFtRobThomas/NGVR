@@ -565,6 +565,15 @@ namespace ngvr::hands
         m::Vec3                               g_knuckle[2]{};   // and the middle finger's knuckle
         std::chrono::steady_clock::time_point g_fingerTipAt[2]{};
 
+        // [Hands] bMirrorByShape: the right hand's fingers as the animation has them, on what's swung, for the left hand holding it; and as
+        // NGVR last put them on the right, left-handed the off hand, which the animation hasn't written over while it's still.
+        struct AnimFingers
+        {
+            m::Mat3 turn[5][3]{}, wrote[5][3]{};
+            bool    have = false, posed = false;
+        };
+        AnimFingers g_animFingers;
+
         void PoseFingers(RE::BSFlattenedBoneTree* a_tree, const Bones& a_bones, int a_side, const Controller& a_hand, float a_dt)
         {
             const auto& s = GetSettings();
@@ -675,6 +684,7 @@ namespace ngvr::hands
                     if (f == 0 && j == 0 && s_thumbTurn[a_side] > 0)
                         local.r = m::Mul(local.r, m::MatOf(m::Slerp(m::Quat{}, s_thumbTurnBy[a_side], s_thumbTurn[a_side])));
                     PutLocal(a_tree, bone, local);
+                    if (a_side == 1) { g_animFingers.wrote[f][j] = local.r; g_animFingers.posed = true; }
                 }
             }
             // [Throw] bLog: the curls put on the bones from sThrowFingers, once they've had a second to get there.
@@ -2025,6 +2035,31 @@ namespace ngvr::hands
             if (!named.empty()) REX::INFO("hands: in power armor, two hands on the gun or a reload in hand: the {}'s {} ([Hands] sPowerArmorTwoHandHide):{}", a_whose, a_hide ? "hidden" : "shown again", named);
             if (!a_hide && now >= a_state.settleUntil) a_state.ours.clear();
         }
+
+        // [Hands] bMirrorByShape: a_each(shape, its renderer data) for every mesh drawn under a_root whose points can be read on the CPU,
+        // as [Physics] bWeaponShape reads them: none culled or skinned, nor a flame or a glow, drawn by an effect shader.
+        template <class F>
+        void EachDrawnMesh(RE::NiAVObject* a_root, F&& a_each, int a_depth = 0)
+        {
+            if (!a_root || a_depth > 16 || a_root->GetAppCulled()) return;
+            if (auto* const node = a_root->IsNode()) {
+                for (auto& child : node->children) EachDrawnMesh(child.get(), a_each, a_depth + 1);
+                return;
+            }
+            auto* const shape = a_root->IsTriShape();
+            if (!shape || shape->skinInstance || netimmerse_cast<RE::BSEffectShaderProperty*>(shape->properties[1].get())) return;
+            const auto* const rd = static_cast<const RE::BSGraphics::TriShape*>(shape->rendererData);
+            const auto* const vb = rd ? rd->vertexBuffer : nullptr;
+            const auto layout = shape::LayoutOf(shape->vertexDesc.desc);
+            if (!vb || !vb->data || vb->invalidCpuData || !layout.valid || static_cast<std::size_t>(shape->numVertices) * layout.stride > vb->dataSize) return;
+            a_each(shape, *rd);
+        }
+        std::uint32_t DrawnPoints(RE::NiAVObject* a_root)
+        {
+            std::uint32_t points = 0;
+            EachDrawnMesh(a_root, [&](RE::BSTriShape* a_shape, const RE::BSGraphics::TriShape&) { points += a_shape->numVertices; });
+            return points;
+        }
     }
 
     void Update(const Frame& a_frame)
@@ -2125,6 +2160,19 @@ namespace ngvr::hands
             for (int f = 0; f < 5; ++f)
                 for (int j = 0; j < 3; ++j)
                     if (const int bone = bones.finger[0][f][j]; bone >= 0) { g_support.finger[f][j] = LocalOf(tree, bone).r; g_support.fingerOk[f][j] = true; }
+        }
+        if (s.leftHanded && (s.mirrorByShape || s.mirrorGunFingers) && s.fingers) {
+            for (int f = 0; f < 5; ++f)
+                for (int j = 0; j < 3; ++j) {
+                    const int bone = bones.finger[1][f][j];
+                    if (bone < 0) continue;
+                    const m::Mat3 now = LocalOf(tree, bone).r;
+                    float apart = 0;
+                    for (int c = 0; c < 3; ++c) apart = std::max(apart, m::Length(m::Sub(m::Column(now, c), m::Column(g_animFingers.wrote[f][j], c))));
+                    if (g_animFingers.posed && apart < 1e-4f) continue;
+                    g_animFingers.turn[f][j] = now;
+                    g_animFingers.have = true;
+                }
         }
         if (s.logGrip) {
             static int s_said = 0;
@@ -2342,6 +2390,39 @@ namespace ngvr::hands
                 g_swungPlace.r = turned.r;
                 g_swungPlace.t = turned.t;
             }
+        }
+        // [Hands] bMirrorByShape: something swung in the left hand, turned about the way it's the same either side of, not its x for all.
+        // Found from its meshes as it comes into the hand, and again when more of them can be read (the Shishkebab's come half a second
+        // apart); each weapon's is kept for the session, so drawn again it's there from the first frame.
+        mirror::Plane swungPlane;
+        bool swungPlaneNew = false;
+        if (s.leftHanded && s.mirrorByShape && held && !muzzle && weaponNode) {
+            struct Found { mirror::Plane plane; std::uint32_t points = 0; };
+            static std::map<std::string, Found> s_planes;
+            static RE::NiPointer<RE::NiAVObject>& s_planeOf = Forever<RE::NiPointer<RE::NiAVObject>>();
+            static int s_lookIn = 0, s_fewer = 0, s_none = 0;
+            Found& found = s_planes[s_heldKey];
+            if (held != s_planeOf.get()) { s_planeOf = held; s_lookIn = s_fewer = s_none = 0; }
+            if (--s_lookIn < 0) {
+                s_lookIn = 10;
+                // Fewer than before for a couple of seconds is another fit of the weapon; for less, its meshes are still coming.
+                const std::uint32_t points = DrawnPoints(held);
+                s_fewer = points > 0 && points < found.points ? s_fewer + 1 : 0;
+                if (points == 0 && found.points == 0 && ++s_none == 15)
+                    REX::WARN("hands: {} in the left hand: none of its meshes can be read, so it's mirrored in its x ([Hands] bMirrorByShape)", s_heldKey);
+                if (points > found.points || s_fewer > 20) {
+                    s_fewer = 0;
+                    const auto began = std::chrono::steady_clock::now();
+                    int meshes = 0;
+                    found.plane = MirrorPlaneOf(held, weaponNode, meshes);
+                    found.points = points;
+                    swungPlaneNew = true;
+                    REX::INFO("hands: {} in the left hand is mirrored in its own plane, ({:.3f} {:.3f} {:.3f}) at {:.2f}, {:.2f} units from the same either side of it: "
+                              "{} meshes, {} points, {:.1f} ms ([Hands] bMirrorByShape)", s_heldKey, found.plane.n.x, found.plane.n.y, found.plane.n.z, found.plane.d,
+                        found.plane.off, meshes, points, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count());
+                }
+            }
+            swungPlane = found.plane;
         }
         static std::string s_turnSaidFor;
         if (static float s_turnSaid[3]{}; swungSaved && swungTurnOn && (s_turnSaidFor != s_heldKey || s_turnSaid[0] != s.swungTurnPitch || s_turnSaid[1] != s.swungTurnYaw || s_turnSaid[2] != s.swungTurnRoll)) {
@@ -3143,11 +3224,11 @@ namespace ngvr::hands
                 gunHeld = gunAt;
                 gunHandAt = handAt;
                 // A gun's frame is where the gun's drawn; something swung hangs off the hand as the animation has it against the right, mirrored.
-                weaponAt = gun ? gunAt : Compose(handAt, Inverse(MirrorHandOnGun(Inverse(swungSaved ? g_swungPlace : g_animWeapon))));
+                weaponAt = gun ? gunAt : Compose(handAt, mirror::OtherHand(swungSaved ? g_swungPlace : g_animWeapon, swungPlane));
                 haveGunHeld = true;
             }
             // Two hands on the gun: the other swings to where the game's animation holds it, as the hold swings in. The hold is the left hand's;
-            // left-handed it's mirrored onto the right, and the fingers come from the controller.
+            // left-handed it's mirrored onto the right, its fingers too ([Hands] bMirrorGunFingers).
             const float onGun = !gunHand && haveRightGun && s.twoHandAnimationGrip && s_hold.ok ? s_two.weight : 0.0f;
             if (!gunHand && !s_two.on && s_two.weight <= 0) g_twoHandSlideTaken = false;   // let go: the next take slides afresh
             if (onGun > 0) {
@@ -3256,8 +3337,30 @@ namespace ngvr::hands
             const arm::wrist::Limit wrist{ within(s.twoHandWristBackMost), within(s.twoHandWristInMost), within(s.twoHandWristSideMost) };
             PoseArm(tree, arm, i, handAt, body, fold, nullptr, nullptr, &s_ik[i], 0, wrist);
             g_targets.wrist[i] = wrist;   // and again as the forearm's laid along the body's (LayArmsOnBody)
-            // What's in the right hand has the fingers the animation gave it; left-handed, the fingers come from the controllers.
+            // What's in the right hand has the fingers the animation gave it; left-handed, they come from the controllers but for what's below.
             if (s.fingers && !(gunHand && held && !s.leftHanded && !freeHand)) PoseFingers(tree, bones, i, hand, kickDt);
+            // [Hands] bMirrorByShape: but something swung, in the left, has those the animation gives the right, mirrored: from the controller
+            // they were open on it unless its grip was held. Not while a throwable's in the hand in its place.
+            const bool mirrorFingers = s.fingers && gunHand && leftGun && i == 0 && g_animFingers.have && !throwing::Active();
+            const bool swungFingers = mirrorFingers && !gun && s.mirrorByShape;
+            // [Hands] bMirrorGunFingers: and on a gun, but not while the other hand carries it off this one.
+            const bool gunFingers = mirrorFingers && gun && s.mirrorGunFingers && !freeHand;
+            if (static bool s_fingersSaid = false; gunHand && swungFingers != s_fingersSaid) {
+                s_fingersSaid = swungFingers;
+                REX::INFO("hands: the left hand's fingers on what's swung {} ([Hands] bMirrorByShape)", swungFingers ? "the animation's right hand's, mirrored" : "its controller's again");
+            }
+            if (static bool s_gunFingersSaid = false; gunHand && gunFingers != s_gunFingersSaid) {
+                s_gunFingersSaid = gunFingers;
+                REX::INFO("hands: the left hand's fingers on the gun {} ([Hands] bMirrorGunFingers)", gunFingers ? "the animation's right hand's, mirrored" : "its controller's again");
+            }
+            if (swungFingers || gunFingers)
+                for (int f = 0; f < 5; ++f)
+                    for (int j = 0; j < 3; ++j)
+                        if (const int bone = bones.finger[0][f][j]; bone >= 0) {
+                            Xform finger = LocalOf(tree, bone);
+                            finger.r = mirror::OtherFinger(g_animFingers.turn[f][j]);
+                            PutLocal(tree, bone, finger);
+                        }
             // [Reload] bHammerThumbStill: while a hammer's down by hand, the gun hand's thumb as it was before the shot. The game's fire
             // animation thumbs the hammer back about 0.6 s after each shot (rvh1, the Pipe Revolver), which does nothing with it held down.
             if (gunHand) {
@@ -3344,13 +3447,15 @@ namespace ngvr::hands
                             if (bones.finger[i][0][j] >= 0) s_drawnMost = std::max(s_drawnMost, turnOf(s_atShot[j], LocalOf(tree, bones.finger[i][0][j])));
                 }
             }
-            if (onGun > 0 && !s.leftHanded) {
+            // The off hand's fingers on the barrel: the animation's left hand's, left-handed mirrored onto the right ([Hands] bMirrorGunFingers).
+            if (onGun > 0 && (!s.leftHanded || s.mirrorGunFingers)) {
                 for (int f = 0; f < 5; ++f)
                     for (int j = 0; j < 3; ++j) {
-                        const int bone = bones.finger[0][f][j];
+                        const int bone = bones.finger[i][f][j];
                         if (bone < 0 || !s_hold.fingerOk[f][j]) continue;
                         Xform finger = LocalOf(tree, bone);
-                        finger.r = m::MatOf(m::Slerp(m::QuatOf(finger.r), m::QuatOf(s_hold.finger[f][j]), onGun));
+                        const m::Mat3 turn = s.leftHanded ? mirror::OtherFinger(s_hold.finger[f][j]) : s_hold.finger[f][j];
+                        finger.r = m::MatOf(m::Slerp(m::QuatOf(finger.r), m::QuatOf(turn), onGun));
                         PutLocal(tree, bone, finger);
                     }
             }
@@ -3819,6 +3924,7 @@ namespace ngvr::hands
         }
         // [Physics] fWeaponLineMostUnits, fWeaponLineStillSeconds, fWeaponLineMoveUnits: something swung follows the animation's hold of its
         // node, which an open Pip-Boy puts 224 units off and some weapons settle into only after they're drawn.
+        if (swungPlaneNew) s_lineIn = std::max(s_lineIn, 1);   // [Hands] bMirrorByShape: it's elsewhere in the hand now
         static float s_holdStill = 0;   // seconds the hold has stayed within half a unit
         Xform swungHold;
         if (held && weaponNode && !muzzle && bones.weapon >= 0) {
@@ -3851,7 +3957,7 @@ namespace ngvr::hands
                 const m::Vec3 centre = Apply(Inverse(ToXform(weaponNode->world)), m::Vec3{ bound.center.x, bound.center.y, bound.center.z });
                 // Left-handed it hangs off the left hand as the animation has it against the right, mirrored.
                 const Xform hold = swungHold;
-                const Xform nodeOnFrame = s.leftHanded ? Compose(HandOnGun(0), Inverse(MirrorHandOnGun(Inverse(hold)))) : Compose(HandOnGun(1), hold);
+                const Xform nodeOnFrame = s.leftHanded ? Compose(HandOnGun(0), mirror::OtherHand(hold, swungPlane)) : Compose(HandOnGun(1), hold);
                 // [Physics] fWeaponLineMostUnits: held out of sight (a Pip-Boy open, or coming back as it closes), it's measured later.
                 const float apart = m::Length(hold.t);
                 const bool far = s.weaponLineMost > 0 && apart > s.weaponLineMost, moving = s_holdStill < s.weaponLineStillSeconds;
@@ -3869,8 +3975,14 @@ namespace ngvr::hands
                     s_waited = nullptr;
                     REX::INFO("hands: what's in the hand is held {:.1f} units from it and still for {:.2f} s, so its line's measured ([Physics] fWeaponLineStillSeconds)", apart, s_holdStill);
                 }
-                line.a = nodeOnFrame.t;
-                line.b = Apply(nodeOnFrame, physics::TipOfBound(centre, bound.fRadius));
+                // [Hands] bMirrorByShape: the line runs from the node's origin, which isn't on the plane the model's the same either side of,
+                // so the left's is the right hand's across the frame's x, not its own node's: the Power Fist's and the Deathclaw Gauntlet's
+                // ran another way (batch-2260's mlnm2).
+                const bool mirrorLine = s.leftHanded && s.mirrorByShape;
+                const Xform lineOn = mirrorLine ? Compose(HandOnGun(1), hold) : nodeOnFrame;
+                line.a = lineOn.t;
+                line.b = Apply(lineOn, physics::TipOfBound(centre, bound.fRadius));
+                if (mirrorLine) { line.a.x = -line.a.x; line.b.x = -line.b.x; }
                 if (bound.fRadius < 1) { s_lineIn = 5; line.any = false; }
                 if (line.any) { s_lineMeasured = true; s_lineHold = hold.t; }
                 s_effectParts.clear();
@@ -4091,6 +4203,30 @@ namespace ngvr::hands
     bool LearnGunHidden() { return g_learnGunHidden; }
 
     // A setting in a weapon's section of NGVR-Weapons.ini that the file's writer keeps as it was (magpose's), by its name, case aside.
+    mirror::Plane MirrorPlaneOf(RE::NiAVObject* a_root, const RE::NiAVObject* a_top, int& a_meshes)
+    {
+        std::vector<m::Vec3> points;
+        std::vector<std::uint32_t> indices;
+        a_meshes = 0;
+        EachDrawnMesh(a_root, [&](RE::BSTriShape* a_shape, const RE::BSGraphics::TriShape& a_data) {
+            const auto& vb = *a_data.vertexBuffer;
+            const auto* const ib = a_data.indexBuffer;
+            const std::size_t count = static_cast<std::size_t>(a_shape->numTriangles) * 3;
+            if (!ib || !ib->data || count * sizeof(std::uint16_t) > ib->dataSize) return;
+            Xform chain;
+            for (const RE::NiAVObject* n = a_shape; n && n != a_top; n = n->parent) chain = Compose(ToXform(n->local), chain);
+            const auto layout = shape::LayoutOf(a_shape->vertexDesc.desc);
+            const auto first = static_cast<std::uint32_t>(points.size());
+            for (std::uint32_t i = 0; i < a_shape->numVertices; ++i) points.push_back(Apply(chain, shape::PositionAt(static_cast<const std::uint8_t*>(vb.data), layout, i)));
+            const auto* const from = static_cast<const std::uint16_t*>(ib->data);
+            for (std::size_t i = 0; i + 2 < count; i += 3)
+                if (from[i] < a_shape->numVertices && from[i + 1] < a_shape->numVertices && from[i + 2] < a_shape->numVertices)
+                    for (int k = 0; k < 3; ++k) indices.push_back(first + from[i + k]);
+            ++a_meshes;
+        });
+        return mirror::PlaneOf(points, indices);
+    }
+
     bool SavedWeaponValue(const std::string& a_key, std::string_view a_name, std::string& a_value)
     {
         {

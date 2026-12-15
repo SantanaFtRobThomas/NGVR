@@ -1073,6 +1073,8 @@ namespace ngvr
             }
             s.swungHolds = r.getBool("Hands", "bSwungHolds", s.swungHolds);
             s.swungHoldTwoHanded = r.getString("Hands", "sSwungHoldTwoHanded", s.swungHoldTwoHanded);
+            s.mirrorByShape = r.getBool("Hands", "bMirrorByShape", s.mirrorByShape);
+            s.mirrorGunFingers = r.getBool("Hands", "bMirrorGunFingers", s.mirrorGunFingers);
             s.twoHandMeleeLeast = std::clamp(r.getFloat("Hands", "fTwoHandMeleeLeastUnits", s.twoHandMeleeLeast), 0.0f, 60.0f);
             s.twoHandSettings.toggle = r.getBool("Hands", "bTwoHandToggle", s.twoHandSettings.toggle);
             s.twoHandReachBox = r.getBool("Hands", "bTwoHandReachBox", s.twoHandReachBox);

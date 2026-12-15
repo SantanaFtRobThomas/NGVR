@@ -36,6 +36,7 @@
 #include <atomic>
 #include <memory>
 #include <d3d11.h>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <chrono>
@@ -390,11 +391,29 @@ namespace ngvr::throwing
             g_own.push_back(std::move(own));
             return copy;
         }
-        // A hold's place (as sHold) from the palm, on the hand's bone.
+        // A hold's place (as sHold) from the palm, on the hand's bone. [Hands] bMirrorByShape: the off hand's, so the left's: the right's is
+        // that across the bones (MirrorLogic.h).
         m::Vec3 PalmPlace(int a_side, const float* a_hold)
         {
             const auto& s = GetSettings();
+            if (a_side == 1 && s.mirrorByShape) {
+                const m::Vec3 left = PalmPlace(0, a_hold);
+                return { left.x, left.y, -left.z };
+            }
             return m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(a_side), s.grabSeatUnits)), m::Vec3{ a_hold[0], a_hold[1], a_hold[2] });
+        }
+        // [Hands] bMirrorByShape: the plane a_model's copy is the same either side of (hands::MirrorPlaneOf), found once a session: 2 to 5 ms.
+        mirror::Plane PlaneOfModel(const std::string& a_model, RE::NiAVObject* a_copy, int& a_meshes)
+        {
+            struct Found { mirror::Plane plane; int meshes = 0; };
+            static std::map<std::string, Found> s_found;   // under g_updateMutex, as its callers are
+            Found& found = s_found[a_model];
+            if (found.meshes == 0) {
+                found.plane = hands::MirrorPlaneOf(a_copy, a_copy, found.meshes);
+                if (found.meshes == 0) REX::WARN("throw: 'meshes\\{}': none of its meshes can be read, so it's mirrored in its x ([Hands] bMirrorByShape)", a_model);
+            }
+            a_meshes = found.meshes;
+            return found.plane;
         }
         // [Throw] bPinInFingers: the pulled pin hooked on the middle finger's knuckle as it's drawn now, or at sPinHold's
         // place when NGVR hasn't posed the fingers. Returns where its middle is, on the hand's bone.
@@ -491,8 +510,9 @@ namespace ngvr::throwing
         }
 
         // A model loaded into a hand (sPinModel, sLighterModel), held from its palm at a_hold (as sHold) and a_scale; null if it won't load.
-        // a_point, if given, is a place on the model, turned into the same place on the hand's bone.
-        RE::NiAVObject* ModelInHand(int a_side, const std::string& a_model, const float* a_hold, float a_scale, const char* a_key, m::Vec3* a_point = nullptr)
+        // a_point, if given, is a place on the model, turned into the same place on the hand's bone. a_part: only a part of it will show, its
+        // middle on the model's origin (PartsOnly).
+        RE::NiAVObject* ModelInHand(int a_side, const std::string& a_model, const float* a_hold, float a_scale, const char* a_key, m::Vec3* a_point = nullptr, bool a_part = false)
         {
             const auto& s = GetSettings();
             auto* const bone = HandBone(a_side);
@@ -530,6 +550,19 @@ namespace ngvr::throwing
             hands::Xform x;
             x.r = hands::FromEulerDegrees(a_hold[3], a_hold[4], a_hold[5]);
             x.t = PalmPlace(a_side, a_hold);
+            // [Hands] bMirrorByShape: the hold is the off hand's, the left's, and left-handed that's the right hand.
+            if (a_side == 1 && s.mirrorByShape) {
+                int meshes = 0;
+                mirror::Plane plane = PlaneOfModel(a_model, copy, meshes);
+                if (a_part) plane.d = 0;
+                x.t = PalmPlace(0, a_hold);
+                x.s = a_scale;
+                x = mirror::OtherHand(x, plane);
+                x.s = 1;
+                if (s.throwLog)
+                    REX::INFO("throw: {} mirrored from the left hand in its own plane, ({:.3f} {:.3f} {:.3f}) at {:.2f}, {} meshes ([Hands] bMirrorByShape)", a_key, plane.n.x, plane.n.y,
+                        plane.n.z, plane.d, meshes);
+            }
             hands::FromXform(x, copy->local);
             copy->local.scale = a_scale;
             if (a_point) *a_point = hands::Apply(x, m::Scale(*a_point, a_scale));
@@ -584,7 +617,7 @@ namespace ngvr::throwing
             if (ShowOwnPin(a_side)) return;
             PinBox box;
             const bool parts = PinBoxOf(s.throwPinModel, box);
-            auto* const copy = ModelInHand(a_side, parts ? box.model : s.throwPinModel, s.throwPinHold, s.throwPinScale, "sPinModel");
+            auto* const copy = ModelInHand(a_side, parts ? box.model : s.throwPinModel, s.throwPinHold, s.throwPinScale, "sPinModel", nullptr, parts);
             if (!copy) return;
             g_pin.reset(copy);
             if (parts && !PartsOnly(copy, box)) UnshowPin();
@@ -622,7 +655,7 @@ namespace ngvr::throwing
                                 const auto& at = a_object->local.translate;
                                 const m::Vec3 off{ (at.x - s.throwLighterFlameAt[0]) * s.throwLighterScale, (at.y - s.throwLighterFlameAt[1]) * s.throwLighterScale,
                                     (at.z - s.throwLighterFlameAt[2]) * s.throwLighterScale };
-                                g_flameBaseLocal = m::Add(flame, m::Mul(hands::FromEulerDegrees(s.throwLighterHold[3], s.throwLighterHold[4], s.throwLighterHold[5]), off));
+                                g_flameBaseLocal = m::Add(flame, m::Mul(hands::ToXform(copy->local).r, off));
                                 g_flameRise = (s.throwLighterFlameAt[2] - at.z) * s.throwLighterScale;
                             }
                             ++changed;
@@ -887,8 +920,18 @@ namespace ngvr::throwing
             const float* h = ownHold ? own : knifeTurned ? knifeHold : s.throwHold;
             hands::Xform x;
             x.r = hands::FromEulerDegrees(h[3], h[4], h[5]);
-            x.t = m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(a_side), s.grabSeatUnits + kHalfUnits)), m::Vec3{ h[0], h[1], h[2] });
+            // [Hands] bMirrorByShape: every hold is the right hand's, and the left has it as it looks in a mirror (MirrorLogic.h). By the same
+            // numbers it was upside down there: the hands' bones run against each other across the palm.
+            const bool mirrored = a_side == 0 && s.mirrorByShape;
+            x.t = m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(mirrored ? 1 : a_side), s.grabSeatUnits + kHalfUnits)), m::Vec3{ h[0], h[1], h[2] });
             if (knife) x.t = hands::Apply(x, m::Vec3{ 0, -knifeAlong, 0 });
+            if (mirrored) {
+                int meshes = 0;
+                const mirror::Plane plane = PlaneOfModel(path, copy, meshes);
+                x = mirror::OtherHand(x, plane);
+                REX::INFO("throw: 'meshes\\{}' in the left hand is mirrored in its own plane, ({:.3f} {:.3f} {:.3f}) at {:.2f}, {:.2f} units from the same either side of it, {} meshes "
+                          "([Hands] bMirrorByShape)", path, plane.n.x, plane.n.y, plane.n.z, plane.d, plane.off, meshes);
+            }
             hands::FromXform(x, copy->local);
             bone->AttachChild(copy, true);
             g_held.reset(copy);
