@@ -1,0 +1,8 @@
+# Comments from src/EffectClears.h
+
+The comments taken out of `src/EffectClears.h` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 1**, before `#pragma once`:
+
+EffectClears.h - [Game] bFastEffectClears: BSEffectShader::SetupGeometry clears the unused places in its twelve light arrays with
+plain stores instead of a rep stos each (slow for one to four values), the same values in the same places.

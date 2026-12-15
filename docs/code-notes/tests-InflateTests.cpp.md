@@ -1,0 +1,31 @@
+# Comments from tests/InflateTests.cpp
+
+The comments taken out of `tests/InflateTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at f2781df, each with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 49**, before `CHECK(inflate::Zlib(kStored, 1000, out));`:
+
+Stored: the text as it is, in one block.
+
+**Line 52**, before `CHECK(inflate::Zlib(kFixed, 1000, out));`:
+
+Fixed Huffman codes, with lengths and distances back over what's out.
+
+**Line 55**, before `CHECK(inflate::Zlib(kDynamic, 4000, out));`:
+
+Dynamic codes over 2647 bytes; the checksum inside proves every byte, and the start is checked here too.
+
+**Line 59**, before `CHECK(inflate::Zlib(kTwoBlocks, 1000, out));`:
+
+A stored block that isn't the last, then a fixed one.
+
+**Line 62**, before `CHECK(!inflate::Zlib(kDynamic, 2646, out));`:
+
+Refused: more out than allowed, a wrong checksum, a cut-off stream, a bad header, nothing.
+
+**Line 73**, before `bad.assign(std::begin(kDynamic), std::end(kDynamic));`:
+
+A body changed in the middle fails one way or another: a bad code, or the checksum.
+
+**Line 77**, before `CHECK(inflate::Adler32({}) == 1u);`:
+
+Adler-32 of nothing is 1, and of "Wikipedia" is 0x11E60398.
