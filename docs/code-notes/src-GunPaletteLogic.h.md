@@ -1,6 +1,6 @@
 # Comments from src/GunPaletteLogic.h
 
-The comments taken out of `src/GunPaletteLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/GunPaletteLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "QuickLogic.h"`:
 
@@ -30,6 +30,10 @@ In the order the INI has it: x, y, z, pitch, yaw, roll.
 [GunPalette] bStickMenu: a push of the stick to a side, once, as the gun stick menu takes it. 0 up, 1 right, 2 down, 3 left, the
 longer axis winning, as the stick goes past a_threshold; -1 otherwise. It must be back under half of a_threshold first: as the
 menu opens (a stick pushed as the grip was held, to turn, picks nothing) and between pushes, as Input.cpp's flicks are.
+
+**Line 85**, after `bool centred = false;`: been near the middle since the menu opened or the last push
+
+**Line 86**, after `bool pushed = false;`: past a_threshold now
 
 **Line 102**, before `inline int StickLean(float a_x, float a_y, float a_threshold)`:
 
@@ -76,3 +80,5 @@ The off one: "off" as a word in its name.
 The mod to switch a_now to on its attach point, from a_choices there (laser mods; a_now among them or not): off to on, on to off.
 To on, a_remembered (the on one it last had) if it's there, else the on one whose name starts most like a_now's, the shortest of
 those ("ON" before "ON - Dot"); to off, the off one whose name starts most like a_now's. 0: no such one, so it doesn't switch.
+
+**Line 198**, after `if (c.id == a_now.id || IsOffName(c.name) == toOn) continue;`: to on, an on one; to off, an off one

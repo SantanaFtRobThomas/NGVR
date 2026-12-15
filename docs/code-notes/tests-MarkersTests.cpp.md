@@ -1,6 +1,6 @@
 # Comments from tests/MarkersTests.cpp
 
-The comments taken out of `tests/MarkersTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/MarkersTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "MarkersLogic.h"`:
 
@@ -13,6 +13,8 @@ A camera's worldToCam as Gamebryo builds it: rows from its right, up and forward
 **Line 33**, before `const float a = 0.5236f;`:
 
 The game's axes: forward +y, right +x, up +z, turned 30 degrees about up; the camera 1000 units from the origin.
+
+**Line 36**, after `const Frustum whole{ -1.5f, 1.4f, 1.3f, -1.45f };`: the whole view the camera holds between renders
 
 **Line 40**, after `{`: The camera's rows are square when read with its own frustum, and not with another.
 

@@ -1,6 +1,6 @@
 # Comments from src/Headset.h
 
-The comments taken out of `src/Headset.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Headset.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <array>`:
 
@@ -20,6 +20,8 @@ The bits that are a press. The touch bits are only a finger resting on a control
 
 Any press on either controller.
 
+**Line 32**, after `bool          tracked = false;`: the device is present and its pose valid this frame
+
 **Line 34**, after `std::uint32_t buttons = 0;`: VrButton bits
 
 **Line 38**, before `std::uint32_t clickAs = kStickClick;`:
@@ -27,6 +29,8 @@ Any press on either controller.
 [Input] sPadRegions (Pad.cpp): what the stick's click is, kStickClick but for a pad's region that's the same hand's A, B or menu
 button (kA, kB, kMenu, which Pad.cpp also sets in buttons once the click passes), or 0 for a push or nothing. The click's own
 bit stays in buttons, for the two-stick hold; Input.cpp passes it to the game only when this is kStickClick.
+
+**Line 55**, after `float toHead[3][4];`: eye-to-head transform
 
 **Line 67**, before `virtual Frame           WaitFrame() = 0;`:
 
@@ -53,6 +57,8 @@ hand); empty until it says, or with no runtime. Any thread.
 **Line 83**, before `struct FrameTiming`:
 
 The last frame as the runtime timed it (OpenVR's Compositor_FrameTiming); false when it can't say.
+
+**Line 86**, after `std::uint32_t index = 0;`: the runtime's frame number
 
 **Line 96**, before `virtual void            Haptic(int /*a_hand*/, float /*a_seconds*/, float /*a_strength*/) {}`:
 
@@ -83,3 +89,5 @@ The chosen backend, from [VR] sBackend. Null until Init succeeds.
 **Line 117**, before `Headset* OpenXRHeadset();`:
 
 The OpenXR backend ([VR] sBackend=openxr, HeadsetOpenXR.cpp); InitHeadset picks it. Nothing of it runs until its Init.
+
+**Line 119**, after `bool     InitHeadset();`: reads settings, opens the runtime; logs and returns false on failure

@@ -1,6 +1,6 @@
 # Comments from src/ShaderSwap.cpp
 
-The comments taken out of `src/ShaderSwap.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/ShaderSwap.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "ShaderSwap.h"`:
 
@@ -9,6 +9,14 @@ ShaderSwap.cpp - see ShaderSwap.h.
 **Line 35**, before `REL::Relocation<RE::BSDFPrePassShader**> g_prepass{ REL::ID{ 2712985 } };`:
 
 The DFPrepass shader's one instance: its constructor (0x1422033d0) stores itself there, its destructor clears it.
+
+**Line 47**, after `std::unordered_map<ID3D11VertexShader*, Made> g_made;`: with bShaderCensus
+
+**Line 49**, after `std::unordered_map<std::string, std::string> g_replace;`: the game's checksum to the file made instead
+
+**Line 51**, before `std::string g_spSum, g_spFile;`:
+
+[Debug] sSinglePassShader: the game's shader with that checksum, to the doubled one made beside it from the file
 
 **Line 54**, before `using CreatePixelShaderFn = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*, ID3D11PixelShader**);`:
 
@@ -23,13 +31,31 @@ DXBC's own checksum, bytes 4 to 19 after "DXBC". Empty for anything else.
 
 [Debug] bLogFrameConstants.
 
+**Line 133**, after `std::vector<float> frame;`: buffer 12 at the G-buffer's first draw
+
+**Line 134**, after `ID3D11Buffer* frameBuffer = nullptr;`: which buffer that was, and where in it
+
+**Line 137**, after `ID3D11Buffer* objects = nullptr;`: staging, kObjectMax blocks
+
+**Line 141**, after `int g_snoopState = 0;`: 0 counting frames, 1 the left eye's G-buffer, 2 between, 3 the right eye's, 4 done
+
+**Line 143**, after `int g_snoopEye = -1;`: the eye being read, while its G-buffer draws
+
 **Line 146**, before `int g_censusPhase = 0;`:
 
 The binding census of the snooped frame (GBufferStage): 0 waiting, 1 the left eye's G-buffer stages, 2 the right eye's, 3 logged.
 
+**Line 148**, after `const char* g_censusStage = nullptr;`: the G-buffer stage drawing now, in phases 1 and 2
+
+**Line 149**, after `std::map<std::tuple<int, std::string, std::uintptr_t, UINT>, int> g_censusBinds;`: eye, stage, buffer 12, its offset: draws
+
 **Line 150**, after `constexpr std::size_t kCameraBytes = 0x250;`: BSGraphics::CameraStateData
 
 **Line 151**, after `constexpr std::size_t kCacheMax = 8;`: BSGraphics::State's cameraDataCache entries kept
+
+**Line 155**, after `const void* camera = nullptr;`: the entry's reference camera
+
+**Line 183**, after `std::map<std::pair<int, std::string>, bool> g_cameraSame;`: eye, stage: the CPU camera state at its start the eye's first
 
 **Line 185**, before `void BoundBuffer(ID3D11DeviceContext* a_ctx, bool a_pixel, UINT a_slot, ID3D11Buffer*& a_buffer, UINT& a_offset, UINT& a_bytes)`:
 
@@ -46,20 +72,50 @@ zqh4 saw PosAdjust go from the eye's place near the player to a place in the wor
 caught as the game unmaps it, the left eye's kept in order, and the right eye's k-th compared with the block made from the
 left eye's k-th (the 0th: what's in the buffer as the eye's G-buffer starts), made as the left eye's k-th is uploaded.
 
+**Line 308**, after `UINT g_cb12Width = 0;`: its whole size
+
+**Line 309**, after `void* g_cb12Mapped = nullptr;`: its pointer between the game's map and unmap
+
 **Line 310**, before `std::vector<std::uint8_t> g_cb12Shadow;`:
 
 The game's discarding maps of it are given this memory to write in, copied into the mapped memory at its unmap. The mapped
 memory is write-combined, under DXVK the card's own where it can be: reading the upload back from there cost about 1 ms of
 the render thread a frame (otp1a, otq1: the copy in NGVR's Unmap was 16% of its samples). Here it's read from the cache.
 
+**Line 314**, after `void* g_cb12Real = nullptr;`: the mapped memory the shadow goes to at the unmap
+
+**Line 315**, after `bool g_ourMap = false;`: the map is NGVR's own
+
+**Line 316**, after `std::vector<float> g_cb12Now;`: what the game last put in it
+
+**Line 317**, after `int g_gbufferEye = -1;`: the eye whose G-buffer stage runs now
+
+**Line 318**, after `std::vector<std::vector<float>> g_leftUploads;`: this frame's left eye: the block at its G-buffer's start, then each upload in it
+
+**Line 319**, after `int g_rightUpload = 0;`: the right eye's uploads in its G-buffer so far
+
+**Line 320**, after `std::vector<std::vector<float>> g_rightMade, g_rightMadeLast;`: the right eye's made blocks by upload, this frame and last
+
+**Line 321**, after `int g_previousCompared = 0;`: blocks whose previous frame's rows were made and compared, this window
+
+**Line 322**, after `int g_previousMoved = 0;`: of them, blocks whose camera moved since the last frame (the game's 31 to 34 not its 37 to 40)
+
+**Line 323**, after `float g_previousMovedWorst = 0, g_previousMovedPlace = 0;`: in those, rows 31 to 34's largest difference, and row 36's xyz
+
 **Line 329**, before `constexpr UINT kRightCbBytes = camerablock::kRows * 16;`:
 
 [Debug] iSinglePassTest: the right eye's block made at the left eye's latest upload, bound at b11 for the doubled shader.
+
+**Line 332**, before `bool g_replayViewport = false;`:
+
+[Debug] iSinglePassReplay: the left eye's G-buffer viewport, read at its first replayed draw a frame, and the draws replayed
 
 **Line 336**, before `ID3D11RenderTargetView* g_gameRtv[8]{};`:
 
 Mode 3: the game's bound targets as it last set them in the left eye's G-buffer (not owned: the game keeps them), and the
 right eye's set they map to
+
+**Line 344**, after `bool ReplayAll() { return GetSettings().singlePassTest == 5 || GetSettings().singlePassTest == 6; }`: every draw replayed, no doubled shader
 
 **Line 345**, before `bool BlockWanted() { return GetSettings().rightCameraBlock > 0 || GetSettings().singlePass; }`:
 
@@ -92,6 +148,8 @@ left half with the game's block, instance 1 in the right with g_rightCb), and in
 reference targets. All are NGVR's, cleared on the frame, with depth written: the game's own G-buffer only tests the z-prepass's.
 At the right eye's end the side halves are read back against the references.
 
+**Line 551**, after `SideSet sets[3];`: 0 the side targets, 1 the left eye's references, 2 the right eye's
+
 **Line 556**, before `struct ReplayCensus`:
 
 iSinglePassTest 5, the left eye's G-buffer draws on a test frame: each draw's target set, viewports, scissor, the stages
@@ -102,11 +160,17 @@ beyond vertex and pixel, and why a draw wasn't replayed
 draws whose shaders read a G-buffer target (an index of g_side.game, 8 the depth) as a resource: under single pass's
 substitution they'd read the game's, stale
 
+**Line 569**, after `std::map<ID3D11PixelShader*, int> g_spPixel;`: the pixel shaders at the left eye's drawn-again draws, this test frame
+
+**Line 571**, after `bool g_spMoved = false;`: this test frame's camera moved since the last frame
+
 **Line 574**, after `using spcopy::FormatBytes;`: SinglePassCopy.h's, shared with the live path (OnePass.cpp)
 
 **Line 580**, before `bool MakeSet(ID3D11Device* a_device, ID3D11RenderTargetView* const* a_rtv, UINT a_count, ID3D11DepthStencilView* a_dsv, UINT a_wide, SideSet& a_set)`:
 
 A set of targets like the game's bound ones, a_wide times as wide.
+
+**Line 745**, after `const bool swapped = GetSettings().singlePassTest == 4;`: the left eye in the side's right half
 
 **Line 819**, before `std::vector<std::vector<std::uint8_t>> blocks[2];`:
 
@@ -120,6 +184,10 @@ The per-object blocks: how many of the right eye's the left eye drew too, whole 
 
 the made block for the left eye's last upload: the right eye's own last upload would have left its like in the buffer
 
+**Line 921**, after `std::vector<float> all = g_cb12Now;`: past the block's rows, what the game last put there
+
+**Line 945**, after `namespace { void CopyTest(ID3D11DeviceContext* a_ctx); }`: [Debug] iSinglePassCopy, below
+
 **Line 950**, before `static int s_lastEye = -1;`:
 
 A frame's first G-buffer stage: the left eye's, after the right eye's or none. The snoop's frame starts there.
@@ -128,6 +196,10 @@ A frame's first G-buffer stage: the left eye's, after the right eye's or none. T
 
 every 600 frames from the 300th, and up to 5 frames whose camera moved since the last frame (the left eye's block at its
 G-buffer's start: the previous frame's unjittered rows 31 to 34 not this frame's 37 to 40), 30 frames apart at least
+
+**Line 1003**, before `if (frameStart && g_censusPhase == 0 && g_snoopState == 0 && g_snoopFrames == 299) g_censusPhase = 1;`:
+
+the census's frame: from the snoop's left eye to the next frame's left eye
 
 **Line 1043**, before `void DrawAgain(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals)`:
 
@@ -144,6 +216,16 @@ its right half with the viewport moved and the right eye's made block at the ver
 eye's references; the right eye's into its references. The game's own shaders and states throughout, so the stencil is
 drawn too. Targets are matched to the side set by resource, so a draw binding a part of the set is replayed too.
 
+**Line 1161**, before `int index[8]{};`:
+
+each bound slot's side target, by resource; the view's format must be the side's
+
+**Line 1192**, after `DrawAgain(a_ctx, a_args, a_originals);`: the left half, as the game drew it
+
+**Line 1193**, before `D3D11_VIEWPORT moved[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};`:
+
+the right half: the viewport and scissor moved by an eye's width, the right eye's block at buffer 12
+
 **Line 1230**, before `constexpr unsigned kStencilBits = 0x81;`:
 
 The stencil bits the G-buffer writes: 0, 1 and 129 (HANDOFF, borrowing's stencil census). The copy test compares every bit.
@@ -156,10 +238,22 @@ The stencil bits the G-buffer writes: 0, 1 and 129 (HANDOFF, borrowing's stencil
 
 Mode 3: the game's draw again into the right eye's own set (the side's right-eye references, the eye's size), switched to and back.
 
+**Line 1357**, before `if (g_replayFrames % 600 == 299) {`:
+
+every 600 frames, whether the followed binding is what's bound
+
+**Line 1467**, after `ID3D11Buffer* cb[2]{};`: b11, b12
+
 **Line 1483**, before `const int leftHalf = mode == 4 ? 1 : 0;`:
 
 the shader picks the half by its viewport index: the eye's own viewport in each half (4: the halves swapped, the
 left eye's on the right)
+
+**Line 1501**, after `ID3D11Buffer* both[2]{ g_rightCb, cb[1] };`: b11 the right eye's block, b12 the game's (the left eye's)
+
+**Line 1517**, before `omSet(8, rtv, dsv);`:
+
+the game's state back
 
 **Line 1583**, before `std::unordered_map<ID3D11VertexShader*, std::uint32_t> technique;`:
 

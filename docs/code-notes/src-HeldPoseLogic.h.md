@@ -1,6 +1,6 @@
 # Comments from src/HeldPoseLogic.h
 
-The comments taken out of `src/HeldPoseLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/HeldPoseLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "SideLogic.h"`:
 
@@ -75,6 +75,13 @@ A joint's curl in magpose's 15: a_finger thumb (0) to little finger (4), a_joint
 **Line 173**, before `inline std::string FingersKey(const HoldSet& a_set, int a_side, bool a_round, std::string_view a_mod)`:
 
 The key FingersFor's curls came from: "sMagazineFingers" or "sRoundFingers", "Right" when they're the right hand's own, then ".<mod>".
+
+**Line 182**, before `inline std::map<std::string, HoldSet> ObjectHoldsFromText(std::string_view a_text, std::map<std::string, std::string>& a_names)`:
+
+[Grab] bSavedHolds: a thing picked up has a hold of its own, made by the adjust mode and kept in NGVR-Holds.ini, one section per
+base form (plugin|id, WeaponKey's form): sHold the left hand's, sHoldRight the right's, Grips in that hand's controller's axes as a
+magazine's are, for the body's origin; sName what it's called. The right hand without its own takes the left's mirrored (HoldFor).
+ROCK's saved grab offsets (GPL-3.0-only) are the idea; none of its code.
 
 **Line 220**, before `inline bool SetKeptLine(std::vector<std::string>& a_lines, std::string_view a_key, const std::string& a_value, bool a_append)`:
 

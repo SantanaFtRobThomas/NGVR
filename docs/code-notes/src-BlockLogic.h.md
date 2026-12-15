@@ -1,6 +1,6 @@
 # Comments from src/BlockLogic.h
 
-The comments taken out of `src/BlockLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/BlockLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "MathLogic.h"`:
 
@@ -21,6 +21,8 @@ from the eyes in cm: right, up and forward, on the head's heading with the world
 
 **Line 31**, after `float yawMin = -135, yawMax = -40, pitchMin = -20, pitchMax = 20;`: degrees; FO4VR's yaw (its -100 widened: a blade held close angles back), its ±15 pitch widened: its is the controller's
 
+**Line 37**, after `float cooldown = 2;`: seconds after a hit that does damage; 0 none
+
 **Line 40**, before `inline void HeadingFrame(const m::Vec3& a_headBack, const m::Vec3& a_headUp, m::Vec3& a_right, m::Vec3& a_forward)`:
 
 The head's heading as a frame: forward level, the world's up (+z), right across. From the head's back axis (its z, the game's) or, if
@@ -38,6 +40,8 @@ yaw and the side are mirrored (a right hand's guard points its tip left, a left 
 **Line 77**, before `inline bool Inside(const Pose& a_p, const Params& a_k, float a_widen)`:
 
 In the pose, with the ranges a_widen wider each way (degrees for the angles, cm for the place).
+
+**Line 90**, after `float coolUntil = -1e9f;`: no block before then
 
 **Line 93**, before `inline bool Step(State& a_s, bool a_valid, const Pose& a_p, float a_speed, float a_now, float a_dt, const Params& a_k)`:
 

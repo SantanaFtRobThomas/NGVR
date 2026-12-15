@@ -1,6 +1,11 @@
 # Comments from src/HandHudLogic.h
 
-The comments taken out of `src/HandHudLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/HandHudLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 2**, before `#include "UiLogic.h"`:
+
+HandHudLogic.h - pieces of the HUD, cut from the UI layer and mounted on a controller or the head. No game or graphics
+types. The mount's convention and the glance's hysteresis follow NVVR's HandHudLogic.h (GPL-3.0), itself after OBVR.
 
 **Line 39**, before `enum class Claim { Taken, Named, GoInto };`:
 

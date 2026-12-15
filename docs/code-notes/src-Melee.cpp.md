@@ -1,6 +1,6 @@
 # Comments from src/Melee.cpp
 
-The comments taken out of `src/Melee.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Melee.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Melee.h"`:
 
@@ -15,6 +15,10 @@ crimes, hit reactions and sound all stay the game's.
 Actor's melee hit on one target: (attacker, target, equip index, the projectile if a thrown thing). The hit frame's own target loop calls
 it at 0x140cd5564 and 0x140cd55a7. It makes the HitData at 0x140e36ad0 and queues DoHitMe.
 
+**Line 58**, after `Striker   g_heldStrikers[2];`: [Grab] bHeldHits: what each hand holds
+
+**Line 59**, after `float     g_heldSince[2]{ -1, -1 };`: [Grab] bHeldHits: when each hand's held thing was first seen as held, -1 for none
+
 **Line 60**, before `Striker   g_heldCarried[2];`:
 
 [Grab] bHeldHits: the held line as the hand carries it, fixed in the hand's frame once the hold settles. A swing is the hand's as
@@ -25,12 +29,20 @@ well as the body's: someone walking into what's held pushes it about in the hand
 The carried line's fastest in the last 0.1 s, and when: the body follows the hand a frame or more behind, so the two don't peak in
 the same frame (hhN5: the hand 10.5 m/s, then the body 6.7 with the hand 1.6).
 
+**Line 72**, after `Cooldowns g_shoves;`: [Melee] bShove's, by fShoveCooldownSeconds; a hand letting go of someone starts it too (LetGoOf)
+
+**Line 73**, after `Cooldowns g_shoveLogs;`: bLog's "no shove" lines, one a target each fShoveCooldownSeconds
+
+**Line 74**, after `Cooldowns g_thrustLogs;`: [Melee] bLogThrusts' lines of a touch too slow to hit, or within the cooldown, one a target at a time
+
 **Line 76**, before `struct TipPlace`:
 
 [Melee] bShove's speed: each hand's tip over the last kShoveWindowSeconds or a little more, its places carried along with the
 camera root and its turns. One frame's can be a step of a centimetre in a frame of a millisecond or two, which reads as metres a
 second: the harness's fake hand stepping without bHandDamping did it (swn0, 11.3 m/s from a hand moving at 0.2). The window
 slides, so a push is measured as it meets someone, not a window late (apc4 missed with a window that only ended every 1/30 s).
+
+**Line 86**, after `m::Vec3              g_pivotWas{};`: the places are carried by the camera root's moves, so the speed is the hand's in the room, as
 
 **Line 87**, after `bool                 g_pivotHave = false;`: PLANCK's: the root's height jumped 8.5 units between frames in swn5, and shoved
 
@@ -64,6 +76,24 @@ from its west: 0.25 took it 73 units west (shs2), 0.75 74 east (shs5); pushed no
 
 [Melee] bPainGrunts: one a target each fPainGruntCooldownSeconds, from any thread that calls PainGrunt.
 
+**Line 162**, after `std::vector<Said> g_saidLog;`: with bLog: each grunt's speaker is looked at again 0.5 s later, while its line plays; with
+
+**Line 163**, before `float     g_scale = 1;     // during LandBlow`:
+
+bPainGrunts off, the one handled, so a stagger's own voice shows
+
+**Line 166**, after `bool      g_power = false;`: during LandBlow: [Melee] bTriggerPowerAttack, the striking hand's trigger held
+
+**Line 167**, after `float     g_damage = 0;`: the last blow's, as LandBlow made it
+
+**Line 168**, after `const RE::TESForm* g_blowWeapon = nullptr;`: the weapon the last blow's HitData was made with
+
+**Line 169**, after `std::uint32_t g_blowsMade = 0;`: the HitData setup's calls: whether LandBlow made a blow at all (the game skips a ghost or a disabled target)
+
+**Line 170**, after `bool      g_blowInstanceData = false;`: whether the last blow's weapon came with its own instance data
+
+**Line 171**, after `float     g_blowFromGame = 0;`: the last blow's health damage as the game made it, before the swing's scale
+
 **Line 172**, before `bool      g_heldPunch = false;`:
 
 [Grab] bHeldHitsAsPunch: during a held thing's LandBlow, the blow made as the attacker's race's unarmed weapon, as the game makes it
@@ -80,6 +110,8 @@ end on them, or for a second at most. Damage once (the user's decisions).
 Where and which way it landed, during LandBlow. The game's melee leaves these empty, and when a blow kills it looks for the body part nearest
 the location, which for an empty one is whichever is nearest the world's origin. The normal goes against the swing: a ray's on a body reads
 (0, 1, 0) however it arrives.
+
+**Line 189**, after `bool    first = false;`: bLimbAtContact: the setup's limb finder looks along the swing (HookedEyeVector)
 
 **Line 193**, before `struct PendingStab`:
 
@@ -155,6 +187,8 @@ Its stagger (ID 2209012, called at 0x140e3704f) reads the attacker's current att
 
 [Melee] bRaiseToBlock: a blow the game made a blocked one (flag 1, set in the hit's block step 2236862 at 0x140e38eb5) on the player.
 
+**Line 441**, after `else block::OnUnblockedHit(a_hit->totalDamage);`: and one that wasn't breaks the guard
+
 **Line 447**, after `const auto atAC = *reinterpret_cast<const std::int32_t*>(reinterpret_cast<const std::byte*>(a_hit) + 0xAC);`: with the target blocking, nonzero keeps the hit from being blocked (re/text.asm 0x140e38ea7)
 
 **Line 448**, before `const auto* const attack = reinterpret_cast<const std::byte*>(a_hit->attackData.get());`:
@@ -178,6 +212,8 @@ The drawn weapon is on a_list (sStabWeapons, sTriggerWeapons), by itself or by a
 
 [Melee] bLogThrusts: the drawn weapon's name and plugin|id, for its lines.
 
+**Line 517**, after `std::atomic<bool> g_triggerWeapon{ false };`: [Melee] sTriggerWeapons: the drawn weapon is on it, for the input thread
+
 **Line 519**, before `RE::Actor* ActorHit(const rays::Hit& a_hit, RE::Actor* a_me)`:
 
 Whoever that ray ended on, if it's someone living who isn't you.
@@ -190,6 +226,8 @@ game's own blow (LandBlow), scaled by the swing's speed, once per [Melee] fCoold
 **Line 560**, before `if (g_heldSince[i] < 0) g_heldSince[i] = a_now;`:
 
 Not while it's coming into the hand: a caught thing's last stretch to the palm read as a swing of 27 m/s (hhI1).
+
+**Line 618**, after `g_limbWatch = { target->GetFormID(), a_now + 0.5f };`: its health once the game's blow is in
 
 **Line 642**, before `{`:
 
@@ -225,6 +263,12 @@ With [Physics] bHandsAtView the segments are on the headset's root, which a turn
 
 What's striking: what's in the right hand, a gun if bashing is allowed, or both fists if nothing is.
 
+**Line 698**, after `bool    fists = false;`: the strikers are bare fists, each its own hand's
+
+**Line 699**, after `bool    shoving = false;`: [Melee] bShove: bare hands with no weapon drawn, which shove
+
+**Line 707**, after `if (!hands::WorldHand(i, hand) || grab::Holding(i) || grab::Dragging(i)) continue;`: a hand that holds a thing or a body
+
 **Line 728**, before `if (s.meleeLog && on[1]) {`:
 
 With bLog, about once a second: the weapon's line in the world and the way it points, hilt to tip.
@@ -240,6 +284,10 @@ A line measured afresh jumps: that isn't a swing.
 **Line 767**, before `if (const bool stuck = hands::BladeStuck(); stuck != g_stuckWas) {`:
 
 [Melee] bStab: a blade let go of is coming out of whoever it was in until the weapon's whole line clears them.
+
+**Line 786**, after `if (!on[i] || (i == 1 && hands::BladeStuck())) { striker.have = false; tips.clear(); continue; }`: [Melee] bStab: a stuck blade strikes nothing
+
+**Line 788**, after `m::Vec3 shoveWay{};`: the window's move, room carried: the stagger's way, as PLANCK's averaged velocity is
 
 **Line 810**, before `const bool gun = !fists && i == 1 && hands::GunOut();`:
 
@@ -259,6 +307,8 @@ softbody::WhyNotShoved: a living human, ghoul or super mutant on its feet, not a
 **Line 846**, before `auto* const avs = RE::ActorValue::GetSingleton();`:
 
 [Melee] fShoveActionPoints: PLANCK's shoveStaminaCost; short of it, the hand meets them and nothing more.
+
+**Line 859**, after `if (i == 1 && g_clearUntil >= 0 && target->GetFormID() == g_stuckIn) {`: [Melee] bStab: still coming out of them
 
 **Line 860**, before `if (s.meleeLog || (logThrusts && g_thrustLogs.Take(target->GetFormID(), now, 1.0f)))`:
 
@@ -282,6 +332,8 @@ degrees off its blade at 0.11 m/s while its tip swung across at 1.8 (the user's 
 [Melee] fStabHiltConeDegrees, fStabHiltMostTurn: the hilt's move is a push, the whole blade going along point first, whichever
 way it points (the user's play test of 6 December: "surely it should be any thrusting motion?"), and not a slash's swing
 round a hand that moves a little along it: four of the Chinese Greatsword's slashes stuck in when only the hilt's way was judged.
+
+**Line 886**, after `constexpr float kTurnRadius = 30.0f;`: units along the blade the tip's turn is taken at (stab::TurnShare)
 
 **Line 892**, before `if (logThrusts) {`:
 

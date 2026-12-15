@@ -1,6 +1,8 @@
 # Comments from src/Blit.cpp
 
-The comments taken out of `src/Blit.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Blit.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 27**, after `Texture2D    refTex : register(t2);`: opts.y 4: the picture a_src is told apart from; 5: the target's copy a_src goes under
 
 **Line 28**, after `Texture2D    ownTex0 : register(t3);`: PSScope's own reticle layers ([Scope] sReticleShapes)
 
@@ -16,6 +18,8 @@ grade, PSMain's and PSSharpen's, with w over 0: the picture x of the way to its 
 
 **Line 47**, after `struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; float units : TEXCOORD1; };`: units: a quad's distance along the eye's view
 
+**Line 52**, after `float2 uv = float2((id << 1) & 2, id & 2);`: 0,0  2,0  0,2
+
 **Line 70**, before `struct VSGlowOut { float4 pos : SV_Position; float3 uq : TEXCOORD0; float metres : TEXCOORD1; };`:
 
 A laser's light. glowQ: each corner's half-width. Across a strip whose ends differ, the share of the way across is the offset over the
@@ -27,6 +31,19 @@ divides. glow.x: 1 = a spot; glow.y: the core's share; glow.z: the halo's streng
 How far the eye's own picture has something at this pixel, in metres along the view, from its depth. glowDepth: x = 1 to test, y and z
 the world's d = y + z / units; w = units per metre. glowDepth2: x, y = the share of the depth drawn over the target's size; z = the top of the first-person pass's
 range, below which d = z * (1 - w / units).
+
+**Line 101**, after `float2 uv = float2(i.uq.x / i.uq.z, i.uq.y);`: across 0 to 1; along, 0 at the far end
+
+**Line 104**, after `if (glow.x > 1.5) {`: a ring ([Holsters] iShowSlots): glow.y wide at the rim in glowCore, the inside in colour, both over
+
+**Line 106**, after `float r = glow.x > 2.5 ? max(d.x, d.y) : length(uv * 2 - 1);`: 3: a square's ([Holsters] bZones)
+
+**Line 124**, after `return float4(colour.rgb * halo + glowCore.rgb * core, core);`: the halo added, the core over
+
+**Line 133**, before `float4 PSSharpen(VSOut i) : SV_Target`:
+
+Contrast adaptive sharpening, after AMD's FidelityFX CAS (MIT): a small negative lobe from the four neighbours, scaled back where the
+local contrast is already high, so edges don't ring. It works on what the eye sees, so the sRGB encoding comes first. opts.w: 0 to 1.
 
 **Line 152**, before `float FrameDistance(float2 p, float aspect, float bulge, float radius, out float2 h)`:
 
@@ -64,6 +81,8 @@ fReticleSpreadPixels): each pixel takes the strongest of the texture within that
 mip whose texel is a tap's spacing, so a line thinner than a pixel (See-Through Scopes' crosses: 8 texels of 512, under a pixel)
 comes out solid rather than averaged faint. Every line grows by about twice it. 0 = the texture's own mips. rdx, rdy: ray's ddx, ddy.
 
+**Line 216**, after `float2 ux = rdx * sc * spread, uy = rdy * sc * spread;`: a tap's step in the texture
+
 **Line 233**, before `float4 GameLayer(float2 f, float2 fdx, float2 fdy)`:
 
 [Scope] bGameReticle (game.x 1): the game's scope overlay (ScopeMenu's frame, GameReticle.cpp), a square round its movie's middle as
@@ -81,7 +100,19 @@ for a round eyepiece; glowDepth as PSGlow's, in units): the scope's own rim over
 frameColour.w 1: the quad is a recon screen (sScreenShapes), and the picture fills it as a display, whatever the eye: glow.zw the
 shares of its half extents shown (ScopeLogic.h's SampleScreen), the crosshair at its middle in the shorter half's share.
 
+**Line 278**, after `float2 p = (i.uv * 2 - 1) * float2(1, -1) * (win ? scopeWin.yz : frame2.ww);`: the point on the disc: right and up of its middle
+
 **Line 285**, after `float2 t = (p - frame2.xy) / frame2.z;`: SampleDisc's tx, ty
+
+**Line 288**, after `float2 f = t / frame.w;`: in the field stop's radius
+
+**Line 295**, after `float2 c = frame2.xy + t * (frame2.z - frameColour.x);`: where the ray crosses the exit pupil's plane
+
+**Line 299**, after `float across = saturate(((q.x < 0.5 ? 1 : 3) * frame.x - q.y) / aa.y + 0.5);`: the horizontal line
+
+**Line 300**, after `float down = saturate(((q.y < 0.5 ? 1 : 3) * frame.x - q.x) / aa.x + 0.5);`: the vertical one
+
+**Line 312**, after `if (colour.a > 0) c = dot(c, float3(0.2126, 0.7152, 0.0722)) * colour.rgb;`: a tint: its brightness in this colour
 
 **Line 315**, before `if (opts.y > 1.5 && opts.y < 2.5) c *= opts.z;`:
 
@@ -102,6 +133,10 @@ the model: the copy's own colour over the model by its alpha, written with no bl
 frame.y 1: any even darkening from frame.x to none is the backdrop, its share fitted here: the soft band at the top of the
 console's box takes the world from 0.96 to 0.5 over 14 rows (cst1), which matched neither and showed as the flat world.
 
+**Line 338**, after `const float ui = min(notWorld, notShaded);`: neither the world as it was nor the world under the shade
+
+**Line 339**, after `const float shade = (1 - k) * notWorld;`: outside the backdrop the world is as it was: nothing over it
+
 **Line 346**, before `const char* kAntialiasHlsl = R"(`:
 
 Compiled after kHlsl, as its own source: a mistake in it leaves the other passes as they were.
@@ -114,6 +149,14 @@ path (Lottes, NVIDIA, 2009 to 2011), not its code: where the perceptual brightne
 across rows from one across columns, walk along it both ways to its ends, and sample across it by how near the nearer end is; and
 by how far the pixel stands out of its 3x3 neighbourhood, for steps thinner than a pixel. Pixels with no step are sharpened as
 PSSharpen has them (opts.w), from the same four neighbours.
+
+**Line 367**, after `float3 b = EncodeSrgb(tex.Load(int3(p.x, lo2.y, 0)).rgb);`: above
+
+**Line 368**, after `float3 d = EncodeSrgb(tex.Load(int3(lo2.x, p.y, 0)).rgb);`: left
+
+**Line 369**, after `float3 f = EncodeSrgb(tex.Load(int3(hi2.x, p.y, 0)).rgb);`: right
+
+**Line 370**, after `float3 g = EncodeSrgb(tex.Load(int3(p.x, hi2.y, 0)).rgb);`: below
 
 **Line 384**, before `float acrossRows = abs(lul + ldl - 2 * ll) + 2 * abs(lu + ld - 2 * lm) + abs(lur + ldr - 2 * lr);`:
 
@@ -142,7 +185,41 @@ d3dcompiler_47 is a Windows system DLL; Proton has its own. Loaded by hand so a 
 [Stereo] bEdgeAntialias's pass on its own, made whether the key is on or not, so the menu can turn it on: without it the
 eyes go as before.
 
+**Line 551**, after `bld.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;`: premultiplied
+
+**Line 567**, after `ID3D11Texture2D* src = nullptr;`: null: a solid colour
+
+**Line 570**, after `bool premultiplied = false;`: with blend: the source's colour already carries its alpha
+
+**Line 571**, after `bool keyed = false;`: with blend: solid wherever the source isn't black, its own alpha unread
+
+**Line 572**, after `bool under = false;`: with ref, a copy of the target: keyed, but under that copy (no blending)
+
+**Line 573**, after `bool max = false;`: with blend and premultiplied: each channel the larger of source and target (DrawMax)
+
+**Line 574**, after `ID3D11Texture2D* ref = nullptr;`: with a source of its size: written solid where the source differs from it, clear where not
+
+**Line 575**, after `float refShade = 1.0f;`: with ref: the share of it the source has where nothing's drawn over it
+
+**Line 576**, after `bool refAnyShade = false;`: with ref: any share from refShade to 1 counts as the backdrop's
+
+**Line 579**, after `const float* shapeUv = nullptr;`: with frame: the part of the frame's quad these corners are, {u, v, width, height}
+
+**Line 580**, after `const float (*corners)[4] = nullptr;`: a quad in clip space, rather than the fullscreen triangle
+
+**Line 582**, after `const float* tint = nullptr;`: with a source: its brightness in this colour (rgb, a > 0)
+
+**Line 583**, after `const FrameLook* frame = nullptr;`: with a source and corners: the Pip-Boy's frame, premultiplied over the target
+
+**Line 584**, after `const GlowLook* glow = nullptr;`: with corners and no source: a laser's light, premultiplied over the target
+
+**Line 585**, after `const float* halfWidth = nullptr;`: with glow: each corner's half-width
+
+**Line 586**, after `const ScopeLook* scope = nullptr;`: with a source and corners: the scope's picture on its eyepiece, premultiplied over the target
+
 **Line 589**, after `bool antialias = false;`: PSAntialias: edges smoothed, the rest sharpened by sharpen; a source the size of the target
+
+**Line 590**, after `const float* grade = nullptr;`: with a source, PSMain or PSSharpen: {share of the way to grey, brightness}
 
 **Line 721**, before `ID3D11RenderTargetView* oldRtv[8]{}; ID3D11DepthStencilView* oldDsv = nullptr;`:
 
@@ -155,6 +232,8 @@ Draw.
 **Line 761**, before `int layers = 0;`:
 
 [Scope] sReticleShapes: the scope's own reticle's layers, a texture whose view decodes sRGB encoded again, as the picture is.
+
+**Line 777**, after `if (o->game) { params[92] = 1.0f; params[93] = o->gameAperture; params[94] = o->ownSpread; }`: [Scope] bGameReticle
 
 **Line 778**, after `if (o->depth) {`: PSScope's depth test, in units: unitsPerMetre 1
 

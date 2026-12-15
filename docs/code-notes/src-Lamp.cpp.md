@@ -1,6 +1,6 @@
 # Comments from src/Lamp.cpp
 
-The comments taken out of `src/Lamp.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Lamp.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 8**, before `namespace ngvr::lamp`:
 
@@ -18,6 +18,8 @@ render thread and put on the light right after the game's copy, each frame: alon
 Its rows are its axes, as the game's camera's are (RowsToMat in Stereo.cpp): with the game's own, level, row 0 lay along the
 heading, row 1 to the left and row 2 straight up (phc3), and the light shines along row 0. Laid out as columns, the first
 build tipped that row up as the head went down, and the lamp lit nothing (phc8 against phc9, no lamp: 0 added anywhere).
+
+**Line 69**, after `r.entry[1] = { -right.x, -right.y, -right.z, 0 };`: left
 
 **Line 78**, before `static REL::THookVFT<void(RE::PlayerCharacter*)> hook{ "PlayerCharacter::UpdateActor3DPosition", REL::Offset{ RE::VTABLE::PlayerCharacter[0].offset() `:
 

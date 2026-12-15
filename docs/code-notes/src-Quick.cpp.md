@@ -1,18 +1,24 @@
 # Comments from src/Quick.cpp
 
-The comments taken out of `src/Quick.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Quick.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 26**, before `std::mutex                g_registryMutex;`:
 
 The sections and switchers, and which are on the wheel: changed on the render thread as it opens, read on the main thread.
 
+**Line 30**, after `std::vector<std::string>  g_order;`: [Quick] sSections as it opened
+
 **Line 33**, before `struct Shown`:
 
 What the sections read last, on the main thread; drawn on the render thread.
 
+**Line 38**, after `int               slots = 0;`: the section's
+
 **Line 47**, before `std::string g_section;   // the section on show, by id`:
 
 The wheel as the render thread has it.
+
+**Line 48**, after `std::string g_section;`: the section on show, by id
 
 **Line 50**, before `std::mutex  g_preferMutex;`:
 
@@ -25,6 +31,10 @@ The section's items, on the main thread.
 **Line 88**, before `void AskForReading()`:
 
 A fresh reading on the main thread, unless one is already on its way.
+
+**Line 129**, before `enum class Kind { Weapons, Grenades, Aid, Food, Armor, Ammo };`:
+
+---- The inventory, after PALM's Inventory.cpp and Equipment.cpp ----
 
 **Line 151**, before `std::string NameOf(RE::TESBoundObject* a_object, const RE::BGSInventoryItem::Stack* a_stack)`:
 
@@ -41,6 +51,8 @@ How many of a form the player carries.
 **Line 189**, before `void ReadKind(Kind a_kind, std::vector<Item>& a_out)`:
 
 Weapons and armour by stack, those alike by name taken together, the equipped one's stack kept; the rest by form, counted.
+
+**Line 195**, after `const auto skip = a_kind == Kind::Aid || a_kind == Kind::Food ? AmmoItems() : std::vector<RE::TESBoundObject*>{};`: the Ammo section's
 
 **Line 233**, before `struct Found`:
 
@@ -65,10 +77,18 @@ Aid, food and grenades: use it, or take the grenade in hand (PALM's useInventory
 Not applied now, so its answer isn't whether it was used: a Stimpak used this way answered false and was used (qk2). The
 count read again says.
 
+**Line 299**, before `void ReadFavourites(std::vector<Item>& a_out)`:
+
+---- Favourites: the game's quick keys ----
+
 **Line 301**, before `void ReadFavourites(std::vector<Item>& a_out)`:
 
 Each quick key's stack: the one whose favourite extra holds that key, in the wheel's order (kFavouriteAt). An empty key is an
 item with no name and its index, so it keeps its place.
+
+**Line 331**, before `enum class Assign { kIdle, kOpen, kDone };   // no cross; the wheel open over it; the wheel gone and the cross not yet`:
+
+---- [Quick] bFavouriteWheel: the Pip-Boy's favouriting on the wheel ----
 
 **Line 333**, before `enum class Assign { kIdle, kOpen, kDone };   // no cross; the wheel open over it; the wheel gone and the cross not yet`:
 
@@ -76,6 +96,10 @@ The inventory page shows its cross by giving it the stage's focus (Pipboy_InvPag
 _FavoritesMenu.Cross_mc), in the game's SWF and FallUI's alike; the cross's index is the quick key's (FS_LEFT_3 0 to
 FS_DOWN_3 11, as FAVORITE_SLOT). The page passes its events on to the cross while it shows: "QuickkeyN" picks key N - 1
 and presses it, which favourites the list's item there ("SetQuickkey") and hides the cross 0.45 s later; "Cancel" hides it.
+
+**Line 337**, after `enum class Assign { kIdle, kOpen, kDone };`: no cross; the wheel open over it; the wheel gone and the cross not yet
+
+**Line 341**, after `std::atomic<bool>   g_assignChose{ false };`: the wheel closed on a pick, not Cancel
 
 **Line 348**, before `void LookAtCross(bool a_hide)`:
 
@@ -85,6 +109,10 @@ wheel takes its place, or shows it with the setting off; nothing of the movie is
 **Line 390**, before `std::string ChooseFavourite(const Item& a_item)`:
 
 The game's own use of a quick key, as its cross does it: a weapon drawn, armour put on, aid used, a grenade readied.
+
+**Line 402**, before `using equipped::GunIndex;`:
+
+---- Ammo ----
 
 **Line 404**, before `using equipped::GunIndex;`:
 
@@ -111,6 +139,14 @@ Those you carry none of are left out unless bAmmoNoneCarried (the one loaded now
 **Line 463**, before `ReadKind(Kind::Ammo, a_out);`:
 
 No switcher has this gun: the ammo carried, the gun's own lit.
+
+**Line 488**, before `bool ItemsOptions(std::uint32_t, std::vector<Item>& a_out)`:
+
+---- The Items switcher: a mod's own aid items that switch the gun's ammo, Loads of Ammo's from NGVR-LoadsOfAmmo.dll ----
+
+**Line 513**, before `struct Switch`:
+
+---- Workshop: into and out of workshop mode, and the [Workshop] switches ----
 
 **Line 532**, before `auto* near = player ? RE::Workshop::FindNearestValidWorkshop(*player) : nullptr;`:
 
@@ -147,6 +183,10 @@ The buttons while something's held in nudge mode, each with what it does now; ot
 
 The game puts it down on its own Accept: the wheel closes, and A is pressed once the pad's free (Input.cpp).
 
+**Line 634**, before `constexpr ImU32 kFill = IM_COL32(16, 28, 20, 215), kFillHover = IM_COL32(40, 96, 60, 235), kFillOn = IM_COL32(28, 70, 44, 230);`:
+
+---- Drawing ----
+
 **Line 641**, before `void Sector(ImDrawList* a_dl, ImVec2 a_c, float a_side, float a_inner, float a_outer, int a_index, int a_count, ImU32 a_fill, ImU32 a_edge, float a_ed`:
 
 An annular sector of the wheel: sector a_index of a_count from a_inner to a_outer, fractions of a_side, gaps at its edges.
@@ -163,6 +203,8 @@ a_glass, if not 0, is filled under it first ([Quick] fSegmentGap's sheet under e
 fringes left a faint line from the middle out, a fan of them in each part, plainest on the lit one (the user's F10 of 18
 November 18:25, item 5).
 
+**Line 673**, after `a_dl->AddCircle(a_c, (ri + ro) / 2, a_fill, 96, ro - ri);`: the whole ring: one stroke round it
+
 **Line 692**, before `void Label(ImDrawList* a_dl, ImVec2 a_at, float a_width, float a_size, std::string_view a_text, ImU32 a_colour)`:
 
 Text centred on a_at, in one line or two, made smaller to fit a_width if it must.
@@ -170,6 +212,8 @@ Text centred on a_at, in one line or two, made smaller to fit a_width if it must
 **Line 794**, before `if (auto nudge = std::find(order.begin(), order.end(), std::string("Nudge")); nudge != order.end()) {`:
 
 [Workshop] sNudgeRingButtons: each after Nudge, wherever Nudge is.
+
+**Line 815**, after `if (g_choosing == 0 && now >= g_readAt) {`: twice a second while it's open, and at once after a choice
 
 **Line 835**, before `const bool fixed = current && current->fixed;`:
 
@@ -179,9 +223,13 @@ Eight, as PALM has, so a thing keeps its place; a section of fixed slots (the fa
 
 [Quick] bFavouriteWheel: a pick gives that key to the Pip-Boy's item, empty or not, and the wheel goes.
 
+**Line 848**, after `const bool hud = GetSettings().quickHudStyle;`: its pick has black words; NGVR's green keeps its own
+
 **Line 856**, before `const ImU32 partGlass = look.glass && GetSettings().quickHudGlassPerRing && GetSettings().quickSegmentGap > 0 ? look.glass : 0;`:
 
 [Quick] fSegmentGap with bHudStyleGlassPerRing: the sheet under each part, not each ring.
+
+**Line 858**, after `if (look.glass) {`: [Quick] bHudStyleOneGlass
 
 **Line 860**, before `dl->AddCircleFilled(c, kCancel * a_side, look.glass, 48);`:
 
@@ -204,6 +252,12 @@ The sections round it.
 **Line 904**, before `const float itemMiddle = (kItemsInner + kItemsOuter) / 2;`:
 
 The section's things round those, a page at a time.
+
+**Line 910**, after `const bool empty = fixed && k < page.count && !current->items[k].form;`: a fixed slot with nothing in it
+
+**Line 920**, after `else Choose(g_section, current->items[k]);`: says it's empty
+
+**Line 942**, after `if (const int n = ++seen[label]; n > 1) label += " #" + std::to_string(n);`: two alike: the second's label has its number
 
 **Line 988**, before `if ((on || g_everHid) && now >= g_lookAt && !g_looking.exchange(true)) {`:
 

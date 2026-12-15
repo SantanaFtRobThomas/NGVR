@@ -1,6 +1,6 @@
 # Comments from src/ConfigLogic.h
 
-The comments taken out of `src/ConfigLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/ConfigLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <algorithm>`:
 
@@ -13,6 +13,8 @@ asks for is remembered with its default and type, so the whole schema can be wri
 **Line 40**, before `struct Values`:
 
 Parsed file: "section.key" (lower case) -> raw value text.
+
+**Line 44**, after `std::vector<std::string>           problems;`: lines that were neither a header, a pair, nor empty
 
 **Line 56**, before `line = trim(line.substr(0, CommentStart(line)));`:
 
@@ -36,6 +38,8 @@ The comment over each setting in an INI's text, by "section.key" in lower case, 
 lines just above the setting, which every setting straight under that run shares: "; width and depth\nfWidth=1\nfDepth=1" gives
 both. A blank line or a header ends a run's reach, and a comment line under a setting starts a new run. A comment at the end of a
 setting's own line is added to its text.
+
+**Line 180**, after `if (c == line.size()) { run.clear(); shared.clear(); inRun = false; continue; }`: a blank line
 
 **Line 222**, before `std::string s(v);`:
 

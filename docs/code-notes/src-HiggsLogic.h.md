@@ -1,6 +1,6 @@
 # Comments from src/HiggsLogic.h
 
-The comments taken out of `src/HiggsLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/HiggsLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 26**, before `inline float PullSeconds(float a_metres, float a_a, float a_b, float a_c)`:
 

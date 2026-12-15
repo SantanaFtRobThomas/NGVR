@@ -1,6 +1,6 @@
 # Comments from src/Grab.h
 
-The comments taken out of `src/Grab.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Grab.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#pragma once`:
 
@@ -75,6 +75,14 @@ a_layer over 0, its collision layer too (a COL_LAYER).
 
 Start adjusting that hand's thing's hold: the hold it has now, as a grip in that hand's controller's axes, and what it's called.
 While adjusting, the hand keeps it with the grip let go. False if that hand holds nothing.
+
+**Line 66**, after `void SetAdjust(const hands::Grip& a_grip);`: the hold it's shown in
+
+**Line 67**, after `bool AdjustStillHeld();`: the thing being adjusted is still in the hand
+
+**Line 68**, after `std::string SaveAdjust();`: kept for its base form, written to NGVR-Holds.ini, and the adjusting ends; the key
+
+**Line 69**, after `void CancelAdjust();`: back as it was, and the adjusting ends
 
 **Line 71**, before `void InstallHooks();`:
 

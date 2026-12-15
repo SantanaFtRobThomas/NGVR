@@ -1,6 +1,6 @@
 # Comments from src/VisQuery.cpp
 
-The comments taken out of `src/VisQuery.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/VisQuery.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "VisQuery.h"`:
 
@@ -27,6 +27,10 @@ the wait waits for them before the game's merge. (Queued with the game, they wai
 
 The counts, as the game has them, and where in each the number is.
 
+**Line 66**, after `int g_jobs = 4;`: [Game] iVisQueryJobs, 4 when off
+
+**Line 67**, after `int g_counts = 4;`: what the counts say now
+
 **Line 82**, before `std::uint8_t* MakeBlocks(int a_jobs)`:
 
 A new Block[a_jobs], made as ID 2317361 makes its four (0x1421b1391 to 0x1421b146b).
@@ -34,6 +38,10 @@ A new Block[a_jobs], made as ID 2317361 makes its four (0x1421b1391 to 0x1421b14
 **Line 107**, before `void Widen(std::uint8_t* a_query)`:
 
 The render thread, before the game's kick: the object's blocks made a_jobs, and the counts with them.
+
+**Line 139**, before `double g_msPerTick = 0.0;`:
+
+[Debug] bTraceVisQuery
 
 **Line 165**, before `struct Work { void* block = nullptr; void* arg = nullptr; };`:
 
@@ -49,3 +57,5 @@ so g_done can't be set before the last is given out.
 What the merge found: the bits set in block 0's set (+0x19200, +0x19218 bits), which the wait reads after the merge.
 
 **Line 262**, after `std::uint64_t hash = 0xcbf29ce484222325ull;`: FNV-1a over the set's words: the same set, the same hash
+
+**Line 267**, after `if (g_sums.hashes == 0 || hash != g_sums.hash) ++g_sums.hashes;`: a new set (of frames in a row)

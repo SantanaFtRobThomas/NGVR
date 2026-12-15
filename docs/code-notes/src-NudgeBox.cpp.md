@@ -1,6 +1,6 @@
 # Comments from src/NudgeBox.cpp
 
-The comments taken out of `src/NudgeBox.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/NudgeBox.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 24**, before `int HandOf(const Settings& a_s) { return a_s.workshopPointerHand >= 0 ? a_s.workshopPointerHand : std::clamp(a_s.gunHand, 0, 1); }`:
 

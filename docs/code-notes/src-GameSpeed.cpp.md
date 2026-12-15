@@ -1,6 +1,6 @@
 # Comments from src/GameSpeed.cpp
 
-The comments taken out of `src/GameSpeed.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/GameSpeed.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 32**, before `const auto site = REL::Relocation<std::uintptr_t>{ REL::ID{ 2267969 } }.address() + 0x5F;`:
 
@@ -14,6 +14,16 @@ The three patches of InstallPhysicsStepPatches, kept with the game's own bytes s
 game's back while VATS is up and NGVR's again after.
 
 **Line 61**, after `bool      g_stepPatched = false;`: NGVR's bytes are in; the main thread only after the install
+
+**Line 80**, before `bool InstallPhysicsStepPatches()`:
+
+Havok's step: the engine keeps an adaptive fixed step (0x143d87e90, between 1/60 and 1/30 s), takes
+floor(frame delta / step) substeps (at most 6) and carries the remainder (0x143d87e94). At 72 Hz that is 0 or 1
+substeps on alternating frames: physics judder. High FPS Physics Fix (MIT, "FixStuttering") makes it one
+substep of the frame's own length; these are its three patches, at the same offsets in 1.11.240 (re/text.asm):
+  2277709+0x122  minss xmm4,[1/30]      ->  movss xmm4,xmm6 (the frame time), nop
+  2277709+0x169  cvttss2si rcx,xmm5     ->  mov ecx,1 (one substep)
+  2277710+0x19B  movss [remainder],xmm1 ->  nop (no remainder carried)
 
 **Line 92**, after `const std::uint8_t minss[]{ 0xF3, 0x0F, 0x5D, 0x25 };`: minss xmm4, [rip+disp32]
 
@@ -39,3 +49,9 @@ substeps with the remainder carried; as it goes NGVR's come back, the remainder 
 What Havok did: substeps and the step length, from the engine's globals (Address Library 2704764, 2704758 and
 2704760: 0x143d87ea4, 0x143d87e8c, 0x143d87e94 in 1.11.240, written by the step code above). HIGGS's row 14
 (docs/HIGGS.md) asks how long a step is at the headset's rate, and how many a frame: so every frame is counted.
+
+**Line 211**, after `int   counts[4]{};`: frames with 0, 1, 2, and 3 or more substeps
+
+**Line 212**, after `int   stepped = 0;`: frames with any
+
+**Line 213**, after `float least = 1e9f, most = 0, sum = 0;`: the step's length on those, s

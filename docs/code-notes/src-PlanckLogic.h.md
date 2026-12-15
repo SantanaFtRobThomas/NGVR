@@ -1,6 +1,6 @@
 # Comments from src/PlanckLogic.h
 
-The comments taken out of `src/PlanckLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/PlanckLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 39**, before `inline Vec YankSpeedChange(const Vec& a_hand, int a_joints, float a_across, float a_up, float a_down, float a_decay, int a_mostJoints)`:
 
@@ -34,9 +34,19 @@ Normal, then somewhat miffed past a_low seconds (a bump now and then, not in fur
 furniture too), and past a_assault the assault alarm; already hostile, nothing. Seconds held add up, a shove adds a_shove and a
 knock-down a_ragdoll; a_stopDelay seconds after the last, it goes back down a second a second, to a_most at most.
 
+**Line 94**, after `float accumulated = 0;`: seconds
+
+**Line 95**, after `float lastInteraction = 0;`: a_now of the last
+
+**Line 101**, after `float now = 0, dt = 0;`: seconds
+
 **Line 104**, after `bool  exempt = false;`: PLANCK's isSpecial and isCalmed: nothing adds up
 
+**Line 105**, after `bool  hostile = false;`: to the player
+
 **Line 106**, after `bool  canBump = false;`: ShouldBumpActor: not in combat, a ghost or a ragdoll
+
+**Line 108**, after `float distance = 0;`: from the player, game units
 
 **Line 168**, before `inline float BottomRingRise(float a_riseOld, float a_radiusOld, float a_radiusNew, float a_maxAdjust)`:
 
@@ -49,7 +59,11 @@ PLANCK's SolvePlanarYaw, something like the Kabsch algorithm in the plane only: 
 the move in x and y that best take a_rest onto a_phys, each pair weighted by a_weights. All three the same size, or nothing's
 fitted; weights that sum to nothing, nothing either. z is left out of the fit.
 
+**Line 183**, after `Vec   offset{};`: x and y
+
 **Line 184**, after `bool  fitted = false;`: NGVR's: whether there was anything to fit
+
+**Line 203**, after `double a = 0, b = 0;`: the sums of w (dx dx' + dy dy') and w (dx dy' - dy dx')
 
 **Line 219**, before `inline void AfterAssault(Aggression& a_a, bool a_hostileNow)`:
 

@@ -1,6 +1,6 @@
 # Comments from src/ShapeLogic.h
 
-The comments taken out of `src/ShapeLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/ShapeLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "MathLogic.h"`:
 
@@ -15,6 +15,14 @@ vertex buffer's size is its vertex count times 20 (run shp4).
 **Line 21**, before `inline float HalfToFloat(std::uint16_t a_half)`:
 
 An IEEE half float as a float.
+
+**Line 27**, after `if (exponent == 0) value = std::ldexp(static_cast<float>(mantissa), -24);`: subnormal
+
+**Line 38**, after `bool          full = false;`: float positions, not half
+
+**Line 39**, after `bool          valid = false;`: has positions, and they fit in the stride
+
+**Line 40**, after `bool          hasUv = false;`: has texture coordinates, two half floats at uv, and they fit in the stride
 
 **Line 43**, before `inline Layout LayoutOf(std::uint64_t a_desc)`:
 

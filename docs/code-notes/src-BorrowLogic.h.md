@@ -1,6 +1,6 @@
 # Comments from src/BorrowLogic.h
 
-The comments taken out of `src/BorrowLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/BorrowLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <algorithm>`:
 
@@ -24,6 +24,8 @@ Moves a point by (x, y, z), for row vectors.
 A point in one eye's clip space, as (x, y, depth, 1) in normalised device coordinates, to the other eye's clip space: undo the
 first eye's view-projection, which gives the point relative to that eye; move it to be relative to the other eye; apply that
 eye's view-projection. False if the first view-projection can't be undone.
+
+**Line 87**, after `bool   ok = false;`: in front of the eye
 
 **Line 102**, before `inline double DepthAt(const float* a_proj, double a_z) { return (a_proj[10] * a_z + a_proj[14]) / (a_proj[11] * a_z); }`:
 
@@ -53,6 +55,8 @@ The rows of an a_width by a_height eye that any ball's picture spans, a_rowsEith
 picture reaches column a_fromColumn or further right. A ball's picture is bounded, not traced: its tangents can't go past the
 nearest and furthest of it. What's nearer the eye than a_nearest, the near plane, isn't drawn, so a ball reaching past it counts
 from there: an elbow beside the head, behind the eye, is no part of the picture.
+
+**Line 179**, after `if (z + r < a_nearest) continue;`: all of it nearer than the near plane, or behind the eye
 
 **Line 197**, before `inline int BoxBalls(const double a_lo[3], const double a_hi[3], Ball* a_out, int a_most)`:
 

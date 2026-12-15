@@ -1,6 +1,6 @@
 # Comments from src/Subtitles.cpp
 
-The comments taken out of `src/Subtitles.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Subtitles.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Subtitles.h"`:
 
@@ -26,6 +26,8 @@ left it.
 +0x4E, allowInput +0x55, buttonShowTimer +0x38, the speaker's handle +0x14; the singleton is Address Library 4796064, 0x1430e6e50,
 whose +0x4C and +0x4E the game reads together at 0x1404ff05a), DialogueMenu's choices (XDI's List_mc, the game's Menu_mc), the HUD's
 line (BottomCenterGroup_mc.SubtitleText_mc), the game's list of lines being said, and NGVR's panel.
+
+**Line 56**, after `Clock::time_point g_lineAt{};`: as the HUD last advanced: a line it hasn't advanced over for kStale isn't shown
 
 **Line 92**, before `std::string Shape(Scaleform::GFx::Movie* a_movie, const char* a_path)`:
 
@@ -63,3 +65,9 @@ the manager's functions take, as 0x14107e1b0 does at +0x2f): each line's speaker
 **Line 332**, before `if (g_lag.set && now - g_lagAt > std::chrono::seconds(1)) g_lag.set = false;`:
 
 A panel that's been away a while starts where you look.
+
+**Line 342**, after `frameRot.m[0][0] = c;   frameRot.m[2][0] = sn;`: right
+
+**Line 343**, after `frameRot.m[1][1] = 1;`: up
+
+**Line 344**, after `frameRot.m[0][2] = -sn; frameRot.m[2][2] = c;`: back

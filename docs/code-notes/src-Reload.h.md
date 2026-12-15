@@ -1,6 +1,6 @@
 # Comments from src/Reload.h
 
-The comments taken out of `src/Reload.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Reload.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#pragma once`:
 
@@ -22,6 +22,8 @@ The hands are where Hands has just put them, in first-person space. A bone's own
 **Line 21**, before `bool OwnsOffHand();`:
 
 The left grip is the reload's: a magazine or the slide is in that hand, or the hand's where the next press would take one. Any thread. The game, the two-handed grip and grabbing leave it alone then.
+
+**Line 23**, after `bool OwnsOffTrigger();`: [Reload] bOffTriggerWorks: the off hand's trigger is on a slide or bolt, so the game doesn't get it
 
 **Line 24**, before `bool OwnsEjectPress(int a_hand, std::uint32_t a_bit, bool a_down);`:
 

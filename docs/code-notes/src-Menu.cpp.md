@@ -1,6 +1,12 @@
 # Comments from src/Menu.cpp
 
-The comments taken out of `src/Menu.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Menu.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 39**, after `std::atomic<bool> g_opening{ false };`: set as it opens: the next Update places it ahead of the head and arms the buttons
+
+**Line 40**, after `std::atomic<bool> g_quick{ false };`: open as the quick menu's wheel ([Quick]) rather than the settings
+
+**Line 41**, after `std::atomic<int>  g_quickHand{ 1 };`: the hand the wheel opens ahead of: the one whose click opened it, or [Quick] bLeftHandedAtLaser's
 
 **Line 42**, before `std::atomic<bool> g_keys{ false };`:
 
@@ -9,13 +15,63 @@ yet, 1 Done with g_keysText, 2 closed without.
 
 **Line 46**, after `keyboard::Typing  g_typing;`: Update's, and OpenKeys' before it opens
 
+**Line 49**, after `constexpr int     kKeysHigh = 470;`: the keyboard's part of the picture, from its top
+
 **Line 51**, before `bool                    g_ready = false, g_failed = false;`:
 
 ImGui and the picture it draws into: made the first time the menu opens, kept for good.
 
+**Line 55**, after `int                     g_w = 0, g_h = 0;`: the menu's part of the picture, from its top left
+
+**Line 56**, after `constexpr int           kGunStrip = 240;`: [GunPalette]: a strip this wide right of the palette's
+
+**Line 57**, after `constexpr int           kPaletteStrip = 320;`: [Workshop] bPalette's part: a strip this wide to the right of the menu's
+
+**Line 58**, after `int                     g_texW = 0;`: the picture's width, the two together
+
+**Line 59**, after `int                     g_texH = 0;`: its height: the menu's, and [PerfMeter]'s band under it
+
+**Line 60**, after `constexpr int           kMeterBand = 190;`: [PerfMeter]: the band's height
+
+**Line 61**, after `constexpr int           kMeterWide = 380;`: and the meter's width in it
+
+**Line 62**, after `ImFont*                 g_quickFont = nullptr;`: [Quick] sFont, in the atlas after the menu's
+
+**Line 64**, after `bool                    g_paletteDrawn = false;`: the picture has the palette in its strip, at g_paletteRect
+
+**Line 66**, after `bool                    g_nudgeDrawn = false;`: [Workshop] bNudgeBox: the picture has the box at the strip's foot, at g_nudgeRect
+
+**Line 68**, after `bool                    g_gunDrawn = false;`: [GunPalette]: the picture has it in its own strip, at g_gunRect
+
 **Line 70**, after `ID3D11ShaderResourceView* g_glyphs = nullptr;`: GlyphLogic.h's atlas, for ImGui's AddImage; null if it couldn't be made
 
+**Line 71**, after `bool                    g_subtitleDrawn = false;`: [Subtitles] bOwn: the picture has the line at g_subtitleRect, faded to g_subtitleAlpha
+
+**Line 74**, after `std::uint64_t           g_subtitleSerial = 0;`: the line's, as drawn: drawn again only when it changes, if alone
+
+**Line 75**, after `bool                    g_offDrawn = false;`: [Activate] bBothPrompts: the picture has the other hand's prompt at g_offRect
+
+**Line 77**, after `std::uint64_t           g_offSerial = 0;`: its line's, as drawn
+
+**Line 78**, after `bool                    g_gameDrawn = false;`: [Activate] bCardPrompt: the picture has the game's prompt's card at g_gameRect
+
+**Line 81**, after `bool                    g_labelDrawn = false;`: [QuestMarkers] bPlayerMarkerLabel: the picture has the label at g_labelRect, in the strip
+
+**Line 83**, after `float                   g_labelLines = 0;`: its height in lines of its name's text
+
+**Line 85**, after `bool                    g_testDrawn = false;`: [WeaponTest]: the picture has its panel at g_testRect, at the strip's foot
+
+**Line 88**, after `bool                    g_meterDrawn = false;`: [PerfMeter]: the picture has the meter at g_meterRect, in the band under the menu's part
+
+**Line 94**, after `bool          g_drawn = false;`: the picture has this opening's frame in it
+
+**Line 103**, after `std::string   g_hovered, g_hoveredLogged;`: what the laser is on, for the logs of unattended runs; Update's thread only
+
 **Line 104**, after `std::atomic<bool> g_clearHovered{ false };`: Close, from any thread, has them cleared on Update's
+
+**Line 106**, after `float         g_standingEyes = 0;`: measured standing by the calibration, this session; 0 before
+
+**Line 120**, after `g_keysResult.compare_exchange_strong(none, 2);`: closed without Done
 
 **Line 123**, after `g_clearHovered = true;`: Toggle and CloseQuick come from the input poll, the camera update and tasks, while Update uses them
 
@@ -52,9 +108,21 @@ targets, and it clears the hull, domain and compute shaders without putting them
 Each item's place on the picture this frame, from its top left to its bottom right, 0..1: logged the first time it's seen,
 and what [Debug] sFakeInput's RM entries aim the fake hand at (PointOf).
 
+**Line 275**, after `std::string                  g_help;`: what the setting under the laser does, from NGVR.ini's comment, shown under the page
+
 **Line 278**, before `const Settings*                    g_recordsOf = nullptr;`:
 
 The records and comments the page shows: taken again when the settings change, or the file is saved or read again.
+
+**Line 282**, after `std::map<std::string, std::size_t> g_index;`: "section.key" in lower case to its record
+
+**Line 285**, after `std::string                        g_editing;`: the number being dragged, "Section.key", and its value so far
+
+**Line 288**, after `const ImVec4 kChanged{ 1.0f, 0.82f, 0.35f, 1.0f };`: a setting changed and not yet saved
+
+**Line 294**, after `if (!ImGui::IsItemVisible()) return;`: scrolled out of its page
+
+**Line 296**, after `const float w = static_cast<float>(g_w), h = static_cast<float>(g_keys ? kKeysHigh : g_h);`: the part of the picture shown
 
 **Line 341**, before `std::string_view NoteFor(std::string_view a_section, std::string_view a_key)`:
 
@@ -130,12 +198,26 @@ On the steppers' row: below it, the page's fold hid it (ht1).
 
 [Hands] fSwungTurn*Degrees: every melee weapon at once, where the grip above is one weapon's (and moves the hand with it).
 
+**Line 706**, after `Steppers("Swing out", "Swing in", "Hands", "fSwungTurnYawDegrees", 5.0f, -90.0f, 90.0f);`: in: across the body
+
 **Line 713**, before `void PerformancePage(float a_height)`:
 
 The Controls page: left-handed, each button with what it presses on the pad and whether it changes hands left-handed, the
 sticks, and the settings that name a hand. The same settings as the INI's, so either changes the other.
 The settings that change the frame's cost most (MenuLogic.h kPerfGroups), each group under its heading; "restart" on those read
 only as the game starts.
+
+**Line 818**, before `std::atomic<bool> g_mcmStale{ true };   // read the mods' files again as the tab next shows: set as the menu opens`:
+
+---- The MCM tab ([Menu] bMcm): the mods' own MCM menus, read from their files (Mcm.h) ----------------------------------------
+
+**Line 820**, after `std::atomic<bool> g_mcmStale{ true };`: read the mods' files again as the tab next shows: set as the menu opens
+
+**Line 821**, after `std::string       g_mcmMod;`: the mod chosen, by its modName, and its page
+
+**Line 823**, after `std::string       g_mcmNote;`: a change that wasn't written, and why to look in the log
+
+**Line 824**, after `std::map<std::string, bool> g_mcmFolds;`: switches with no setting (FallUI's "Unfold settings"): they only show what's under them
 
 **Line 826**, before `bool McmIsFold(const mcm::Item& a_item) { return a_item.control == mcm::Control::Switcher && a_item.id.empty(); }`:
 
@@ -156,6 +238,10 @@ An option's or a stepper's choices, translated.
 **Line 865**, before `void McmValue(std::size_t a_modIndex, const mcm::Item& a_item, const std::string& a_name, const std::string& a_help, const std::string& a_fixed,`:
 
 One control's value cell: a box for a switch, a slider for a range, a drop-down for a list or a stepper, a drag for a number.
+
+**Line 905**, after `const auto files = mcm::FilesFor(a_item);`: listed only while the list is open
+
+**Line 921**, after `if (!isInt && decimals == 0 && !a_item.step) decimals = 2;`: a float with nothing saying how fine: two places
 
 **Line 954**, before `void McmPage(float a_height)`:
 
@@ -185,12 +271,16 @@ palette kept above the box.
 rate and the refreshes reprojected, then DLSS and the wait, in the game's font and the HUD's colour on dark glass, in the band
 under the menu's part of the picture. Its box.
 
+**Line 1278**, after `if (a_m.atMenus > 0) {`: [PerfMeter] bMenusApart
+
 **Line 1289**, before `ui::Rect BuildOffPrompt(const offprompt::Line& a_line, float a_top = 0.55f)`:
 
 [Activate] bBothPrompts: the other hand's prompt in the picture's lower left, as the game's own on the hand has it: what it is,
 and under it the other hand's lower button and the game's word for what it does, in the game's font and the HUD's colour,
 on dark glass. Its box. a_top: its top in the picture, as a share of its height. [Activate] bCardPrompt's card for the game's
 prompt is the same, lower down, with a second line for a second button.
+
+**Line 1298**, after `const float* hud = a_line.warned ? a_line.tint : panel::HudShows();`: [Activate] bCardWarnColour: the HUD's red where it shows it
 
 **Line 1300**, before `struct Row`:
 
@@ -217,6 +307,8 @@ the strip are all made smaller together. Its box.
 
 [WeaponTest] bWrapLines: a line wider than the panel goes on in rows under it, broken between words, at the text's size. Shrunk
 to fit instead, a long NOK note under "last" made every line too small to read (the user's F10 of 2026-11-22 23:19).
+
+**Line 1424**, after `if (widest > room && widest > 0) {`: a word wider than the panel, or bWrapLines off
 
 **Line 1442**, before `ui::Rect BuildSubtitle(const subtitles::Line& a_line)`:
 
@@ -246,9 +338,15 @@ an ImGui button the laser clicks (KeyboardLogic.h Press), Shift and Caps lit whi
 [Quick] bFavouriteWheel: in the Pip-Boy, the click favourites the item picked in the inventory, as RB would; the cross that
 shows opens the wheel (quick::WatchFavouriting). The click never reaches the game, so it can't press RB twice.
 
+**Line 1721**, after `quick::WatchFavouriting();`: [Quick] bFavouriteWheel
+
 **Line 1722**, before `palette::Update(a_frame, g_open && !g_quick);`:
 
 [Workshop] bPalette first: it's up with or without a menu, but not while the settings menu has the whole picture.
+
+**Line 1725**, after `gunpalette::Update(a_frame, g_open);`: [GunPalette]: not with NGVR's menu or the quick menu open
+
+**Line 1730**, after `offprompt::Line offLine, gameLine;`: [Activate] bBothPrompts, bCardPrompt
 
 **Line 1733**, before `questmarkers::Label labelLine;`:
 
@@ -257,6 +355,8 @@ shows opens the wheel (quick::WatchFavouriting). The click never reaches the gam
 **Line 1736**, before `weapontest::Status testLines;`:
 
 [WeaponTest]'s panel, at the strip's foot: likewise.
+
+**Line 1742**, after `bool others = false;`: the picture still has a palette or nudge box that's now gone: drawn again, without them
 
 **Line 1744**, before `const bool lineSame = subtitle ? g_subtitleDrawn && line.serial == g_subtitleSerial : !g_subtitleDrawn;`:
 

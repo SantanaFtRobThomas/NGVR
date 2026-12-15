@@ -1,6 +1,6 @@
 # Comments from src/ArmorSpeed.cpp
 
-The comments taken out of `src/ArmorSpeed.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/ArmorSpeed.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 11**, before `namespace ngvr::armorspeed`:
 
@@ -20,6 +20,8 @@ The way in was 3.8 s from the press to seated at Power Noodles (12:23:02.1 to 05
 [Camera] bSitSpeedAnimationOnly (on): a seat's way is the player's own animation, so the player's animation delta alone at 2.5 takes
 it as fast as the clock did, 1.39 s in and 0.85 s out (sat0, as sit6 with the clock; sit7 at 1: 3.45 s and 2.11 s), with the clock,
 voices and the world as ever (the user's play test of 5 December: voice lines sped up).
+
+**Line 36**, after `bool g_seat = false;`: the faster clock is a seat's (fSitTransitionSpeed), not the armor's
 
 **Line 41**, before `using UpdateAnimation_t = void(RE::TESObjectREFR*, float);`:
 
@@ -45,6 +47,12 @@ The way in has the frame as the furniture being entered (currentFurniture), the 
 
 [Camera] fPowerArmorFadeHoldSeconds: since when Activate's been held in the armor (0 = it isn't), and when the hold's fade began (0 = none).
 
+**Line 151**, after `bool g_holdLatched = false;`: this press has started its fade: not again until it's let go
+
+**Line 152**, after `std::atomic<float> g_lastHold{ -1 };`: how long the last press was held, once let go; -1 while it's held
+
+**Line 162**, after `if (g_way) return static_cast<float>(std::clamp(Seconds(now - g_wayStart) / fade, 0.0, 1.0));`: out to black as it starts
+
 **Line 166**, before `const double after = Seconds(now - end) - fade * 0.5;`:
 
 Black a moment more as the view lets go and settles where the body now is, then back in.
@@ -60,6 +68,8 @@ Black a moment more as the view lets go and settles where the body now is, then 
 **Line 197**, before `const bool animationOnly = GetSettings().sitSpeedAnimationOnly;`:
 
 [Camera] bSitSpeedAnimationOnly: the seat's way faster by the player's animation alone; the clock left to the armor.
+
+**Line 200**, after `if (animationOnly && seatWayAny) HookUpdateAnimation(RE::PlayerCharacter::GetSingleton());`: only once a seat's way needs it
 
 **Line 220**, before `if (GetSettings().powerArmorFadeSeconds > 0) {`:
 

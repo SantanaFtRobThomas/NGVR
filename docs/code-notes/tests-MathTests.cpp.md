@@ -1,6 +1,6 @@
 # Comments from tests/MathTests.cpp
 
-The comments taken out of `tests/MathTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/MathTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "MathLogic.h"`:
 
@@ -14,6 +14,8 @@ Identity tracking rotation: looking along -z in tracking space is north in the g
 
 Turning the head 90 degrees to the left (about tracking +y) makes the forward -x in tracking, which is west.
 
+**Line 23**, after `const float c = 0, s = 1;`: cos 90, sin 90
+
 **Line 29**, before `const float c30 = std::cos(Rad(30)), s30 = std::sin(Rad(30));`:
 
 Looking up 30 degrees (about tracking +x): forward gains +y in tracking, which is +z (up) in the game.
@@ -25,6 +27,10 @@ CameraRotation: whatever the node's axis convention, applying the result to the 
 **Line 38**, before `{`:
 
 The default convention must be right-handed (forward x up = right), or CameraRotation is a reflection.
+
+**Line 48**, before `const Mat3 I = Mul(M, Transpose(M));`:
+
+orthonormal
 
 **Line 53**, before `CHECK(Near(Mul(RotZ(Rad(90)), Vec3{ 1, 0, 0 }), { 0, 1, 0 }));`:
 
@@ -77,6 +83,8 @@ A step along +z, facing +x, is to the right: east.
 **Line 120**, before `float x = 0, y = 1;`:
 
 A stick pushed forward relative to something facing right of the player is a push to the player's right.
+
+**Line 124**, after `x = 1; y = 0;`: and its right is the player's back
 
 **Line 129**, before `CHECK(Near(Mul(RotX(Rad(90)), Vec3{ 0, 0, -1 }), { 0, 1, 0 }));`:
 

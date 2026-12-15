@@ -1,6 +1,6 @@
 # Comments from src/ShaderSwap.h
 
-The comments taken out of `src/ShaderSwap.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/ShaderSwap.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#pragma once`:
 
@@ -9,6 +9,10 @@ the game's world shaders rebuilt so one draw fills both eyes. The census logs wh
 most, each with its technique (the game's DFPrepass shader's ID and name) and its bytecode written beside the dumps. The swap
 makes one of the game's vertex shaders from other bytecode instead, matched by the game's own bytecode checksum as the game
 creates it, so everything that uses that shader gets the new one.
+
+**Line 18**, after `bool Wanted();`: bShaderCensus or sShaderReplace
+
+**Line 21**, after `void LogCensus(int a_frames);`: with the stage trace's lines, every 600 frames
 
 **Line 23**, before `void GBufferStage(ID3D11DeviceContext* a_ctx, int a_eye, bool a_begin, const char* a_stage);`:
 
@@ -45,6 +49,8 @@ The context's calls below NGVR's hooks of them (null: the context's own), so NGV
 **Line 49**, after `void* draw = nullptr;`: Draw
 
 **Line 50**, after `void* drawInstanced = nullptr;`: DrawInstanced
+
+**Line 60**, after `bool SideWanted();`: a test frame's G-buffer is drawing
 
 **Line 62**, before `void SideAfter(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals);`:
 

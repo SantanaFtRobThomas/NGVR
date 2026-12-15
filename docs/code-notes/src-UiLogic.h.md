@@ -1,6 +1,12 @@
 # Comments from src/UiLogic.h
 
-The comments taken out of `src/UiLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/UiLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 1**, before `#pragma once`:
+
+UiLogic.h - the flat panel and the menu laser: where the panel sits, how it lands on an eye, which menus call for it,
+where the laser hits it. Pure logic; tests/UiTests.cpp. The laser's ray test, smoothing and click hold follow the design
+of NVVR's src/LaserLogic.h (GPL-3.0, the same licence as this project).
 
 **Line 21**, before `struct GameSize { int w = 0, h = 0; };`:
 
@@ -96,10 +102,14 @@ Unturned, the screen's face looks along the controller's +z, its right along the
 
 The point at a_u from the left and a_v from the top, 0..1 over the panel, on its curve if it has one.
 
+**Line 261**, after `const auto n = math::Cross(a_p.right, a_p.up);`: towards the viewer
+
 **Line 265**, before `inline float InViewShare(const PanelPose& a_p, const math::Vec3& a_headPos, const math::Vec3& a_headForward, float a_nearDegrees, float a_farDegrees)`:
 
 [Pipboy] fWristGrow: how far a_p is brought into view, 0 to 1. The head looking at its middle and its face turned to the head, each
 within a_nearDegrees, is 1; either past a_farDegrees is 0; smoothly between, the two multiplied.
+
+**Line 278**, after `const float face = -math::Dot(math::Cross(a_p.right, a_p.up), to) / d;`: the face's way against the way from the head
 
 **Line 281**, before `inline float GrowToDegrees(float a_width, float a_distance, float a_minDegrees)`:
 
@@ -138,6 +148,16 @@ height. Too wide for the panel, it shrinks to fit and stays centred in the heigh
 ---- The Pip-Boy's frame, FO4VR's look ([Pipboy] bFrame) ------------------------------------------------------------
 A rounded screen whose sides bow out a little, on a quad a margin bigger than the screen's own rectangle. Units of the screen's
 half-height, centred: unbowed, the screen is a_aspect each way across and 1 each way up. Blit.cpp's PSFramed does the same sums.
+
+**Line 363**, after `float aspect = 1.25f;`: the screen's width over its height
+
+**Line 364**, after `float margin = 0.12f;`: the quad's extra on each side, beyond the screen's rectangle
+
+**Line 365**, after `float bulge = 0.06f;`: how far each side bows out at its middle
+
+**Line 366**, after `float corner = 0.12f;`: the corners' radius
+
+**Line 367**, after `float border = 0.02f;`: the outline's width, inside the outer edge
 
 **Line 369**, before `inline float FrameHalfWidth(const Frame& a_f, float a_y)`:
 

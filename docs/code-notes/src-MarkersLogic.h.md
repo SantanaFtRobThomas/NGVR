@@ -1,6 +1,6 @@
 # Comments from src/MarkersLogic.h
 
-The comments taken out of `src/MarkersLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/MarkersLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "MathLogic.h"`:
 
@@ -22,6 +22,10 @@ NiFrustum's sides: tangents at distance 1, left and bottom negative.
 The frustum whose picture, drawn as the overlay draws the HUD, puts a direction where this eye sees it. The overlay's own
 convergence (fHudDepth) is left out: that's the same for every point on it, and both eyes are averaged by the caller.
 a_eyeW, a_eyeH: the eye's image in pixels; a_stageW, a_stageH: the part of the HUD's layer the overlay takes (the window).
+
+**Line 26**, after `const float halfW = 0.5f * a_hudScale;`: of the eye's width
+
+**Line 27**, after `const float halfH = 0.5f * a_hudScale * a_eyeW * (a_stageH / a_stageW) / a_eyeH;`: of the eye's height
 
 **Line 37**, before `inline void Refrustum(const float a_m[4][4], const Frustum& a_from, const Frustum& a_to, float a_out[4][4])`:
 

@@ -1,6 +1,6 @@
 # Comments from tests/ReloadTests.cpp
 
-The comments taken out of `tests/ReloadTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/ReloadTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "ReloadLogic.h"`:
 
@@ -50,11 +50,35 @@ The next frame's Update sees no rise, so it isn't read as the game's reload.
 
 **Line 203**, after `{`: Out of the gun: along the well's line, with the gun, until it's its length out; then free from the mouth at that speed.
 
+**Line 205**, after `const Vec3 down = ngvr::math::Normalized(Vec3{ 0, -1, -1 });`: the well leans back
+
+**Line 210**, after `CHECK(!StepFall(f, 0.05f, { 10, 0, 50 }, down, 15, 0, 686));`: the gun moved: so does the magazine in it
+
+**Line 212**, after `CHECK(StepFall(f, 0.06f, { 10, 0, 50 }, down, 15, 0, 686));`: out of the mouth
+
+**Line 217**, after `Fall still = EjectFall(0, 0);`: speed 0: straight down from where it sat, as before
+
+**Line 219**, after `Fall part = EjectFall(12, 100);`: let go of part way up the well: out from there
+
 **Line 222**, after `{`: bDropLands: a magazine lies on its thinnest side; its lowest corner gives how high its origin rests.
+
+**Line 225**, after `const Mat3 upright{};`: as it hangs in a gun held level
+
+**Line 227**, after `CHECK(std::fabs(std::fabs(Column(lying, 0).z) - 1) < 1e-4f);`: x, the thin way, now upright
+
+**Line 228**, after `CHECK(std::fabs(Column(lying, 2).z) < 1e-4f);`: its length level
+
+**Line 231**, after `const Mat3 tipped = Mul(RotY(0.3f), RotX(1.2f));`: landing at an angle: the least turn, the thin way up or down
+
+**Line 234**, after `CHECK(LyingTurn(lying, lo, hi).m[2][0] == lying.m[2][0]);`: flat already: as it is
 
 **Line 236**, after `{`: bPullOut: held, the magazine's free in the well for the hand; let go before the hand has it, it drops.
 
+**Line 244**, after `e = EjectHold(h, true, true);`: something to activate: it's the game's
+
 **Line 252**, after `{`: Freed and dropped: with bLoseDropped its rounds leave the inventory as it's freed, and aren't put back.
+
+**Line 259**, after `CHECK(Update(g, f).setCount == -1 && g.phase == Phase::Loose);`: waits for the hand
 
 **Line 264**, after `{`: Without bLoseDropped nothing moves in the inventory.
 
@@ -62,11 +86,15 @@ The next frame's Update sees no rise, so it isn't read as the game's reload.
 
 **Line 278**, after `{`: Pulled out by the hand, stowed over the shoulder: what's in it goes back.
 
+**Line 283**, after `f = pulled(1, true); f.ejectHeld = true; f.grip = true;`: the grip, but not at the magazine
+
 **Line 296**, after `{`: Pulled out and let go of anywhere else: it drops, with what's in it.
 
 **Line 305**, after `{`: Pulled out and put back in: it goes in with what it held, not a fresh load.
 
 **Line 314**, after `{`: A fresh one with bLoseDropped: its rounds leave as it's taken, go back as it's seated; fumbled, they're lost.
+
+**Line 318**, after `Update(g, f);`: empty: dropped
 
 **Line 333**, after `{`: The gun put away, or the game's reload, with one out: what was taken goes back, and the gun comes back with its well empty.
 
@@ -88,15 +116,29 @@ A hex entry names the running id only, and a key names the plugin and its own id
 
 **Line 396**, after `{`: A gun's sounds on the default's.
 
+**Line 406**, after `CHECK(GunSoundsFor(table, fallback, 0xDC8E7, "").value().boltOpen == 3);`: left blank: the default's
+
 **Line 408**, after `CHECK(!GunSoundsFor(table, fallback, 0, "") && !GunSoundsFor(table, fallback, 0, "nope|000001"));`: "nope" and "" aren't guns
 
 **Line 410**, before `const char* both = "463F:A,B,C,D|DLCCoast.esm|25FC4:E,,F,0|ccsbjfo4003-grenade.esl|000071:7,8,9,A";`:
 
 A gun as plugin|id, as sWeapons takes it, among hex ones: found by its key, whatever the case and leading zeros, not by its form.
 
+**Line 416**, after `CHECK(GunSoundsFor(both, fallback, 0x463F, "fallout4.esm|00463f").value().magOut == 0xA);`: the hex entry, by its form
+
+**Line 417**, after `CHECK(!GunSoundsFor("fallout4.esm|00463f:A,B,C,D", fallback, 0x463F, ""));`: a key needs a key
+
+**Line 418**, after `CHECK(GunSoundsFor("463F:A|463F:B", fallback, 0x463F, "").value().magOut == 0xB);`: the last one counts
+
 **Line 420**, before `const SoundLookup lookup = [](std::string_view a_plugin, std::uint32_t a_id, void* a_asked) -> std::uint32_t {`:
 
 Sounds as plugin|id, the lookup standing in for the data handler: the Far Harbor sounds at load slot 03, nothing else found.
+
+**Line 427**, after `CHECK(named.magOut == 0x0305D430 && named.magIn == 0x0305D42F && named.boltOpen == 3 && named.boltClose == 4 && asked == 3);`: not found: the default
+
+**Line 428**, after `CHECK(SoundsFrom("dlccoast.esm|05d430", fallback).magOut == 1);`: no lookup: the default
+
+**Line 429**, after `CHECK(SoundsFrom("|05d430,dlccoast.esm|,dlccoast.esm|xyz", fallback, lookup, &asked).magOut == 1 && asked == 3);`: not names: not asked
 
 **Line 430**, before `CHECK(SoundsEnd("A,B,C,D|463F:E") == 7 && SoundsEnd("A,B") == std::string_view::npos);`:
 
@@ -104,9 +146,23 @@ Where a gun's sounds end: a '|' after a '.' in the place is the sound's; the nex
 
 **Line 442**, after `{`: sCellWeapons: a gun, its cell's shape, and the way it runs out.
 
+**Line 449**, after `CHECK(!CellOf("fallout4.esm|09983b:", "fallout4.esm|09983b", cell));`: no shape
+
+**Line 450**, after `CHECK(!CellOf("fallout4.esm|09983b:Cell:w", "fallout4.esm|09983b", cell));`: not an axis
+
 **Line 454**, after `{`: sMagazineWays: a gun's magazine out of the gun another way than -z, the Assault Rifle's to its left.
 
 **Line 467**, after `{`: PlaceOf, [Hands] sTwoHandGrips: the Minigun's left rear handle, a point or a stretch.
+
+**Line 471**, after `CHECK((to.x == at.x && to.y == at.y && to.z == at.z));`: a point: both ends the same
+
+**Line 477**, after `CHECK(!PlaceOf("fallout4.esm|01f669:-20.7 1.8", "fallout4.esm|01f669", at, to));`: two numbers
+
+**Line 478**, after `CHECK(!PlaceOf("fallout4.esm|01f669:1 2 3 4", "fallout4.esm|01f669", at, to));`: four
+
+**Line 479**, after `CHECK(!PlaceOf("fallout4.esm|01f669:1 2 3 4 5 6 7", "fallout4.esm|01f669", at, to));`: seven
+
+**Line 480**, after `CHECK(!PlaceOf("fallout4.esm|01f669:1 2 3", "fallout4.esm|00463f", at, to));`: not listed
 
 **Line 484**, after `{`: sGraphEvents: the Acid Soaker's graph told it's reloaded, its events in order.
 
@@ -138,15 +194,27 @@ The listed number, but not over a mod's unlimited 0 (Never Ending); the Flare Gu
 
 **Line 570**, after `{`: "all": the cell in the hand is as many as there's room for and to spare, all in at once.
 
+**Line 587**, after `CHECK(Update(n, a).take && n.magazine == 1 && !n.whole);`: without it, one
+
 **Line 589**, before `Gun g;`:
 
 Loaded a round at a time with no chamber, lever or bolt: each round goes straight into the count, up to the capacity.
 
+**Line 605**, after `CHECK(g.phase == Phase::In && RoundRoom(g, 1, 1, true) == 0);`: full: no round taken
+
 **Line 607**, after `{`: A cell has no chamber: all of it leaves, and seated it fires at once, as full as the capacity.
+
+**Line 617**, after `Update(g, f);`: the game's reload
 
 **Line 637**, after `{`: The eject button, by name.
 
 **Line 649**, after `{`: The grip stays the reload's until it's let go, so a seated magazine doesn't turn into holding the barrel.
+
+**Line 652**, after `CHECK(!OwnsGrip(false, true, latched));`: somebody else's press
+
+**Line 653**, after `CHECK(OwnsGrip(true, true, latched) && latched);`: the magazine's taken
+
+**Line 656**, after `CHECK(OwnsGrip(true, false, latched) && !latched);`: reaching for it, and nothing to hold on to yet
 
 **Line 658**, after `{`: sSingleWeapons: plugin|id, as NGVR-Weapons.ini names weapons.
 
@@ -184,11 +252,19 @@ Back 4 cm and home again isn't; nor is the hand going forward first. No travel: 
 
 Worked again with that round chambered: it's thrown out, the next fed, and with bLoseDropped it's gone.
 
+**Line 777**, after `CHECK(Cocked(g, 1, false).removeRounds == 0 && !g.chambered && g.locked);`: the last one out: empty
+
 **Line 779**, after `{`: bEmptyTubeCounts: fed into the emptied gun, the round's in the count at once; the trigger's held till the lever chambers it.
+
+**Line 792**, after `CHECK(Update(g, f).setCount == 2);`: the second the same
 
 **Line 802**, after `{`: The last shot leaves it empty, as before: rounds fed wait in the tube, and the lever brings them up.
 
+**Line 813**, after `CHECK(Cocked(e, 0, true).setCount == -1 && e.locked);`: nothing in it: nothing happens
+
 **Line 815**, after `{`: bHammerThumbStroke: the thumb reaches the spur with the hammer down, draws it back, and goes back to the grip.
+
+**Line 821**, after `CHECK(StrokeAt(0.0f, 0.0f, 0.1f, 0.1f).on && StrokeAt(0.0f, 0.0f, 0.1f, 0.1f).thumb == 1);`: no reach: on the spur at once
 
 **Line 826**, after `{`: Put away unworked, it comes back unworked; without bWorkLever a shot leaves the next round chambered.
 
@@ -196,15 +272,33 @@ Worked again with that round chambered: it's thrown out, the next fed, and with 
 
 [Reload] bBoltGrabAtHandle: the knob is the point farthest from the bolt's own y, however far along it.
 
+**Line 841**, after `CHECK(!h.Found());`: on the line: no handle
+
+**Line 842**, after `h.Add({ 0.5f, 12, 0.5f });`: far along, near the line: the bolt's body
+
+**Line 843**, after `h.Add({ 3, -4, -1 });`: the knob, out to the side
+
 **Line 848**, before `{   // The stroke, in order, and the gates: no drawing back till it's turned up, no turning down till it's home.`:
 
 [Reload] bWorkBolt: the bolt turned up 90, back 6 units, home, down.
 
 **Line 849**, after `{`: The stroke, in order, and the gates: no drawing back till it's turned up, no turning down till it's home.
 
+**Line 853**, after `StepBolt(b, false, true, 40, 4, 90, 6);`: half turned, the hand back: not drawn yet
+
+**Line 855**, after `StepBolt(b, false, true, 130, 4, 90, 6);`: past the stop: turned up, and from here it can come back
+
+**Line 863**, after `StepBolt(b, false, true, 40, 12.5f, 90, 6);`: turning while back: it stays up
+
+**Line 865**, after `StepBolt(b, false, true, 40, 6, 90, 6);`: home
+
+**Line 867**, after `st = StepBolt(b, false, true, -50, 6, 90, 6);`: turned down
+
 **Line 869**, before `StepBolt(b, false, true, 0, 6, 90, 6);`:
 
 Let go part way: it stays, and taken again it goes on from there.
+
+**Line 874**, after `CHECK(!StepBolt(b, false, true, 0, 0, 90, 6).grabbed && b.pull == 3);`: the grip held on from elsewhere doesn't take it
 
 **Line 880**, before `Bolt d;`:
 
@@ -219,19 +313,39 @@ Unworked, the magazine out: nothing's chambered, so it all leaves with the magaz
 
 **Line 922**, after `{`: Breeches (the user's NVVR tests, MagazineTests.cpp): tap open, a load from the shoulder, seated, flicked shut; a load let go stays open.
 
+**Line 927**, after `in.grip = true; in.atShoulder = false; CHECK(!StepBreech(b, in).taken); in.grip = false; StepBreech(b, in);`: not at the shoulder
+
+**Line 930**, after `in.loaded = 6; in.grip = false; StepBreech(b, in); in.grip = true; CHECK(!StepBreech(b, in).taken);`: full: none taken
+
+**Line 934**, after `in.grip = true; in.carried = 0; CHECK(!StepBreech(b, in).taken);`: none to take
+
+**Line 935**, after `in.grip = false; StepBreech(b, in); in.tap = true; CHECK(StepBreech(b, in).closed);`: the tap shuts it too
+
+**Line 936**, after `in.tap = false; in.flick = true; CHECK(!StepBreech(b, in).opened && b.phase == BreechPhase::Closed);`: a flick doesn't open it
+
 **Line 938**, after `{`: A flick: 30 degrees up in 0.1 s is one; slowly, it isn't.
 
+**Line 945**, after `CHECK(!StepFlick(h, 0.01f, -40)); CHECK(!StepFlick(h, 0.05f, -30, 0.15f, 40)); CHECK(!StepFlick(h, 0.05f, -10, 0.15f, 40));`: its own rise
+
 **Line 948**, after `{`: How a breech opens, by gun.
+
+**Line 955**, after `CHECK(!OpeningOf("fallout4.esm|05df30", "fallout4.esm|05df30", o));`: no motion: not taken
 
 **Line 967**, after `{`: A turn as an axis and degrees, both ways, read as sBreechWeapons reads a letter: y:100 is RotY(-100 degrees).
 
 **Line 984**, after `{`: An sBreech record, read and written.
+
+**Line 994**, after `CHECK(!ParseBreech("opener A|load B", r) && r.opener == kept.opener);`: no turn: unchanged
+
+**Line 997**, after `CHECK(!ParseBreech("opener A|turn 0 1 0 90|load B|spin 3", r));`: a field it doesn't know
 
 **Line 999**, after `{`: Learning a breech from what the game's reload did. The .44 as lx1 saw it: the crane turns 100 without drifting; on it the cylinder
 
 **Line 1000**, before `std::vector<Tracked> v(9);`:
 
 spins 54, the ejector slides 1.41 and spins with it, and the moon clip, cases and bullets fly 39 out and back; the hammer turns 45.
+
+**Line 1002**, after `v[0] = { -1, 3 };`: the gun: frame, grip, barrel
 
 **Line 1003**, after `v[1] = { 0, 1, false, 100, 0, 0, 0, 0 };`: WeaponMagazine: the crane
 
@@ -247,9 +361,15 @@ spins 54, the ejector slides 1.41 and spins with it, and the moon clip, cases an
 
 **Line 1009**, after `v[7] = { 0, 1, false, 45, 0, 0, 0, 0 };`: WeaponExtra1: the hammer
 
+**Line 1010**, after `v[8] = { 0, 0, false, 0, 0, 0, 0, 0 };`: an empty node
+
 **Line 1030**, after `{`: The double-barrel: the hinge turns 55 with the barrels and both shells, which fly out and back on their own.
 
+**Line 1032**, after `v[0] = { -1, 2 };`: the stock and frame
+
 **Line 1033**, after `v[1] = { 0, 2, false, 55, 0.1f, 0, 0, 0 };`: WeaponMagazine: the hinge, with the barrels and the forend
+
+**Line 1034**, after `v[2] = { 1, 0, false, 0, 0, 0, 0, 0 };`: a node between
 
 **Line 1035**, after `v[3] = { 2, 1, true, 0, 0, 9, 0, 0 };`: Child1: ShotgunShellL
 
@@ -262,6 +382,12 @@ The whole gun turning in the reload isn't an opener: its hinge is.
 **Line 1046**, before `std::vector<Tracked> g(4);`:
 
 A lever gun: the lever turns, the rounds travel in through the gate, not on the lever.
+
+**Line 1049**, after `g[1] = { 0, 1, false, 40, 0, 0, 0, 0 };`: the lever
+
+**Line 1050**, after `g[2] = { 0, 1, true, 0, 0, 8, 0, 0 };`: the round
+
+**Line 1051**, after `g[3] = { 0, 1, false, 0, 0, 3, 0, 0 };`: the bolt
 
 **Line 1055**, after `{`: Which shapes are bullets, and the chambers a load's shapes make.
 
@@ -281,13 +407,33 @@ Joined through a third: 0 and 2 apart, both touching 1.
 
 A push: a whole load fills what's carried; a chamber's shell loads one.
 
+**Line 1076**, after `CHECK(BreechLoaded(true, 1, 2, 1) == 1);`: nothing more carried
+
+**Line 1077**, after `CHECK(BreechLoaded(true, 0, 1, 5) == 1);`: a gun of one round
+
 **Line 1078**, before `CHECK(SpentSince(2, 1) == 1 && SpentSince(2, 0) == 2 && SpentSince(1, 2) == 0 && SpentSince(0, 0) == 0);`:
 
 Spent and live chambers: the double-barrel closed with 2, one shot.
 
+**Line 1083**, after `const auto cb = ChambersNow(0, 2, 2);`: both fired: both cases in
+
+**Line 1085**, after `const auto cc = ChambersNow(2, 2, 2);`: full
+
+**Line 1087**, after `const auto cd = ChambersNow(1, 1, 2);`: opened, the case out, one live stays
+
+**Line 1089**, after `const auto ce = ChambersNow(2, 1, 2);`: then a shell pushed in while open
+
+**Line 1091**, after `const auto cf = ChambersNow(0, 0, 2);`: empty and open
+
 **Line 1098**, before `{`:
 
 The hammer: cocked, nothing takes it; a shot drops it; taken in reach and drawn the pull back, cocked.
+
+**Line 1105**, after `CHECK(!StepHammer(h, true, true, false, 0, 1.4f).grabbed);`: out of reach
+
+**Line 1109**, after `StepHammer(h, false, false, false, 0.7f, 1.4f);`: let go short: it falls
+
+**Line 1113**, after `CHECK(StepHammer(h, false, false, true, 0, 1.4f).letGo && !h.held && h.cocked && h.share == 1);`: let go cocked: stays cocked
 
 **Line 1119**, before `Hammer t;`:
 
@@ -305,7 +451,19 @@ The default, sHammerTurn=1 0 0 45, is that turn.
 
 **Line 1155**, after `{`: The crank: taken at the handle, a whole turn either way charges one; shaking back and forth charges nothing.
 
+**Line 1157**, after `CHECK(!StepCrank(c, true, true, false, true, 0).grabbed && !c.held);`: not at the handle
+
+**Line 1158**, after `CHECK(!StepCrank(c, true, true, true, false, 0).grabbed && !c.held);`: at it, but the hand on the axis
+
+**Line 1162**, after `CHECK(charges == 0);`: 350 degrees: not yet
+
+**Line 1166**, after `CHECK(charges == 1);`: shaking
+
+**Line 1172**, after `CHECK(StepCrank(back, false, true, true, true, 0).charges == 0 && !back.held);`: let go: nothing until it's taken again
+
 **Line 1173**, after `{`: Three turns in 30 degree steps from 180, as run cse4's hand went: three charges, though the steps add up to a hair under.
+
+**Line 1188**, after `CHECK(!CrankAngle({ 0.1f, 5, 0.1f }, { 0, 0, 0 }, { 0, 1, 0 }, 0.5f, deg));`: on the axis
 
 **Line 1190**, before `for (const ngvr::math::Vec3 axis : { ngvr::math::Vec3{ 1, 0, 0 }, ngvr::math::Vec3{ 0, -1, 0 }, ngvr::math::Vec3{ 0.3f, 0.2f, 0.9f } }) {`:
 
@@ -316,3 +474,9 @@ The drawn crank goes the hand's way: a point on it turned by CrankTurn reads tha
 **Line 1200**, before `CHECK(ModWaitsFor(false, true) == ModWaits::Now && ModWaitsFor(false, false) == ModWaits::Now);`:
 
 out and in no hand for a magazine gun; and the gun kept through it as it was, with its magazine out and its round chambered.
+
+**Line 1207**, after `CHECK(!QueuedModCanBeMade(ModWaits::MagazineOut, Phase::Held, false, 1));`: the magazine in the hand
+
+**Line 1208**, after `CHECK(!QueuedModCanBeMade(ModWaits::MagazineOut, Phase::Loose, false, 1));`: freed, held by the eject button
+
+**Line 1209**, after `CHECK(!QueuedModCanBeMade(ModWaits::MagazineOut, Phase::Out, true, 1));`: still sliding out of the well

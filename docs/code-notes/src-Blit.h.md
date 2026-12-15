@@ -1,6 +1,6 @@
 # Comments from src/Blit.h
 
-The comments taken out of `src/Blit.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Blit.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `struct ID3D11Device;`:
 
@@ -59,6 +59,8 @@ along the quad (corners as ui::BeamCorners or sight::BeamStrip give them, the fa
 a_look.farShare at the far end. a_look.round: a spot, soft from a bright middle out. halo, core: colours with their strength in alpha.
 a_halfWidth: each corner's end's half-width, so the profile stays even across a strip whose ends differ; null for a square.
 
+**Line 60**, after `bool  ring = false;`: with round: a ring coreShare wide at the rim in core, its inside in halo (each's strength its alpha), over
+
 **Line 66**, before `ID3D11ShaderResourceView* depth = nullptr;`:
 
 The eye's own depth, to hide what's behind the gun, the hands or the world ([Sight] bDepthTest). Null: drawn over all.
@@ -73,16 +75,30 @@ reticleWidth: the thin line's width as a share of the picture's width; reticle: 
 darkened ring's share of the radius; rimDarkness: how dark its edge gets, 0 to 1.
 [Scope] bDraw: the scope's picture on its eyepiece as an eye sees it, ScopeLogic.h's SampleDisc. Lengths in the gun's units.
 
+**Line 88**, after `float radius = 1;`: the eyepiece's disc
+
+**Line 89**, after `float relief = 6, pupil = 1, edge = 0.75f;`: the exit pupil: how far behind the eyepiece, its radius, its edge's width
+
+**Line 90**, after `bool  screen = false;`: [Scope] sScreenShapes: the quad is a recon screen, the picture filling it as a display
+
+**Line 91**, after `bool  window = false;`: [Scope] sEyepieces' five numbers: the quad is a sight's window, halfWidth by halfHeight, with
+
+**Line 92**, after `float halfWidth = 1, halfHeight = 1;`: no field stop but the picture's own edge, and no rim
+
 **Line 93**, before `struct Own`:
 
 [Scope] sReticleShapes: the scope's own reticle in place of the crosshair, up to two layers, the furthest first: its texture as
 the game samples it, its half sizes and how far in front of the eyepiece (ScopeLogic.h's SampleReticle), and the colour its
 texture is multiplied by, alpha in a.
 
+**Line 104**, after `float ownSpread = 0.5f;`: [Scope] fReticleSpreadPixels: each pixel the strongest of those within this many pixels
+
 **Line 105**, before `ID3D11ShaderResourceView* game = nullptr;`:
 
 [Scope] bGameReticle: the game's scope overlay's picture (Stereo.cpp's, with mipmaps), its clear circle on the field stop,
 gameAperture of the picture's half ([Scope] fGameReticleAperture). nullptr: none.
+
+**Line 109**, after `float cropX = 1, cropY = 1;`: and how much of the picture's half width and height it shows (ScopeLogic.h's ScreenCrop)
 
 **Line 110**, before `ID3D11ShaderResourceView* depth = nullptr;`:
 

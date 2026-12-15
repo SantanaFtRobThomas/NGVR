@@ -1,6 +1,6 @@
 # Comments from src/Camera.h
 
-The comments taken out of `src/Camera.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Camera.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "Headset.h"`:
 
@@ -19,6 +19,8 @@ what goes once a frame by the serial (Actions' events) doesn't go twice; PlaceCa
 **Line 14**, before `void  TakeLatestPoses(Frame& a_frame);`:
 
 The latest frame's head and hand poses into a_frame (a frame handed over without a wait).
+
+**Line 18**, after `std::uint64_t CameraUpdateCount();`: how many times the game's update has placed the camera
 
 **Line 19**, before `void PlaceCameraFromNewestPose();`:
 

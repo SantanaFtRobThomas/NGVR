@@ -1,6 +1,6 @@
 # Comments from src/RouteLogic.h
 
-The comments taken out of `src/RouteLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/RouteLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <array>`:
 
@@ -48,6 +48,8 @@ The pad buttons a menu's context on the game's stack (a_stack, a_n of them) has:
 has a menu button (a_layout, by place) that a menu's context on the stack has (a_menuButtons): a press of one begun now is the
 menu's, and NGVR's own uses of it (the grab, throwing, the holsters, the reload, the barrel's hold) stand aside till it's let go.
 
+**Line 61**, after `static constexpr std::uint32_t kVr[6]{ 8, 4, 1, 2, 16, 32 };`: trigger, grip, A, B, stick click, menu
+
 **Line 69**, before `inline constexpr int kKeySlots[6]{ 4, 5, 6, 7, 10, 11 };`:
 
 [Laser]'s mouse-mode keys (sRightA, sRightB, sLeftA, sLeftB, sRightMenu, sLeftMenu) by the control each is for (Panel.cpp kKeyControl).
@@ -56,11 +58,65 @@ menu's, and NGVR's own uses of it (the grab, throwing, the holsters, the reload,
 
 How a press reaches the game.
 
+**Line 75**, after `None,`: it doesn't
+
+**Line 76**, after `Pad,`: the pad's button (pad)
+
+**Line 77**, after `Action,`: [Input] bSendActions, in play: as its action (Actions.cpp), which the game shows as the gameplay map's pad button (pad)
+
+**Line 78**, after `Key,`: the mouse mode: [Laser]'s key (key, a virtual key)
+
+**Line 79**, after `Click,`: the laser's click where it points
+
 **Line 80**, after `Ngvr,`: NGVR's own: the quick menu, the workshop's modes, the sticks given back
 
 **Line 84**, before `enum class Why : std::uint8_t`:
 
 Why a control isn't its setting's.
+
+**Line 87**, after `Setting,`: as [Input] has it
+
+**Line 88**, after `WorkshopAccept,`: [Workshop] bTriggerAccepts: the pointing hand's trigger is the pad's A
+
+**Line 89**, after `PipboyY,`: [Input] bPipboyYIsPadY: in the Pip-Boy the left B is the pad's Y; bSitYIsPadY: so too while you sit
+
+**Line 90**, after `QuickMenu,`: [Quick] sOpen: that stick's click opens the quick menu, never the game's
+
+**Line 91**, after `TwoModes,`: [Workshop] bTwoModes: the grips give the sticks back, the triggers and the pointing A tap the pad
+
+**Line 92**, after `WorkshopBack,`: [Workshop] bOffHandBack: the off hand's upper button puts back what's held; held, it leaves
+
+**Line 93**, after `ArmorExit,`: [Input] bPowerArmorExitOffHand: in power armor, in play, the off hand's lower button is Activate
+
+**Line 94**, after `LaserClick,`: the laser's trigger clicks where it points
+
+**Line 95**, after `MouseKey,`: the mouse mode: [Laser]'s keys
+
+**Line 96**, after `MenuLayout,`: [Input] bMenuLayout: in a menu, the control's own pad button (sMenuRightTrigger and the rest)
+
+**Line 97**, after `NudgeLeave,`: [Workshop] bNudgeBLeaves: in nudge mode the on hand's B switches it off
+
+**Line 98**, after `VatsCrit,`: [VATS] bFireCrit: in VATS with bFire and the meter full, either lower button arms a critical
+
+**Line 99**, after `OffPicks,`: [Activate] bEitherHand: in play, the off hand's line has the pick, so its lower button is Activate
+
+**Line 100**, after `LockTurn,`: [Lockpick] bVR: in the lockpicking menu the lock's hand's trigger turns the lock (Lockpick.cpp reads it)
+
+**Line 101**, after `LooksDone,`: [Looks] bDoneOnRightGrip: in the looks menu the right grip is the pad's Start, its Done
+
+**Line 102**, after `LooksNoFace,`: [Looks] bNoFaceScreen: on the looks menu's first screen A, its FACE, presses nothing
+
+**Line 103**, after `LooksNext,`: [Looks] bNextOnLeftGrip: in the looks menu the left grip is the pad's RT, the next preset
+
+**Line 104**, after `GripTriggers,`: [Input] sGripTriggerMenus: in those menus the grips are the pad's LT and RT, the triggers off the pad
+
+**Line 105**, after `TriggerPad,`: [Input] sTriggerPadMenus: in those menus (a video, the credits) both triggers press the menu's one button
+
+**Line 106**, after `WorkshopWire,`: [Workshop] bOffTriggerWires: with bTwoModes the off hand's trigger is the pad's Y, the game's Attach Wire
+
+**Line 107**, after `WorkshopSupply,`: [Workshop] sSupplyLineControl: with bTwoModes an off hand's control is the pad's RB, Supply Line
+
+**Line 108**, after `ConversationA,`: [Input] bFlickSkipsLine: in a conversation (and fConversationGraceSeconds after) the pad's A is nobody's: a flick skips
 
 **Line 114**, before `struct Use`:
 
@@ -68,9 +124,89 @@ What a press does. pad: the pad button a press sets (Input.cpp's bit): for an ac
 the laser's click, the trigger whose byte Input.cpp then clears. nominal: the one its setting names. nearHead: [Input] fVatsNearHeadMetres, only for a press begun
 by the head.
 
+**Line 125**, after `int           hand = -1;`: the hand the control is on now (Settings::controlHand)
+
 **Line 130**, before `struct Now`:
 
 What the route is decided by. A hand of -1: none.
+
+**Line 133**, after `std::array<std::uint32_t, 12> pad{};`: each control's pad button by [Input] (Input.cpp PadFor: an action's is the gameplay map's)
+
+**Line 134**, after `std::array<int, 12>           hand{};`: the hand each control is on now (Settings::controlHand)
+
+**Line 135**, after `std::array<bool, 12>          takes{};`: [Input] bSendActions, in play: the control goes as its action (Actions.cpp Takes)
+
+**Line 136**, after `std::array<bool, 12>          nearHead{};`: [Input] fVatsNearHeadMetres: the control is set to VATS
+
+**Line 137**, after `std::array<int, 6>            keys{};`: [Laser]'s keys as virtual keys, kKeySlots' order
+
+**Line 138**, after `int  context = 0;`: the game's input context on top (UserEvents::INPUT_CONTEXT_ID), 0 play
+
+**Line 139**, after `bool mouse = false;`: [Laser] sMouseMenus: the pad's not connected, the controls send keys and the laser clicks
+
+**Line 141**, after `int  quickHand = -1;`: [Quick] sOpen's stick
+
+**Line 142**, after `int  acceptHand = -1;`: [Workshop] bTriggerAccepts
+
+**Line 143**, after `bool pipboyY = false;`: [Input] bPipboyYIsPadY with the Pip-Boy open, or bSitYIsPadY while you sit
+
+**Line 144**, after `int  padYSlot = 7;`: [Input] sPadYControl: the control that's the pad's Y then (Settings::map's order, LeftB), -1 none
+
+**Line 145**, after `bool looksDone = false;`: [Looks] bDoneOnRightGrip with LooksMenu up
+
+**Line 146**, after `bool looksNoFace = false;`: [Looks] bNoFaceScreen with LooksMenu on its first screen (prompts::LooksFaceUp)
+
+**Line 147**, after `bool looksNext = false;`: [Looks] bNextOnLeftGrip with LooksMenu up
+
+**Line 148**, after `bool gripTriggers = false;`: [Input] sGripTriggerMenus: one of those menus is up
+
+**Line 149**, after `std::uint32_t triggerPad = 0;`: [Input] sTriggerPadMenus: one of those menus is up, and both triggers press this pad button
+
+**Line 150**, after `bool twoModes = false;`: [Workshop] bTwoModes, no game menu over it
+
+**Line 151**, after `int  pointing = 1;`: the workshop's pointing hand
+
+**Line 152**, after `int  twoTrigger = -1;`: bTwoModes: the hand whose trigger taps A in the mode it's in
+
+**Line 153**, after `std::uint32_t twoA = 0;`: bTwoModes: what the pointing hand's A taps (X scrap, B store), 0 nothing
+
+**Line 154**, after `bool offBack = false;`: [Workshop] bOffHandBack or bTwoModes, in workshop mode
+
+**Line 155**, after `bool offBackPutsBack = false;`: and something held, so a tap is the pad's B
+
+**Line 156**, after `bool armorExit = false;`: [Input] bPowerArmorExitOffHand, in power armor, in play
+
+**Line 157**, after `bool offPicks = false;`: [Activate] bEitherHand, in play, the off hand's line meeting something to activate
+
+**Line 158**, after `bool onActivateIdle = false;`: and so the gun hand's control set to Activate presses nothing: its own line meets nothing
+
+**Line 159**, after `int  activateSlot = -1;`: the control set to Activate (-1: the pad's A)
+
+**Line 160**, after `int  laserHand = -1;`: the laser's trigger is a click (panel::ClickHand, else terminal::ClickHand)
+
+**Line 161**, after `int  nudgeLeaveHand = -1;`: [Workshop] bNudgeBLeaves: in workshop mode with nudge mode on, this hand's B switches it off
+
+**Line 162**, after `int  wireHand = -1;`: [Workshop] bOffTriggerWires: this hand's trigger is the pad's Y (the game's Attach Wire), -1 none
+
+**Line 163**, after `int  rbSlot = -1;`: [Workshop] sSupplyLineControl: this control is the pad's RB (Supply Line, Tag for Search), -1 none
+
+**Line 164**, after `bool vatsCrit = false;`: [VATS] bFireCrit: a lower button's press now arms a critical (vats::CritTakes)
+
+**Line 165**, after `int  vatsCritHands = 2;`: [VATS] sCritHand: whose lower button that is, 1 the on hand's, 2 the off hand's, 3 both
+
+**Line 166**, after `int  lockTurnHand = -1;`: [Lockpick] bVR with the lockpicking menu up: this hand's trigger turns the lock, -1 none
+
+**Line 167**, after `bool conversationNoA = false;`: [Input] bFlickSkipsLine in a conversation, or just after one: no control is the pad's A
+
+**Line 168**, after `std::array<std::uint32_t, 12> layout{};`: [Input] bMenuLayout: each control's pad button in a menu, by place (PlaceOf); 0 none
+
+**Line 169**, after `std::uint32_t menuButtons = 0;`: the pad buttons a menu's context on the game's stack has (MenuButtons)
+
+**Line 170**, after `std::array<int, 12> menuKeys{};`: bMenuLayout in the mouse mode: each place's key, the one the game's keyboard map puts on its
+
+**Line 171**, before `};`:
+
+button's event in a menu's context (actions::MenuKey); 0 none, [Laser]'s key then
 
 **Line 187**, before `for (int j = 0; j < 6; ++j)`:
 

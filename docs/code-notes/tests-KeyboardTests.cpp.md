@@ -1,6 +1,6 @@
 # Comments from tests/KeyboardTests.cpp
 
-The comments taken out of `tests/KeyboardTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/KeyboardTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "KeyboardLogic.h"`:
 
@@ -33,6 +33,8 @@ The other hand is its own.
 **Line 74**, before `{`:
 
 [Input] fKeyboardDistance: ahead of the head along its heading, below it by the drop, facing it.
+
+**Line 80**, after `CHECK(std::fabs(m[0][0] - 1) < 1e-5f && std::fabs(m[2][2] - 1) < 1e-5f && std::fabs(m[1][1] - 1) < 1e-5f);`: unturned
 
 **Line 84**, before `const float co = std::cos(0.5236f), si = std::sin(0.5236f);`:
 

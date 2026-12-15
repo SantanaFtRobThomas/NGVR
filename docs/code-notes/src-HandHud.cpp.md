@@ -1,6 +1,6 @@
 # Comments from src/HandHud.cpp
 
-The comments taken out of `src/HandHud.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/HandHud.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 43**, before `bool Selected(GV& a_parent, const std::string& a_name, const std::string& a_shown, GV& a_out, bool a_hideOthers)`:
 
@@ -74,9 +74,27 @@ moved off the overlay at once.
 On the UI thread, for one reading: each piece's menu's movie, looked up once, with its root and how its stage maps to the layer.
 A menu that isn't open has no movie, and its pieces cut nothing.
 
+**Line 302**, after `Rect  pixels;`: in the layer, padded and clipped; empty when it can't be found
+
+**Line 303**, after `Rect  stage;`: as the movie has it, padded
+
+**Line 304**, after `std::vector<Rect> own;`: its elements' own boxes in the layer, padded and clipped
+
+**Line 305**, after `std::vector<Rect> parts;`: [HandHud] bLeaveOutOthers: pixels less the other pieces' boxes; empty or one: pixels whole
+
 **Line 308**, before `math::Vec3 anchor{};`:
 
 sOn=target: where in the game's world it hangs from, kept while it shows so it stays put as you move.
+
+**Line 311**, after `math::Vec3 moveTo{};`: [HandHud] fTargetSettleSeconds: where the pick has gone, waiting to settle
+
+**Line 314**, after `bool  gone = false;`: fTargetSettleSeconds: the piece has gone, its place kept a moment in case it's back
+
+**Line 315**, after `std::uint32_t anchorRef = 0;`: [HandHud] bTargetMovesWithRef: what the game's pick met as it was hung, its handle's value
+
+**Line 316**, after `bool  cardWaiting = false;`: [Activate] fCardWaitSeconds: a rollover piece waiting, since cardWaitSince, for a card to come
+
+**Line 317**, after `bool  awaitList = false;`: [HandHud] bTargetMovesWithRef: left its place for another reference, since awaitSince, till the list shows again
 
 **Line 321**, before `float bodyYaw = 0;`:
 
@@ -97,6 +115,10 @@ otherwise.
 **Line 335**, after `std::vector<std::map<std::string, Rect>> g_restGrown;`: UI thread: for each sElements=* piece, each element's box since it started showing
 
 **Line 336**, after `int                     g_coveredWas = -1;`: UI thread: whether a [HandHud] sCoveringMenus menu was open at the last reading (-1 none yet)
+
+**Line 342**, after `bool                    g_cut = false;`: the pieces have been taken at least once
+
+**Line 344**, after `ID3D11Texture2D*        g_piecesShown = nullptr;`: the pieces as they're drawn
 
 **Line 346**, before `bool Showing(Scaleform::GFx::Movie* a_movie, const std::string& a_element)`:
 
@@ -129,12 +151,16 @@ while it stays within 5 degrees of the best. In VATS, VATS's target ([VATS] bFlo
 
 **Line 388**, after `std::string   g_enemyName;`: UI thread writes: the bar's name text, empty when there's none
 
+**Line 389**, after `math::Vec3    g_enemyHead;`: main thread writes: the enemy's head in the world
+
 **Line 394**, before `struct EnemyHealthValue`:
 
 The game's own HUDEnemyHealthDisplayEvent, read here as FallUI's HUDMenu.swf leaves the bar's text a space (ebr5). Its value, as
 the flat game's sender (ID 2221048) builds it: the name (as written: Raider), two floats and three flags; the optional's flag at
 0x18. The source is the singleton at ID 4802021, its BSTEventSource at +0x10 (its notify, ID 2220923, calls that), made by the
 HUD's enemy meter as it starts.
+
+**Line 411**, after `std::string g_eventName;`: the game's thread writes: the event's name while it has one
 
 **Line 429**, before `void ListenForEnemy()`:
 
@@ -164,6 +190,8 @@ The HUD shows the name in capitals (RAIDER), the actor has it as written (Raider
 
 [HandHud] bEnemyGameChoice: the actor the game ranked first for its bar (see GameChoice), when it's an actor with the bar's name.
 The rank's handle can be empty for a frame while the bar stays, so the last one is kept while it has the bar's name. 0 = none.
+
+**Line 520**, after `RE::BSPointerHandle<RE::TESObjectREFR> g_chosenLast;`: main thread: the last actor GameChosenEnemy took, cleared when the bar goes
 
 **Line 539**, before `void FindEnemy()`:
 
@@ -223,6 +251,8 @@ On the UI thread. Each piece: the union of its elements, as the movie has them n
 sStageMove: a piece's elements moved on their movie's stage by its offset, so its box takes in no other piece's. Set each reading
 from where the game last put them: a place other than the one set here is the game's own new one (a menu's movie made again as
 it opens), and the offset goes from there.
+
+**Line 817**, after `std::set<std::string> g_stageHidden;`: sStageHide: menu.element hidden by MoveOnStage
 
 **Line 839**, before `for (const auto& element : a_piece.stageHide) {`:
 
@@ -307,6 +337,8 @@ in place, four of them below the stage, so its whole box is 535 units wide with 
 
 bLeaveOutOthers: only an element on show has its box kept from, or left out of, the other pieces.
 
+**Line 1141**, after `if (Empty(tightU) || Empty(u)) continue;`: nothing of it shows: nothing cut
+
 **Line 1152**, before `if (!Empty(fresh[i].pixels)) fresh[i].stage = FromPixels(fresh[i].pixels, map);`:
 
 What's left after the cut at the layer's edge, so the piece keeps the shape of what it shows: the workshop's stats bar
@@ -317,6 +349,8 @@ stretched up and down (the user's play test, 2026-11-13, F10 163135; whg0: (20 0
 
 sElements=*: each part without the other pieces' elements it takes in, where they're smaller, so none is drawn twice. The
 subtitles' box (364 534 552 162) takes in the compass and the crit meter.
+
+**Line 1177**, after `if (fresh[i].parts.empty()) fresh[i].pixels = {};`: all of it another piece's: nothing cut, nothing drawn
 
 **Line 1179**, before `if (s.handHudLeaveOutOthers) {`:
 
@@ -418,6 +452,8 @@ of 10 and 30 degrees and were dragged about 45 degrees behind on 60 and 120, wit
 and opening again as its pick flips at the gap between two containers doesn't set it down afresh wherever the line is
 then (the user's log of 2026-11-22: 17:14:02.681 and 17:14:17.848, each just after the list came back).
 
+**Line 1639**, after `state.awaitList = false;`: [HandHud] bTargetMovesWithRef: the old list went; the new one is set down afresh
+
 **Line 1648**, before `const bool rollover = std::ranges::any_of(piece.elements, [](const std::string& e) { return e.find("RolloverWidget_mc") != std::string::npos; });`:
 
 [Activate] bCardPrompt: the HUD's rollover is the game's prompt card's while that's up (OffPrompt.cpp).
@@ -473,6 +509,14 @@ Ahead of the body, not the head: at the eyes, upright, turned as the body turns,
 [Body] fYawDeadzoneDegrees, no faster than fYawDegreesPerSecond. So a look to it doesn't carry it off, as on the panel
 (the user's play test: FallUI's feed and the tutorial line were locked to the headset, and couldn't be read).
 sOn=lag: the same, turned by the lagged heading above instead.
+
+**Line 1796**, after `frameRot.m[0][0] = c;  frameRot.m[2][0] = sn;`: right
+
+**Line 1797**, after `frameRot.m[1][1] = 1;`: up
+
+**Line 1798**, after `frameRot.m[0][2] = -sn; frameRot.m[2][2] = c;`: back
+
+**Line 1806**, after `const auto& hand = a_frame.hand[onPick ? side : (s.handHudMirrored ? 1 - side : side)];`: left-handed with [HandHud] bHandsSwap: the other hand
 
 **Line 1813**, before `const float perUnit = piece.width > 0 && state.fullW > 0 ? piece.width / state.fullW : unit;`:
 

@@ -1,6 +1,6 @@
 # Comments from src/AoHands.cpp
 
-The comments taken out of `src/AoHands.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/AoHands.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 16**, after `Texture2D<float> shown       : register(t1);`: PSMark's mask: 1 where the first person is what's seen
 
@@ -28,9 +28,25 @@ And the first person's depth back after it.
 
 A copy of the main depth, made like it, readable as its depth.
 
+**Line 94**, after `ID3D11DepthStencilState* g_depthWrite = nullptr;`: always, written
+
+**Line 95**, after `ID3D11DepthStencilState* g_depthTest = nullptr;`: less or equal, not written
+
 **Line 98**, after `ID3D11Texture2D*         g_mask = nullptr;`: R8, the depth's size: 1 where the first person is what's seen
 
+**Line 101**, after `ID3D11Texture2D*         g_dsvTex = nullptr;`: what the depth views view
+
+**Line 103**, after `ID3D11DepthStencilView*  g_dsvRead = nullptr;`: read-only depth and stencil
+
+**Line 106**, after `ID3D11Texture2D*         g_aoDepth = nullptr;`: [Stereo] bAoDepthView: R32 float, the depth the AO reads
+
+**Line 109**, after `ID3D11Texture2D*         g_gameDepthTex = nullptr;`: what g_gameDepthSrv views
+
+**Line 110**, after `ID3D11ShaderResourceView* g_gameDepthSrv = nullptr;`: the game's depth, R24_UNORM_X8
+
 **Line 111**, after `bool                     g_hidden = false;`: Hide drew, so Restore will
+
+**Line 112**, after `bool                     g_kept = false;`: g_firstPerson holds this eye's first person
 
 **Line 146**, before `void Prepare(ID3D11DeviceContext* a_ctx, const D3D11_TEXTURE2D_DESC& a_d)`:
 

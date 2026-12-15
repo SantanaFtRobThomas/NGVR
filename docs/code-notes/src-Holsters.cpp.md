@@ -1,6 +1,18 @@
 # Comments from src/Holsters.cpp
 
-The comments taken out of `src/Holsters.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Holsters.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 1**, before `#include "Holsters.h"`:
+
+Holsters.cpp - [Holsters]: weapons put away on your body and drawn from it by hand. The design is VirtualHolsters' (CylonSurfer, MIT;
+docs/UPSTREAM.tsv), its code not used: that one is FO4VR's, on FRIK's body and an esp. Here a slot is a sphere on one of the body's
+bones as NGVR last drew it (Body.cpp's anchors), or on where they'd be under the headset without the body. The gun hand in a slot and
+a press of [Holsters] sButton holsters the drawn weapon into an empty slot or draws the one a full slot holds (HolstersLogic.h's
+table); the press is then the holsters', not the game's. A pulse as the hand comes into a slot that would act.
+
+What a slot holds is the weapon's form, its instance's address (a key compared, never read through) and its name, in this game only:
+a load or a new game empties them (nothing's kept in the save yet). The weapon stays in the inventory, unequipped. With bShow, a copy
+of its model is drawn on the body at its slot (ShowOnBody). See HANDOFF, "Holsters".
 
 **Line 43**, before `std::atomic<bool>        g_two{ false };`:
 
@@ -21,11 +33,33 @@ taken back, and the gun shown again, if the game never puts the weapon away.
 
 [Holsters] bSideHideAtPress: the gun in the hand shown again, if NGVR culled it and the game hasn't culled it since for itself.
 
+**Line 73**, before `std::chrono::steady_clock::time_point g_sideRetryUntil{}, g_sideRetryNext{};`:
+
+[Holsters] fSideRetrySeconds: till when the side's holster is asked again, the next ask, and how many there were
+
+**Line 79**, after `int                      g_at = -1;`: the slot the hand's in
+
+**Line 80**, after `Act                      g_act = Act::None;`: what a press there would do
+
+**Line 81**, after `std::atomic<int>         g_readySide{ -1 };`: the side whose hand is at a slot that acts
+
+**Line 82**, after `std::atomic<int>         g_ownsSide{ -1 };`: the side whose button is the holsters' now
+
+**Line 87**, before `std::chrono::steady_clock::time_point g_sheatheFrom{}, g_sheatheUntil{};`:
+
+[Holsters] bSheatheAfterHolster: from when the fists are put away after a holster, and till when it's tried
+
 **Line 91**, before `struct Posted`:
 
 [Holsters] bShow. The game's thread posts each slot's weapon as it's holstered, a copy of its model (Copy) attached to nothing,
 with the slots as last read; the render thread (ShowOnBody) puts copies of that on the body's root and places them, so that
 root's children have that thread alone to change them.
+
+**Line 98**, after `float                         scale = 1;`: the weapon's size in the world as it was copied
+
+**Line 103**, after `std::array<hands::Xform, kSlots> g_postedPlace{};`: sLayout=Two: each slot's place in the world, the weapon's turn in it
+
+**Line 106**, after `std::mutex  g_shownMutex;`: [Holsters] iShowSlots
 
 **Line 117**, before `RE::NiPointer<RE::NiAVObject> Copy(RE::PlayerCharacter* a_player, int a_slot, float& a_scale, bool a_firstPersonToo = false, bool a_quiet = false,`:
 
@@ -62,6 +96,8 @@ Each shape's place from the copy's root as the copy's transforms put it, what's 
 
 The render thread's own: each slot's copies on the body's roots (one, unless that root's changed since: power armor), the post
 they're of, and copies let go of, kept a second and a half before they're released.
+
+**Line 279**, after `int                                        checkIn = 0;`: frames till the shown copy's shapes are checked, 0 = done
 
 **Line 288**, before `std::mutex                                 g_copyMutex;`:
 
@@ -122,6 +158,10 @@ The slots, and the hand against them.
 **Line 550**, before `if (const auto parsed = ParseEyesSlot(s.holstersSideSlot, s.holstersRadiusCm, side == 0)) slots[0] = *parsed;`:
 
 [Holsters] sLayout=Two: the side slot, the chest; on the gun hand's side and across from it, mirrored left-handed.
+
+**Line 563**, before `static int s_refused = 0, s_updates = 0;`:
+
+bLog: updates the hand was tracked but not placed for the holsters, since the last line
 
 **Line 590**, before `bool eyesOk = false;`:
 
@@ -202,10 +242,16 @@ Copied from the body's Weapon node, or the first person's; neither has it yet, t
 
 bLog: once a second, the hand's distance from each slot that's on.
 
+**Line 845**, before `m::Vec3 eyes{};`:
+
+and each slot's middle from the eyes, centimetres right, forward and up along the body's facing
+
 **Line 906**, before `auto* const copy = static_cast<RE::NiAVObject*>(posted[i].model->Clone());`:
 
 A root it isn't on yet: the body's first frame since the holster, or a new skeleton. The oldest copy left on a root
 that's gone or not drawn is let go of past three.
+
+**Line 923**, after `place = places[i];`: sLayout=Two: from the eyes, as the game's thread last placed it
 
 **Line 934**, before `if (on.checkIn > 0 && --on.checkIn == 0) {`:
 

@@ -1,6 +1,6 @@
 # Comments from tests/StabTests.cpp
 
-The comments taken out of `tests/StabTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/StabTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "StabLogic.h"`:
 
@@ -10,6 +10,10 @@ StabTests.cpp - [Melee] bStab's sums: a thrust told from a slash, and a blade he
 
 A blade along +y: the tip moving along it is a thrust, across it a slash, and the cone's edge decides between.
 
+**Line 27**, after `CHECK(!IsThrust({ 0, 40, 0 }, hilt, tip, 35));`: pulled back
+
+**Line 28**, after `CHECK(!IsThrust(tip, hilt, tip, 35));`: no move
+
 **Line 29**, before `CHECK(Near(ThrustDegrees(m::Sub(tip, { std::sin(d20), std::cos(d20), 0 }), hilt, tip), 20, 0.01f));`:
 
 bLogThrusts: the same tests as angles.
@@ -18,6 +22,10 @@ bLogThrusts: the same tests as angles.
 
 bStabByHilt: a 137-unit blade (the Super Mutant Shishkebab) pushed 2 units along its way while the wrist turns it 1.5 degrees
 down: the tip goes 3.6 down and 2 along, 61 degrees off, not a thrust; the hilt went straight along it, which is one.
+
+**Line 41**, after `CHECK(!IsThrust({ 0, 2, 0 }, { 0, 0, 0 }, longTip, 35, true));`: the hilt pulled back
+
+**Line 42**, after `CHECK(!IsThrust({ 3, 0, 0 }, { 0, 0, 0 }, longTip, 35, true));`: the hilt across
 
 **Line 44**, before `CHECK(Near(TurnShare(wasHilt, wasTip, { 0, 0, 0 }, { 0, 137, 0 }, 30), 137 * std::sin(turn) * 30 / 137 / 2, 0.01f));`:
 
@@ -29,6 +37,8 @@ as at 30 units along the 137: 0.39 of the hilt's move.
 A knife (19 units) pushed straight ahead with its blade tipped 56 degrees down from that way (tlh0, the -25 Calibrate pitch): the
 whole blade moved, no turn. Not the tip's thrust at 35 degrees; a push at 75.
 
+**Line 55**, after `CHECK(!IsPush(m::Sub({ 0, 0, 0 }, push), m::Sub(knifeTip, push), { 0, 0, 0 }, knifeTip, 50, 1, 30));`: a narrower cone
+
 **Line 56**, before `const float d13 = 13 * 3.14159265f / 180;`:
 
 The Chinese Greatsword's slash at 19:47:55.776 (6 December): a 140-unit blade, the hilt 1.15 m/s 13 degrees off it, the tip
@@ -38,6 +48,8 @@ with the turn it's a slash.
 **Line 66**, before `CHECK(!IsPush({ 0, 2, 0 }, { 0, 139, 0 }, { 0, 0, 0 }, { 0, 137, 0 }, 75, 1, 30));`:
 
 The hilt pommel first, however little it turns: no push.
+
+**Line 68**, after `CHECK(TurnShare({ 0, 0, 0 }, { 0, 137, 0 }, { 0, 0, 0 }, { 0, 137, 0 }, 30) < 0);`: the hilt still
 
 **Line 71**, before `Pin Stuck() { return PinAt(At(0, 0, 0), At(0, 25, 0), { 0, 25, 0 }, { 0, 0, 0 }, { 0, 30, 0 }, 0.5f); }`:
 
@@ -79,6 +91,8 @@ A sideways pull still breaks it at a_break.
 **Line 125**, before `const Pin p = Stuck();`:
 
 The node turned a quarter round z (its +y now the world's -x): the blade turns with it about the node.
+
+**Line 129**, after `const Xform hand = ngvr::hands::Compose(node, p.onNode);`: a hand holding the blade as it's turned
 
 **Line 132**, before `CHECK(Out(HeldAt(p, node, At(25, 25, 0)), 25));`:
 

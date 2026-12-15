@@ -1,6 +1,6 @@
 # Comments from src/ThreadTrace.cpp
 
-The comments taken out of `src/ThreadTrace.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/ThreadTrace.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "ThreadTrace.h"`:
 
@@ -32,6 +32,8 @@ matches could have kept its last contents without the discard.
 
 [Debug] sFindConstantFloats: where floats in the ranges asked turn up in those buffers.
 
+**Line 257**, after `if (a_type == D3D11_MAP_WRITE_NO_OVERWRITE) {`: each no-overwrite buffer described once, the first 16
+
 **Line 272**, before `using SetDepthFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11DepthStencilState*, UINT);`:
 
 Depth states: which one each stage's draws use, for [Debug] bTraceDepth.
@@ -52,9 +54,19 @@ last look, at most a_count, opened to sample.
 Whether a_address follows a call instruction: E8 rel32, or FF /2 with no displacement, an 8-bit one or a 32-bit one (a REX
 or SIB byte before them allowed for by the longer forms). Enough to tell a return address from data on the stack.
 
+**Line 500**, after `std::unordered_map<std::uintptr_t, std::uint32_t> blocks;`: 64-byte block's address, samples
+
 **Line 501**, after `std::unordered_map<std::uintptr_t, std::uint32_t> callers;`: NGVR's samples: the word at the stack's top, a leaf's caller
 
 **Line 502**, before `std::uintptr_t ucrtBase = 0, ucrtEnd = 0;`:
 
 The path's samples inside ucrtbase (Wine's memmove and the like, leaves): the first word up the stack that is a return
 address into another module, read while the thread is held.
+
+**Line 506**, after `std::map<std::pair<std::uintptr_t, std::uintptr_t>, std::uint32_t> ucrtCallers;`: the first two return addresses outside it
+
+**Line 516**, after `std::unordered_map<std::uintptr_t, std::uint32_t> pathBlocks;`: the samples taken on the frame's path (SetPath)
+
+**Line 607**, before `const std::size_t shown = static_cast<std::size_t>(GetSettings().sampleBlocks);`:
+
+[Debug] iSampleBlocks: the busiest this many, a line for each 100 after the first's

@@ -1,6 +1,6 @@
 # Comments from src/OrderedListLogic.h
 
-The comments taken out of `src/OrderedListLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/OrderedListLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <algorithm>`:
 
@@ -17,6 +17,12 @@ a lost count while both eyes fill the same accumulator.
 
 The list (BSBatchRenderer +0x410, the accumulator's +0x4d8): head at +0x8, tail at +0x10, count (32 bits) at +0x1c. Each node: its
 shape at +0x18, the next node at +0x40 (the pop at 0x142221e2d). Pure logic over raw memory: tests/OrderedListTests.cpp.
+
+**Line 27**, after `bool          cycle = false;`: a node came round again: cut after the last new one
+
+**Line 29**, after `bool          fixed = false;`: the list was written: the cycle cut, or the count and tail set from the walk
+
+**Line 30**, after `unsigned      walked = 0;`: the nodes from the head, each once
 
 **Line 38**, before `inline Result Check(std::byte* a_list)`:
 

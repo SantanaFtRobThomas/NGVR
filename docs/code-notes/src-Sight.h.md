@@ -1,6 +1,6 @@
 # Comments from src/Sight.h
 
-The comments taken out of `src/Sight.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Sight.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#pragma once`:
 
@@ -17,6 +17,8 @@ Render thread, from Hands: where each hand's grab marker goes, in tracking space
 **Line 20**, before `struct SlotRing`:
 
 Render thread, from Hands: the holsters' slots to draw as rings ([Holsters] iShowSlots), in tracking space, metres. a_count 0 for none.
+
+**Line 25**, after `bool       acts = false;`: a press there would act: drawn in [Holsters] fShowAct's colour
 
 **Line 30**, before `struct EyeDepth`:
 

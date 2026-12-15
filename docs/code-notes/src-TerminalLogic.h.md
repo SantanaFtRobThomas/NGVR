@@ -1,6 +1,6 @@
 # Comments from src/TerminalLogic.h
 
-The comments taken out of `src/TerminalLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/TerminalLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "MathLogic.h"`:
 
@@ -11,6 +11,12 @@ The game draws a terminal's menu into the monitor's texture whole: TerminalMenu'
 at (0 0), size 1752x1400), and the glass's texture coordinates are close to a flat projection of it, u along the glass's x and v down
 its z (trm4's 'Screen:0': u = 0.035 x + 0.508 to 0.001, v = -0.044 z + 0.487 to 0.010). They run a little past 0 to 1 at the edges,
 under the bezel.
+
+**Line 22**, after `std::vector<std::array<float, 2>>        uv;`: one per point
+
+**Line 23**, after `std::vector<std::array<std::uint16_t, 3>> triangles;`: indices into points
+
+**Line 29**, after `float u = 0, v = 0;`: the texture's coordinates there
 
 **Line 33**, before `inline GlassHit HitGlass(const Glass& a_glass, const math::Vec3& a_from, const math::Vec3& a_along)`:
 

@@ -1,6 +1,6 @@
 # Comments from src/McmLogic.h
 
-The comments taken out of `src/McmLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/McmLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "ConfigLogic.h"`:
 
@@ -16,6 +16,12 @@ governs under it).
 
 Everything here is pure, for the tests. These files are untrusted: the parser caps depth and reports where it stopped.
 
+**Line 30**, before `struct Json`:
+
+---- JSON --------------------------------------------------------------------------------------------------------------------
+
+**Line 39**, after `std::vector<Json>                         items;`: an array's
+
 **Line 48**, before `std::string text(std::string_view a_key, std::string_view a_else = {}) const`:
 
 A field's text if it's a string, else a_else.
@@ -27,6 +33,8 @@ true, or a number other than 0 ("html": 1 is as good as true in FallUI's).
 **Line 102**, before `void Skip()`:
 
 Whitespace, and // and /* */ comments, which some hand-written configs carry.
+
+**Line 136**, after `++at;`: the opening quote
 
 **Line 236**, before `inline std::optional<Json> ParseJson(std::string_view a_text, std::string& a_why)`:
 
@@ -53,6 +61,10 @@ comments and blank lines, the line endings. A setting the file doesn't have goes
 new section at the end (with the file's line ending, CRLF for an empty one). Nothing if the value has a line break or space at
 either end, which wouldn't read back.
 
+**Line 419**, before `inline std::map<std::string, std::string> ReadTranslations(std::string_view a_text)`:
+
+---- Words: "$Key" and "${Key}" from the mod's translation files, and HTML text as plain text. -------------------------------
+
 **Line 421**, before `inline std::map<std::string, std::string> ReadTranslations(std::string_view a_text)`:
 
 A translation file's lines, "$Key<TAB>words": the key with its '$', as written, to the words.
@@ -70,6 +82,10 @@ A text as shown: the whole of it a key ("$Show_version_notification"), or keys w
 HTML as Flash's text fields take it, as plain text: <br> and the end of a paragraph are line breaks, other tags go, the common
 entities and numbered ones become their characters, and line breaks at either end go.
 
+**Line 518**, before `enum class Control { Text, Section, Spacer, Image, Switcher, HiddenSwitcher, Slider, Stepper, Dropdown, DropdownFiles, TextInput, TextInputInt, TextIn`:
+
+---- The menu's model ------------------------------------------------------------------------------------------------------
+
 **Line 547**, before `struct Condition`:
 
 Who decides whether a control shows: none (always), any of the groups, all of them, or only them on the page.
@@ -78,7 +94,17 @@ Who decides whether a control shows: none (always), any of the groups, all of th
 
 a_on: each group of the page that some control sets, and whether it's on; a group nothing sets is off.
 
+**Line 597**, after `std::string              type;`: as the file has it
+
 **Line 600**, after `std::string              id, key, section;`: id "key:section"
+
+**Line 602**, after `std::string              sourceType;`: as the file has it
+
+**Line 605**, after `std::string              path, mask;`: a dropdownFiles' folder, from the game's, and its file pattern
+
+**Line 606**, after `int                      lines = 1;`: a spacer's
+
+**Line 621**, after `std::vector<Page>        pages;`: the first is the mod's own "content", named after it
 
 **Line 631**, after `if (it.help.empty()) it.help = a_j.text("$help");`: FallUI's: a key alone
 
@@ -99,6 +125,10 @@ A control that sets a group: on with a true switch or any choice but the first (
 
 Each group a page's controls set, from their values now (a_valueOf: an item's value text).
 
+**Line 716**, before `inline int DecimalsIn(std::string_view a_text)`:
+
+---- Numbers ---------------------------------------------------------------------------------------------------------------
+
 **Line 718**, before `inline int DecimalsIn(std::string_view a_text)`:
 
 Digits after the point in a number as written ("0.01" 2, "5" 0, "1e-3" 3).
@@ -111,6 +141,10 @@ A value onto the control's range and steps, from its least.
 
 A number as the setting's file should have it: whole for an int; for a float as many decimals as its step or its default has,
 trailing zeros kept to that.
+
+**Line 768**, before `inline bool MatchMask(std::string_view a_name, std::string_view a_mask)`:
+
+---- Files -----------------------------------------------------------------------------------------------------------------
 
 **Line 770**, before `inline bool MatchMask(std::string_view a_name, std::string_view a_mask)`:
 

@@ -1,6 +1,6 @@
 # Comments from tests/HiggsTests.cpp
 
-The comments taken out of `tests/HiggsTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/HiggsTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "HiggsLogic.h"`:
 
@@ -21,5 +21,9 @@ The fade: all of it at first, 60 % after 2 s of 5, none from 5 s on, none with n
 **Line 63**, after `{`: HIGGS's bands: under 5 kg silent, under 10 normal, under 50 loud, and very loud from there.
 
 **Line 72**, after `{`: HIGGS's throw spin: 0.6 of it, and the centre of mass round the palm at 5 m/s at most.
+
+**Line 76**, after `CHECK(Near(ThrowSpinShare(0, 0.5f, 0.6f, 5), 0.6f));`: no spin
+
+**Line 77**, after `CHECK(Near(ThrowSpinShare(20, 0, 0.6f, 5), 0.6f));`: centre of mass on the axis
 
 **Line 79**, after `{`: HIGGS's rule: what's hit is damaged if the dropped thing is at least as heavy; a bottle on a bottle, both.

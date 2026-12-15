@@ -1,6 +1,6 @@
 # Comments from src/SkyMotion.cpp
 
-The comments taken out of `src/SkyMotion.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/SkyMotion.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "SkyMotion.h"`:
 
@@ -16,6 +16,8 @@ where a point at infinity seen there now was a frame ago, less where it is, in f
 **Line 60**, before `ID3D11Texture2D*          g_motionTex = nullptr;`:
 
 Views of the game's targets, made once for each texture they're of.
+
+**Line 65**, after `ID3D11Texture2D*          g_depthCopy = nullptr;`: when the depth itself can't be read: a copy of it that can
 
 **Line 99**, before `DXGI_FORMAT ReadFormat(DXGI_FORMAT a_f)`:
 

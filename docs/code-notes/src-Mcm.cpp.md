@@ -1,6 +1,10 @@
 # Comments from src/Mcm.cpp
 
-The comments taken out of `src/Mcm.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Mcm.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 16**, after `std::set<std::string> g_backedUp;`: the Settings files copied this session before their first change
+
+**Line 18**, after `constexpr std::uintmax_t kMostBytes = 4u << 20;`: a config, settings or translation file bigger than this isn't read
 
 **Line 20**, before `std::optional<std::string> ReadFile(const std::filesystem::path& a_path, std::string* a_why = nullptr)`:
 

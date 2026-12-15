@@ -1,6 +1,6 @@
 # Comments from src/Hands.h
 
-The comments taken out of `src/Hands.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Hands.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "Headset.h"`:
 
@@ -150,6 +150,8 @@ and doesn't reach the game; and that click, told from Input.cpp's poll as it sta
 [Melee] bStab: a blade stuck in a_node (part of someone's body) as a_pin has it, from the game's thread at the blow. The hands hold
 it there until it's pulled out (StabLogic.h). BladeStuck: while it's in, or on its way back to the hand. Any thread.
 
+**Line 126**, after `float BladeDepthShare();`: [Melee] bStab: how far the stuck blade is in, a share of its most; -1 with none in
+
 **Line 128**, before `bool LeftGripOnGun();`:
 
 The left hand is near a drawn gun's barrel or holding it, so its grip is for the gun, and doesn't go to the game.
@@ -257,6 +259,8 @@ Lays the first-person skeleton under the head and the hands on the controllers, 
 **Line 200**, before `struct Targets`:
 
 Where this frame's head and hands are, in first-person space, for the body. Render thread.
+
+**Line 209**, after `arm::wrist::Limit wrist[2];`: [Hands] fTwoHandWrist*MostDegrees as each hand had them (PoseArm's a_wrist)
 
 **Line 213**, before `void LayArmsOnBody(const bool a_has[2], const math::Vec3 a_shoulder[2], const math::Vec3 a_elbow[2], const float a_forearm[2]);`:
 

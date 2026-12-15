@@ -1,6 +1,6 @@
 # Comments from src/WellLogic.h
 
-The comments taken out of `src/WellLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/WellLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "ArmLogic.h"`:
 
@@ -67,6 +67,14 @@ receiver ends: the Handmade's 30-round magazine is 13.3 units long and the parts
 couldn't reload it, 2026-11-16; in the harness, lined up 8 units down, hm0 never took it in and hm1 did). a_lo, a_hi its box
 in its own axes, a_ownDown its way out.
 
+**Line 165**, after `Vec3  top;`: where a seated magazine's top is
+
+**Line 168**, after `float length = 8;`: a seated magazine's length, so the grip it fills runs from top to top + down * length
+
+**Line 169**, after `bool  barrel = false;`: the slide and barrel's line is known
+
+**Line 174**, after `float straightenShare = 0.3f;`: it's straight on the line by this share of its length in
+
 **Line 175**, before `bool  straightenRoll = false;`:
 
 [Reload] bWellStraightensRoll: by that share it's also rolled about the line to how it sits seated, seatedTurn (in the gun's
@@ -92,6 +100,16 @@ below). The XM73's coil sits on top of the gun; brought in from the side at the 
 Measured: with these, the capsules aren't used. "top" above is then the magazine's origin, wherever that is in it, and length
 how far it goes from seated to clear of the mouth.
 
+**Line 192**, after `const Box3* parts = nullptr;`: the gun's parts, in its frame
+
+**Line 195**, after `float gap = 0.1f;`: kept between it and the parts
+
+**Line 196**, after `float step = 0.5f;`: the most it moves at once on its way to the hand
+
+**Line 197**, after `float letGo = 14;`: a hand this far from where the magazine is held back takes it at once, if it's clear there
+
+**Line 198**, after `float mouth = 0;`: [Reload] bWellMouthAtParts: how far down the line it's taken in from (MouthAtParts); 0 = length
+
 **Line 201**, before `inline const Vec3 kOwnDown{ 0, 0, -1 };`:
 
 A magazine's length, top to bottom, in its own axes, as most guns' are.
@@ -115,9 +133,23 @@ from its box: its origin, 0, which on the game's guns is in it or at its top (0.
 Launcher's), or the box's middle where the origin is more than a_units outside it (Combined Arms' Steyr AUG's, 15.6 in front of
 it). a_units 0: always the origin.
 
+**Line 241**, after `Vec3  top;`: where the magazine's top goes
+
+**Line 243**, after `Mat3  placedTurn;`: its rotation after that turn
+
+**Line 245**, after `float depth = 0;`: in the well: how far its top is from seated, along the line
+
+**Line 246**, after `float pushed = 0;`: out of it: how far the gun pushed it
+
+**Line 247**, after `float along = 0, aside = 0, degrees = 0;`: where the hand had it against the well's line: up it from seated, off it, turned from it
+
+**Line 248**, after `float roll = 0;`: in the well: how far the hand has it rolled about the line from how it sits seated, in degrees
+
 **Line 251**, before `struct Memory`:
 
 What the last call gave, for the next. Not known: the first, with nothing to go by.
+
+**Line 256**, after `Mat3 turn = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });`: measured: its rotation
 
 **Line 259**, before `inline Vec3 MoveAgainst(const Gun& g, const Vec3& a_top, const Mat3& a_turn, const Memory& a_last)`:
 
@@ -148,14 +180,24 @@ line along a_axis through a_middle (both in its own axes) to the roll that bring
 With a_eitherEnd, first end for end when its length points against a_seatedAxis (its length seated, in the gun's axes). False,
 and nothing changed, when its own down runs within 30 degrees of its length (a roll changes nothing) or the well's line does.
 
+**Line 355**, after `const Vec3 d = math::Mul(math::Transpose(turn), a_wellDown);`: the well's line in its own axes
+
+**Line 363**, after `Mat3 roll;`: about a, from u to p
+
 **Line 372**, before `inline Placed CollideTurned(const Gun& g, const Vec3& a_top, const Mat3& a_turn, const Memory& a_last = {})`:
 
 a_top and a_turn: the held magazine's top and its rotation where the hand has it, its length along a_turn * g.ownDown.
+
+**Line 392**, after `const float mouth = g.mouth > 0 ? std::min(g.mouth, g.length) : g.length;`: bWellMouthAtParts: where the gun's parts end
+
+**Line 393**, after `const bool cameUp = g.fromAnySide || !a_last.known || a_last.inWell || lastAlong >= mouth - g.magazineRadius;`: in it, or at the mouth or below
 
 **Line 395**, before `const bool held = g.parts && a_last.known && a_last.inWell && pastMouth && along >= -g.catchRadius && aside <= g.letGo;`:
 
 Measured, the well is a hole in the gun's parts: once in, it stays on the line until its top is out of the mouth, however it's
 turned, unless the hand goes right off.
+
+**Line 405**, after `const Mat3 rest = math::Mul(g.seatedTurn, math::Transpose(math::Mul(straight, a_turn)));`: what's left once straight: about the line
 
 **Line 428**, before `bool sided = false;`:
 

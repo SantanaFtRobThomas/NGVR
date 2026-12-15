@@ -1,6 +1,6 @@
 # Comments from src/MirrorLogic.h
 
-The comments taken out of `src/MirrorLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/MirrorLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "SideLogic.h"`:
 
@@ -13,6 +13,8 @@ No game types; tested in tests/MirrorTests.cpp. tools/magpose/web/ngvrmath.js ha
 **Line 19**, before `struct Plane`:
 
 The points p with n.p = d, on the frame a hold places. Its x, through its origin: what a gun is the same either side of.
+
+**Line 24**, after `float off = 0;`: units the model is from its own reflection there (root mean square, what the sampling alone gives taken off)
 
 **Line 28**, before `inline hands::Xform OtherHand(const hands::Xform& a_hold, const Plane& a_plane = {})`:
 
@@ -30,6 +32,8 @@ A finger joint's turn on one hand, for the same joint on the other: the hands ar
 **Line 60**, before `struct Eigen { double value[3]; P vector[3]; };`:
 
 A symmetric 3x3's eigenvalues, least first, and their vectors (Jacobi's way).
+
+**Line 64**, after `std::array<P, 3> v{ P{ 1, 0, 0 }, P{ 0, 1, 0 }, P{ 0, 0, 1 } };`: rows: the vectors
 
 **Line 82**, before `struct Cloud`:
 
@@ -49,10 +53,18 @@ them within some distance wouldn't have them.
 The plane near a_n, a_d that fits best: each point paired with the one nearest its reflection, the worst pairs left out, and the
 plane that suits the pairs, again.
 
+**Line 177**, after `constexpr double kEndsSwapped = 4;`: units of being off that a plane across the model's long way is charged: it would swap its two ends
+
+**Line 178**, after `constexpr double kAsGood = 0.05;`: units better than its own x a plane has to be to be taken
+
 **Line 180**, before `template <class Index>`:
 
 The plane a model is most nearly the same either side of, from its triangles on the frame its hold places. Not found with no triangles.
 
+**Line 186**, after `std::vector<Index> kept;`: the triangles with corners to read
+
 **Line 209**, before `P mid{};`:
 
 Its middle, which any plane it's the same either side of goes through, and its long way, if it has one.
+
+**Line 235**, after `double floor = 0, far = 0;`: how far apart the two samplings of the one surface are

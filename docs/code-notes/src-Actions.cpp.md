@@ -1,6 +1,6 @@
 # Comments from src/Actions.cpp
 
-The comments taken out of `src/Actions.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Actions.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 24**, before `namespace ngvr::actions`:
 
@@ -35,19 +35,53 @@ MenuControls 0x1425b1ca8 (ID 897854, .?AVMenuControls@@ at 0x143075258), ButtonE
 From the XInput side: each slot held or not. To it: whether a slot goes as an action now, and the pad button for one that names
 an action, when it doesn't.
 
+**Line 62**, after `std::array<std::atomic<bool>, kSlots>          g_pressed{};`: the control itself held, taken or not (Pressed)
+
+**Line 64**, after `std::atomic<bool>                              g_inPlay{ false };`: the game's gameplay context on top, as of the last Build
+
+**Line 65**, after `std::atomic<int>                               g_top{ -1 };`: the game's input context on top, as of the last Build
+
+**Line 66**, after `std::atomic<int>                               g_stack[kStackKept]{};`: the contexts on the game's stack, the bottom first
+
+**Line 68**, after `std::atomic<std::uint32_t>                     g_contextPads[route::kContexts]{};`: each context's pad buttons (RouteLogic.h)
+
 **Line 70**, before `int                                            g_contextKeys[route::kContexts][18]{};`:
 
 Each context's keyboard key (a virtual key) on the same event as each of its pad buttons, by the button's bit (the triggers 16
 and 17): the mouse mode's keys for bMenuLayout. Written once before g_contextPadsRead.
 
+**Line 74**, after `std::array<std::atomic<std::uint32_t>, kSlots> g_promptPad{};`: [Input] sPromptControl: the pad button a control presses for the prompt
+
+**Line 76**, after `std::atomic<std::uint32_t>                     g_jumpPad{ 0 };`: [Input] bJetpackOnHold: the pad's button for Jump
+
+**Line 77**, after `std::atomic<std::uint32_t>                     g_jumpCode{ 0 };`: the gameplay map's pad code for Jump, for JumpToPlayer's event
+
+**Line 78**, after `std::atomic<bool>                              g_airborne{ false };`: as of PlayerControls' last turn
+
 **Line 80**, before `struct Slot`:
 
 The main thread's side.
+
+**Line 83**, after `std::string        text;`: the setting it was resolved from
+
+**Line 85**, after `RE::BSFixedString  userEvent;`: the game's action, empty if none
+
+**Line 87**, after `std::uint32_t      code = 0;`: as the game's map has it for that device
+
+**Line 89**, after `Repress            repress;`: [Input] bJetpackOnHold
+
+**Line 90**, after `bool               toPrompt = false;`: [Input] bPromptOnPad: left to the pad for the game's prompt
+
+**Line 92**, after `RE::ButtonEvent*   eventJet = nullptr;`: the same, for the jetpack's receiver
 
 **Line 93**, before `bool                            down = false;`:
 
 [Input] bStepEachReceiver: this frame's state as sent, and each receiver's own view of it, its own event and the serial that
 event was last given at (ActionsLogic.h StepSeen).
+
+**Line 99**, after `std::array<std::uint64_t, 3>    pressSerial{ ~0ull, ~0ull, ~0ull };`: the serial each receiver's last press began at
+
+**Line 106**, after `std::array<RE::ButtonEvent*, kSlots> g_batchJet{};`: copies of g_batch's, for JetpackEffect's receiver
 
 **Line 118**, before `RE::ButtonEvent* MakeEvent(int a_slot, bool a_jet = false, int a_receiver = -1)`:
 
@@ -128,6 +162,8 @@ enabled, a prompt up, the event's user event the prompt's) then OnButtonEvent (s
 heldDownSecs reaches fPrompt_HoldDownSecs, a tap prompt at the release, value 0; either leaves the event handled 2). Both
 checked on the live menu's vtable before the first call: another build or a mod's PromptMenu falls back to the pad's button.
 
+**Line 395**, after `int g_promptKeep = -1;`: the sPromptControl press the prompt got, kept from its own action till it's let go (main thread)
+
 **Line 423**, before `bool SendPrompt(const RE::BSFixedString& a_event, int a_slot, float a_value, float a_held)`:
 
 One event to the prompt's handler; whether the prompt ran on it.
@@ -141,6 +177,8 @@ till it's let go: the Pip-Boy opening over a held LT doesn't then get LT's VATS.
 Whether a press began before the prompt came up is the control's own press (Pressed), not Hold's: a control that went to
 the pad till then is taken only from the prompt's first frame, so Hold's turns on a frame after it, held all along (lpe3);
 and a gate on its job till then (VATS's fVatsNearHeadMetres) had it no press at all (lpe5).
+
+**Line 478**, after `if (pressed && !s_pressed) { s_armed = true; s_ran = false; }`: a press begun while the prompt waits
 
 **Line 491**, before `void PromptLamp(const Settings& a_s, int a_promptSlot, const RE::BSFixedString& a_prompt, double a_now)`:
 
@@ -244,6 +282,8 @@ overlap (the first few) are logged.
 
 [VATS] bWalk (Move): the stick NGVR moves the player by, and its event. The game's ThumbstickEvent vtable is taken from one of the
 pad's own as it passes (the address library's, ID 528982, until one has, and checked against it once).
+
+**Line 812**, after `std::atomic<bool>          g_moveRest{ false };`: one event at rest still to send
 
 **Line 854**, before `std::atomic<bool>  g_playerJump{ false };`:
 

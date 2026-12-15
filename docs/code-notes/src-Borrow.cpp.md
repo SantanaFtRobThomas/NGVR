@@ -1,6 +1,6 @@
 # Comments from src/Borrow.cpp
 
-The comments taken out of `src/Borrow.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Borrow.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 25**, after `int4   zone;`: x, y: added to the left eye's first person's leftmost and rightmost columns; z: rows either side; w: 1 for bBorrowEdgeZone
 
@@ -65,6 +65,16 @@ nothing under it, the riverbed sharp in the right eye only (21b; bft24).
 
 [Stereo] bBorrowAoDepth: the depth borrowed at each borrowed pixel into the right eye's depth, for the game's AO pass, and the near plane back
 after it, as PSMask left it.
+
+**Line 262**, after `ID3D11PixelShader*       g_psAoFill = nullptr;`: [Stereo] bBorrowAoDepth
+
+**Line 264**, after `ID3D11PixelShader*       g_psAoInputs = nullptr;`: [Stereo] bBorrowAoNormals
+
+**Line 265**, after `ID3D11PixelShader*       g_psFillWater = nullptr;`: [Stereo] bBorrowWaterTarget
+
+**Line 270**, after `ID3D11DepthStencilState* g_depthWrite = nullptr;`: writes depth everywhere drawn, no stencil
+
+**Line 271**, after `ID3D11DepthStencilState* g_depthWriteStencil = nullptr;`: and the stencil, the reference's ([Debug] iBorrowStencilTest)
 
 **Line 278**, before `UINT                       g_w = 0, g_h = 0;`:
 

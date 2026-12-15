@@ -1,6 +1,15 @@
 # Comments from tests/InflateTests.cpp
 
-The comments taken out of `tests/InflateTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/InflateTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 1**, before `#include "InflateLogic.h"`:
+
+InflateTests.cpp - zlib streams inflated: stored, fixed and dynamic Huffman blocks, several blocks in one stream, and streams that
+must be refused. The vectors are Python's zlib output for text made up here.
+
+**Line 18**, before `static const std::uint8_t kFixed[]{`:
+
+135 bytes
 
 **Line 49**, before `CHECK(inflate::Zlib(kStored, 1000, out));`:
 

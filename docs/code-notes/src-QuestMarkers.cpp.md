@@ -1,6 +1,6 @@
 # Comments from src/QuestMarkers.cpp
 
-The comments taken out of `src/QuestMarkers.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/QuestMarkers.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "QuestMarkers.h"`:
 
@@ -23,6 +23,8 @@ The chevron, bEnemyDiamond's diamond, and the marker you set on the map's chevro
 
 The label shown (Choose's, on the render thread), [QuestMarkers] bPlayerMarkerLabel's for the marker you set (Update's), and
 bQuestLabels' names of the quest markers' targets (Update's), by marker key.
+
+**Line 63**, after `std::unordered_map<std::uint64_t, std::uint32_t> g_targets;`: a HUD marker's key, its target's handle (none for no target)
 
 **Line 80**, before `const std::uint64_t place = handle ? 0 : (static_cast<std::uint64_t>(std::lround(a_marker->markerLocation.x / 10)) & 0xFFFFF) << 20 |`:
 
@@ -89,3 +91,5 @@ The name's line fLabelDegrees high as the eye sees it, at the marker's distance.
 **Line 449**, before `const bool own = marker.type == 3 && (marker.key & 0xFF) == 3 && (marker.key >> 8) != 0;`:
 
 The marker you set on the map (Update's, keyed by its handle) has its own stroke: hollow, as the game's own custom marker.
+
+**Line 451**, after `const bool shapes = s.questMarkerUserShapes;`: [QuestMarkers] bUserShapes

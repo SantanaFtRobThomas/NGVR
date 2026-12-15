@@ -1,6 +1,6 @@
 # Comments from src/SeatLogic.h
 
-The comments taken out of `src/SeatLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/SeatLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "MathLogic.h"`:
 
@@ -11,6 +11,8 @@ SeatLogic.h - [Camera] bSeatMovesView: the view's feet in a seat, eased over the
 A step of the target (where the body's head puts the feet, or the player's place) further than this in one update is a jump of
 the game's, not the body moving: the way in moved the player and the body 48 units in one frame (fur0), and the way out's first
 frame had the seated head left stale 38 units off. The body's own walk and turn move the head about a unit an update.
+
+**Line 15**, after `math::Vec3 target{};`: the last target
 
 **Line 20**, before `inline math::Vec3 Step(Glide& a_g, const math::Vec3& a_target, const math::Vec3& a_from, float a_dt, float a_speed, bool* a_jumped = nullptr)`:
 

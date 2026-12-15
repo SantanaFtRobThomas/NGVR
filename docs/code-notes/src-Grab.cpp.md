@@ -1,6 +1,15 @@
 # Comments from src/Grab.cpp
 
-The comments taken out of `src/Grab.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Grab.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 1**, before `#include "Grab.h"`:
+
+Grab.cpp - grip picks up a loose thing near the hand, and letting go throws it, or puts it away behind the shoulder. See HANDOFF, "Grabbing".
+
+The thing stays the dynamic body it is, and each frame it's given the velocity that takes it to where the hand wants it. So it still stops at
+walls and still pushes what it meets, which a keyframed body wouldn't. ROCK (GPL-3.0-only, Bruno Catani) holds things with a motor constraint on a
+proxy body; nothing of that is used here. The offsets into hknpMotion are as ROCK reads them from the FO4VR binary's reflection table; this
+game's own code gives the stride of 0x80 (0x141872c40), and each is checked in a running game by what it reads.
 
 **Line 104**, before `bool IsAsleep(std::uint32_t a_preset)`:
 
@@ -30,6 +39,8 @@ A body id is only a slot of its own world, and another cell's reference can be i
 
 Its reference is held while the candidate lives, a frame at most: the list it came from is gone by then (LooseAbout).
 
+**Line 176**, after `const char*        part = "";`: and its bone's name
+
 **Line 179**, before `struct Found`:
 
 What's about, from the scene alone. This runs under each cell's lock and the world has a lock of its own, which a cell being attached may hold while it wants the
@@ -58,6 +69,12 @@ It's in the way of itself, if a ray can see it: what counts is something stoppin
 
 [Grab] bGroupWholeModel: another body of a held or flicked thing's model, given the player's group with it, and what it had.
 
+**Line 299**, after `std::vector<Sibling> siblings;`: [Grab] bGroupWholeModel: its model's other bodies, ours with it
+
+**Line 306**, after `bool                catching = false;`: the pull is iPullMode 3's catch, the last stretch in fPullCatchSeconds
+
+**Line 307**, after `float               arrivedAt = -1;`: when a pull reached the hand ([Grab] bPullForgetsSpeed)
+
 **Line 312**, before `bool                hasLong = false, presenting = false;`:
 
 A pulled thing's long side, in its own axes, when it has one; and with bPullPresents, its turn in the hand from as it was to
@@ -66,6 +83,8 @@ presented, over pullSeconds of the pull.
 **Line 320**, before `std::string         key, name;`:
 
 [Grab] bSavedHolds: its base form's key and name, and the way over to its saved hold, from easeFrom to easeTo in the hand.
+
+**Line 323**, after `const char*         easeTo_ = "its saved hold";`: what it's going over to, for the log
 
 **Line 326**, before `bool                sticky = false;`:
 
@@ -78,6 +97,8 @@ bMouthUse: how long it's been at the mouth, and its middle against the mouth las
 **Line 332**, before `float               aidFor = 0;`:
 
 bAidInjects: how long an injector's been against the body, the part it's against, and whether the parts were logged.
+
+**Line 336**, after `bool                drawTold = false;`: told to draw a weapon to use it (NeedsDrawn)
 
 **Line 337**, before `bool                modelKnown = false;`:
 
@@ -120,6 +141,22 @@ A hold kept as a grip in the hand's controller's axes, as the hand's hold of the
 
 iPullMode 2: what a press locked onto, waiting for the flick. The hand's places are in tracking space, in metres.
 
+**Line 441**, after `float               fastest = -1e9f;`: the fastest toward the head while locked, for the log
+
+**Line 442**, after `float               fastestUp = -1e9f;`: and up
+
+**Line 443**, after `float               fastestAway = -1e9f;`: and away from the thing
+
+**Line 448**, before `struct Launched`:
+
+iPullMode 3: what a flick sent flying at a hand, on its own, as Alyx's gravity gloves do. HIGGS's pull is the idea (its
+State::Pulled, widePullGrabRadius and triggerPressedLeewayTime in src/hand.cpp, GPL-3.0): given the velocity that brings it to the
+palm, then flying under gravity, the grip or no, and a press with a hand near it catches it.
+
+**Line 456**, after `float               at = 0;`: when it was flicked
+
+**Line 457**, after `float               seconds = 0;`: its flight to the palm
+
 **Line 464**, before `struct Leaving`:
 
 A thing just let go keeps out of the player's way for a moment, so that it doesn't start inside the hand and get batted away.
@@ -131,6 +168,8 @@ A thing just let go keeps out of the player's way for a moment, so that it doesn
 [Grab] bOutOfFurniture: someone a press found held by its furniture, freed by the game's quick stop, and taken while the grip
 stays held, up to fOutOfFurnitureSeconds.
 
+**Line 489**, after `float                  g_pressAt[2]{ -1e9f, -1e9f };`: when each grip was last pressed, for fPullCatchLeewaySeconds
+
 **Line 491**, before `PlayerMotion           g_player;`:
 
 [Grab] bKeepUpWithPlayer: the player's own movement, in units (bCarryContents logs it). More than this in a frame is a jump (a door, setpos).
@@ -139,6 +178,14 @@ stays held, up to fOutOfFurnitureSeconds.
 
 [Grab] bThrownNoise: a thing let go, watched for its landing. Its velocity and centre are last frame's, in Havok's metres.
 
+**Line 502**, after `std::uint32_t        layer = 0;`: its own, for the ray to what it lands on
+
+**Line 506**, after `float                from = 0, until = 0, quietUntil = 0;`: from: the let-go
+
+**Line 508**, after `bool                 pushed = false;`: [Grab] bThrownPushes: it's pushed someone's body part
+
+**Line 509**, after `bool                 byWeight = false;`: [Grab] bThrownByWeight: it hurts by its weight, the player's Strength and the share paid
+
 **Line 514**, before `std::array<std::atomic<const void*>, 8> g_weighed{};`:
 
 [Grab] bThrownByWeight: the game's own physics damage (the character controller's collision handler, 2230727, its damage by mass and
@@ -146,17 +193,31 @@ speed, 2208698) leaves a weighed throw to this. The handler's mass of the thing 
 flight, under fPhysicsDamage1Mass, so the game's damage is 0 and it makes no hit. Without it the typewriter (70 kg to Havok, 5
 pounds) hit the raider eight times in 20 ms for 5.5 each beside the weight's 12.5 (twt3). The handler runs on Havok's threads.
 
+**Line 519**, after `std::atomic<int>       g_weighedHeld{ 0 };`: its hits held off, for the log
+
 **Line 547**, before `struct Damaged { RE::ObjectRefHandle ref; float at = 0; const void* model = nullptr; float damage = 0; };`:
 
 [Grab] bThrownBreaks, for the log: what was damaged, looked at again a second later.
+
+**Line 551**, after `std::atomic<bool>      g_ownsTrigger[2]{ false, false };`: bTriggerEquips
+
+**Line 553**, after `bool                   g_triggerKept[2]{ false, false };`: the press that equipped, kept from the game till it's let go
 
 **Line 556**, before `float HealthOf(RE::PlayerCharacter* a_me, bool a_most = false)`:
 
 The player's health now and at most, for the log of a use: a Stimpak's is what it's for. -1 when it can't be read.
 
+**Line 563**, after `EquipCheck             g_equipCheck;`: read back a moment after an equip, for the log
+
+**Line 566**, after `bool                   g_atStash[2]{ false, false };`: held behind the shoulder, where letting go puts it away
+
+**Line 569**, after `bool                   g_markPulled[2]{ false, false };`: what's marked would be pulled, not taken from reach
+
 **Line 574**, before `void Mark(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what)`:
 
 What a press would take, for the marker; nothing when a_what has no reference.
+
+**Line 594**, after `bool                   g_hinted[2]{ false, false };`: for the log
 
 **Line 596**, before `struct Seen`:
 
@@ -176,14 +237,39 @@ wrist further back than I want to").
 
 The body is still in its slot, as it was when taken: a slot can be given to something else.
 
+**Line 660**, before `struct Drag`:
+
+---- [Grab] bBodies: a dead body held by a limb, HIGGS's way (docs/HIGGS.md, row 1) ----
+
+HIGGS holds a loose thing by moving it, as the hold above does, and an actor or anything with constraints of its own by a constraint
+from its hand body to the part taken (ShouldUsePhysicsBasedGrab, TransitionHeld): a ragdoll's parts are joined to each other, and
+moving one by velocity fights the joints. Here: a ball-and-socket from an anchor body of NGVR's own (physics::MakeAnchor, driven to
+the palm) to the point on the limb nearest the palm; the rest follows by its own joints. HIGGS's design (GPL-3.0), none of its code.
+
+**Line 669**, after `std::uint32_t        body = kNoBody;`: the limb's
+
 **Line 678**, before `bool                 easing = false;`:
 
 [Grab] fKnockedPullUnitsPerSecond: a live ragdoll's anchor starts at the part and goes to the palm at that speed.
+
+**Line 681**, after `bool                 standing = false;`: [Grab] bStanding: a live one on its feet, its body held solid by SoftBody
+
+**Line 684**, after `std::string          bone;`: [Grab] bStretchLetGo: the bone held, of a live one
+
+**Line 685**, after `std::string          tripBone;`: [Grab] bFootTrip: the bone held, if it's one of sFootTripBones
+
+**Line 686**, after `float                stretchSaidAt = -1, stretchMost = 0;`: and bLog's line, and the furthest it's been pulled
+
+**Line 687**, after `bool                 stretchHasBase = false;`: and its displacement at the take, as if at the palm
+
+**Line 688**, after `float                stretchSettleUntil = -1;`: [Grab] fOutOfFurnitureSettleSeconds: till then the take's displacement follows it
 
 **Line 690**, before `struct Moment { float at = 0, speed = 0; m::Vec3 pull{}; };`:
 
 [Grab] fYankLookBackSeconds: each frame's speed of the hand in the room and the palm's velocity, the last few tenths of a
 second, so a pull that's over as the grip opens still counts; and the fastest of the hold, for the log.
+
+**Line 698**, after `melee::Cooldowns g_footTrips;`: [Grab] bFootTrip: by fFootTripCooldownSeconds
 
 **Line 700**, before `struct Slow`:
 
@@ -191,6 +277,14 @@ second, so a pull that's over as the grip opens still counts; and the fastest of
 (applyPlayerSpeedReduction, for FO4) do it the same way: a temporary modifier on SpeedMult, then the carry weight nudged up and back
 so the game takes the new speed. `applied` is what's on the player now, so each change is the difference and is undone exactly.
 Neither takes it off for a save; here PreSaveGame and PreLoadGame do. Under g_mutex.
+
+**Line 707**, after `float start = 0;`: the cut when the last thing was let go, fading from there
+
+**Line 708**, after `float since = 0;`: seconds since then
+
+**Line 709**, after `float kg = 0;`: held last frame
+
+**Line 710**, after `float saidAt = -1;`: when the log last said it
 
 **Line 711**, after `bool  saving = false;`: PreSaveGame to PostSaveGame: none on the player
 
@@ -248,11 +342,17 @@ leaning, reading at a marker; softbody::HeldByFurniture), by its bodies, whateve
 [Grab] bStanding: a living one on its feet counts once its body's solid ([Melee] bTouch makes it so with a hand near). Read
 out of the cell's lock, as the rest are.
 
+**Line 972**, after `const m::Vec3 point = a_what.point;`: on the part's line, nearest the palm (NearestLimb)
+
 **Line 973**, before `drag.easing = false;`:
 
 [Grab] fKnockedPullUnitsPerSecond: a knocked-down live one is taken where its part is, and the anchor brought to the palm at
 that speed: joined at the palm from the start, the constraint snapped the head of a raider 119 units off to the hand in 0.13 s
 and it flew off as it was let go (knd6, with fReachUnits 300).
+
+**Line 1000**, after `if (a_what.part) drag.bone = a_what.part;`: [Grab] bStretchLetGo
+
+**Line 1001**, after `if (a_what.part && softbody::IsTripBone(a_what.part)) drag.tripBone = a_what.part;`: [Grab] bFootTrip
 
 **Line 1002**, before `melee::PainGrunt(static_cast<RE::Actor*>(a_what.ref.get()), "taken hold of");`:
 
@@ -345,6 +445,11 @@ extra data 0x24, a 16-bit count at +0x18, as ROCK also reads it, and 1 without o
 Into the inventory through the game's own activation, as a press on it would: the message, the sound, scripts and stealing are the game's.
 Its filter goes back first, since once it's taken its body goes with its 3D. True if it was taken; if not, it's still held, with our filter.
 
+**Line 1297**, before `bool Equippable(RE::TESObjectREFR* a_ref)`:
+
+[Grab] bTriggerEquips: a weapon or armour the stash would take. ROCK's trigger equip of a held loose weapon (GPL-3.0-only) is the
+idea; none of its code.
+
 **Line 1306**, before `struct StackSeen { const void* stack = nullptr; std::uint32_t count = 0; bool equipped = false; RE::BSTSmartPointer<RE::TBO_InstanceData> instance; };`:
 
 The player's stacks of a_base, as they are: which stack, how many in it, whether it's on. Under the inventory's lock; the equip
@@ -421,6 +526,8 @@ Each of a_siblings' filters back after a_until, by g_leaving.
 In the other hand already: with bTwoHands, and in reach, both hold it; otherwise it changes hands. Just let go: what it had
 before stays what it goes back to.
 
+**Line 1595**, after `if (ModelBox box; BoxOf(a_what.ref.get(), box)) {`: bFingersClose: the model's bounds, kept on the body
+
 **Line 1614**, before `const float span = m::Length(m::Sub(HeldAt(InHavok(a_hand), held.inHand).t, thing.t));`:
 
 How far it comes, in Havok's metres; with [Grab] bPullTimeByDistance, HIGGS's time for that, and the top speed that flies it
@@ -443,6 +550,8 @@ mass kept where it is: a syringe's grip, whichever end down it comes. A saved ho
 
 bPullSeats: a thing pulled, with no saved hold, is brought in front of the palm instead of through it, so the fingers can close round
 it: its bounds, as they'll end up in the hand, moved along the way the palm faces till all of them are fSeatUnits off the hand's bone.
+
+**Line 1711**, after `const bool byMesh = s.grabSeatByMesh && !held.modelPoints.empty();`: [Grab] bSeatByMesh
 
 **Line 1713**, before `int slabPoints = 0;`:
 
@@ -644,6 +753,8 @@ A flicked thing within fPullCatchUnits of a_palm (units), the nearest; a_from sa
 
 bTwoHands: the other hand still has it. It isn't thrown or given its filter back; the other keeps it, with how it's been moving.
 
+**Line 2455**, after `bool handThrow = false;`: [Grab] bThrownByWeight: the hand's own throw, which may cost action points
+
 **Line 2456**, before `m::Vec3 spin{};`:
 
 Either way it's set: what it's been told last may be the top speed, pressing it into the floor, and that would go with it.
@@ -695,6 +806,8 @@ bTwoHands: where the two holds together put it.
 
 The thing's line between the two places against the line between the hands, and how far each hand is from its place.
 
+**Line 2603**, after `held.arrivedAt = a_now;`: [Grab] bPullForgetsSpeed
+
 **Line 2621**, before `Xform target = wanted;`:
 
 A flick's pull goes by way of the arc: the place on it for now, where the hand wants it at the end. The servo can go twice the
@@ -726,6 +839,15 @@ bCarryContents passes this frame's change on to what rests on it: the same chang
 
 Where the body is in the hand, as the adjust mode and NGVR-Holds.ini have a hold: what its saved hold is checked against.
 
+**Line 2679**, before `void CarryContents(RE::hknpBSWorld* a_world, const m::Vec3& a_room, const m::Vec3& a_playerAt, float a_now)`:
+
+[Grab] bCarryContents: loose things resting on or in a held thing (RestsIn, against its model's bounds as it is now) are given the
+held thing's own change of speed this frame, as Drive sets it for the same physics step, so they go along with it as the player
+moves. HIGGS's container physics (GetContainedRigidBodies and its player-space bodies, GPL-3.0) is the idea; none of its code. Its
+test casts each body's shape down onto the container; the bounds here need no new game function. Only the linear velocity is
+changed: SetBodyLinearVelocity (2277671, 0x141872860) calls 0x14125f060, which compares the new one against the motion's +0x40, the
+linear velocity NGVR reads (kMotionLinear), and leaves the spin alone.
+
 **Line 2688**, before `const auto driver = [](int a_side) {`:
 
 The hand that drives a held side's body: with both hands on one thing, the first.
@@ -738,6 +860,8 @@ Its change this frame, in units a second; fCarryMostChange: a frame whose change
 
 A thing stays carried kCarryLinger after it was last seen resting, so a change and the one that takes it back both reach it
 even if the first moves it out of the bounds: as HIGGS's player-space bodies get last frame's added velocity taken off.
+
+**Line 2710**, after `if (side == 1 && g_held[0].Any() && g_held[0].body == held.body) continue;`: both hands on one thing: once
 
 **Line 2742**, before `static int s_lines = 0;`:
 
@@ -787,6 +911,8 @@ bKeepUpWithPlayer: the player's movement this frame, as the camera root's place,
 (hands::WorldHand), as HIGGS takes the room node's. This early in the frame it isn't the player's place: the game has the root
 behind the player at a run, swaying, till Camera.cpp's ApplyHeadset sets it after. Stepped whether they're on or not.
 
+**Line 3139**, after `const bool pressedDown = (buttons & kGrip) != 0 && !throwing::OwnsGrip(side);`: [Throw]'s grip isn't a grab
+
 **Line 3142**, before `const bool adjusting = g_adjust.active && g_adjust.side == side && held.Any() && held.body == g_adjust.body;`:
 
 bSavedHolds' adjust mode: the thing whose hold is adjusted stays in the hand with the grip let go, and after, till the grip's
@@ -812,6 +938,8 @@ bAidInjects: an injector held against the torso or the other forearm, pointing i
 **Line 3203**, before `m::Vec3 back = m::Column(head.r, 2);`:
 
 The torso hangs straight down from behind the eyes. Looking straight down there's no telling behind, so it hangs from them.
+
+**Line 3246**, after `if (tracked) {`: [Grab] bYank: the hand's speed in the room, and the palm's velocity in the world for the pull's way
 
 **Line 3247**, before `const auto& raw = frame.hand[side].rawPos;`:
 

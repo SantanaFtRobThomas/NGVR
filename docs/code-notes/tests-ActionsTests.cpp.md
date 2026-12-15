@@ -1,12 +1,14 @@
 # Comments from tests/ActionsTests.cpp
 
-The comments taken out of `tests/ActionsTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/ActionsTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "ActionsLogic.h"`:
 
 ActionsTests.cpp - [Input] bSendActions: a button's events as the game's own pad makes them.
 
 **Line 21**, after `{`: Up: nothing. Down: an event each frame, the first at 0 held. Let go: one event, value 0, the whole time. Up again: nothing.
+
+**Line 33**, after `const Step e = StepTrack(t, true, 3.0);`: a second press starts its own count
 
 **Line 36**, after `{`: The actions a control can be: each once, and none of them a pad button's name or None, which the INI reads first.
 
@@ -21,6 +23,10 @@ button of its own go as actions, Activate (A) and Jump (Y) on the pad. The conte
 **Line 56**, before `Repress r;`:
 
 next hold gets its own. A hold begun in the air shows up for its first frame, then down: a fresh press either way.
+
+**Line 64**, after `CHECK(StepRepress(r, true, false));`: landed, still held: no second one
+
+**Line 70**, after `CHECK(!StepRepress(r, true, true));`: pressed in the air
 
 **Line 72**, before `Track t;`:
 
@@ -49,6 +55,8 @@ The jetpack's frame up and its press again, each receiver its own: P was away fo
 still gets its own up, then the press at 0 held.
 
 **Line 110**, after `const Step pjUp = StepSeen(pj, true, true, true, 2.307, &up);`: P's first airborne turn
+
+**Line 114**, after `CHECK(StepSeen(pj, true, true, true, 2.321, &up).value == 1.0f && !up);`: once a hold
 
 **Line 115**, before `Seen off;`:
 

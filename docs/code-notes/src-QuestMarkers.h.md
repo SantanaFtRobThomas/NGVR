@@ -1,6 +1,6 @@
 # Comments from src/QuestMarkers.h
 
-The comments taken out of `src/QuestMarkers.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/QuestMarkers.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "Headset.h"`:
 
@@ -24,6 +24,8 @@ Render thread, each eye, after the overlay: the markers, on top of everything as
 [QuestMarkers] bPlayerMarkerLabel: the name and distance under the marker you set on the map; bQuestLabels: under the quest
 marker you look at, its target's name. One at a time, the looked-at quest marker's first. Menu.cpp draws the text into its
 picture and hangs it where LabelPose says.
+
+**Line 29**, after `std::uint64_t key = 0;`: the marker it's under
 
 **Line 31**, before `bool CurrentLabel(Label& a_out);`:
 

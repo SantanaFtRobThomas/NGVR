@@ -1,10 +1,16 @@
 # Comments from src/Input.cpp
 
-The comments taken out of `src/Input.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Input.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 39**, before `struct XINPUT_GAMEPAD { std::uint16_t wButtons; std::uint8_t bLeftTrigger, bRightTrigger; std::int16_t sThumbLX, sThumbLY, sThumbRX, sThumbRY; };`:
 
 XInput's structures, so <xinput.h> and its import library aren't needed.
+
+**Line 57**, after `std::atomic<float> g_lastMoveX{ 0 }, g_lastMoveY{ 0 };`: input::LastMove
+
+**Line 58**, after `std::atomic<bool> g_stickTaken[2]{};`: [Workshop] bTwoModes: the workshop has this hand's stick, so StickWith leaves it out
+
+**Line 60**, after `std::atomic<bool> g_hammerGunGrip{ false };`: input::HammerHasGunGrip
 
 **Line 62**, before `struct Control { int hand; std::uint32_t bit; };`:
 
@@ -14,6 +20,8 @@ The twelve VR controls, in the order of Settings::map, as (hand, button bit) pai
 
 What a control or flick presses on the pad when it isn't sent as an action: its pad button, or for the name of one of the game's
 actions, the pad button the game's gameplay map puts that on (Actions.cpp).
+
+**Line 73**, after `if (const auto prompt = actions::PromptPad(a_slot)) return prompt;`: [Input] sPromptControl
 
 **Line 78**, before `bool GripTriggerMenuUp()`:
 
@@ -28,6 +36,8 @@ into the game's strings once per list.
 
 [Input] sTriggerPadMenus: the pad button both triggers press now, by the first entry whose menu is open; 0 for none. The entries
 are made into the game's strings once per list. Any thread.
+
+**Line 116**, after `if (!s_entries) s_entries = new std::vector<std::pair<RE::BSFixedString, std::uint32_t>>();`: never freed, as GripTriggerMenuUp's
 
 **Line 129**, before `bool ConversationHeld(const Settings& s, bool* a_linePlays = nullptr)`:
 
@@ -61,6 +71,8 @@ sLeftB's Pause, which shut the Pip-Boy for the pause menu (the user, 2026-11-17)
 [Input] bSitYIsPadY: so too while you sit, where the pad's Y is the game's Wait (the user's play test of 4 December: "Y opens up
 pause menu so suppress that whilst sitting").
 
+**Line 183**, after `n.padYSlot = s.padYSlot;`: [Input] sPadYControl
+
 **Line 184**, before `static const RE::BSFixedString& s_looksName = Forever<RE::BSFixedString>("LooksMenu");`:
 
 [Looks] bDoneOnRightGrip: in the looks menu (the mirror, the barber, the surgeon) the right grip is its Done, the pad's Start
@@ -71,6 +83,12 @@ pause menu so suppress that whilst sitting").
 [Looks] bNextOnLeftGrip: the left grip is the pad's RT there, the preset's next; the right trigger is the laser's click, so
 nothing pressed RT and its hint kept the game's own glyph (the user's play test of 2026-11-21, item 11: "the RT glyph?").
 
+**Line 192**, after `n.looksNoFace = prompts::LooksFaceUp();`: [Looks] bNoFaceScreen
+
+**Line 193**, after `n.gripTriggers = GripTriggerMenuUp();`: [Input] sGripTriggerMenus
+
+**Line 194**, after `n.triggerPad = TriggerPadNow();`: [Input] sTriggerPadMenus
+
 **Line 204**, before `n.offBack = (s.workshopOffHandBack || two) && workshop::InMode();`:
 
 [Workshop] bOffHandBack: in workshop mode the off hand's upper face button is the workshop's, not its control's.
@@ -79,6 +97,10 @@ nothing pressed RT and its hint kept the game's own glyph (the user's play test 
 
 [Workshop] bNudgeBLeaves: with something held to nudge, the on hand's B switches nudge mode off (with the quick menu open,
 Menu.cpp does). Not with nothing held: B backs out of the build menu's rows then, as the game has it (nbl1).
+
+**Line 212**, after `n.lockTurnHand = lockpick::Active() ? lockpick::LockHand() : -1;`: [Lockpick] bVR
+
+**Line 213**, after `n.conversationNoA = ConversationHeld(s);`: [Input] bFlickSkipsLine
 
 **Line 214**, before `n.armorExit = s.powerArmorExitOffHand && actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();`:
 
@@ -131,6 +153,10 @@ them whose press went down where a menu has it.
 
 [Looks] bGripsAreTheMenus: the grips bDoneOnRightGrip and bNextOnLeftGrip give the Looks menu, while it's up: kGrip on the
 hand that has each (controls 2 and 3, the right and left grips' places, as [Input] maps them).
+
+**Line 317**, after `const std::uint32_t grips = GripTriggerMenuUp() ? kGrip : 0;`: [Input] sGripTriggerMenus: both grips the menu's
+
+**Line 318**, after `const std::uint32_t triggers = TriggerPadNow() != 0 ? kTrigger : 0;`: [Input] sTriggerPadMenus: both triggers the menu's
 
 **Line 325**, before `std::mutex g_latchMutex;   // the game's poll and, in the mouse mode, the render thread both latch`:
 
@@ -271,9 +297,13 @@ The route the presses go by: as RouteNow has it, with a press kept to the part i
 route without the layout), so a press held as a menu opens or closes never changes its button: Pause held into the pause
 menu must not become its Y (ResetToDefault).
 
+**Line 587**, after `static int  s_beganIn[12]{};`: [Input] bHeldIntoMenuLetGo: the menu's context on the game's stack as each press began, -1 none
+
 **Line 588**, before `const int menuContextUp = [] {`:
 
 The topmost menu's context on the game's stack (RouteLogic.h IsMenuContext), -1 with none.
+
+**Line 599**, after `static input::HoldOrTap s_gunMenu;`: [GunPalette] bStickMenu's grip
 
 **Line 608**, before `s_nudgePress[i] = routed[i].why == route::Why::NudgeLeave;`:
 
@@ -297,6 +327,26 @@ the harness's taps had no weapon out).
 [Looks] bDoneOnRightGrip's too: with the 10mm drawn the grip's Melee was kept from the game as a bash (gunNoBash, below), so
 DONE never came (the user's play test of 2026-11-22c, item 2: "pressing rgrip does nothing").
 
+**Line 651**, after `bool thumbClaim = false;`: the gun hand's grip held, the hammer's ([Reload] bHammerFlick) and no other claim's
+
+**Line 653**, after `if (hand == off && c.bit == kGrip && hands::LeftGripOnGun()) held = false;`: holding the gun's barrel
+
+**Line 655**, after `if (c.bit == kTrigger && grab::OwnsTrigger(hand)) held = false;`: [Grab] bTriggerEquips
+
+**Line 656**, after `if (c.bit == kGrip && throwing::OwnsGrip(hand)) held = false;`: [Throw]: behind the back, a throwable or its pin
+
+**Line 657**, after `if (c.bit == kGrip && holotape::OwnsGrip(hand)) held = false;`: [Pipboy] bTapeInHand: a holotape in reach, or held
+
+**Line 658**, after `if (holsters::OwnsButton(hand, c.bit)) held = false;`: [Holsters]: a press in a slot that holsters or draws
+
+**Line 659**, after `if (c.bit == kTrigger && throwing::OwnsTrigger(hand)) held = false;`: [Throw]: the gun's out of sight
+
+**Line 662**, after `if (reload::OwnsEjectPress(hand, c.bit, held)) held = false;`: [Reload] bEjectKeepsPress: its eject's
+
+**Line 663**, after `if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;`: [Hands] bOffHandCarries: the carry's
+
+**Line 664**, after `if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) { thumbClaim = held; held = false; }`: [Reload] bHammerFlick: the hammer's
+
 **Line 666**, before `if (!menu && !menuGrip && c.bit == kGrip && hand == gunpalette::StickMenuHand()) {`:
 
 [GunPalette] bStickMenu: on a gun with actions, sStickMenuHand's grip held fStickMenuHoldSeconds opens the gun stick menu,
@@ -315,6 +365,10 @@ Only while the Melee reaches the game: [Melee] bGunGripBash=0 (noBash) keeps it,
 The hammer's grip opens the menu too (its down then thumbs the hammer, below), but never reaches the game, not even as
 the tap a short press gives as it's let go: the hammer's claim drops with the grip, so it's kept for the whole press.
 
+**Line 703**, after `if (gripWorks && c.bit == kGrip && hand == pointing) held = false;`: [Workshop] bGripMoveStick's
+
+**Line 704**, after `if (offBKept && c.bit == kB && hand == off) held = false;`: [Workshop] bOffHandBack's, and bLeaveHoldKeepsButton's
+
 **Line 706**, before `static input::HoldOrTap s_enter;`:
 
 [Workshop] bHoldToEnter: in play with a workshop near, the press is held back: a tap reaches the game as it's let go
@@ -324,6 +378,16 @@ Workshop menu", now names this button). A press begun anywhere else reaches the 
 **Line 710**, before `const bool play = actions::InPlay() || (s.workshopHoldToEnterOverLoot && actions::TopContext() == kLootContext);`:
 
 [Workshop] bHoldToEnterOverLoot: the loot list's context (25, QuickContainerMenu's) is play's too.
+
+**Line 720**, after `if (two && (c.bit == kGrip || c.bit == kTrigger)) held = false;`: [Workshop] bTwoModes': the grips give the sticks back, the triggers tap A
+
+**Line 721**, after `if (two && c.bit == kA && hand == pointing) held = false;`: bTwoModes': General's scrap and store, below
+
+**Line 722**, after `if (offActivates && c.bit == kA && hand == off) held = false;`: [Input] bPowerArmorExitOffHand's: Activate's, below
+
+**Line 723**, after `if (s_offOwnPrompt && c.bit == kA && hand == off) held = false;`: [Activate] bBothPrompts: its prompt's, above
+
+**Line 724**, after `if (!menu && s_onIdle && i == routeNow.activateSlot) held = false;`: [Activate] bEitherHand: the off hand has the pick
 
 **Line 726**, before `static input::NearGate s_near[12];`:
 
@@ -344,6 +408,8 @@ its Reload there, so the game's own critical button (the pad's X in VATS) never 
 **Line 761**, before `if (static bool s_heldBackSaid[12]{}; menu && s.logInputEvents) {`:
 
 [Debug] bLogInputEvents: a menu's press held back here, once a press, and by what.
+
+**Line 789**, after `if (s_nudgePress[i]) held = false;`: [Workshop] bNudgeBLeaves's
 
 **Line 790**, before `if (!menu && !menuGrip && bit == 0x20000 && swungNoTrigger) held = false;`:
 
@@ -370,6 +436,8 @@ a press Hold has is one Pressed has.
 **Line 835**, before `static bool s_wasHeld = false, s_inArmor = false;`:
 
 Decided as it goes down, as offActivates is: the armor's flag clears as the way out begins, with the press still held.
+
+**Line 841**, after `if (offActivates && activateSlot < 0) press(kBtnA);`: bPowerArmorExitOffHand with nothing mapped to Activate: the pad's
 
 **Line 842**, before `bool raising = false;`:
 
@@ -418,6 +486,8 @@ pad's A, which its click alone never pressed (the user's play test of 2026-11-22
 
 [Workshop] bNudgeWheel's Place: A for 0.12 s once the pad's free after the wheel (all buttons let go), so the game puts what's
 held down on its own Accept. Shorter than the 0.25 s that would start its move mode.
+
+**Line 907**, after `if (!blocked && (now < s_placeUntil || now < s_tapUntil)) press(kBtnA);`: and bGripMoveStick's trigger
 
 **Line 909**, before `{`:
 
@@ -610,3 +680,5 @@ Down here before the poll has seen it: by the same rule now.
 
 Only what the mouse mode's route goes by (RouteLogic.h): the hands, [Laser]'s keys and hand, the quick menu's click, the layout's
 keys. Settings and atomics only, so the render thread's Panel.cpp can post by it.
+
+**Line 1449**, after `if (s.stickRoleAt[h] != static_cast<int>(a_role) || g_stickTaken[h]) continue;`: [Workshop] bTwoModes' (the pad builder)

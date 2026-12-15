@@ -1,6 +1,6 @@
 # Comments from src/Scope.h
 
-The comments taken out of `src/Scope.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Scope.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 6**, before `namespace ngvr::scope`:
 
@@ -17,6 +17,14 @@ Render thread, each frame, after the hands are placed: a_held is the drawn gun's
 The scope's camera this frame in first-person space, as the gun is drawn: the eyepiece's middle, the barrel's way and the gun's up,
 the tangent of half the picture's angle, and the eyepiece's radius in units. False with no scoped gun drawn, or bRender off. Taken
 once: a second call in the same frame is false.
+
+**Line 22**, after `bool       screen = false;`: [Scope] sScreenShapes: a recon scope's screen, the picture filling it
+
+**Line 23**, after `float      halfWidth = 0, halfHeight = 0;`: its half sizes, in the world's units
+
+**Line 24**, after `bool       nightVision = false;`: [Scope] bNightVision and the zoom data's modifier on sNightVisionModifiers
+
+**Line 25**, after `bool       window = false;`: [Scope] sEyepieces' five numbers: a sight's window, halfWidth by halfHeight, the picture filling it
 
 **Line 26**, before `struct Reticle`:
 

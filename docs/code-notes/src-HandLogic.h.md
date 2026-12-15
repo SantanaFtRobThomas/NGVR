@@ -1,6 +1,13 @@
 # Comments from src/HandLogic.h
 
-The comments taken out of `src/HandLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/HandLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 2**, before `#include "MathLogic.h"`:
+
+HandLogic.h - where the hands go: controllers into the game's space, two-bone arms, shots from a muzzle. No game types, so it's tested.
+
+The arm solve follows the idea in FRIK's Skeleton::setArms (Fallout 4 VR Body, rollingrock and contributors, GPL-3.0): solve the elbow from the
+triangle of the two bones, aim each bone's +x at the next joint and spread the wrist's roll down the forearm. NGVR's is simpler and written fresh.
 
 **Line 23**, before `struct Xform`:
 
@@ -75,6 +82,11 @@ A shot adds a_strength, up to a_most; between shots it dies away, to about a thi
 How a weapon sits on the controller: degrees (Rx(pitch) Ry(yaw) Rz(roll)), and metres in the controller's axes (x right, y up, z back).
 A finger's curl goes from a_now towards a_target over about a_seconds. 0 = open, 1 = fist.
 
+**Line 207**, before `inline float FingerCurl(float a_axis, bool a_touched, float a_onTouch)`:
+
+How closed a finger should be from its control. Resting on the control holds it at a_onTouch, and the axis closes it the rest of the
+way. The thresholds and the order of the thumb's controls follow FRIK's applyDynamicHandPose (Fallout 4 VR Body, GPL-3.0).
+
 **Line 215**, before `inline float ThumbCurl(bool a_onA, bool a_onB, bool a_onStick, float a_curlA, float a_curlB, float a_curlStick)`:
 
 The thumb has no axis: where it rests says how closed it is. A deliberate reach for A or B wins over resting on the stick.
@@ -138,6 +150,10 @@ One frame of adjusting. Right stick: pitch and yaw, or with a_alt, roll. Left st
 Two hands on a gun. The off hand's grip takes hold within reach of the barrel, and the gun then turns about the main hand to keep that
 point of the barrel in the off hand, the least it can, so the main hand's roll stays.
 
+**Line 385**, after `float seconds = 0.08f;`: to swing to the hold and back
+
+**Line 386**, after `bool  toggle = false;`: a press takes hold and the next lets go, instead of holding the grip
+
 **Line 390**, before `struct HeldBounds { Vec3 lo, hi; };`:
 
 [Hands] bTwoHandReachBox: the box round every point of what's held, on the gun's frame (x right, y along the barrel, z up).
@@ -145,6 +161,8 @@ point of the barrel in the off hand, the least it can, so the main hand's roll s
 **Line 392**, before `inline float OffBox(const Xform& a_gun, const HeldBounds& a_box, const Vec3& a_point)`:
 
 How far a point is from that box, 0 inside it.
+
+**Line 406**, after `bool  atPlace = false;`: taken at the weapon's own place ([Hands] sTwoHandGrips)
 
 **Line 409**, before `struct GripPlace { Vec3 a{}, b{}; };`:
 
@@ -197,6 +215,10 @@ a_mostUnits isn't the hand holding it. 0 or less: always the animation's.
 [Hands] fGunHoldEaseSeconds: once the animation's hold is near again, the hand goes over to it from the kept one in this time, not
 at once: in run pbe5 it came back at 13.4 units against the kept 7.4, and the hand jumped 15 units in a frame.
 
+**Line 537**, after `Xform hold;`: the one last used
+
+**Line 538**, after `Xform from;`: the one the going over started from
+
 **Line 542**, before `inline Xform NearHold(const Xform& a_live, KeptHold& a_kept, float a_mostUnits, float a_easeSeconds, float a_dt, bool a_keep = false)`:
 
 a_keep ([Reload] bHammerHoldStill, after a shot) passes over the live hold as a far one is, whatever a_mostUnits; with a_mostUnits off,
@@ -219,6 +241,8 @@ only the wrist bends; about the weapon node's origin, the hand swung round a poi
 [Hands] bOffHandCarries, ROCK's detach into a support-hand carry (its idea, none of its code): with both hands on a gun, a press of the
 gun hand's grip lets go with that hand, and the other hand carries the gun as it was held, so the gun hand is free to work a bolt.
 A press of the gun hand's grip back at the gun's grip takes it again; the other hand letting go gives it back too.
+
+**Line 602**, after `bool  gripWas = false;`: the gun hand's grip, last time
 
 **Line 608**, before `inline CarryStep StepCarry(Carry& a_c, bool a_enabled, bool a_both, bool a_gunGrip, bool a_inRetake, float a_dt, float a_seconds)`:
 

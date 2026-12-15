@@ -1,6 +1,6 @@
 # Comments from src/EffectClears.cpp
 
-The comments taken out of `src/EffectClears.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/EffectClears.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "EffectClears.h"`:
 
@@ -33,6 +33,10 @@ Before the patch goes in, the game's own block (copied from its code as it is in
 the cave run side by side on the same arrays and counts, outside the game's draw: a thunk points rbp and rsp at a buffer that
 stands in for the function's frame, puts the count in ecx, jumps to the code under test, and records rdx, r8, rcx, rax and
 rdi where it comes back. The whole buffer, arrays and frame, must come out the same, and the five registers too.
+
+**Line 152**, before `for (int k = 0; k < 12; ++k) {`:
+
+the twelve pointers where the function's frame keeps them, each to a 16-byte array in the buffer
 
 **Line 194**, before `auto* own = new REL::Trampoline("NGVR effect clears");`:
 

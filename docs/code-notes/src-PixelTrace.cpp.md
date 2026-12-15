@@ -1,6 +1,6 @@
 # Comments from src/PixelTrace.cpp
 
-The comments taken out of `src/PixelTrace.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/PixelTrace.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "PixelTrace.h"`:
 
@@ -10,6 +10,22 @@ After each draw of the chosen eye and frame, the pixel of the first render targe
 what they held before. A change is logged with the draw's stage, size, shader and blending. A draw that moves depth and not colour shows up.
 After each compute dispatch, the same pixel of each eye-sized texture bound as an unordered access view. Only targets of the eye's size,
 the main depth's, are watched: shadow maps and the image-space's smaller targets aren't.
+
+**Line 43**, after `bool          g_ratioFloats = false;`: a sixth part of sPixelTrace, 1: each logged draw's constant buffers' ratio-like floats
+
+**Line 44**, after `INT           g_drawBase = 0;`: the draw's base vertex (indexed) or start vertex, for reading its vertices
+
+**Line 45**, after `UINT          g_drawFirstIndex = 0;`: an indexed draw's start index, -1 for none
+
+**Line 50**, after `bool g_atDump = false;`: start at the first dump frame instead of after g_framesLeft
+
+**Line 51**, after `bool g_through = false;`: on through the eye's image-space pass
+
+**Line 52**, after `bool g_everySize = false;`: through = 2: targets of every size watched in the world too, not only the eye's
+
+**Line 55**, after `UINT g_w = 0, g_h = 0;`: the eye's size: only targets this size are watched
+
+**Line 69**, after `bool g_inImagespace = false;`: through image-space, the eye's world done: targets of every size are watched, at the pixel scaled
 
 **Line 162**, before `std::string RatioFloats(ID3D11DeviceContext* a_ctx)`:
 

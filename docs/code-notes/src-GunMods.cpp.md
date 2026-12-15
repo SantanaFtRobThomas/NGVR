@@ -1,6 +1,6 @@
 # Comments from src/GunMods.cpp
 
-The comments taken out of `src/GunMods.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/GunMods.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 12**, before `struct ModifyModData`:
 
@@ -14,6 +14,8 @@ stack's equip was locked, which the writer sets and the equip after reads.
 **Line 34**, before `struct Equipped`:
 
 The equipped stack of the gun in hand: its index among the form's stacks, its count, and its mods.
+
+**Line 40**, after `std::uint32_t              stacks = 0;`: the form's stacks
 
 **Line 86**, before `ModifyModData write{ reinterpret_cast<const void*>(s_vtable.address()), true, before.count > 1, a_mod, nullptr, &success,`:
 

@@ -1,6 +1,6 @@
 # Comments from tests/DynamicResTests.cpp
 
-The comments taken out of `tests/DynamicResTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/DynamicResTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "DynamicResLogic.h"`:
 
@@ -46,6 +46,8 @@ The paced rig as batch-1205 found it: the frame the longer of the render thread'
 5 ms that doesn't go with the pixels and 8.8 that does. Steps past where the render thread holds the frame buy nothing: it keeps
 the ratio whose frames were shortest, not the whole size, and not the floor.
 
+**Line 104**, after `const float gpu = 5.0f + 8.8f * c.ratio * c.ratio;`: 13.8 at the whole size: frames 14.6
+
 **Line 116**, before `Controller c;`:
 
 Held low as RigHeld, then the scene lightens: the GPU's span 3 + 4 r^2, the render thread still 12 ms, so frames stay late
@@ -75,6 +77,8 @@ Without the GPU's span no step is taken.
 
 [DLSS] bDynamicUltra: a GPU too slow at the floor (half a side) goes on to UltraPerformance's third and stays there while the GPU is
 heavy; a lighter scene brings it back up through the floor.
+
+**Line 206**, after `const float gpu = 4.0f + 40.0f * c.ratio * c.ratio;`: 14 ms at the floor, 8.4 at a third
 
 **Line 215**, before `for (int i = 0; i < 20000; ++i) {`:
 

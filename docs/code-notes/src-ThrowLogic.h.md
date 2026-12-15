@@ -1,6 +1,6 @@
 # Comments from src/ThrowLogic.h
 
-The comments taken out of `src/ThrowLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/ThrowLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <cmath>`:
 
@@ -15,6 +15,20 @@ code, the user's to reuse), in metres a second here rather than that game's unit
 
 Where the on-hand reaches for it: behind the back. Centimetres from the headset along its own axes: no further forward than
 forward (below 0 is behind the eyes), between belowMin and belowMax under them, no further to either side than side.
+
+**Line 23**, after `float forward = -8, belowMin = -30, belowMax = 25, side = 40;`: [Throw] sBack: over the shoulder
+
+**Line 33**, after `float strength = 1.0f;`: [Throw] fStrength: the hand's speed times this
+
+**Line 34**, after `float minSpeed = 0.5f;`: slower than this is no throw: it's dropped where the hand is
+
+**Line 35**, after `float fullSpeed = 3.0f;`: from here on the whole speed counts
+
+**Line 37**, after `float pinReachCm = 12.0f;`: [Throw] fPinReachCm: the off-hand's grab takes the pin this near the throwable
+
+**Line 38**, after `float pinPullCm = 6.0f;`: [Throw] fPinPullCm: and pulls it out once it's this much further off than where it took it
+
+**Line 39**, after `float minCookSeconds = 0;`: [Throw] fMinCookSeconds: a shorter fuse burns this long in the hand
 
 **Line 56**, before `inline float Ease(float a_speed, float a_fullSpeed)`:
 
@@ -62,11 +76,41 @@ Launch angles from a velocity, z up: yaw from +y towards +x, pitch positive down
 The hand's steps. Idle: nothing in it. Held: the throwable came into it, the pin in. Pinning: the off-hand has the pin.
 Armed: the pin's out and the fuse burns.
 
+**Line 154**, after `float    pinFrom = 0;`: the off-hand's distance as it took the pin
+
+**Line 161**, after `bool  onGrip = false;`: the on-hand's grab
+
+**Line 162**, after `bool  atBack = false;`: the on-hand behind the back (AtBack)
+
+**Line 163**, after `bool  free = true;`: the on-hand may take it: not holding anything else, no menu
+
+**Line 164**, after `bool  have = false;`: a throwable equipped, with one or more in the inventory
+
+**Line 165**, after `bool  offGrip = false;`: the off-hand's grab
+
+**Line 166**, after `float offDistanceCm = 1e9f;`: the off-hand from the throwable in the on-hand
+
+**Line 167**, after `bool  lit = false;`: a lighter's flame at its rag ([Throw] fLightReachCm): as the pin pulled, with no grab
+
 **Line 171**, before `bool  pinless = false;`:
 
 No pin to pull ([Throw] bMinesWithoutPin, bThrownWeaponsWithoutPin): it comes into the hand armed, with nothing to cook, so its
 fuse starts at the throw; let go behind the back (atBack), it goes back, as one with its pin in does wherever it's let go.
 
+**Line 177**, after `bool  summon = false;`: into the hand
+
+**Line 178**, after `bool  cancel = false;`: back to the inventory: let go before the pin was out (one with none: let go behind the back)
+
+**Line 179**, after `bool  pin = false;`: the pin's out: the cooking starts
+
+**Line 180**, after `bool  thrown = false;`: let go, or cooked off: launch it with velocity
+
+**Line 182**, after `bool  tick = false;`: a tick in the hand as it burns
+
+**Line 183**, after `bool  none = false;`: reached for one with none to take
+
 **Line 195**, before `const auto arm = [&] {`:
 
 The pin out (or the rag lit): the fuse starts.
+
+**Line 234**, after `if (!a_in.offGrip) { a_st.stage = Stage::kHeld; break; }`: let go of the pin before it came out

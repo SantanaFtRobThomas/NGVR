@@ -1,6 +1,6 @@
 # Comments from src/main.cpp
 
-The comments taken out of `src/main.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/main.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "BenchExit.h"`:
 
@@ -123,18 +123,42 @@ after the shot (sndaa); it takes the Alien Blaster's s_40_PistolAlienBlaster ins
 
 The weapon's id ends at the first character after its '|' that isn't a hex digit or a space: '+' gives, '-' takes away.
 
+**Line 453**, after `ngvr::api::OnPostPostLoad();`: what compatibility patches gave at their PostLoad, into the settings (Api.cpp)
+
 **Line 456**, before `const auto* main = RE::Main::GetSingleton();`:
 
 First use of Address Library IDs: proves the database loaded and the singletons resolve.
+
+**Line 466**, after `ngvr::NoteGameDataReady();`: [General] bWatchFile: a change to NGVR.ini from here applies
+
+**Line 480**, after `ngvr::gamereticle::Register();`: [Scope] bGameReticle's menu
 
 **Line 541**, before `const int logHistory = ngvr::PeekLogHistory();`:
 
 [Debug] iLogHistory: the earlier logs kept as NGVR.1.log and on, rotated as the log opens, so read before it is.
 
-**Line 543**, after `F4SE::Init(a_f4se, { .logName = "NGVR", .logRotate = static_cast<std::size_t>(logHistory), .trampoline = true, .trampolineSize = 8192 });`: call-site hooks need trampoline space; 14 bytes each, ~80 of them
+**Line 562**, after `ngvr::WatchSettingsFile();`: [General] bWatchFile: NGVR.ini saved while the game runs is read again
 
 **Line 564**, before `ngvr::InitHeadset();`:
 
 The headset is opened now, before the renderer exists, so its eye size is known when the render targets are made.
 
 **Line 566**, after `ngvr::dlss::Init();`: Streamline asks to start before the game's D3D calls
+
+**Line 594**, after `ngvr::occluderfill::Install();`: [Game] bFastOccluderFill
+
+**Line 595**, after `ngvr::visquery::Install();`: [Debug] bTraceVisQuery
+
+**Line 596**, after `ngvr::fpcull::Install();`: [Game] bGuardFirstPersonCull, [Debug] bLogFirstPersonCull
+
+**Line 597**, after `ngvr::effectclears::Install();`: [Game] bFastEffectClears
+
+**Line 602**, after `ngvr::keyboard::Install();`: [Input] bKeyboard, and [Debug] bLogTextInput's log
+
+**Line 603**, after `ngvr::benchexit::Install();`: [UI] bBenchQuickExit
+
+**Line 604**, after `ngvr::minigames::Install();`: [Lockpick] bSkip, [Terminal] bSkipHacking
+
+**Line 605**, after `ngvr::book::Install();`: [Book] bWorld
+
+**Line 606**, after `ngvr::prompts::Install();`: [Prompts] bFixAfterAdvance

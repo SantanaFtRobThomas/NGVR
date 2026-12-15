@@ -1,6 +1,6 @@
 # Comments from src/Lockpick.h
 
-The comments taken out of `src/Lockpick.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Lockpick.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <string>`:
 
@@ -20,6 +20,10 @@ LockpickingMenu in [UI] sWorldMenus there's no lock at all, run lvr1), and the l
 game's rumble for the lock (0x142f3ac68, set at 0x14106d602) and the pick's strain (0x142f3ac6c, at 0x14106cda1) is read at those
 calls and pulsed in the hands each frame it's on. [Lockpick] bLog logs the pick's and the lock's angles as they change, bVR or not.
 Only for 1.11.240; bVR read at load.
+
+**Line 28**, after `void Install();`: the thumbstick handler and the rumble calls, with [Lockpick] bVR
+
+**Line 30**, after `bool Active();`: bVR with LockpickingMenu open: its lock hand's trigger turns the lock (RouteLogic.h)
 
 **Line 31**, before `bool BoxUp();`:
 
@@ -43,8 +47,12 @@ game's own are hidden (its flat picture of them, the same in both eyes) and the 
 pick culled (it draws them into the UI's layer, which goes over the eyes with the panel away), shown again by WorldTick once it's
 gone; its freeze flags off as bWorld takes them, so the world is drawn behind it, not the eyes black.
 
+**Line 46**, after `void ShowAfterSkip(RE::IMenu* a_menu);`: the skip gave up (Minigames.cpp): the menu's movie, lock and pick shown again
+
 **Line 47**, before `void WorldTick();`:
 
 At each present, on the thread that advances the menu and draws the world, so never mid-render (the camera's update is a job
 thread, which can overlap the render; the game's task queue ran on another again, lkw5 and lkw7): the copies taken away once
 the menu's gone.
+
+**Line 52**, after `int  LockHand();`: that hand, 0 left, 1 right

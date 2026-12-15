@@ -1,6 +1,6 @@
 # Comments from src/HeldWalk.cpp
 
-The comments taken out of `src/HeldWalk.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/HeldWalk.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "HeldWalk.h"`:
 
@@ -24,6 +24,24 @@ an attack. NGVR's own rule, not PLANCK's.
 [Grab] bLog: what drives a held one is logged as it changes (the controller's movement type, the planner's flag, the graph's
 bAnimationDriven), its animation graph's events, its travel against where it's sent and its facing, and PLANCK's whole-body fit beside
 the pull. With bHeldWalks off it's only watched: logged, its planner never taken.
+
+**Line 51**, after `bool                has[2]{};`: a hand's take is kept
+
+**Line 52**, after `m::Vec3             local[2]{};`: the palm from the root at the take, in the actor's turn (x right, y forward)
+
+**Line 53**, after `m::Vec3             palm[2]{};`: this frame's
+
+**Line 54**, after `bool                held[2]{};`: this frame
+
+**Line 56**, after `bool                planner = false;`: ours now
+
+**Line 58**, after `std::array<float, 4> speeds{};`: its forward stand, walk, run and sprint, read at the take
+
+**Line 60**, after `void*               kept = nullptr;`: [Grab] bHeldWalkThroughClips: its motion interface, its switches skipped
+
+**Line 62**, after `bool                turning = false;`: [Grab] bHeldWalkTurns: standing, turning to face the pull
+
+**Line 65**, after `bool                halted = false;`: [Grab] bHeldWalkTurns: the pull behind it, so the hook keeps it where it stands
 
 **Line 66**, before `std::string                             drive;`:
 
@@ -59,6 +77,10 @@ AnimationDrivenHandler (0x140dfee80, StartAnimationDriven), slot 3 from AllowRot
 as the callers logged in batch-2017 show. For an interface kept here they're skipped unless WhyClipsPlay gave a reason on the
 update thread. The game's animation threads call them, so what's kept is in atomics, and the hook reads no actor.
 
+**Line 170**, after `std::atomic<std::uint32_t>                  g_skips{ 0 };`: switches skipped, for the log's travel lines
+
+**Line 171**, after `std::array<std::atomic<std::uintptr_t>, 16> g_skipCallers{};`: each caller logged once ([Grab] bLog)
+
 **Line 179**, before `std::uintptr_t AsGame(const void* a_at)`:
 
 An address as re/text.asm has it (the game's preferred base), or 0 if it isn't the game's.
@@ -73,6 +95,19 @@ opens is skipped for its whole clip and not sent again. None of these came up in
 **Line 236**, before `bool HookSwitches()`:
 
 Both slots patched once, if they hold 1.11.240's switches; otherwise neither, and it's said once.
+
+**Line 257**, before `using Modify_t = void(RE::Actor*, float, RE::NiPoint3&, RE::NiPoint3&);`:
+
+[Grab] bHeldWalkTurns: an NPC that can't strafe (a settler's left, right and back walks are 0) turns to face a pull from one side
+before it walks, as PLANCK's walk for one turns it (refs/planck, Character_ModifyMovementData_Hook, GPL-3.0): the turn is set in
+Actor::ModifyMovementData's angle delta (the Actor vtable's slot 0x125, which NPCs use), after the game's own, so the angle
+controller doesn't hold back a small turn a frame (the planner's target angle moved a little each frame stalled it: hwj0-2,
+3 December). The turning actor and its target heading are kept in atomics: the hook may run on the game's movement threads, and
+it compares the actor's address only.
+
+**Line 268**, after `std::atomic<float>          to{ 0 };`: the heading it turns to
+
+**Line 272**, after `std::atomic<std::uint32_t> g_turnFrames{ 0 };`: frames the hook turned one, for the log's travel lines
 
 **Line 274**, before `void HookedModify(RE::Actor* a_this, float a_delta, RE::NiPoint3& a_move, RE::NiPoint3& a_angle)`:
 
@@ -116,9 +151,13 @@ NGVR's stand-in for PLANCK's IMovementState_CanStrafe, whose Fallout 4 address i
 
 Papyrus's Actor.EvaluatePackage (2251587): (vm, stack, self, reset AI), its body 2229805 unless self is deleted or disabled.
 
+**Line 461**, after `const bool ok = callsite::CallsTo(2251587, 0x16, 2229805, 0xE9);`: 0x13 before 30 Nov: never matched, never called
+
 **Line 496**, before `if ((!GetSettings().grabHeldWalks && !GetSettings().grabLog) || !a_actor || a_side < 0 || a_side > 1) return;`:
 
 With bHeldWalks off and [Grab] bLog on, it's only watched: what drives it logged, its planner never taken.
+
+**Line 539**, after `const bool watchOnly = !s.grabHeldWalks;`: with [Grab] bLog: watched, not walked
 
 **Line 596**, before `void* const motion = s.grabHeldWalkMotionDriven ? MotionOf(actor) : nullptr;`:
 

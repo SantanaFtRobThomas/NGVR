@@ -1,6 +1,6 @@
 # Comments from src/GrabLogic.h
 
-The comments taken out of `src/GrabLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/GrabLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#pragma once`:
 
@@ -48,6 +48,13 @@ line and takes what's nearest it, so a near thing counts though it's well off th
 
 A thing pulled to the hand arrives with its centre of mass at the palm, turned as it was. a_held is where it was in the hand, a_inside its centre of mass on its own frame.
 
+**Line 101**, before `inline float TowardHead(const math::Vec3& a_velocity, const math::Vec3& a_hand, const math::Vec3& a_head)`:
+
+[Grab] iPullMode 2: a press locks the thing pointed at, and a flick of the hand toward you pulls it. ROCK's Higgs-style pull
+(iFarGrabMode 2, GPL-3.0-only) is the idea; none of its code. The flick is read from the hand's places in tracking space, so moving
+with the stick isn't one; a real step back moves the hand toward where the head was, and is. How fast a_hand moves toward a_head,
+from its velocity: positive toward, negative away, nothing with the two together.
+
 **Line 112**, before `inline float FlickSpeed(float a_towardHead, float a_upSpeed, bool a_up, float a_awaySpeed = 0, bool a_away = false)`:
 
 [Grab] bFlickUp and bFlickAway: a flick's speed, the hand's toward the head, or with a_up its upward speed too (a_upSpeed, up in
@@ -76,6 +83,12 @@ falling. HIGGS hears a contact from Havok instead; FO4's hknp gives no contact c
 Where a thing pulled in an arc is wanted, a_u of the way (0 to 1) from where it set off to where the hand wants it: on the line
 between, raised by a parabola that peaks a_height above it halfway. Up is z, the game's and Havok's.
 
+**Line 158**, before `inline int LongSide(const math::Vec3& a_min, const math::Vec3& a_max, float& a_ratio)`:
+
+[Grab] bPullPresents: a long thing pulled to the hand turns on the way to lie along the hand's grip line, as a gun's grip does: through
+the fist, the hand bone's z (the gun's z in Hands.cpp's HandOnGun). ROCK's long-axis presentation (GPL-3.0-only) is the idea; none of
+its code. Which side of a box (a base form's bounds) is longest, 0 x, 1 y, 2 z, and how many times the next longest it is.
+
 **Line 170**, before `inline math::Mat3 TurnOnto(const math::Vec3& a_from, const math::Vec3& a_to)`:
 
 The least turn that lays a_from along the line of a_to, either way along it, whichever is nearer: a long thing has no ends to tell apart.
@@ -88,6 +101,8 @@ The least turn that lays a_from along the line of a_to, either way along it, whi
 the thing the hand is. The thing turns halfway between what the two holds would turn it to, then the least more that lays the line
 between those two places along the line between the hands, and the middle of the two places goes midway between the hands. With
 the two places nearer than a_least, the first hand's hold alone.
+
+**Line 193**, after `const math::Vec3 pA = hands::Inverse(a_inA).t, pB = hands::Inverse(a_inB).t;`: where each hand is, in the thing's own frame
 
 **Line 205**, before `inline float OffItsPlace(const Xform& a_hand, const Xform& a_target, const Xform& a_in)`:
 
@@ -107,6 +122,12 @@ How a held thing's turn in the hand (a_inHand, its axes in the hand's) becomes p
 
 The angle between a long side and the grip line, either way along it, in degrees: 0 is presented.
 
+**Line 233**, before `inline math::Vec3 MouthAt(const math::Vec3& a_head, const math::Vec3& a_forward, const math::Vec3& a_up, float a_forwardUnits, float a_belowUnits)`:
+
+[Grab] bMouthUse: food, drink or a chem held to the mouth is used. ROCK's mouth consume (GPL-3.0-only) is the idea, and its numbers
+the defaults: a sphere 7 units in front of the headset and 7 below, 5.5 across, held there 0.08 s slower than 120 units a second.
+None of its code. Where the mouth is: a_forwardUnits along the head's forward and a_belowUnits down its up, so it tilts with the head.
+
 **Line 241**, before `inline float BoxGap(const math::Vec3& a_point, const math::Mat3& a_r, const math::Vec3& a_t, float a_scale, const math::Vec3& a_min, const math::Vec3&`:
 
 How far a point is from a box: bounds a_min to a_max on a frame whose axes are a_r's columns, at a_t, scaled a_scale, as a model's
@@ -115,6 +136,11 @@ bounds are in the world. Inside it is nothing.
 **Line 251**, before `inline bool AtMouth(float a_gap, float a_radius, float a_speed, float a_most, float a_dt, float a_seconds, float& a_for)`:
 
 Held at the mouth long enough, and steadily: the time builds while it's within a_radius and slower than a_most, and starts again when not.
+
+**Line 258**, before `inline bool IsInjector(std::string_view a_key)`:
+
+[Grab] bAidInjects: an injector held against the body a moment is used. ROCK's immersive aid (GPL-3.0-only) is the idea, and its list
+of Fallout4.esm's injectors, each checked by its editor ID in the esm; none of its code. By key, plugin|id as WeaponKey makes it.
 
 **Line 262**, after `for (std::string_view k : { "fallout4.esm|023736",`: Stimpak
 
@@ -179,6 +205,8 @@ points, a part past the hand that's wider than where it's held kept that off the
 are only at its ends, so with fewer than a_least in the slab the 2 x a_least nearest the palm along the line are taken instead (the
 test cell's shovel: none of its 250 within 4 units; ties go to the points standing out most). All the points when there are no
 more than that, or a_half is 0. a_used, if given, says how many were measured.
+
+**Line 354**, after `std::vector<std::pair<float, float>> along;`: how far along the line from the palm, and how far toward the palm
 
 **Line 364**, before `std::nth_element(along.begin(), along.begin() + (take - 1), along.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first < b.fi`:
 

@@ -1,6 +1,6 @@
 # Comments from src/BodyLogic.h
 
-The comments taken out of `src/BodyLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/BodyLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 6**, before `#include "HandLogic.h"`:
 
@@ -32,6 +32,20 @@ and a half away after leaving power armor), when the head's the better guess.
 **Line 62**, before `inline bool NameHasAny(std::string_view a_name, const std::vector<std::string>& a_words)`:
 
 Does a_name have one of a_words in it, whatever the case?
+
+**Line 72**, before `struct FootState { Vec3 at, from; float t = 1; };`:
+
+The feet, since the game's third-person animation doesn't run in first person. The idea follows FRIK's Skeleton::walk (Fallout 4 VR Body, GPL-3.0):
+a foot stays planted in the world until the place it would stand has moved away from it, then steps there along an arc. One at a time, unless one
+has been left far behind. Written fresh.
+
+**Line 79**, after `float threshold = 12;`: a foot steps when it's this far from where it would stand
+
+**Line 80**, after `float stride = 45;`: a step takes the time to cover this at the body's speed
+
+**Line 82**, after `float height = 7;`: how high it lifts
+
+**Line 83**, after `float snap = 200;`: further than this and it's a teleport: the foot is simply there
 
 **Line 91**, before `inline void StepFeet(Walk& a_walk, const Vec3 a_rest[2], const Vec3& a_velocity, float a_dt, const WalkSettings& a_s)`:
 

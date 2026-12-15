@@ -1,6 +1,6 @@
 # Comments from src/ScopeLogic.h
 
-The comments taken out of `src/ScopeLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/ScopeLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 12**, before `namespace ngvr::scope`:
 
@@ -10,9 +10,33 @@ The comments taken out of `src/ScopeLogic.h` in the cleanup of 15 December 2026,
 
 A shape under the scope as a box on the gun's frame (+y along the barrel, +z up), and whether its name says it's a lens.
 
+**Line 22**, after `bool screen = false;`: its name has a part of [Scope] sScreenShapes in it: a recon scope's screen
+
 **Line 25**, before `struct Lens`:
 
 The eyepiece's lens on the gun: its middle and radius, in the gun's units. The scope looks along the gun's +y.
+
+**Line 29**, after `bool  byName = false;`: a lens shape, not the back of the scope's points
+
+**Line 30**, after `bool  byTube = false;`: the tube's ring (TubeRing), RearRing's circle not being on the tube
+
+**Line 31**, after `bool  bySetting = false;`: [Scope] sEyepieces' entry for one of the gun's mods
+
+**Line 32**, after `bool  byScreen = false;`: a recon scope's screen (sScreenShapes): the picture fills it, as a display
+
+**Line 33**, after `bool  window = false;`: with bySetting, an entry of five numbers: a sight's window, the picture filling its rectangle
+
+**Line 36**, after `float halfWidth = 0, halfHeight = 0;`: with byScreen, the screen's; with window, the window's; with byName, the glass's
+
+**Line 37**, after `int   ringWays = -1;`: with TubeFit on: how many ways round of 16 RearRing's circle had points
+
+**Line 38**, after `Vec3  rearRing;`: and with byTube, byLongLens or byDisc, RearRing's middle and radius it replaced
+
+**Line 40**, after `float rearY = 0;`: with byName, the lens shape's back along the barrel (its box's least y), for [Scope] bLensRearFace
+
+**Line 41**, after `bool  byLongLens = false;`: with byName: a lens shape as long as the tube, taken at its back (LensRearByName)
+
+**Line 42**, after `bool  byDisc = false;`: a thin round shape across the barrel with no lens name (DiscByShape)
 
 **Line 45**, before `inline void WindowIfOblong(Lens& a_lens, float a_halfWidth, float a_halfHeight, float a_aspect)`:
 
@@ -55,11 +79,19 @@ its edge is the tube's outside.
 its mount's two bolts as its rearmost points, so RearRing's box took them and the tube above together: a circle 1.6 units under
 the tube's middle and nearly twice its size (the play test of 2026-11-16).
 
+**Line 153**, after `float bandUnits = 0.06f;`: rings are counted in bands this wide out from a middle
+
+**Line 154**, after `float stepUnits = 0.025f;`: the middle tried up the slice in these steps
+
 **Line 155**, after `int   keepWays = 13;`: RearRing's circle with points this many ways round of 16 is the tube's, and stays (the Alien Blaster's
 
 **Line 156**, before `int   ringWays = 15;       // a ring needs points this many ways round of 16`:
 
 Scope01_1 has 12: its box's circle sat 0.91 under the glass and too small, aba1)
+
+**Line 157**, after `int   ringWays = 15;`: a ring needs points this many ways round of 16
+
+**Line 158**, after `float leastShare = 0.2f;`: and a radius at least this share of the slice's smaller half size, so a bolt's own ring isn't one
 
 **Line 163**, before `inline int Way(float a_dx, float a_dz)`:
 
@@ -170,6 +202,20 @@ An eye on the scope's frame: x right of the eyepiece's middle, y up, z how far b
 
 The eyepiece as an eye sees through it, in the gun's units.
 
+**Line 513**, after `float radius = 1;`: the disc's
+
+**Line 514**, after `float tanField = 0.176f;`: the tangent of half the field the eye sees: the field stop
+
+**Line 515**, after `float tanX = 0.176f, tanY = 0.176f;`: the picture's half extents as the eye sees them: its frustum's tangents times the magnification
+
+**Line 516**, after `float relief = 6;`: how far behind the eyepiece the exit pupil is
+
+**Line 517**, after `float pupil = 1;`: its radius
+
+**Line 518**, after `float edge = 0.75f;`: how far across its edge fades
+
+**Line 519**, after `bool  window = false;`: [Scope] sEyepieces' five numbers: a sight's window, halfWidth by halfHeight, in place of the disc
+
 **Line 523**, before `inline float Relief(float a_setting, float a_radius, float a_tanField)`:
 
 fEyeRelief 0: where the eyepiece's rim and the field stop meet for an eye on the axis, its radius over the field's tangent.
@@ -185,6 +231,8 @@ too far back or too near it narrows the picture to a tunnel. A window (a_e.windo
 own edge (tanX by tanY) is the field's, which only an eye nearer than the window's width over the field reaches, and PSScope leaves
 the window clear past it, as off the pupil, rather than black. Blit.cpp's PSScope is the same, line for line.
 
+**Line 541**, after `float lit = 0;`: 0 to 1: how much of it comes through the pupil
+
 **Line 562**, before `inline bool AnyLight(const EyeOnScope& a_eye, const Eyepiece& a_e, int a_steps = 9)`:
 
 Whether any light through the eyepiece reaches a_eye: SampleDisc on a grid a_steps a side over the disc, its middle and rim among
@@ -199,6 +247,10 @@ the scope only for an eye on the scope's axis, as the flat game's sighted camera
 other. NGVR draws its texture in the scope's picture instead, where the scope points. a_box is the shape's box and a_lens the
 eyepiece, both on the gun's frame. False for a shape that isn't thin along the barrel (a fifth of its smaller side) or is behind the
 eyepiece by more than a unit.
+
+**Line 586**, after `float halfX = 0, halfY = 0;`: its half width and half height
+
+**Line 587**, after `float ahead = 0;`: how far in front of the eyepiece's plane, along the barrel
 
 **Line 599**, before `inline bool ProjectsReticle(const std::vector<float>& a_aheads, float a_reflexUnits)`:
 

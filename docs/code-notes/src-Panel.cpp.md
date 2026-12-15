@@ -1,6 +1,10 @@
 # Comments from src/Panel.cpp
 
-The comments taken out of `src/Panel.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Panel.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 38**, before `struct MenuShown`:
+
+---- [UI] bSmallPanelFits: what of a menu shows, from the UI thread ------------------------------------------------
 
 **Line 48**, before `bool MenuShows(std::string_view a_menu, float a_out[4])`:
 
@@ -14,13 +18,43 @@ device's +0x7c/+0x80) and the buttons and wheel from WM_INPUT by GetRawInputData
 reads usButtonFlags at +0x1c: 1 left down, 2 left up, 0x400 wheel; usButtonData at +0x1e). A posted WM_INPUT
 carrying a handle of ours, answered by the hooked import, reaches the game exactly as a real mouse does.
 
+**Line 101**, after `if (DryPresses()) {`: [Debug] fDryPressesAfterSeconds: logged, not sent
+
 **Line 113**, before `void PostKey(int a_vk, bool a_down)`:
 
 The keyboard device takes the virtual key and the break flag (re/text.asm 0x141675140: VKey at +0x1e, Flags at +0x1a).
 
+**Line 118**, after `if (DryPresses()) {`: [Debug] fDryPressesAfterSeconds: logged, not sent
+
 **Line 127**, before `if (a_vk >= VK_PRIOR && a_vk <= VK_DOWN || a_vk == VK_INSERT || a_vk == VK_DELETE) e.key.Flags |= RI_KEY_E0;`:
 
 Without this flag the game takes these keys for the number pad's: 0x141675140 switches on it for virtual keys 0x0C to 0x2E.
+
+**Line 139**, before `ui::PanelPose  g_pose;`:
+
+---- State --------------------------------------------------------------------------------------------------
+
+**Line 142**, after `Screen         g_screen;`: where the game has the Pip-Boy's screen in its window
+
+**Line 143**, after `Screen         g_paper;`: [Book] bNoteOnUi: a note, only drawn (Screen::drawOnly)
+
+**Line 144**, after `ui::PanelRect  g_paperShown{};`: where on the panel
+
+**Line 145**, after `ui::PanelRect  g_shown;`: where it's drawn on the panel
+
+**Line 146**, after `ui::PanelRect  g_part;`: the part of the panel on show: all of it but for [UI] bConsoleSmallPanel's console
+
+**Line 147**, after `std::string    g_partMenu;`: the menu [UI] sSmallPanelMenus gave that part for (empty: none)
+
+**Line 148**, after `bool           g_framed = false;`: projected in FO4VR's frame ([Pipboy] bFrame)
+
+**Line 150**, after `ui::PanelRect  g_frameRect;`: the frame's quad on the panel: g_shown with the frame's margin round it
+
+**Line 152**, after `float          g_wristGrow = 0;`: [Pipboy] fWristGrow: how grown the wrist's screen is, 0 to 1
+
+**Line 162**, after `bool           g_padSqueeze = false;`: [Input] sTriggerPadMenus: the laser hand's trigger was pulled there, and isn't let go yet
+
+**Line 164**, after `std::atomic<int> g_stickHand{ -1 };`: [Laser] bHandStickSteps
 
 **Line 170**, before `blit::MipCopy  g_screenMips;`:
 
@@ -44,6 +78,8 @@ On the UI thread, once a frame while either setting is on.
 Each control's button, in Settings::map's order: in the mouse mode it sends the key its route has (input::Route: [Laser]'s keys,
 or with [Input] bMenuLayout the game's own key for the job).
 
+**Line 225**, after `int            g_keyDown[12]{};`: the key each control's press sent down, till it's let go
+
 **Line 234**, before `ui::HoverGate  g_hover;`:
 
 [Laser] fHoverSlopPixels: whether the menus hear the laser this frame (UiLogic.h PassHover).
@@ -51,6 +87,8 @@ or with [Input] bMenuLayout the game's own key for the job).
 **Line 237**, before `std::vector<std::string> g_padDown;`:
 
 [Laser] bPadAndLaser: the menus a click's press went to, which hear its release.
+
+**Line 239**, after `std::string    g_padSaid;`: what bLog last said about the menus the laser tells
 
 **Line 240**, before `int            g_rehover = 0;`:
 
@@ -77,10 +115,14 @@ main menu's script and its keys leave alone (MainMenu.swf's onKeyUp takes only E
 
 Returns whether a stick stepped or scrolled: the laser's hover then stands aside till it moves.
 
+**Line 299**, after `const int hand = s.controlHand[i];`: the hand that control is on now ([Input] bRightASwaps and the rest)
+
 **Line 302**, before `if (now && !was && g_haveButtons && keys[i].via == route::Via::Key && keys[i].key != 0 && g_keyDown[i] == 0) {`:
 
 Only a press made in this mode counts: the one that opened the menu is still held when it arrives. The key that went down
 is the one let go, whatever the route says by then.
+
+**Line 316**, after `const auto l = input::MenuStickWith(a_frame, input::StickRole::Move);`: the moving stick steps, the turning one scrolls
 
 **Line 328**, before `std::atomic<float> g_gridDx{ 0 }, g_gridDy{ 0 };`:
 
@@ -103,6 +145,8 @@ On the UI thread.
 
 [Laser] sMouseMenus' menu.path entries: whether one of a_elements shows in a_menu's movie, as last looked at on the UI thread, a
 frame or two ago. False until the first look at this menu and these elements has come back. One look in flight at a time.
+
+**Line 413**, after `static std::string       s_for;`: the menu and elements s_shows is for
 
 **Line 459**, before `void WatchFocus(const std::string& a_menu)`:
 
@@ -337,6 +381,8 @@ Where the window's cursor goes: under the laser, except that on the Pip-Boy's sc
 
 [Pipboy] sPowerArmorCrop: from the part shown to the whole texture, which is what the game's screen and its movie take.
 
+**Line 1178**, after `const bool pulled = (c.buttons & kTrigger) != 0 && !g_padSqueeze;`: not a squeeze begun over a video or the credits, above
+
 **Line 1179**, before `static bool s_pickPulled = false;`:
 
 [Laser] bConsolePick: a pull off the console's panel picks what the laser points at, as a PC's click in the world does.
@@ -348,6 +394,8 @@ last heard it, over a row the stick may since have moved the highlight from, and
 mouse moves onto something: pressed there, a list presses its highlighted row, not the one under the laser (lz7: a click on
 Endurance with Charisma highlighted left Charisma). So the movies hear the mouse leave, then come back, a frame each, and
 the press on the third: the row under the laser takes the highlight first, as a PC's mouse moving onto it would.
+
+**Line 1191**, after `if (!down) g_rehover = 0;`: let go, or off the panel, before the press got there
 
 **Line 1200**, before `const float pixelScale = uisize::PixelsPerWindowPixel();   // the settings are in the window's pixels`:
 
@@ -380,6 +428,8 @@ Only on the screen: off it the window's cursor is the panel's point, not the scr
 screen goes on with the laser's own. Dragged off the panel altogether, the screen's point stays where it last was
 (without this the movie heard (-65 0), its corner, with the button down).
 
+**Line 1260**, after `const bool pressing = buttonDown || g_movieDown;`: a press, held, or its release this frame
+
 **Line 1262**, before `if (static int s_logged = 0; s_logged < 3 || g_updates % 600 == 0 || (s.laserLog && pressing)) {`:
 
 With [Laser] bLog, every one from a press to its release too, so a click that the map takes for a drag shows
@@ -410,6 +460,8 @@ the click (a page it brings up, say) and again in case that took a little longer
 **Line 1346**, before `ui::PanelCorners(g_wristPose, corners);`:
 
 Only the screen, on the wrist. The prompts it would have on the panel are on the buttons.
+
+**Line 1351**, after `const ui::PanelPose pose = ui::SubPanel(g_pose, g_part);`: [UI] bConsoleSmallPanel's part, or the whole of it
 
 **Line 1352**, before `if (a_blend && s.menuBackdrop > 0 && g_backdrop && (!g_screen.tex || s.pipboyFullBackdrop)) {`:
 

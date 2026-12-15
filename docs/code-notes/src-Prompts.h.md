@@ -1,6 +1,6 @@
 # Comments from src/Prompts.h
 
-The comments taken out of `src/Prompts.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Prompts.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "GlyphLogic.h"`:
 
@@ -9,6 +9,10 @@ Prompts.h - the button prompts in the game's menus and HUD, for the VR controlle
 **Line 10**, before `struct PadMark`:
 
 A prompt NGVR draws itself, for a pad button the game takes: what a hint of the game's for it would show.
+
+**Line 14**, after `glyphs::Glyph glyph = glyphs::Glyph::None;`: the control's glyph, NVVR's (GlyphLogic.h)
+
+**Line 15**, after `std::string   word;`: or, where it has none, a word, such as R MENU
 
 **Line 17**, before `PadMark MarkOfPad(std::string_view a_pad);`:
 

@@ -1,15 +1,31 @@
 # Comments from src/Quick.h
 
-The comments taken out of `src/Quick.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Quick.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 20**, before `struct Item`:
 
 One thing on the wheel.
 
+**Line 24**, after `std::string   detail;`: a smaller line under the name, if any
+
+**Line 25**, after `std::uint32_t count = 0;`: shown as "x N" when more than one
+
+**Line 26**, after `bool          active = false;`: equipped, the gun's ammo now, a switch that's on: drawn lit
+
+**Line 27**, after `std::uint32_t form = 0;`: what it is, for its section's Choose
+
+**Line 28**, after `std::uint32_t stack = 0;`: which of the form's stacks, for equipment
+
+**Line 29**, after `std::string   key;`: anything else its section needs to find it again
+
 **Line 33**, before `struct Section`:
 
 A section of the wheel. Read and Choose run on the game's main thread (F4SE's tasks), so they may use the game freely; Choose's
 text, if any, goes to the HUD and the log.
+
+**Line 38**, after `std::string name;`: as the wheel shows it
+
+**Line 42**, after `int  slots = 0;`: its things round the wheel at once; 0, eight, as PALM has
 
 **Line 44**, after `bool button = false;`: on the sections' ring a button: a click does its read's one item, shown under its name; never the section shown
 
@@ -58,6 +74,10 @@ a_why is for the log. Any thread.
 **Line 86**, before `void Opened();   // the wheel has opened: the sections from [Quick] sSections, and a fresh reading of them`:
 
 From Menu.cpp, on the render thread.
+
+**Line 87**, after `void Opened();`: the wheel has opened: the sections from [Quick] sSections, and a fresh reading of them
+
+**Line 92**, after `std::string hovered;`: the label under the laser, "" for none
 
 **Line 95**, before `Wheel Build(float a_side, std::optional<std::pair<float, float>> a_at, bool a_click);`:
 

@@ -1,6 +1,6 @@
 # Comments from src/Mcm.h
 
-The comments taken out of `src/Mcm.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Mcm.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "McmLogic.h"`:
 
@@ -12,7 +12,17 @@ copied, once ever, into NGVR-MCM-backup beside NGVR.ini. A modName that isn't a 
 maybe only at the next start. Mods that read their settings through MCM's own Papyrus functions, or wait for its change event, get
 nothing from here without MCM's DLL, and with it MCM may hold its own copy until the game restarts. All on the render thread.
 
+**Line 21**, after `std::string                        folder;`: its folder under Config
+
+**Line 24**, after `std::map<std::string, std::string> words;`: its translations
+
 **Line 26**, after `std::map<std::string, std::string> values;`: Settings\<modName>.ini
+
+**Line 27**, after `std::string                        settingsFile;`: that file, as it'd be named in a message
+
+**Line 28**, after `std::string                        writeProblem;`: why that file won't be written, if it won't
+
+**Line 29**, after `std::vector<std::string>           missingPlugins;`: its pluginRequirements the game hasn't loaded
 
 **Line 32**, before `void Load();`:
 

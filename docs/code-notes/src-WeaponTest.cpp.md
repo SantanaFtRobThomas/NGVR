@@ -1,6 +1,6 @@
 # Comments from src/WeaponTest.cpp
 
-The comments taken out of `src/WeaponTest.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/WeaponTest.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "WeaponTest.h"`:
 
@@ -33,6 +33,30 @@ its parts, put it in hand with ammo, and judge each queued config OK or NOK. It 
 it four times a second and hands each new command to the main thread, and while the tool's there writes status.json: what's in hand,
 what the read-back found, the panel's lines and the answer to the last command. The game stays the only one to build and to judge.
 
+**Line 70**, before `std::mutex          g_statusMutex;`:
+
+---- State: the main thread's, but for the panel's lines (g_statusMutex) and the flags the render thread reads ------------
+
+**Line 74**, after `std::atomic<bool>   g_engaged{ false };`: a key has been used: the panel shows
+
+**Line 75**, after `std::atomic<bool>   g_noteOpen{ false };`: the NOK window is up: the keys do nothing
+
+**Line 76**, after `std::atomic<HWND>   g_noteWnd{ nullptr };`: that window, for `ngvr.wt fill`
+
+**Line 77**, after `std::atomic<std::int64_t> g_readBackAt{ 0 };`: steady-clock ms when the gun just put in hand is read back; 0 none
+
+**Line 78**, after `std::atomic<std::int64_t> g_redrawSince{ 0 };`: [WeaponTest] bRedraw: steady-clock ms the built gun was sent away to be drawn again; 0 none
+
+**Line 79**, after `std::atomic<bool>   g_buildPending{ false };`: a build refused while a menu was open or a reload held: made once play's back
+
+**Line 84**, after `std::map<std::string, RE::BGSMod::Attachment::Mod*> g_modByKey;`: every weapon mod, by plugin|id: a queued config's other mods
+
+**Line 88**, after `std::string         g_queueId;`: the queue entry what's in hand came from
+
+**Line 89**, after `int                 g_byNameAt = -1;`: [WeaponTest] bResume: the gun the next-gun key or `gun` last put in hand by name this session
+
+**Line 91**, after `std::set<std::string> g_queueBad;`: queued configs whose gun, scope or magazine isn't in the catalog: passed over
+
 **Line 98**, before `std::vector<std::string> g_readMods;`:
 
 What the read-back found, for the next verdict.
@@ -42,9 +66,27 @@ What the read-back found, for the next verdict.
 [WeaponTest] sNextMarksOk: the configs built since the last next-gun key, each with what its read-back found and whether it
 has a verdict yet.
 
+**Line 113**, after `bool                     built = true;`: false: sNextMarksOk=all's pairing never put in hand
+
+**Line 116**, after `bool                g_builtNow = false;`: what's in hand is a copy BuildNow made, not the gun taken from the hand
+
+**Line 117**, after `bool                g_byTool = false;`: the desktop tool put it in hand: judged there, never OK'd by the next-gun key
+
+**Line 118**, after `int                 g_topUp = -1;`: the desktop tool's ammo for the next build: carried topped up to this; -1 iAmmo
+
+**Line 119**, after `int                 g_count = -1;`: the desktop tool's stack for the next explosive built; -1 10
+
+**Line 120**, after `std::filesystem::file_time_type g_resultsTime{};`: results.json's time when the game last read or wrote it
+
 **Line 122**, before `L::DeskStatus       g_desk;`:
 
 The desktop tool's status (g_statusMutex), and a serial that changes with it, for the thread that writes it.
+
+**Line 126**, before `std::filesystem::path Folder()`:
+
+---- Paths and time ----------------------------------------------------------------------------------------------------
+
+**Line 133**, after `if (!p.is_absolute()) p = PluginFile(L"NGVR.ini").parent_path() / p;`: beside the DLL
 
 **Line 149**, before `std::string Build()`:
 
@@ -53,6 +95,10 @@ The DLL's own write time, as the build a verdict was made with.
 **Line 180**, before `bool WriteText(const std::filesystem::path& a_path, const std::string& a_text)`:
 
 Written whole: to a temporary file beside it, then over it.
+
+**Line 201**, before `RE::BGSKeyword* KeywordByEditorID(std::string_view a_edid)`:
+
+---- The catalog -------------------------------------------------------------------------------------------------------
 
 **Line 215**, before `enum class Kind { None, Gun, Melee, Explosive };`:
 
@@ -86,6 +132,10 @@ weapons or explosives, which have no scope or magazine to pick.
 
 The stock part first (none when the stock gun leaves the slot empty), then parts.json's others, by name.
 
+**Line 390**, before `std::set<std::string> Settled()`:
+
+---- The files ---------------------------------------------------------------------------------------------------------
+
 **Line 392**, before `std::set<std::string> Settled()`:
 
 The queue's ids judged, or passed over as they can't be built.
@@ -103,6 +153,10 @@ drop the others'.
 **Line 451**, before `void ReadQueue(bool a_force = false)`:
 
 The queue file read again when it's changed. Each entry whose gun, scope or magazine isn't in the catalog is said.
+
+**Line 483**, before `bool IsTestStack(const RE::BGSInventoryItem::Stack* a_stack)`:
+
+---- The gun in the player's inventory ---------------------------------------------------------------------------------
 
 **Line 493**, before `int TakeBackTestGuns(RE::PlayerCharacter* a_player)`:
 
@@ -136,6 +190,10 @@ The queue's config with this id, if it's in the queue file.
 
 The other mods (L::Queued::mods) of the queued config a_id, as the game has them; those it hasn't are left out (LoadQueued
 passes such a config over).
+
+**Line 604**, before `std::vector<RE::TESAmmo*> AmmoKinds(RE::PlayerCharacter* a_player)`:
+
+---- Building and showing ----------------------------------------------------------------------------------------------
 
 **Line 606**, before `std::vector<RE::TESAmmo*> AmmoKinds(RE::PlayerCharacter* a_player)`:
 
@@ -238,12 +296,20 @@ config's verdict is the one with its queue id (L::HasVerdict).
 
 After a verdict on a queued config: the next one not judged, if any.
 
+**Line 1069**, before `constexpr int kEditId = 1001;`:
+
+---- The NOK window ----------------------------------------------------------------------------------------------------
+
 **Line 1128**, before `void OpenNoteWindow(std::string a_context, std::string a_id, HWND a_game)`:
 
 On a thread of its own, with its own message loop: the game's threads never wait on it. The note goes to the main thread to
 be saved with the verdict a_id; the keyboard goes back to a_game.
 
 **Line 1141**, after `wc.hCursor = ::LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));`: IDC_ARROW: its macro is the ANSI one in this build
+
+**Line 1202**, before `std::string GiveAmmo(int a_rounds = -1, const std::string& a_kind = {})`:
+
+---- The actions -------------------------------------------------------------------------------------------------------
 
 **Line 1204**, before `std::string GiveAmmo(int a_rounds = -1, const std::string& a_kind = {})`:
 
@@ -260,6 +326,10 @@ name. Going straight on put the Assault Rifle in hand after the Animatronic Alie
 [WeaponTest] bResume: by name, on from the last gun put in hand by name, not from a queued one; the session's first
 goes on from the results file, not from the gun in hand.
 
+**Line 1319**, before `double WallMs() { return std::chrono::duration<double, std::milli>(std::chrono::system_clock::now().time_since_epoch()).count(); }`:
+
+---- The desktop tool ------------------------------------------------------------------------------------------------------
+
 **Line 1323**, before `void DeskAct(const L::Command& a_c)`:
 
 A command from the desktop tool, on the main thread, answered in the status file.
@@ -274,6 +344,10 @@ and a stream's lock it held would stop the runtime's flush of every stream at th
 The desktop tool's link, on a thread of its own: command.json looked at four times a second (once a second while the test or
 the link is off), each new command handed to the main thread; status.json written while the tool's there, as it changes and
 every 2 s, with the held gun's ammo counted again on the main thread as often. Nothing's written while the tool isn't there.
+
+**Line 1488**, before `struct Key`:
+
+---- Keys --------------------------------------------------------------------------------------------------------------
 
 **Line 1513**, before `if (const auto since = g_redrawSince.load(); since) {`:
 
@@ -294,6 +368,8 @@ alone.
 Said each time the game's window becomes, or stops being, Windows' foreground window: the keys are read only while it is.
 Under Wine that isn't proof of the desktop's focus: run wtk1 (2026-11-22) had it foreground from the start, and five keys
 sent by ydotool never reached it.
+
+**Line 1596**, after `if (verb == "again") {`: what's in hand built again, the same config: a new copy each time
 
 **Line 1603**, after `if (verb == "window") return Act(Action::Nok, rest, true, ::GetForegroundWindow());`: NOK with the window, as the key
 

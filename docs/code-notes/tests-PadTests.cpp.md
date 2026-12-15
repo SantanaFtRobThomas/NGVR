@@ -1,6 +1,6 @@
 # Comments from tests/PadTests.cpp
 
-The comments taken out of `tests/PadTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/PadTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "PadLogic.h"`:
 
@@ -18,9 +18,15 @@ PadTests.cpp - [Input] sPadRegions: a pad's press counted by region (PadLogic.h)
 
 passes (alone past the wait), held while it is, and for a tap's pulse after.
 
+**Line 55**, after `o = Step(h, true, 0.6f, 0, m, 0.5f, true);`: passed
+
+**Line 62**, after `o = Step(h, true, -0.2f, 0.75f, m, 0.5f, true);`: up: the flick up, straight
+
 **Line 65**, before `Hand c;`:
 
 A centre that pushes: the thumb's way at the press, kept.
+
+**Line 74**, after `o = Step(h, true, 0.1f, -0.2f, m, 0.5f, true);`: the centre: its A, the stick still
 
 **Line 80**, before `Map t = m;`:
 

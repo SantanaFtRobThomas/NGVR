@@ -1,6 +1,6 @@
 # Comments from src/Scope.cpp
 
-The comments taken out of `src/Scope.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Scope.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 19**, before `namespace ngvr::scope`:
 
@@ -72,6 +72,14 @@ The model's put together over a few frames: wait until the scope has something u
 The drawn gun's eyepiece on its frame and its magnification, worked out once a model.
 
 **Line 273**, after `RE::NiPointer<RE::NiAVObject> held;`: held, so another gun's model can't come at its address and keep this one's lens
+
+**Line 278**, after `int             emptyFrames = 0;`: frames with no scope node while sEyepieces gives an eyepiece (its wait)
+
+**Line 279**, after `int             stillFrames = 0;`: [Scope] bMeasureWhenStill: frames the scope has held still on the gun, and of the wait
+
+**Line 284**, after `int             overlay = -1;`: [Scope] bGameReticle: the zoom data's overlay, for an instance with kHasScope (the flat game's ScopeMenu)
+
+**Line 285**, after `bool            projects = false;`: [Scope] fReflexReticleUnits: its own reticle out where you aim, a reflex sight's
 
 **Line 286**, before `struct OwnReticle`:
 

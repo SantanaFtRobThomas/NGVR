@@ -1,11 +1,19 @@
 # Comments from src/Config.cpp
 
-The comments taken out of `src/Config.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Config.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 22**, before `std::mutex                                   g_settingsMutex;   // held by whoever makes a new set: a load, a change, a save`:
 
 Every set of settings published, kept for the life of the process: a reader takes the newest and may hold it through a frame
 while a newer one comes in. Each is a few kilobytes, and a new one comes only when a setting is changed.
+
+**Line 28**, after `config::Values                               g_values;`: the file as read, with the changes since
+
+**Line 30**, after `std::vector<std::string>                     g_changed;`: "Section.key" as the code spells it, changed since the file was read
+
+**Line 31**, after `config::Values                               g_fileValues;`: [General] bWatchFile: the file as NGVR last read or wrote it
+
+**Line 32**, after `std::filesystem::file_time_type              g_fileTime{};`: and its time then
 
 **Line 33**, after `std::atomic<bool>                            g_gameDataReady{ false };`: NoteGameDataReady: before it, a change applies nothing
 
@@ -106,6 +114,8 @@ moved with the panel, its sprite went but what it draws didn't (lvG2). So it's h
 **Line 1278**, before `s.inspectLayerMenus.clear();`:
 
 "Menu:target" gives that menu a render target of its own; a bare name uses iInspectLayer.
+
+**Line 1723**, after `{`: [Pipboy] sPowerArmorCrop: four fractions, u0 v0 u1 v1, each pair in order; anything else, the whole texture
 
 **Line 1932**, before `static const char* controls[12]{ "sRightTrigger", "sLeftTrigger", "sRightGrip", "sLeftGrip", "sRightA", "sRightB", "sLeftA", "sLeftB", "sRightStickCli`:
 

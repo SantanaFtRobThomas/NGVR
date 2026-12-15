@@ -1,6 +1,6 @@
 # Comments from src/Vats.cpp
 
-The comments taken out of `src/Vats.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Vats.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Vats.h"`:
 
@@ -16,7 +16,23 @@ there as the object goes (0x140b17eec). BSInputEnableManager::EnableUserEvent is
 sender, 2, as the object's own calls are. The manager's own record of the layer (its debug name, 'VATS Menu Input Layer', and its
 wrapper at the layer's ID) is checked before the layer is touched.
 
+**Line 42**, after `constexpr std::uintptr_t kObjOffset = 0xe8;`: the menu's VatsMenuObj
+
 **Line 43**, after `constexpr std::uintptr_t kObjVtable = 0x2541a80;`: VatsMenuObj's vtable, from the game's base
+
+**Line 44**, after `constexpr std::uintptr_t kLayerOffset = 0x1508;`: the object's input layer
+
+**Line 47**, after `const void*       g_letThrough = nullptr;`: the menu whose layer has fighting let through
+
+**Line 48**, after `std::uint32_t     g_layerId = 0;`: that menu's input layer, when g_layerOk
+
+**Line 50**, after `bool              g_walking = false;`: [VATS] bWalk: movement let through that layer now
+
+**Line 51**, after `bool              g_stickGiven = false;`: [VATS] bWalk: the moving stick sent as 'Move' events last frame
+
+**Line 52**, after `std::atomic<const void*> g_ended{ nullptr };`: the menu [VATS] bEndAtNoAP ended, cleared as VATSMenu goes
+
+**Line 53**, after `bool              g_known = false;`: the build checked once: 1.11.240
 
 **Line 66**, before `void ShowHands(const Settings& a_s, const char* a_where)`:
 
@@ -95,6 +111,10 @@ place raised by its height (0x140dd7130), then fVATSZ:VRUI (45) up, facing the h
 sized fVATSScale:VRUI (0.6) plus fDynamicScaleFactor:VRUI (0.003) a unit past fDynamicScaleMinDist:VRUI (40) from the headset.
 Here the head is found the same way, else the top of the target's 3D's bound (its centre raised by its radius, no more than
 fGunPickRadius), else its place.
+
+**Line 467**, after `math::Vec3      g_floatFrom;`: the player's place, for the parts' still layout (HookedPartProject)
+
+**Line 470**, after `std::atomic<bool> g_critArmed{ false };`: [VATS] bFireCrit: the critical button pressed, the next shot not yet made
 
 **Line 510**, before `void PlaceTargets(const Settings& a_s, bool a_open)`:
 

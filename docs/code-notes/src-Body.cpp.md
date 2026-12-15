@@ -1,6 +1,6 @@
 # Comments from src/Body.cpp
 
-The comments taken out of `src/Body.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Body.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Body.h"`:
 
@@ -9,11 +9,21 @@ Body.cpp - the third-person model as your own body. The game keeps it, posed by 
 It's shown, stood under the head and its arms laid on the same hands as the first-person ones. The first-person pass draws its arms and weapon over
 the world, so those show where the two overlap. See HANDOFF, "The body".
 
+**Line 27**, after `std::atomic<float> g_scale{ 0.0f };`: the model's size as last shown, for Scale()
+
+**Line 28**, before `std::mutex                            g_anchorsMutex;`:
+
+[Holsters]: the anchors as last drawn, and when
+
 **Line 43**, before `hands::Xform comRest, thighRest[2], calfRest[2], footRest[2];`:
 
 As first seen, which the game's animation doesn't touch again while you're in first person. The legs start from here each frame.
 
+**Line 46**, after `int anchor[holsters::kBones]{ -1, -1, -1, -1, -1, -1 };`: [Holsters]: the bones its slots hang on
+
 **Line 49**, after `m::Vec3 spineToNeck{};`: SPINE1 to the neck at rest, on the root, in the model's units: what [Body] bFrikPosture pitches about
+
+**Line 50**, after `hands::Xform footOnRoot[2];`: where each foot stands, on the root
 
 **Line 56**, before `Bones& BonesOf(RE::NiAVObject* a_third, RE::BSFlattenedBoneTree* a_tree)`:
 
@@ -54,6 +64,10 @@ those this hid. Looked at ten times a second, since an armor's pieces come a mom
 look, the chest hidden by the next, a second later then); a change in what's found is logged.
 What this hid is kept by address, never read through (a load frees the model, as ShowHeadParts says), and shown again only if
 it's found again then: one the game had hidden itself stays hidden, and so does one on a model of before.
+
+**Line 250**, after `if (!ours && object->GetAppCulled()) continue;`: the game's
+
+**Line 257**, after `named.insert(0, a_hide ? "h" : "s");`: logged again when the list or the way changes (pau21's back-in hid the same five, unlogged)
 
 **Line 263**, before `void ShowArmorParts(RE::NiAVObject* a_third, bool a_hide)`:
 
@@ -97,6 +111,8 @@ Its size: fixed, or measured from the head each time you recentre, or get a new 
 **Line 396**, before `const m::Vec3 neckWanted = m::Sub(m::Sub(head, m::Scale(at.gazeForward, s.bodyEyeAhead * s_scale)), m::Scale(at.gazeUp, s.bodyEyeAbove * s_scale));`:
 
 The neck goes under the head, from where your eyes are ahead of and above it, turned as your head is. The hips and feet stay until you've leaned past fLeanUnits.
+
+**Line 414**, after `float postureDrop = 0, posturePitch = 0;`: [Body] bFrikPosture, for bDumpBody
 
 **Line 428**, before `static float s_hipDrop = 0;`:
 

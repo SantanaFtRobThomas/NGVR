@@ -1,6 +1,6 @@
 # Comments from src/PadLogic.h
 
-The comments taken out of `src/PadLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/PadLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <array>`:
 
@@ -50,6 +50,10 @@ The regions whose press is a_d, as bits (1 << Region): the hints' mark for that 
 One pad through one frame. The region is the one the press started in, kept till it's let go, so a thumb sliding while it's held
 doesn't change the button; the click's job after it's let go is the last press's (lastClick), as a tap shorter than [Input]
 fStickClickWaitSeconds reaches the game after it's up (InputLogic.h's StepSticks).
+
+**Line 132**, after `float x = 0, y = 0;`: the stick, as everything after reads it
+
+**Line 133**, after `Does  click = Does::StickClick;`: what the pad's click is while it's down, and its last press's once it's up
 
 **Line 135**, before `inline Out Step(Hand& a_h, bool a_click, float a_x, float a_y, const Map& a_m, float a_centre, bool a_pass)`:
 

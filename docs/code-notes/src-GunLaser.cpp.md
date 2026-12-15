@@ -1,6 +1,6 @@
 # Comments from src/GunLaser.cpp
 
-The comments taken out of `src/GunLaser.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/GunLaser.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 36**, before `std::map<const RE::BGSKeyword*, std::vector<LaserMod>> g_byPoint;`:
 
@@ -55,6 +55,10 @@ the hammer's thumb ([Reload] bHammerFlick).
 
 A laser attachment with no off mod: its beam and dot nodes (sLaserBeamNodes), kept per kind of gun as NGVR's own beam is.
 
+**Line 191**, after `static std::uint32_t s_said = 0;`: the gun this was last said for
+
+**Line 203**, after `const bool laser = own || modLaser;`: beams among modLaser
+
 **Line 210**, before `std::string Act(std::uint32_t a_gun, std::uint32_t a_key)`:
 
 Every slot to off, or every one back on: Wana's SA58 has the sight's place and its colour, each with an off; a gun with a laser
@@ -83,6 +87,8 @@ same from any side, so nothing need turn it to the eye. The game's UpdateWorldDa
 leaves its turn, which only a cull sets, so the turn the game gave it held
 while the gun moves: Beams sets it from the parent each frame. Collects them (g_alongBoards) and counts those set.
 
+**Line 294**, after `std::vector<RE::NiPointer<RE::NiAVObject>> g_alongBoards;`: the gun in hand's, as last walked (the hands' thread)
+
 **Line 317**, before `if (s.gunPaletteModLaserAlongGun && a_weapon && a_gun && !s.gunPaletteBeamNodes.empty()) {`:
 
 bModLaserAlongGun: walked twice a second and as the gun changes (a mod attached builds the model again, its beam turned to the
@@ -93,6 +99,8 @@ eye); turned each frame.
 The billboard's world turn from its parent's and its own, and what's under it moved with it. Mode 6 alone left the beam
 pointing at the view's middle as before (lzve, batch-1885); with this it runs along the barrel (lzvc against lzvd,
 batch-1884, the beam drawn 30 times as thick to be seen).
+
+**Line 345**, after `static std::vector<RE::NiPointer<RE::NiAVObject>> s_ours;`: the nodes culled here, to show again
 
 **Line 362**, before `if (a_gun != s_gun || g_ownSerial.load() != s_serial) {`:
 

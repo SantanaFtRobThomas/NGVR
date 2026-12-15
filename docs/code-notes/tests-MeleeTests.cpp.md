@@ -1,6 +1,6 @@
 # Comments from tests/MeleeTests.cpp
 
-The comments taken out of `tests/MeleeTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/MeleeTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "MeleeLogic.h"`:
 
@@ -38,6 +38,14 @@ Outside the range it stays at the ends.
 
 A range of nothing doesn't divide by nothing.
 
+**Line 58**, after `CHECK(!c.Take(7, 10.2f, 0.5f));`: the same swing, still passing through
+
+**Line 59**, after `CHECK(c.Take(8, 10.2f, 0.5f));`: someone else in the way
+
+**Line 60**, after `CHECK(c.Take(7, 10.6f, 0.5f));`: the next swing
+
 **Line 62**, after `{`: Joints sized to the skeleton: only off 1, and only where the middle joint shows the ragdoll's grown-up size.
+
+**Line 65**, after `unsized.push_back(0.26f);`: sbj8's Sturges at 0.8: 17 joints 20 to 26 % apart
 
 **Line 72**, after `sized.push_back(0.29f);`: sized already: only the shoulders, with the pose

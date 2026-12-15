@@ -1,6 +1,6 @@
 # Comments from src/PauseEntry.cpp
 
-The comments taken out of `src/PauseEntry.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/PauseEntry.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "PauseEntry.h"`:
 
@@ -11,6 +11,14 @@ entry's index; an index it doesn't know only updates the buttons. So the entry i
 of NGVR's on the list answers its index: the game resumed as the menu's own cancel does (BGSCodeObj.onContinuePress), and NGVR's
 menu opened when the pause menu has gone, since it won't open over a game menu.
 
+**Line 27**, after `std::atomic<bool> g_asked{ false };`: a UI task is waiting
+
+**Line 28**, after `Scaleform::GFx::Movie* g_listened = nullptr;`: the pause menu's movie NGVR listens to; the UI thread's
+
+**Line 29**, after `int g_puts = 0;`: the entry put in this opening: the first, then again after InitList
+
+**Line 30**, after `std::atomic<bool> g_waiting{ false };`: pressed: NGVR's menu opens when the pause menu has gone (read at Present)
+
 **Line 38**, before `class Pressed : public Scaleform::GFx::FunctionHandler`:
 
 The listener: the selected entry's index is the entry's, so it was the press.
@@ -20,3 +28,5 @@ The listener: the selected entry's index is the entry's, so it was the press.
 **Line 76**, before `void Put(Scaleform::GFx::Movie* a_movie, GV& a_list)`:
 
 The entry put in the list if it isn't there.
+
+**Line 86**, after `if (entry.GetMember("index", &index) && static_cast<int>(gfx::Num(index, -1)) == kIndex) return;`: there

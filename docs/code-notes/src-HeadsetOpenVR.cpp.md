@@ -1,6 +1,6 @@
 # Comments from src/HeadsetOpenVR.cpp
 
-The comments taken out of `src/HeadsetOpenVR.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/HeadsetOpenVR.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Headset.h"`:
 
@@ -118,10 +118,16 @@ handle is logged; a scene app's keyboard has none (k_ulOverlayHandleInvalid).
 
 **Line 542**, after `if (m_owed) {`: [VR] bLatePoseWait: a frame handed over drew no world, so no wait was made for it: one now, as Submit wants
 
+**Line 549**, after `if (GetSettings().logHeadPoses || OwnHeadOn()) {`: [VR] bLogHeadPoses: the head as the frame's handed over; a sample for bOwnHeadPrediction
+
+**Line 558**, after `if (GetSettings().markSubmittedPose) submitPose.m[0][3] += 1e-5f;`: [VR] bMarkSubmittedPose (dev)
+
 **Line 560**, before `vr::VRTextureWithPose_t left{}, right{};`:
 
 [VR] bWaitAtGBuffer: drawn from poses predicted before the wait, so the compositor's told which (openvr.h: "Allows
 specifying pose used to render provided scene texture (if different from value returned by WaitGetPoses)")
+
+**Line 589**, after `if (std::exchange(m_predicted, false)) { ++m_gBufferWaits; LearnFromWait(poses); }`: [VR] bWaitAtGBuffer
 
 **Line 594**, before `bool PredictBeforeWait(Frame& a_poses) override`:
 
@@ -143,6 +149,8 @@ from the waited ones (and, as the control, how far the poses unpredicted at the 
 [VR] bWaitAtGBuffer: whether the compositor took the pose submitted with the frame. Its newest frame's pose (the frame
 timing's m_HmdPose, "pose used by app to render this frame") against this frame's and the last frame's submitted and
 waited poses. Only a frame whose two differ tells: one whose two are the same (a still head) is counted apart.
+
+**Line 695**, after `m_pairWaited[0] = m_waitedHmd[0];`: this frame's wait, made at its left eye's G-buffer
 
 **Line 699**, before `void ClassifyFramePose(int (&a_counts)[5])`:
 
@@ -179,6 +187,14 @@ Every 3600 frames with [VR] bLatePoseWait: where the waits were made, so a log s
 
 **Line 834**, after `double m_handoffMs = 0;`: PostPresentHandoff's time over CountWaits' frames
 
+**Line 837**, before `bool m_predicted = false, m_submitPosePending = false;`:
+
+[VR] bWaitAtGBuffer
+
+**Line 844**, after `std::ofstream m_poseLog;`: [VR] bLogHeadPoses
+
+**Line 849**, after `predict::OwnHead m_ownHead;`: [VR] bOwnHeadPrediction
+
 **Line 867**, before `class FakeHeadset final : public Headset`:
 
 [Debug] bFakeHeadset=1: no runtime, a fixed pose and a made-up eye, so the whole path runs unattended.
@@ -187,6 +203,8 @@ Every 3600 frames with [VR] bLatePoseWait: where the waits were made, so a log s
 
 The Quest 2's own projection as SteamVR reported it on 2026-11-04 (left eye; the right mirrors it), so the
 fake runs exercise the same asymmetric frustum as the real headset.
+
+**Line 883**, after `float RefreshHz() const override { return GetSettings().fakePaceHz > 0.0f ? GetSettings().fakePaceHz : 72.0f; }`: [Debug] fFakePaceHz
 
 **Line 885**, before `void Haptic(int a_hand, float a_seconds, float a_strength) override`:
 
@@ -202,6 +220,8 @@ runtime that has none.
 
 [VR] bLatePoseWait as OpenVRHeadset makes it: a frame whose world was drawn has its paced wait in WaitBeforeEyes.
 
+**Line 958**, after `h.pose.pos[0] += i == 0 ? -0.2f : 0.2f;`: a hand either side, 40 cm below the head
+
 **Line 980**, before `const float yaw[3][3]{ { c, 0, s }, { 0, 1, 0 }, { -s, 0, c } };`:
 
 yaw about y (+a turns the headset's forward, -z, towards -x: its left), then pitch about x (+b looks up)
@@ -213,11 +233,19 @@ wait returns once the GPU has finished the frame just submitted (an event query 
 (the compositor's and the stream's turn), and never sooner than a period after the last return. The headset's logs show
 late frames as longer frames (16 ms, none shown twice), not a missed vsync, so there is no vsync grid here.
 
+**Line 993**, after `if (m_owed) { m_owed = false; Pace(); ++m_submitWaits; m_predicted = false; }`: [VR] bLatePoseWait: a frame handed over that drew no world
+
+**Line 1017**, after `if (std::exchange(m_predicted, false)) {`: [VR] bWaitAtGBuffer: the frame's poses were taken before it, this long
+
+**Line 1032**, after `if (const float err = GetSettings().fakePredictErrorDegrees; err != 0.0f && a_poses.head.valid) {`: [Debug] fFakePredictErrorDegrees
+
 **Line 1047**, before `const bool sleep = st.fakePaceSleep;`:
 
 Spun, with a yield, not slept: a sleep here overshot by about half a millisecond (14.39 ms frames at 72 Hz, plx1).
 [Debug] bFakePaceSleep: slept, as a runtime's blocking wait lets the CPU idle, overshoot and all (cfq0-3: the eyes 5.47 ms
 on the render thread against 5.20 spun; the fastest cores' clocks the same).
+
+**Line 1082**, after `bool m_owed = false, m_worldSeen = false, m_predicted = false;`: [VR] bLatePoseWait, as OpenVRHeadset's; bWaitAtGBuffer
 
 **Line 1090**, before `void WatchForQuit(Headset* a_headset)`:
 

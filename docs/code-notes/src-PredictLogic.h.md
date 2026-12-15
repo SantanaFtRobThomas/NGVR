@@ -1,6 +1,6 @@
 # Comments from src/PredictLogic.h
 
-The comments taken out of `src/PredictLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/PredictLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#pragma once`:
 
@@ -13,6 +13,8 @@ The runtime's own horizon at its wait's return: how far ahead the wait's poses a
 device's waited place against its place now (no horizon) along its velocity: a least-squares fit of the offset onto the
 velocity over recent frames, so frames held still add nothing. Once learned it's kept through stillness, so the first turn
 after a still spell doesn't start on the fallback and step to the learned value part way.
+
+**Line 16**, after `double kept = -1;`: the last trusted fit; below 0 until there's been one
 
 **Line 17**, before `void Decay(double a_keep) { num *= a_keep; den *= a_keep; }`:
 
@@ -34,6 +36,8 @@ The gap from the prediction to its wait's return, steadied over frames.
 
 How far apart two poses are: the places in millimetres, the rotations (3x3, either order) in degrees.
 
+**Line 57**, after `float trace = 0;`: of a * b's transpose
+
 **Line 63**, before `inline void Log(const float a_r[3][3], float a_out[3])`:
 
 Rotations as 3x3 (rows, as OpenVR's matrices: columns the device's axes in tracking space) and rotation vectors (axis times
@@ -49,6 +53,8 @@ sample periods). The turn rate is a least-squares fit through the newest sample 
 turned on by that rate times a_gain over its age plus a_ahead. On the user's logged turns of 24 November (headposes.py): the
 drawn head against the wait's 0.60 degrees on average to 0.27 (95%: 2.72 to 1.07).
 
+**Line 107**, after `double period = 0;`: the gap between samples, steadied; 0 until two are seen
+
 **Line 109**, before `bool Add(double a_seconds, const float a_r[3][3])`:
 
 a_seconds: when it was looked at (a steady clock); a_r the head's rotation then. True when it's a new sample.
@@ -56,6 +62,8 @@ a_seconds: when it was looked at (a steady clock); a_r the head's rotation then.
 **Line 127**, before `bool Rate(double a_window, float a_out[3]) const`:
 
 The turn rate (tracking space, radians a second) over the last a_window seconds; false without two samples in it.
+
+**Line 134**, after `float back[3][3];`: the newest's transpose
 
 **Line 154**, before `bool Predict(double a_now, double a_ahead, float a_gain, double a_window, float a_out[3][3]) const`:
 

@@ -1,6 +1,6 @@
 # Comments from tests/PlanckTests.cpp
 
-The comments taken out of `tests/PlanckTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/PlanckTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "PlanckLogic.h"`:
 
@@ -13,6 +13,12 @@ PlanckTests.cpp - what NGVR took from PLANCK as code (PlanckLogic.h).
 **Line 38**, after `{`: A foot held 3 along its bone's x: on its animated place, nothing; the bone turned a quarter about z, the point swings to y.
 
 **Line 48**, after `{`: Fallout 4's settings: 1Mass 20 (Fallout4.esm), damage 1, speed base 1, mult 0.0001, least 500.
+
+**Line 49**, after `CHECK(Near(ThrownDamage(0.2f, 650, 20, 1, 0, 1, 0.0001f, 500), 0.01f * 1.065f));`: a bowling ball, fast
+
+**Line 50**, after `CHECK(Near(ThrownDamage(10, 250, 20, 1, 0, 1, 0.0001f, 500), 0.5f * 0.525f));`: light and slow
+
+**Line 51**, after `CHECK(Near(ThrownDamage(70, 249, 20, 1, 5, 1, 0.0001f, 500), 5 * (0.498f + 0.0249f)));`: a typewriter, slow
 
 **Line 57**, after `{`: Aggression at PLANCK's settings, stepped at 0.1 s.
 

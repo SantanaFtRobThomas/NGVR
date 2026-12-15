@@ -1,6 +1,6 @@
 # Comments from src/OnePass.cpp
 
-The comments taken out of `src/OnePass.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/OnePass.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "OnePass.h"`:
 
@@ -14,19 +14,47 @@ Why a frame's right eye drew its own G-buffer.
 
 **Line 44**, after `ID3D11DepthStencilView* gameDsv = nullptr;`: NGVR's own view of the game's depth, written by the copies
 
+**Line 45**, after `std::vector<std::pair<void*, void*>> views;`: each of the game's views met in a bind (held), and NGVR's for it (null: not one of the set)
+
 **Line 49**, before `ID3D11RenderTargetView* g_seenRtv[8]{};`:
 
 Before the targets are made: the game's last full G-buffer bind in the left eye's stage, to make them after. Not owned.
 
+**Line 54**, after `bool g_hooked = false;`: the draw and bind hooks were installed at the start (Stereo.cpp)
+
+**Line 55**, after `bool g_inLeft = false;`: the left eye's G-buffer stage is running
+
+**Line 56**, after `bool g_active = false;`: and drawing into NGVR's targets
+
 **Line 57**, after `bool g_bound = false;`: NGVR's are bound now, in place of the game's
 
+**Line 58**, after `bool g_rightOk = false;`: every draw so far was drawn again into the right half
+
+**Line 59**, after `bool g_waiting = false;`: the left half is in the game's targets, the right half waits for the right eye
+
 **Line 60**, after `bool g_ours = false;`: NGVR's own binds pass the hook as they are
+
+**Line 61**, after `bool g_drewOurs = false;`: this frame's left eye drew into NGVR's targets
+
+**Line 62**, after `bool g_strangers = false;`: this frame's left eye bound a whole G-buffer set NGVR's weren't made after: the game's were remade
+
+**Line 68**, before `bool g_checking = false;`:
+
+[Debug] iSinglePassCheck
+
+**Line 71**, after `std::vector<std::vector<std::uint8_t>> g_putIn;`: the game's targets as the right half was put in, then the depth
+
+**Line 75**, before `int g_frames = 0, g_onePass = 0, g_whyCount[kWhyCount]{};`:
+
+over 600 frames
 
 **Line 78**, before `std::uint64_t g_tscStage = 0, g_tscReplay = 0, g_tscBack = 0, g_tscSkip = 0, g_tscStageStart = 0;`:
 
 main-thread time by the processor's clock (__rdtsc, a few cycles: QueryPerformanceCounter may be a system call under Wine),
 scaled to milliseconds by QueryPerformanceCounter over the window: the left eye's G-buffer stage from its start to the copy
 back's end, of it the replays and the copy back, and the right eye's skipped stage
+
+**Line 102**, after `const double perMs = static_cast<double>(tsc - g_windowTsc) / ms;`: processor clock ticks a millisecond
 
 **Line 200**, before `void* ViewFor(void* a_view, bool a_depth)`:
 
@@ -44,6 +72,10 @@ The game's G-buffer targets and depth read back, in its order (the depth last). 
 
 [Debug] iSinglePassCheck: the right eye's G-buffer as one pass put it in, against its own drawn right after; and the block
 written into buffer 12 against what the right eye's own last upload left.
+
+**Line 328**, before `g_seenCount = a_count;`:
+
+a whole G-buffer set: what NGVR's targets are made (or remade) after
 
 **Line 348**, before `g_strangers = true;`:
 

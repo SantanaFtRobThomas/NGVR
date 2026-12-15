@@ -1,6 +1,6 @@
 # Comments from src/WorkshopLogic.h
 
-The comments taken out of `src/WorkshopLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/WorkshopLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "MathLogic.h"`:
 
@@ -33,6 +33,10 @@ Why PlaceCurrentReference's own test said no. It writes OutsideBuildArea, Terrai
 (a_after differs from a_before); otherwise it read the solver's floating and intersecting flags for the item being placed, so
 the reason is the solver's status this frame, before any override. -1 when neither says: nothing to let through.
 
+**Line 82**, before `struct Step`:
+
+---- The stick on what's held ([Workshop] fRotateSpeed, bRotateFine, bStickPushPull) ----
+
 **Line 84**, before `struct Step`:
 
 One call of one of the game's own stepping functions: its rotate (fItemRotationSpeed degrees times an amount it caps at 1) or its
@@ -64,6 +68,10 @@ from the newest (fWorkshopPlacementMinDistanceThreshold:VRInput, uiWorkshopPlace
 a_along averaged, a_along made unit again. The held point, for the restart, is a_from + a_along * a_distance. One sample a
 tracking frame (a_frame, the controllers' serial): several callers in one frame get the same answer and add nothing, and a hand
 held still still adds its sample each frame, so a step from it is eased in.
+
+**Line 172**, before `inline std::vector<float> StepList(std::string_view a_list, const std::vector<float>& a_fallback)`:
+
+---- Nudge mode ([Workshop] bNudge, sNudgeSteps, sNudgeTurnSteps, sNudgeFrame; docs/BASE-BUILDING.md) ----
 
 **Line 174**, before `inline std::vector<float> StepList(std::string_view a_list, const std::vector<float>& a_fallback)`:
 
@@ -158,6 +166,14 @@ Whose trigger is the pad's A, tapped as it's pulled.
 What each control does in a mode. a_holding: the game holds something to place. a_gripBack: a grip's held. a_pointing: the game's
 pick has something (what A would take up, and what scrap or store would act on); with nothing there the pad's A would build the
 menu's item instead, so General's trigger and A do nothing then.
+
+**Line 409**, after `bool        browse = false;`: the off hand's stick steps the menu
+
+**Line 410**, after `bool        work = false;`: the pointing hand's stick turns and pushes what's held
+
+**Line 412**, after `bool        buttonA = false;`: the pointing hand's A scraps or stores what's pointed at
+
+**Line 413**, after `bool        menu = false;`: the build menu's pieces on the hands
 
 **Line 415**, before `inline TwoModeRoute TwoModeRouteOf(TwoMode a_mode, bool a_holding, bool a_gripBack, bool a_pointing, bool a_placeWithPointing = false)`:
 

@@ -1,6 +1,6 @@
 # Comments from src/PlayerSize.cpp
 
-The comments taken out of `src/PlayerSize.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/PlayerSize.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "PlayerSize.h"`:
 
@@ -23,11 +23,21 @@ The game's own resize, bhkCharacterController::SetRadius (ID 2278196; the consol
 walking into a wall) found nothing in the game reading them afterwards, and nothing writing the radius: for the player the resize
 never finishes.
 
+**Line 33**, after `constexpr float kReleaseAfter = 2;`: seconds before a shape let go of is released
+
 **Line 34**, after `constexpr float kMostRingDrop = 0.25f;`: PLANCK's playerCharControllerBottomRingMaxHeightAdjustment, metres
+
+**Line 35**, after `constexpr float kLeastCore = 0.01f;`: the pencil's rings never closer in than this, metres
 
 **Line 45**, before `struct Slot`:
 
 The instance-0 shape of each compound, as the game made it and as we made it.
+
+**Line 50**, after `RE::hknpShape*      ours = nullptr;`: the one we put in, the compound's
+
+**Line 56**, after `float                       g_applied = 0;`: the reach set, metres; 0 = the game's
+
+**Line 58**, after `std::vector<std::pair<RE::hknpShape*, float>> g_release;`: references to let go of at the time
 
 **Line 76**, before `RE::hknpShape** BodyField(const std::uint8_t* a_compound)`:
 

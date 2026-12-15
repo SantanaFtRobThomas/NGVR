@@ -1,6 +1,6 @@
 # Comments from src/Keyboard.cpp
 
-The comments taken out of `src/Keyboard.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Keyboard.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 17**, before `struct TextRequest`:
 
@@ -12,6 +12,10 @@ cancel(nullptr, nullptr) when it wasn't. The user data is the menu that asked. T
 take; cancel 0x140a5fd60 does nothing without its menu, and with it calls the movie's CancelVirtualKeyboardNameEdit with the
 old name (the edit over, the name as it was). SPECIALMenu's (the character's name, built at 0x140afe38d): done 0x140afe5d0,
 cancel 0x140afe5f0, the same way.
+
+**Line 42**, after `std::string menu;`: the open menu that asked (its IMenu is user)
+
+**Line 47**, after `std::atomic<bool> g_own{ false };`: [Input] bOwnKeyboard: the one up is NGVR's (Menu.cpp), not the headset's
 
 **Line 49**, before `std::mutex        g_rawLock;`:
 
@@ -48,6 +52,8 @@ asker's, as flat's handler calls it.
 
 The function asks Steam only while the BSSteamSystemUtility (its getter 0x1411c3f70) has byte +0x1f8 set: what
 ISteamUtils010::IsSteamRunningOnSteamDeck answered as it started (0x1411c45f4; "Steam Deck found!").
+
+**Line 133**, after `menu::OpenKeys(description, text, a_request->limit);`: [Input] bOwnKeyboard
 
 **Line 168**, before `const float escape = GetSettings().keyboardGripsClose;`:
 

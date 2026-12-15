@@ -1,6 +1,6 @@
 # Comments from src/LockpickLogic.h
 
-The comments taken out of `src/LockpickLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/LockpickLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <algorithm>`:
 
@@ -17,6 +17,12 @@ The pick's angle from its hand's stick, in the menu's degrees: the stick's direc
 [Lockpick] bWrists: how far a controller has rolled since a_ref, in degrees, clockwise as you look along it: the twist of the turn
 from a_ref to a_now about the controller's own axis a_axisPitch degrees up from its forward (OpenVR's -z, up +y), so a hand that
 also points elsewhere keeps its roll. Each a rotation whose columns are the controller's axes in the room's (Headset.h's Pose).
+
+**Line 23**, after `float r[3][3];`: a_ref's transpose times a_now: the turn in the controller's own axes as it was
+
+**Line 26**, before `const float w = 1 + r[0][0] + r[1][1] + r[2][2];`:
+
+its quaternion, unscaled: w from the trace, the vector from the skew part
 
 **Line 33**, before `inline float Ease(float a_now, float a_target, float a_dt, float a_seconds)`:
 

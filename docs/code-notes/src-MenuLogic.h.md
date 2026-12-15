@@ -1,6 +1,6 @@
 # Comments from src/MenuLogic.h
 
-The comments taken out of `src/MenuLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/MenuLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "ConfigLogic.h"`:
 
@@ -19,6 +19,10 @@ opened it, a trigger still held) counts for nothing until it's let go: the menu 
 **Line 38**, before `inline void Arm(Buttons& a_b, const std::uint32_t a_now[2])`:
 
 As the menu opens, with what's held then.
+
+**Line 45**, after `std::uint32_t pressed[2]{};`: down this frame, and not last
+
+**Line 46**, after `std::uint32_t held[2]{};`: down, and pressed since the menu opened
 
 **Line 60**, before `struct Pixel { float x = 0, y = 0; };`:
 
@@ -59,6 +63,8 @@ A setting the page shows and won't change: [Menu] bEnabled, which off would shut
 
 The settings by section, sections in the order the code first reads them and Debug last, each setting once, by its first record.
 
+**Line 138**, after `std::vector<std::size_t> rows;`: indices into the records
+
 **Line 140**, before `inline std::vector<Section> BySection(const std::vector<config::Record>& a_records, bool a_dev = true)`:
 
 a_dev: whether developers' settings (ConfigDev.h) are listed too.
@@ -69,6 +75,18 @@ a_dev: whether developers' settings (ConfigDev.h) are listed too.
 Features that would otherwise fight, or settings that do nothing in some state, stated once here and shown together on the menu.
 Each is from the code that reads them; a relation that only holds in part (the elbow hints against FRIK's arms: the folded
 first-person arm still takes the hints) isn't listed.
+
+**Line 165**, after `Tunes,`: the other setting does nothing while the switch is off
+
+**Line 166**, after `Needs,`: the switch does nothing while the other is off
+
+**Line 167**, after `Instead,`: the other setting does nothing while the switch is on
+
+**Line 168**, after `With,`: the other works alongside, both always in use: shown together, never dimmed
+
+**Line 172**, after `std::string_view section, key;`: the switch
+
+**Line 175**, after `std::string_view note;`: for With: how the two bear on each other
 
 **Line 226**, before `template <class IsOn>`:
 

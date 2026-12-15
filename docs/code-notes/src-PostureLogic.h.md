@@ -1,6 +1,12 @@
 # Comments from src/PostureLogic.h
 
-The comments taken out of `src/PostureLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/PostureLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 24**, after `float degrees = 105.3f;`: the torso's pitch for a head all the way down, scaled by the share of the height it's down
+
+**Line 25**, after `float lookDownShare = 0.1f;`: and this many degrees more for each degree the head looks down
+
+**Line 26**, after `float outsidePowerArmor = 1.2f;`: out of power armor the pitch is divided by this
 
 **Line 29**, before `inline float BodyPitch(float a_drop, float a_standing, float a_lookDown, bool a_powerArmor, const Settings& a_s)`:
 

@@ -1,6 +1,6 @@
 # Comments from src/ShaderPatchLogic.h
 
-The comments taken out of `src/ShaderPatchLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/ShaderPatchLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#pragma once`:
 
@@ -31,3 +31,5 @@ Raises that clamp's 0 to a_limit, in each clamp an encode follows (a "mad rC.?, 
 the result. Returns how many it raised: 0 leaves the blob as it was. The clamp comes before the normal is normalised again, so a
 normal pointing almost straight away still comes out at n.z 1, and 8 - 8 n.z at 0 made 4 texels not-a-number in shm3 (none at the
 game's 0, shm4). So the encode's 8 goes to 8.001 too: the packing stays finite, and other normals move by under 0.2%.
+
+**Line 165**, after `std::size_t pending = 0;`: the token of a clamp waiting for its encode, or 0

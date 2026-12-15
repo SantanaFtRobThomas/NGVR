@@ -1,6 +1,6 @@
 # Comments from src/KeyboardLogic.h
 
-The comments taken out of `src/KeyboardLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/KeyboardLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "Headset.h"`:
 
@@ -18,6 +18,12 @@ also click the bench, and B would leave it. Once the keyboard is gone, each cont
 pressed Done) stays held back till it's let go, so it doesn't reach the game as a fresh press; a stick, till it's back near the
 middle.
 
+**Line 27**, after `std::uint32_t latched[2]{};`: buttons held back since the keyboard was up, till each is let go
+
+**Line 28**, after `bool          stick[2]{};`: the stick held back till it's near the middle
+
+**Line 45**, after `a_hold.latched[a_hand] &= a_pad.buttons;`: let go: no longer held back
+
 **Line 61**, before `struct FakeAnswer`:
 
 [Debug] sFakeKeyboard: "seconds:text" answers Done with text that long after the keyboard came up; "seconds" alone closes it
@@ -30,6 +36,8 @@ without. Empty or unreadable: no fake keyboard.
 below it, upright and facing it: the keyboard's -Z along the heading, its +Y up. A head looking straight down has no
 heading: its top's direction stands in (looking straight up, the opposite). False for a distance of 0 or less (SteamVR's own place).
 
+**Line 92**, after `float fx = -a_head[0][2], fz = -a_head[2][2];`: the head's -Z, levelled
+
 **Line 97**, before `const float x[3]{ -fz, 0, fx }, y[3]{ 0, 1, 0 }, z[3]{ -fx, 0, -fz };`:
 
 Columns: X right (-fz, 0, fx), Y up, Z back toward the head (-fx, 0, -fz).
@@ -38,6 +46,12 @@ Columns: X right (-fz, 0, fx), Y up, Z back toward the head (-fx, 0, -fz).
 
 [Input] bOwnKeyboard: NGVR's own keyboard, drawn in its menu's picture and typed on with the laser, for where SteamVR's never
 draws (the user's PC: every one since 3 November logged "render layout==null, bailing", the rename of 2026-11-20 23:44 too).
+
+**Line 109**, after `const char* lower;`: what it types, or its label
+
+**Line 110**, after `const char* upper;`: with shift (or caps, for a letter)
+
+**Line 112**, after `float       width = 1;`: in keys
 
 **Line 131**, before `struct Typing`:
 

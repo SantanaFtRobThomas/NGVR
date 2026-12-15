@@ -1,6 +1,6 @@
 # Comments from src/SubmitQueue.cpp
 
-The comments taken out of `src/SubmitQueue.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/SubmitQueue.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "SubmitQueue.h"`:
 
@@ -17,11 +17,31 @@ that, as DXVK's own NO_OVERWRITE does; its DISCARD empties the queue and maps on
 
 **Line 27**, after `constexpr int kSlots = 149;`: ID3D11DeviceContext4's vtable, d3d11_3.h's order
 
+**Line 61**, before `constexpr GUID kIIDDxvkExtContext{ 0xfd0bca13, 0x5cb6, 0x4c3a, { 0x98, 0x7e, 0x47, 0x50, 0xde, 0x2c, 0xa7, 0x91 } };`:
+
+DXVK's extension context (d3d11_interfaces.h in DXVK, zlib licence): answers QueryInterface only on DXVK.
+
+**Line 67**, after `DWORD g_render = 0;`: the thread that presents
+
+**Line 73**, after `std::string Where(void* a_at);`: a code address as module+offset, the game's as its address
+
 **Line 78**, before `enum : int { kCostPlain, kCostArray, kCostShader, kCostBuffers1, kCostMap, kCostUnmap, kCostVb, kCostOm, kCostBlend, kCostHold, kCosts };`:
 
 The render thread's time in the queued calls by kind: every 16th call of each timed with the processor's counter, in the log.
 
+**Line 94**, before `std::uint64_t g_calls[kWhys]{};           // a call to each slot, queued or not`:
+
+---- counts, the render thread's unless said
+
+**Line 95**, after `std::uint64_t g_calls[kWhys]{};`: a call to each slot, queued or not
+
 **Line 103**, after `std::uint64_t g_behind = 0, g_behindBy[kWhys]{}, g_drainWaitTicks = 0;`: NGVR's thread at a drain: bytes of records not made yet, the wait for it to stop
+
+**Line 105**, after `std::uint64_t g_seg[7]{}, g_segCalls[7]{};`: stretches between drains of 0, 1-15, 16-63, 64-255, 256-1023, 1024-4095, more calls
+
+**Line 141**, before `struct Rec`:
+
+---- the queue
 
 **Line 161**, before `struct alignas(64) ReadLine { std::uint64_t gen = 1, pos = 0; };   // under the lock: how far the queue's been made`:
 
@@ -34,6 +54,8 @@ What both threads write sits on lines of its own, so neither thread's writes tak
 **Line 204**, before `void Consume(bool a_yield)`:
 
 Under the lock: the records published so far, in order. a_yield: NGVR's thread, which stops early when the render thread wants them.
+
+**Line 228**, after `alignas(64) Pending g_pending[16]{};`: buffers mapped with DISCARD into the arena, not unmapped yet
 
 **Line 230**, before `struct Ring { ID3D11Resource* res; D3D11_MAPPED_SUBRESOURCE m; std::uint64_t used; };`:
 
@@ -48,6 +70,12 @@ Under the lock with the queue empty, now and then: a ring's pointer as DXVK has 
 
 The render thread: the queue emptied, by NGVR's thread or this one, and left locked.
 
+**Line 325**, after `++g_gen;`: empty: the buffers again from their start
+
+**Line 334**, before `struct HoldSlot { IUnknown* p; std::uint32_t epoch; };`:
+
+---- holding the objects records name, once a frame each
+
 **Line 388**, before `inline bool Queue(ID3D11DeviceContext* a_c) { return g_stage >= 2 && Tid() == g_render && !g_directDepth && a_c == g_ctx; }`:
 
 The render thread's call, to be queued: stage 2 or 3, not in a Direct scope.
@@ -59,13 +87,33 @@ to DXVK first; both under the lock until the call returns. a_drainKind (the cens
 
 **Line 400**, after `if (t == g_lockLine.owner.load(std::memory_order_relaxed)) return;`: DXVK calling itself: OMGetRenderTargets is its OMGetRenderTargetsAndUAVs
 
+**Line 435**, before `template <class T> constexpr bool kValueOrObject = std::is_arithmetic_v<T> || std::is_enum_v<T> || (std::is_pointer_v<T> && std::is_base_of_v<IUnknown`:
+
+---- hooks by kind
+
 **Line 442**, before `template <int S, class M> struct Plain;`:
 
 Every argument a number or an object.
 
+**Line 466**, before `template <int S, class M> struct Array;`:
+
+(start slot, count, objects)
+
+**Line 492**, before `template <int S, class M> struct Shader;`:
+
+(shader, class instances, count): queued without class instances
+
+**Line 515**, before `template <int S, class M> struct Buffers1;`:
+
+(start slot, count, buffers, first constants, constant counts)
+
 **Line 543**, before `template <int S, class M> struct Drain;`:
 
 Straight to DXVK, the queue emptied first.
+
+**Line 556**, before `bool IsBuffer(ID3D11Resource* a_r)`:
+
+---- the rest, one by one
 
 **Line 635**, before `if (ring) ++g_ringDiscards;`:
 
@@ -83,6 +131,10 @@ End and GetData: with NGVR's thread, a query whose End the queue hasn't reached 
 
 DiscardResource can move a ring's memory on DXVK.
 
+**Line 877**, before `template <int S, class T>`:
+
+(count, items): viewports 44, scissor rectangles 45
+
 **Line 899**, before `template <int S, bool Flags>`:
 
 CopySubresourceRegion 46, and 115 with its flags
@@ -91,6 +143,10 @@ CopySubresourceRegion 46, and 115 with its flags
 
 UpdateSubresource 48, and 116 with its flags: buffers queued with their bytes, textures straight to DXVK
 
+**Line 1008**, before `template <int S, class V, class T>`:
+
+(view, four values): ClearRenderTargetView 50, ClearUnorderedAccessViewUint 51, ClearUnorderedAccessViewFloat 52
+
 **Line 1089**, before `template <int S>`:
 
 SetMarkerInt 141, BeginEventInt 142: the label copied
@@ -98,3 +154,7 @@ SetMarkerInt 141, BeginEventInt 142: the label copied
 **Line 1111**, before `struct EpochRec : Rec { std::uint32_t list; };`:
 
 The previous frame's held objects let go once the queue reaches this frame's start.
+
+**Line 1124**, before `DWORD WINAPI ConsumerMain(void*)`:
+
+---- NGVR's thread

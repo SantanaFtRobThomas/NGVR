@@ -1,6 +1,6 @@
 # Comments from src/PerfMeterLogic.h
 
-The comments taken out of `src/PerfMeterLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/PerfMeterLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <algorithm>`:
 
@@ -27,6 +27,8 @@ Refreshes in the span with no new frame: the span over the period, less the fram
 
 Of those, the ones at menus: in a frame that ended on a loading screen (no world drawn), or that ran within a_seconds of a
 menu opening or closing. Each frame's share is its time over the period, less the one refresh it had.
+
+**Line 61**, after `std::deque<double>  m_changes;`: when the menus' state changed
 
 **Line 64**, before `class Recent`:
 

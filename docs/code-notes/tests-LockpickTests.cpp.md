@@ -1,6 +1,6 @@
 # Comments from tests/LockpickTests.cpp
 
-The comments taken out of `tests/LockpickTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/LockpickTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "LockpickLogic.h"`:
 
@@ -31,4 +31,18 @@ The lock: either way on the stick, or the trigger, the further; nothing under th
 The wrists. A turn about the controller's z by t degrees (its columns its axes): rolled t the other way about its forward (-z),
 clockwise as you look along it, whatever way it also points.
 
+**Line 43**, after `const auto rotY = [](float a_deg, float a_out[3][3]) {`: pointing elsewhere: a turn about up
+
 **Line 54**, after `rotZ(-30, r);`: RotZ(-roll), as the harness's RA rolls 30 right
+
+**Line 57**, before `rotY(40, yaw);`:
+
+the same roll after pointing 40 degrees left, from a reference already pointing elsewhere: still 30
+
+**Line 67**, before `CHECK(Near(PickFromRoll(30, 1), -30) && Near(PickFromRoll(-200, 1), 90) && Near(PickFromRoll(10, 2), -20));`:
+
+the pick: clockwise points it right (negative), held within 90; the lock: 45 degrees clockwise turns it fully, none anticlockwise
+
+**Line 71**, before `CHECK(Near(Ease(0, 10, 0.1f, 0), 10) && Near(Ease(0, 10, 0.2f, 0.2f), 6.3212f) && Near(Ease(4, 10, 0, 0.2f), 4));`:
+
+easing: none at 0 s, 63% over one time constant, none with no time

@@ -1,14 +1,36 @@
 # Comments from src/GunPalette.cpp
 
-The comments taken out of `src/GunPalette.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/GunPalette.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 34**, after `constexpr auto  kWatchEvery = std::chrono::milliseconds(200);`: how often the game's side looks again at what's carried
 
 **Line 36**, before `struct OnPanelMetres { float x = 0, y = 0, z = 0; };`:
 
 A point on the palette in metres from its middle: across, up and in front.
 
+**Line 38**, after `constexpr auto kSpeedOver = std::chrono::milliseconds(40);`: the fingertip's speed is its move over this long: a pose repeated
+
+**Line 39**, before `constexpr std::size_t kSpeedSamples = 32;`:
+
+between updates reads no slower, the tracking's jitter no faster
+
+**Line 50**, after `std::vector<ButtonNow>  g_buttons;`: the game's side's latest: those that show for the gun drawn now
+
+**Line 51**, after `std::chrono::steady_clock::time_point g_watchedAt{};`: when the game's side last looked: older than kStale, none show
+
 **Line 60**, before `struct TipSample { OnPanelMetres at; std::chrono::steady_clock::time_point when; };`:
 
 The fingertip on the palette at its last updates, oldest first, for its speed; cleared when it's off the palette or it's down.
+
+**Line 64**, before `std::mutex                g_sourcesMutex;`:
+
+---- [GunPalette] bStickMenu's state: under g_mutex but the sources and the ready flag ----
+
+**Line 67**, after `GunActions                g_actions;`: the gun drawn now's, each side from its g_actionsFrom
+
+**Line 71**, after `bool                      g_stickOpen = false;`: the grip held past the hold
+
+**Line 72**, after `bool                      g_stickShown = false;`: up as the stick menu, not the buttons
 
 **Line 78**, before `int GunHand() { return std::clamp(GetSettings().gunHand, 0, 1); }`:
 
@@ -22,6 +44,12 @@ On the gun hand by sMount, as [HandHud]'s sMount has it, given for the right han
 
 The stick menu: a square fStickMenuMetres across at sStickMenuMount, left of the gun hand as the buttons' column is, but out
 past the hand (in lps1 sMount's place had the hand over its right side).
+
+**Line 124**, before `std::string         g_listOf;    // the sButtons g_list was read from`:
+
+---- The game's side ----
+
+**Line 126**, after `std::string         g_listOf;`: the sButtons g_list was read from
 
 **Line 166**, before `void Use(std::uint32_t a_item, std::string a_label)`:
 
@@ -76,3 +104,5 @@ The middle: a ring, with a dot towards the side the stick leans to.
 **Line 489**, before `const float aspect = s.gunPaletteRowMetres * static_cast<float>(count) / s.gunPaletteWidth;`:
 
 Its shape is the panel's: a row a button, fRowMetres high, fWidth wide.
+
+**Line 498**, after `if (look.glass) dl->AddRectFilled({ a_x, a_y }, { a_x + w, a_y + h }, look.glass, round + pad);`: [Quick] bHudStyleOneGlass

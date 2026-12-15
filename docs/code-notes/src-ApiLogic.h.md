@@ -1,6 +1,6 @@
 # Comments from src/ApiLogic.h
 
-The comments taken out of `src/ApiLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/ApiLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <array>`:
 
@@ -74,6 +74,8 @@ a_setting (SettingName's) for a list of another form or separator: in [GunPalett
 
 The value NGVR reads for a list (a_setting is SettingName's): a_added's entries first, each left out where a_value (the INI's, or
 the default) has one for the same thing (EntryFor) or a later patch entry does, then a_value's entries, separated as the list is.
+
+**Line 225**, after `std::vector<std::string> kept;`: the patches' last entry for each thing, in the order of their first
 
 **Line 240**, before `struct Store`:
 

@@ -1,6 +1,15 @@
 # Comments from src/Physics.cpp
 
-The comments taken out of `src/Physics.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Physics.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 1**, before `#include "Physics.h"`:
+
+Physics.cpp - a keyframed capsule on each hand, in the player's physics world. They push loose things and stop at nothing, since a
+keyframed body has no mass to be pushed back with. See HANDOFF, "Hands in the physics world".
+
+What ROCK (GPL-3.0-only, Bruno Catani) does on FO4VR is the design: a layer of its own in the game's collision matrix, driven by velocity. The
+addresses and code here are this game's: 1.11.240 through the Address Library. Body creation goes straight to hknpWorld, without ROCK's
+wrapper of game objects, until something shows that's needed.
 
 **Line 34**, before `std::uint64_t* LayerRows()`:
 
@@ -40,11 +49,19 @@ the pair on FO4VR (its HavokConvexShapeBuilder); here they're found by the confi
 shrinking on, at most 0xFC vertices), and InstallHooks checks them. The hull's vtable is checked on the first: hknpConvexPolytopeShape
 (657806, whose RTTI is that name).
 
+**Line 154**, after `static int s_checked = 0;`: 1 the vtable's as expected, -1 not
+
+**Line 157**, after `const std::size_t step = a_points.size() / 20000 + 1;`: a mesh of more than 20000 points is read every so many
+
 **Line 182**, after `std::mutex g_mutex;`: Update can run on the load thread, as can the messages below
 
 **Line 185**, before `RE::hkRefPtr<RE::hknpBSWorld>& g_world = Forever<RE::hkRefPtr<RE::hknpBSWorld>>();`:
 
 A world held by reference, so its bodies can be taken out of it after the player's left it. Interiors have their own.
+
+**Line 189**, after `std::uint32_t                 g_weaponSerial = 0;`: the measuring of what's in the hand that its body was made from
+
+**Line 190**, after `std::vector<Body>             g_weaponParts;`: [Physics] bWeaponShape: a hull's body for each of its parts, instead of g_body[kWeapon]
 
 **Line 191**, before `std::vector<std::size_t>      g_buildQueue;`:
 
@@ -56,6 +73,8 @@ A world held by reference, so its bodies can be taken out of it after the player
 A throwable with a small model is launched from inside them: a grenade that goes off as it hits went off 0.01 to 0.04 s out (the
 user's weapon test of 12 December: the Baseball Grenade, launched 3 to 7 units from the hand bone, 4 tries of 4; Acidic Vapor's
 milk bottle, launched 14 off it, flew).
+
+**Line 210**, after `float g_pastLeft = 0;`: seconds of it left; above 0 the bodies are aside
 
 **Line 238**, before `void Drive(RE::hknpBSWorld* a_world, const Body& a_body, const hands::Xform& a_wanted, float a_dt, bool a_aboutCentre = false)`:
 
@@ -73,6 +92,14 @@ ActiveTriggers (0x1431f19e0) lists for each trigger and reference, the leave eve
 in as a body of NGVR's making: the hand body's own id, the character controller's layer (30: CommonLibF4's kCharController, and the
 compares at 0x1406b2352 and 0x1406b2a3a; an actor's body on any other layer counts only dead or knocked down), and user data whose scene
 object is the player's. hknpBody.h has the three offsets too. Only on the change: entering again re-sends the event after a while.
+
+**Line 284**, after `constexpr float         kTrapScanUnits = 600;`: traps are looked for this far round the player, every kTrapScanFrames
+
+**Line 286**, after `constexpr float         kTrapOutUnits = 1;`: and a hand is out a unit past fTrapReachUnits, so it doesn't flicker
+
+**Line 287**, after `bool                    g_trapsCode = false;`: the trigger code is as expected (InstallHooks)
+
+**Line 291**, after `std::vector<TrapIn>     g_trapsIn[2];`: what each hand is in, and the body id it went in as
 
 **Line 294**, before `RE::NiAVObject* PlayersScene(RE::PlayerCharacter* a_me)`:
 
@@ -101,6 +128,8 @@ A body made meanwhile is made aside, and put back with the rest.
 **Line 571**, before `auto& weapon = g_body[kWeapon];`:
 
 What's in the hand. Another weapon is another shape, so another body.
+
+**Line 594**, after `if ((weapon.Valid() || !g_weaponParts.empty()) && s.physicsLog) {`: where the body or parts are wanted: their frame, every 90th
 
 **Line 612**, before `if (!building) {`:
 

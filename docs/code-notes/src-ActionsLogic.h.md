@@ -1,6 +1,6 @@
 # Comments from src/ActionsLogic.h
 
-The comments taken out of `src/ActionsLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/ActionsLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <cstdint>`:
 
@@ -35,6 +35,8 @@ those (a_pad, the gameplay map's pad button for it, 0 for none) goes on the pad,
 the air (JetpackEffect's handler 0x140b80500, ID 2226248, decompiled); a press held from the ground only jumps. So a held Jump
 shows let go for one frame once the player is off the ground, then down again, a fresh press; once a hold. Its real let-go still
 reaches the game, which is what stops the thrust. Whether Jump shows down this frame:
+
+**Line 61**, after `bool done = false;`: this hold has had its fresh press
 
 **Line 76**, before `struct Seen`:
 

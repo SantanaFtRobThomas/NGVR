@@ -1,6 +1,6 @@
 # Comments from src/Workshop.h
 
-The comments taken out of `src/Workshop.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Workshop.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 10**, before `void InstallPatches();`:
 
@@ -47,6 +47,10 @@ mode: the pointing hand's grip held gives the moving stick to what's held (Input
 **Line 35**, before `bool Holding();`:
 
 Workshop mode is on and something's held to place (a new piece or one taken to move), as of the last Update; any thread.
+
+**Line 37**, after `bool HoldingWire();`: what's held to place is a wire the game's Attach Wire began ([Workshop] bOffTriggerWires)
+
+**Line 38**, after `bool PointedTakesWire();`: in General, what's pointed at takes a wire's end, by the game's own test
 
 **Line 39**, before `bool Taken();`:
 

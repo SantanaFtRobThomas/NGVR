@@ -1,6 +1,11 @@
 # Comments from src/Foveate.cpp
 
-The comments taken out of `src/Foveate.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Foveate.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 18**, before `struct IDxvkExtContextNgvr : public IUnknown`:
+
+NGVR's interface in its own DXVK build (tools/dxvk): DXVK's extension context as d3d11_interfaces.h in DXVK (zlib licence)
+lays it out, its Cuda launch from ID3D11VkExtContext1, then NGVR's one call.
 
 **Line 30**, before `virtual void STDMETHODCALLTYPE SetShadingRateImage(ID3D11Resource*, UINT, UINT) = 0;`:
 
@@ -14,6 +19,18 @@ and part of each eye's target drawn (the renderer's dynamic resolution, [Debug] 
 target's top left corner, so the rates follow the corner's own axis), and kept.
 
 **Line 42**, after `constexpr int kSteps = 64;`: the drawn part in 64ths of a side: the axis within 8 pixels of its place at an eye 2100 wide
+
+**Line 45**, after `constexpr std::size_t kMaxImages = 96;`: past it all are let go and made again as met
+
+**Line 46**, after `bool g_readBack[3]{};`: the first image of each kind was read back
+
+**Line 48**, after `int g_drawnX = kSteps, g_drawnY = kSteps;`: this frame's (SetDrawn)
+
+**Line 49**, after `bool g_on = false;`: an image is set
+
+**Line 50**, after `bool g_paused = false;`: one was, and Resume sets it again
+
+**Line 51**, after `int g_set = -1;`: which of g_images is set
 
 **Line 62**, before `bool Make(EyeImage& im, int a_eye, UINT a_w, UINT a_h, int a_drawnX, int a_drawnY)`:
 

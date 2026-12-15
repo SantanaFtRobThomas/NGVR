@@ -1,6 +1,6 @@
 # Comments from src/Sight.cpp
 
-The comments taken out of `src/Sight.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Sight.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Sight.h"`:
 
@@ -16,6 +16,8 @@ doesn't hide it (bShowDepthTest) where the hand, the gun or a wall in front of i
 
 bZones' square stays square to the head's own right, not the world's level: below and to the side, a world-upright one
 looked turned like a diamond (hzn2).
+
+**Line 63**, after `look.square = a_ring.square;`: [Holsters] bZones: a square's outline, a fifth of its width, as a grab target's marker
 
 **Line 73**, before `void DrawDot(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, const math::Vec3& a_at, const math::Vec3& a_eyePos, const math::Vec3& a_headPos, cons`:
 

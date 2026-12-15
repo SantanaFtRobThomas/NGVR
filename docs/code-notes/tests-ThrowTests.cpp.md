@@ -1,10 +1,14 @@
 # Comments from tests/ThrowTests.cpp
 
-The comments taken out of `tests/ThrowTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/ThrowTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "ThrowLogic.h"`:
 
 ThrowTests.cpp - a throwable by hand: summoned behind the back, the pin pulled by the other hand, cooked, thrown or put back.
+
+**Line 28**, after `const Back b;`: over the shoulder (the user's choice, 2026-11-24)
+
+**Line 35**, after `CHECK(!AtBack(31, -26, -34, b));`: the user's reach of 18:59:43, behind the hip
 
 **Line 45**, before `CHECK(!Update(st, Reaching(true), s).summon);`:
 

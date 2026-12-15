@@ -1,6 +1,6 @@
 # Comments from src/ReloadLogic.h
 
-The comments taken out of `src/ReloadLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/ReloadLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "MathLogic.h"`:
 
@@ -45,9 +45,13 @@ well, for the other hand to pull out while the button's held.
 
 they go back if it's seated, stowed or the gun's put away, and are lost if it drops.
 
+**Line 68**, after `bool single = false;`: [Reload] bSingleRounds: loaded a round at a time through its gate. Held is then a round in the hand,
+
 **Line 69**, before `bool cell = false;         // [Reload] sCellWeapons: a cell, core or drum with no chamber: all its rounds leave with it, it fires as`:
 
 magazine 1, and nothing leaves the gun.
+
+**Line 70**, after `bool cell = false;`: [Reload] sCellWeapons: a cell, core or drum with no chamber: all its rounds leave with it, it fires as
 
 **Line 71**, before `bool whole = false;        // [Reload] sAmmoModelWeapons' "all": with single, the round in the hand is as many as there's room for.`:
 
@@ -100,6 +104,12 @@ extraInChamber. With none chambered after a shot (bWorkLever) the count is all i
 
 Rounds carried and not in the gun: what's loaded, and what waits in the tube, are among those carried.
 
+**Line 110**, after `bool loose = false;`: freed, still in the well
+
+**Line 111**, after `bool pull = false;`: the left hand took the loose magazine
+
+**Line 112**, after `bool stow = false;`: let go of over the shoulder: put away with what's in it
+
 **Line 113**, after `int setCount = -1;`: What the game's count should become, or -1 to leave it.
 
 **Line 114**, after `int removeRounds = 0;`: Rounds to take out of the inventory now (bLoseDropped).
@@ -143,8 +153,6 @@ Empty, or bPullOut off: it drops at once, and anything in it is lost.
 **Line 216**, before `g.phase = Phase::In;`:
 
 Through the gate: into the count behind a chambered round, or into the tube to wait for the lever.
-
-**Line 222**, after `else if (in.count > 0 || (in.emptyCounts && in.cocking)) out.setCount = std::min(in.count + 1, in.capacity);`: the lever still to work: into the tube, in the count
 
 **Line 225**, before `g.phase = Phase::In;`:
 
@@ -235,6 +243,12 @@ of it, it's racked. pull is how far back it sits: the hand's while held, all of 
 A magazine let go of. Out of the gun ([Reload] fEjectSpeed): it slides out along the well's line at a speed, with the gun while it's in
 it, so it can't pass through the gun, and from the mouth falls free with that speed. From the hand, or at speed 0, it falls from where
 it is. Until the floor; no bounce yet. Positions are its origin's, in the world.
+
+**Line 465**, after `float out = 0, speed = 0;`: in the well: how far it is from seated, and how fast it's going out
+
+**Line 466**, after `math::Vec3 at, velocity;`: free
+
+**Line 467**, after `bool landed = false;`: [Reload] bDropLands: on the floor under it, settling over landedAge
 
 **Line 470**, before `inline Fall EjectFall(float a_out, float a_speed) {`:
 
@@ -407,6 +421,8 @@ Whether a node's name starts with a_start, any case: sCellWeapons' shape among t
 How a gun's breech opens, from [Reload] sBreechWeapons: plugin|id:axis:degrees, comma-separated. The opener (the crane, the barrels)
 turns this far about this axis of its own (x, y or z). False if the gun isn't on the list, or its entry doesn't read.
 
+**Line 1080**, after `math::Vec3 about{ 0, 1, 0 };`: the axis as a vector: the letter's, or a learned sBreech's (AxisTurn)
+
 **Line 1116**, before `inline bool NameHasAny(std::string_view a_name, std::string_view a_parts) {`:
 
 A node's name has one of a comma-separated list of parts in it, any case: [Reload] sBreechLoadShapes.
@@ -414,6 +430,10 @@ A node's name has one of a comma-separated list of parts in it, any case: [Reloa
 **Line 1137**, before `inline float Toward(float a_share, float a_target, float dt, float a_seconds) {`:
 
 A share (0 shut .. 1 open) moved toward its target, all the way in a_seconds.
+
+**Line 1144**, before `inline math::Mat3 AxisTurn(math::Vec3 a_axis, float a_degrees) {`:
+
+---- A breech learned from the game's own reload ([Reload] bLearnBreeches) ----
 
 **Line 1146**, before `inline math::Mat3 AxisTurn(math::Vec3 a_axis, float a_degrees) {`:
 
@@ -436,11 +456,31 @@ opener that pushes the load out, and how far, in the opener's axes. opener, turn
 
 a_count numbers split by spaces, and nothing after them.
 
+**Line 1193**, after `}`: namespace detail
+
 **Line 1240**, before `struct Tracked {`:
 
 What the learning saw of one node under the gun while the game's reload played, against where it was when the reload began.
 
+**Line 1242**, after `int parent = -1;`: its parent's place in the list, -1 for none
+
 **Line 1243**, after `int shapes = 0;`: shapes hanging straight off it
+
+**Line 1244**, after `bool named = false;`: one of them is named in sBreechLoadShapes
+
+**Line 1252**, after `float turn = 20;`: fLearnTurnDegrees: the least an opener turns
+
+**Line 1253**, after `float slide = 2;`: fLearnSlideUnits: the most its origin drifts as it turns
+
+**Line 1254**, after `float travel = 5;`: fLearnTravelUnits: the least a load travels out and back
+
+**Line 1255**, after `float pushMin = 0.3f, pushMax = 3;`: an ejector slides this far
+
+**Line 1259**, after `std::vector<int> load;`: the nodes that carry the load, the top one of each
+
+**Line 1261**, after `bool byName = false;`: nothing travelled: the load is the shapes named in sBreechLoadShapes
+
+**Line 1262**, after `const char* why = "";`: when nothing was learned
 
 **Line 1265**, before `inline Learned LearnBreech(const std::vector<Tracked>& a_nodes, const LearnLimits& a_lim = {}) {`:
 
@@ -452,6 +492,12 @@ not the load or on it, that slides between a_lim.pushMin and pushMax and comes b
 .44's spins with the cylinder as the crane closes (lx1, rm3).
 
 **Line 1274**, after `const auto under = [&](int i, int a_above) {`: a_above is one of i's parents
+
+**Line 1295**, after `const auto openerOf = [&](int i) {`: the highest turning node above i
+
+**Line 1341**, before `inline bool NameMatches(std::string_view a_name, std::string_view a_parts) {`:
+
+---- What's in each chamber of an opening breech ([Reload] bBreeches) ----
 
 **Line 1343**, before `inline bool NameMatches(std::string_view a_name, std::string_view a_parts) {`:
 
@@ -521,6 +567,8 @@ the barrel or down, whichever is more.
 round the crank's axis turns it. Each whole turn, either way round, charges one shot; a turn back undoes what's not yet a whole one, so
 a hand that shakes on the handle charges nothing. total: the crank's own turn since it was taken, in degrees, for drawing it.
 
+**Line 1547**, after `while (std::fabs(c.turned) >= 359.5f) {`: a whole turn, give or take what adding up small steps loses (run cse4: -359.99)
+
 **Line 1553**, before `inline bool CrankAngle(const math::Vec3& a_hand, const math::Vec3& a_pivot, const math::Vec3& a_axis, float a_minRadius, float& a_degrees) {`:
 
 Where the hand is round the crank's axis, in degrees: a_hand and a_pivot in the gun's axes, a_axis the crank's. False with the hand
@@ -534,3 +582,5 @@ AxisTurn turns the other way about its axis (the node log's rows), hence the min
 **Line 1570**, before `inline int Charged(int a_count, int a_capacity, int a_carried, int a_charges) {`:
 
 How many charges a whole turn adds now: one, while the gun has room and there's a round carried for it.
+
+**Line 1575**, after `}`: namespace ngvr::reload

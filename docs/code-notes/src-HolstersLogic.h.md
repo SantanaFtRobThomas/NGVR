@@ -1,6 +1,13 @@
 # Comments from src/HolstersLogic.h
 
-The comments taken out of `src/HolstersLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/HolstersLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 1**, before `#pragma once`:
+
+HolstersLogic.h - [Holsters]: weapons put away on your body and drawn from it by hand. The design is VirtualHolsters' (CylonSurfer,
+MIT, docs/UPSTREAM.tsv), no code of it: a slot is a sphere on a bone of the body; the gun hand in it and a press holsters the drawn
+weapon into an empty slot, or draws the one a full slot holds when nothing's drawn. A drawn weapon at a full slot, or an empty hand at
+an empty one, does nothing, and the press goes on to the game.
 
 **Line 21**, before `inline constexpr int kBones = 6;`:
 
@@ -9,6 +16,8 @@ The bones a slot can hang on, as the body's skeleton names them.
 **Line 36**, before `inline constexpr int kSlots = 5;`:
 
 The slots, in the order their [Holsters] keys are read.
+
+**Line 47**, after `bool  fromEyes = false;`: [Holsters] sLayout=Two: from the eyes (FromEyes), not a bone; bone is -1
 
 **Line 67**, before `inline std::optional<Slot> ParseSlot(std::string_view a_text, float a_radius)`:
 

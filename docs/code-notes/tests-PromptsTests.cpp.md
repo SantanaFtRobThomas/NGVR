@@ -1,6 +1,6 @@
 # Comments from tests/PromptsTests.cpp
 
-The comments taken out of `tests/PromptsTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/PromptsTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "PromptsLogic.h"`:
 
@@ -63,6 +63,14 @@ font; other glyphs, a glyph run after a glyph, a glyph with no run after it and 
 
 the hints: Index's left A shows A where Touch shows X; the grip (sRightGrip=RB) a word; Vive's B the menu word
 
+**Line 146**, before `Marks m = touch;`:
+
+sMarks over them
+
+**Line 157**, before `const std::string html = "<TEXTFORMAT><P><FONT FACE=\"$Controller_Buttons_inverted\" SIZE=\"20\" COLOR=\"#FFFFFF\">L</FONT></P></TEXTFORMAT>";`:
+
+the word goes into the hint's font, size and colour kept
+
 **Line 162**, after `{`: [Prompts] bTrueHints: one rule for every hint. The quick menu's stick click (the right, the user's) never reaches the game, so
 
 **Line 163**, before `const int hands[12]{ 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0 };   // kControlHand`:
@@ -77,6 +85,8 @@ the pad's RS is pressed by nothing and its hint goes (the Pip-Boy's Inspect, the
 
 Another control on the same button presses it: that one's shown, not hidden.
 
+**Line 181**, after `twice[10] = "RS";`: the right menu button, Index's B
+
 **Line 184**, before `CHECK(WantedMark(Shown{ true, true, "G" }, map, keys, touch, 1, nullptr, taken).None());`:
 
 A pad button no control is mapped to (LB) is left as drawn, not hidden: nothing says it can't be pressed some other way.
@@ -90,6 +100,8 @@ The mouse mode's keys: one a control sends shows that control; one none sends st
 The round trip, for every pad glyph and each place for the quick menu: a control a hint names is one whose press reaches the game.
 
 **Line 199**, after `{`: [Prompts] bTrueHints by the route (RouteLogic.h): the hint audit's cases (HANDOFF "The hint audit", the user's INI).
+
+**Line 202**, after `const auto Keys = [](Now a_n) { a_n.mouse = true; return RouteOf(a_n); };`: the mouse mode's route, for a key
 
 **Line 214**, before `CHECK(RoutedMark(Shown{ true, true, "D" }, RouteOf(n), Keys(n), touch, &c).None() && c == Control::None);`:
 
@@ -151,6 +163,8 @@ The workshop's two modes, General pointing at something: A is the right trigger'
 **Line 285**, after `CHECK(ImageOfGlyph('L') == Glyph::None && ImageOfGlyph('O') == Glyph::None && ImageOfGlyph('X') == Glyph::None);`: RB, menu, a pill
 
 **Line 291**, after `{`: a tutorial's runs: a V the game wrote keeps its arrow, a V a mark gave (the Frame's left A for the game's X) is the d-pad
+
+**Line 312**, after `{`: sMarks' d-pad names, and a word naming the pad: the same images
 
 **Line 327**, before `const std::string tutorial = "Hold <font face=\"$Controller_Buttons\">A</font> to exit Power Armor.";`:
 

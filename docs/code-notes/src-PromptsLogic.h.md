@@ -1,6 +1,6 @@
 # Comments from src/PromptsLogic.h
 
-The comments taken out of `src/PromptsLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/PromptsLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "InputLogic.h"`:
 
@@ -40,6 +40,8 @@ as B, the left's d-pad down as A and its up, left and right as B, and either bum
 What a control's hint shows: one character of the game's controller font, its pad glyphs; or where those have nothing for the
 button, a word in the hint's own font, shown as the game shows a key ("R GRIP)"). Neither: the hint's left as the game drew it.
 
+**Line 87**, after `bool        hide = false;`: [Prompts] bTrueHints: no control does it here, so the hint goes (WantedMark)
+
 **Line 88**, before `char        glyph2 = 0;`:
 
 The font's pair glyph J, LT and RT together (the robot workbench's ROTATE): the right trigger's half, where the halves are
@@ -48,6 +50,8 @@ different controls' (RoutedMark); glyph and text are then the left trigger's hal
 **Line 92**, before `glyphs::Glyph image = glyphs::Glyph::None;`:
 
 [Prompts] bNvvrGlyphs: the image instead of the glyph's or the word's (ImageOf), where neither says it: a pad's region pressed.
+
+**Line 98**, after `using Marks = std::array<Mark, 12>;`: by Control, in Settings::map's order
 
 **Line 113**, before `inline Kind KindOfRuntime(std::string_view a_name)`:
 
@@ -105,6 +109,10 @@ button is the laser's click: the trigger on [Laser] iHand's hand (0 left).
 
 An Icon_tf's htmlText, as the game writes it: <TEXTFORMAT ...><P ...><FONT FACE="..." SIZE="20" COLOR="#FFFFFF" ...>R)</FONT></P></TEXTFORMAT>.
 
+**Line 313**, after `bool        glyph = false;`: in the controller font
+
+**Line 314**, after `std::string text;`: what's between the font tags
+
 **Line 332**, before `inline std::string WithContent(std::string_view a_html, std::string_view a_content, std::string_view a_font)`:
 
 The same html with this font and these characters between its tags, its size and colour kept.
@@ -161,6 +169,8 @@ true where a_swap gave that glyph (returned one), false for the game's own (Imag
 followed at once by another font run goes at the start of that run, its own run dropped: an image in a run of its own with the
 words in the next drew every letter after it as the image (wse2), while an image with words after it in one run draws right (the
 crit label's).
+
+**Line 455**, after `out.resize(out.size() - (tagEnd + 1 - tag));`: this run's own tag back out
 
 **Line 474**, before `inline std::string WithDpadWords(std::string_view a_html)`:
 

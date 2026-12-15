@@ -1,6 +1,18 @@
 # Comments from src/ArmLogic.h
 
-The comments taken out of `src/ArmLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/ArmLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 27**, after `float shoulderReach = 0.15f;`: how far the shoulder follows a reaching hand, as a share of the arm's length (FRIK's fArmShoulderReachFraction)
+
+**Line 28**, after `float shoulderDownwardDamp = 0.4f;`: and how much of that it keeps when the reach is downwards
+
+**Line 30**, after `float maxFlexionDegrees = 145;`: and folds at most this much; nearer than that the upper arm shortens
+
+**Line 31**, after `float twistWindowMinDegrees = 15;`: the narrowest range the wrist can steer the elbow over
+
+**Line 32**, after `bool  smoothBlends = true;`: the blends between poses round their corners, so the elbow doesn't jump
+
+**Line 33**, after `float twistRetention = 0.75f;`: the wrist's turn keeps this much of last frame's a frame at 90 Hz, against elbow shake
 
 **Line 34**, after `float zoneScale = 1;`: FRIK's distances, in units, for behind, across and above the body
 
@@ -54,6 +66,8 @@ Reach. With a floor on the bend, the bones stretch so the hand is reached with t
 
 Near the shoulder the elbow bends at most the ceiling: the triangle is solved for that reach, and the upper arm comes out shorter.
 
+**Line 170**, after `const Vec3 sideways = math::Scale(rightOfBody, negLeft);`: out from the body on this arm's side
+
 **Line 172**, before `const Vec3 handBack = math::Scale(math::Column(a_handRot, 0), -1);`:
 
 The wrist's turn, from where the back of the hand points and where its side points, blended towards the first as it points down.
@@ -85,6 +99,8 @@ a controller aims along its -z with its top along y). From the head turned by it
 (a_side 0 left, 1 right), y up, z forward. Aimed straight down (its -z) with its -y, where NGVR's hand has its palm (a controller
 aimed ahead shows the palm down), toward the body's middle: the palm against the thigh. a_headRot's columns are the head's axes.
 False when the head looks straight up or down, which leaves no heading.
+
+**Line 246**, after `const math::Vec3 back{ a_headRot.m[0][2], 0, a_headRot.m[2][2] };`: the head's z column, flattened
 
 **Line 259**, before `inline void BlendPose(const math::Vec3& a_fromPos, const math::Mat3& a_fromRot, const math::Vec3& a_toPos, const math::Mat3& a_toRot, float a_t,`:
 

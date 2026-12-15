@@ -1,6 +1,6 @@
 # Comments from src/Block.cpp
 
-The comments taken out of `src/Block.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Block.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 12**, before `namespace ngvr::block`:
 
@@ -10,6 +10,8 @@ IAnimationGraphManagerHolder (its base at +0x48), vtable slot 0x11, GetGraphVari
 Here the slot of the player's own vtable for that base is replaced, read off the object, so other actors keep theirs, and the answer is
 the graph's or NGVR's. Measured (bkr9 to bkr13, ngvr.blockfor): with the answer true, the game makes a raider's normal melee hits from
 inside fCombatHitConeAngle (35 degrees) blocked ones (HitData flag 1) that do no damage; his power attacks (HitData +AC 3) still land.
+
+**Line 27**, after `std::atomic<float>        g_hitDamage{ 0 };`: an unblocked melee hit's damage since the last update; 0 none
 
 **Line 109**, before `hands::Xform frame;`:
 

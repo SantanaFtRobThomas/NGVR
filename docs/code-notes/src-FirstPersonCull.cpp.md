@@ -1,6 +1,6 @@
 # Comments from src/FirstPersonCull.cpp
 
-The comments taken out of `src/FirstPersonCull.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/FirstPersonCull.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "FirstPersonCull.h"`:
 
@@ -35,6 +35,10 @@ ScopeMenu's, VATSMenu's, the zoom to a scope's sights and the camera's) with its
 each time the root is found culled or shown as a frame starts when it wasn't as the last one started, the SetAppCulled that last
 changed it, with the thread and the return addresses above it. The put-backs and the WARN are logged either way.
 
+**Line 50**, after `constexpr int        kMostQueueLines = 100;`: [Debug] bLogFirstPersonCull's lines a session for the game's queued hides and shows
+
+**Line 51**, after `constexpr int        kMostTurnLines = 200;`: and for the root's turns as frames start, apart, so neither starves the other
+
 **Line 67**, before `std::string Where(std::uintptr_t a_address)`:
 
 An address as the game's own (as re/text.asm has it at the preferred base), or as a module's name and offset.
@@ -43,6 +47,16 @@ An address as the game's own (as re/text.asm has it at the preferred base), or a
 
 The player's states, read as plain values: safe on any thread, unlike the menus (their lock may be the caller's).
 
+**Line 93**, before `using QueueFn = void(void*, bool, bool);`:
+
+---- The game's task queue for a root of the player's, hidden or shown (0x140c4af90) ----
+
+**Line 140**, before `using SetCulledFn = void(RE::NiAVObject*, bool);`:
+
+---- The root's class's SetAppCulled (NiAVObject's virtual 0x2D): what the game last meant for the root ----
+
+**Line 144**, after `std::atomic<RE::NiAVObject*> g_root{ nullptr };`: the root whose meant value is kept
+
 **Line 147**, before `constexpr std::uintptr_t kRenderSites[] = { 0x1421f0ea6, 0x1421f9f5e, 0x1421f23a9, 0x1421f2b69, 0x1421f2bb5, 0x1421f8259 };`:
 
 The render's own hides and shows of the root (return addresses in 1.11.240): no return addresses kept for them.
@@ -50,6 +64,14 @@ The render's own hides and shows of the root (return addresses in 1.11.240): no 
 **Line 150**, before `struct Change`:
 
 The last SetAppCulled that changed the root, for the frame's start to name.
+
+**Line 155**, after `std::uintptr_t from = 0;`: the return address
+
+**Line 181**, before `using FrameFn = void(void*, std::uint32_t);`:
+
+---- The frame's start, on the render's thread, before the game decides whether the first person is drawn ----
+
+**Line 192**, after `int             g_frameCulled = -1;`: the root's bit as the last frame started, after any put-back
 
 **Line 201**, before `int PutBack(RE::NiAVObject* a_root)`:
 

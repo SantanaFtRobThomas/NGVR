@@ -1,6 +1,6 @@
 # Comments from tests/ArmTests.cpp
 
-The comments taken out of `tests/ArmTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/ArmTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "ArmLogic.h"`:
 
@@ -72,6 +72,8 @@ Behind the back, the elbow swings forward of where it is with the hand in front.
 **Line 194**, before `{`:
 
 [Hands] bUntrackedAtSide: hanging beside the body, aimed down, the head's pitch and roll left out.
+
+**Line 203**, after `CHECK(arm::HangingPose({ 1, 1.7f, 2 }, head, 0, { 0.2f, -0.6f, 0.05f }, pos, rot) && Near(pos.z, 2 - 0.2f));`: the left on the other side
 
 **Line 211**, before `Vec3 bp; Mat3 br;`:
 

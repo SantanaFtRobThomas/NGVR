@@ -1,6 +1,6 @@
 # Comments from tests/McmTests.cpp
 
-The comments taken out of `tests/McmTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/McmTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "McmLogic.h"`:
 
@@ -31,6 +31,8 @@ A lone surrogate doesn't come back the same: the caller's round-trip check refus
 
 a new section at the end with the file's line ending; an empty file gets CRLF.
 
+**Line 57**, after `CHECK(SetIni(text, "settings", "IDATEFORMAT", "0") == text);`: the same value: the same bytes
+
 **Line 68**, before `CHECK(*SetIni("[A]\nk=1\n[B]\nk=1\n", "B", "k", "2") == "[A]\nk=1\n[B]\nk=2\n");`:
 
 A key in another section of the same name isn't touched; a value with a line break or edge spaces is refused.
@@ -44,6 +46,8 @@ A comment line that looks like a setting isn't one.
 **Line 84**, after `{`: HTML as plain text.
 
 **Line 89**, after `{`: A config: the main content and pages, ids into key and section, value options, groups.
+
+**Line 129**, after `CHECK(l[4].source == Source::Other);`: a mod setting without "key:section"
 
 **Line 130**, before `const auto groups = Groups(c->pages[1], [](const Item& a_it) { return a_it.key == "iMode" ? std::string("2") : std::string("0"); });`:
 

@@ -1,6 +1,6 @@
 # Comments from src/Workshop.cpp
 
-The comments taken out of `src/Workshop.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Workshop.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 36**, before `const auto at = REL::Relocation<std::uintptr_t>{ REL::ID{ 2194881 } }.address();`:
 
@@ -18,6 +18,20 @@ FO4VR pulses its primary hand (0.01 s at 0.3, fWorkshopEditRumbleDuration and fW
 ref pointed at changes and at two places in its solver (0x1402170a0, 0x140202240 and 0x140202384 in 1.2.72). Here: what's
 pointed at changing, a snap and a placing. At most one each 0.05 s, so a sweep over many things isn't a buzz.
 
+**Line 95**, after `std::atomic<bool> g_holding{ false };`: something's held to place, as of the last Update
+
+**Line 96**, after `std::atomic<bool> g_holdingWire{ false };`: and it's a wire (a bendable spline), one end on what the game's Attach Wire took
+
+**Line 97**, after `std::atomic<bool> g_takesWire{ false };`: or it's a thing a wire goes to (the game's PowerConnection keyword or actor value)
+
+**Line 98**, after `std::atomic<bool> g_taken{ false };`: really held, not only pointed at, as of the last Update (UpdateNudge)
+
+**Line 100**, after `std::string       g_heldName;`: what's held to place, by name, as of the last Update ([Workshop] bNudgeBox)
+
+**Line 101**, after `std::atomic<bool> g_pointing{ false };`: the game's pick has something, as of the last Update
+
+**Line 102**, after `std::atomic<bool> g_menuWanted{ false };`: [Workshop] bTwoModes: Spawn's menu wanted; General as the mode starts
+
 **Line 104**, before `std::mutex        g_timeMutex;`:
 
 ---- The game's clock while building ([Workshop] fBuildTimescale) ----
@@ -26,6 +40,8 @@ Place Everywhere VR slows the game's clock while building (its buildTimescale, 0
 Calendar's TimeScale global (game time per real time, 20 by default) is set while workshop mode is on and put back as it ends.
 Globals go into saves, so it's put back before each save and set again after (F4SE's PreSaveGame and PostSaveGame), and put back
 before a load. The mode's event comes on the main thread and Update on a job thread, so it's under a lock.
+
+**Line 112**, after `std::atomic<bool> g_saving{ false };`: between PreSaveGame and PostSaveGame: not set again, whatever frames pass
 
 **Line 136**, before `struct ModeLog final : RE::BSTEventSink<RE::Workshop::WorkshopModeEvent>`:
 
@@ -47,6 +63,8 @@ the placement solver's (0x140bd56ac, 0x1403a1a5e), WorkshopMenu's input, placing
 the workshop's: so hooking every call, and not the virtual, moves placing, picking and scrapping together without moving
 activation or line of sight. After the original, in workshop mode, the line becomes the chosen hand's.
 
+**Line 175**, after `std::atomic<std::uint32_t> g_pointed{ 0 };`: contexts given the hand's line, for the log
+
 **Line 177**, before `std::mutex   g_smoothMutex;`:
 
 [Workshop] fSmoothSeconds: the hand's line, averaged (WorkshopLogic.h), for every caller alike.
@@ -55,6 +73,8 @@ activation or line of sight. After the original, in workshop mode, the line beco
 
 [Workshop] bPushAlongGround: how far the line handed to the game is lifted, in radians, while one thing's held (LiftToHoldPoint);
 and the line as last handed over, lift and all (under g_smoothMutex).
+
+**Line 183**, after `constexpr float       kGroundLiftLimit = 1.4f;`: about 80 degrees from level, either way
 
 **Line 186**, before `std::mutex            g_beamMutex;`:
 
@@ -76,6 +96,24 @@ player's heading, is frozen too, so turning yourself doesn't turn it. Yaw is the
 to the solver's facing); pitch and roll are the reference's angle x and y, which the hold and the game's put-down keep (tilt1,
 tilt2). The game puts it down as anything placed, wires and all. With bNudgeStopsSnaps the snaps are off while nudging, and the
 drop nudge lets the solver's own drop run once, its change kept in the offset.
+
+**Line 214**, after `bool          logged = false;`: the freeze is in the log
+
+**Line 215**, after `std::uint32_t ref = 0;`: what's held, by form ID: another is frozen anew
+
+**Line 218**, after `math::Vec3    anchor{};`: where the game had it the frame before the freeze
+
+**Line 220**, after `bool          anchorPending = false;`: the freeze's frame: its drop puts it at the anchor, not the line's point
+
+**Line 221**, after `double        placingSince = -1;`: [Workshop] bNudgeOffPlaces: nudge mode went off with it held, and Place was asked then
+
+**Line 226**, after `std::atomic<bool>                   g_nudging{ false };`: bNudge with something held, as of the last Update
+
+**Line 227**, after `std::atomic<bool>                   g_nudgePlacing{ false };`: nudge mode off with it held: the line stays frozen till it's down
+
+**Line 228**, after `std::atomic<bool>                   g_dropAsked{ false };`: the drop nudge, for the solver's next drop
+
+**Line 230**, after `std::atomic<bool>                   g_placeAsked{ false };`: the wheel's Place, for Input.cpp's A
 
 **Line 232**, before `std::mutex                          g_axesMutex;`:
 
@@ -113,6 +151,10 @@ Two gates refuse a red spot, and both are passed for the reasons let through (do
    water, and for the item being placed says no when the solver's floating or intersecting flag is up (its last clause, which
    reads 0x1430f6ee0 and 0x1430f6ee1, the flags the solver sets as it chooses 2 and 3 at 0x140381c78 and 0x140381c49). If it
    says no for a reason let through, the hook says yes.
+
+**Line 341**, after `std::atomic<int>       g_solverStatus{ -1 };`: the solver's status this frame, before the override
+
+**Line 342**, after `std::atomic<std::uint32_t> g_letThrough{ 0 };`: frames given Valid, for the log
 
 **Line 384**, before `std::uintptr_t CallTarget(REL::ID a_function, std::ptrdiff_t a_offset, REL::ID a_target, const char* a_what)`:
 
@@ -154,6 +196,10 @@ The game's own two steps, called from Update with what the stick asks this frame
   0x1403a3b60 (2195217) whether the spot still holds, with the ContextData, and puts the distance back if not.
 Each reads its game setting first thing; that the setting is the one named is checked once, at the first use.
 
+**Line 500**, after `const float* g_rotateDegrees = nullptr;`: fItemRotationSpeed:Workshop's value, as Rotate reads it
+
+**Line 501**, after `const float* g_pushUnits = nullptr;`: fItemHoldDistantSpeed:Workshop's value, as push and pull reads it
+
 **Line 504**, before `const float* MovssTarget(std::uintptr_t a_at)`:
 
 The rip-relative movss at a_at (F3 0F 10, a ModRM of mod 0 and rm 5, into xmm0 to xmm7): the address it reads.
@@ -189,6 +235,8 @@ Library 2195314) and 0x1403ab130 (2195312). Each casts as far as a function-loca
 thread-safe static's guard (4797561 and 4797566: 0 before, -1 while being set, then the epoch it was set in, which MSVC counts up
 from INT_MIN, so negative; the cast runs the set-up while the guard is above the thread's epoch). FO4VR's VR path takes
 fPrimaryWorkshopGrabDistance:VR (1200) instead. Written once a guard says it's set.
+
+**Line 669**, after `float               game = 0;`: the game's own, 600, before any change
 
 **Line 698**, before `void UpdateSnapRadius()`:
 

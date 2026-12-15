@@ -1,6 +1,6 @@
 # Comments from tests/SideTests.cpp
 
-The comments taken out of `tests/SideTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/SideTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "SideLogic.h"`:
 
@@ -13,6 +13,8 @@ Right-handed, a hand's job is the hand; left-handed, the other.
 **Line 36**, after `{`: A control's hand: only one that swaps changes, and only left-handed. Each has a twin on the other hand, and that twin's twin is it.
 
 **Line 43**, after `{`: The hand on a gun, mirrored: as Hands.cpp's HandOnGun(0) had it inline, a turn and not a reflection, and back again.
+
+**Line 48**, after `Xform was = right;`: the old code
 
 **Line 57**, before `CHECK(right.t.x * left.t.x < 0);`:
 

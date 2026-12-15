@@ -1,6 +1,6 @@
 # Comments from src/AoHands.h
 
-The comments taken out of `src/AoHands.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/AoHands.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `struct ID3D11Device;`:
 
@@ -13,6 +13,8 @@ right after that group holds the first person alone. It's kept then, and while t
 what's seen reads as the far plane, as the sky does; its depth goes back after. Which pixels those are is marked once, in an R8 mask,
 by testing the kept depth against the depth then, so only those pixels are written. Plain D3D11; it saves and restores the
 context state it touches.
+
+**Line 18**, after `bool Init(ID3D11Device* a_device);`: compiles the shaders; false (and logs) if it can't
 
 **Line 19**, before `void KeepFirstPerson(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth);`:
 

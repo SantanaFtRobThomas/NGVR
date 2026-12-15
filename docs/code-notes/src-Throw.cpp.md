@@ -1,6 +1,6 @@
 # Comments from src/Throw.cpp
 
-The comments taken out of `src/Throw.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Throw.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Throw.h"`:
 
@@ -16,12 +16,16 @@ and what it made is checked to be a projectile reference of the throwable's, fir
 (Projectile +0x18c) set to the swing's, and its fuse (+0x230, explosionTimer) shortened by the cooking. The fuse to cook from is the
 throwable's projectile's own timer (BGSProjectileData +0x24), when that projectile goes off on a timer (kExplosionAltTrigger).
 
+**Line 56**, after `constexpr std::ptrdiff_t kLaunchCall = 0x6e6;`: in TESObjectWEAP::Fire: the call that makes the projectile
+
 **Line 61**, after `std::mutex        g_updateMutex;`: Update, from the camera update, against OnLoadStarting, from the game's messages
 
 **Line 64**, before `bool              g_onLatched = false, g_offLatched = false, g_onDown = false, g_offDown = false;`:
 
 Each grip is ours from its press to its let-go, or not at all, so the game never sees half a press: whether it was ours at the
 press, and whether it was down last frame.
+
+**Line 67**, after `RE::TESObjectWEAP* g_heldForm = nullptr;`: the throwable that came into the hand
 
 **Line 69**, before `struct Throwable`:
 
@@ -46,13 +50,35 @@ timed fuse ([Throw] bThrownWeaponsWithoutPin). The stick grenades fly as arrows 
 Weaponsmith Extended 2's explosive throwing knife (5 s). The user's weapon test of 12 December: "mines should not need the pull
 the pin mechanic"; the throwing knife "shouldn't need the pin pulling".
 
+**Line 120**, before `static const RE::BSFixedString& kHeldName = Forever<RE::BSFixedString>("NGVRThrowable");`:
+
+---- in the hand ----
+
+**Line 122**, after `RE::NiPointer<RE::NiAVObject>& g_held = Forever<RE::NiPointer<RE::NiAVObject>>();`: the copy in the hand
+
+**Line 123**, after `RE::NiPointer<RE::NiAVObject>& g_hiddenWeapon = Forever<RE::NiPointer<RE::NiAVObject>>();`: the gun's node, culled while the throwable's in the hand
+
+**Line 125**, after `m::Vec3 g_pinLocal;`: where the off hand takes its pin, on the hand bone ([Throw] sPinAt, else its middle)
+
+**Line 127**, after `m::Vec3 g_flameLocal;`: and its flame's lighting point on the off hand's bone ([Throw] sLighterFlameAt)
+
+**Line 128**, after `bool    g_flameUp = false;`: the lighter's flame stands up ([Throw] bLighterFlameUp)
+
+**Line 129**, after `m::Vec3 g_flameBaseLocal;`: and then its billboard's place on the off hand's bone,
+
+**Line 130**, after `float   g_flameRise = 0;`: and its lighting point's height over that, up the world's up, in the bone's units
+
 **Line 131**, before `struct HeldBox`:
 
 For the fingers (FingerBox, from the hands' update): which hand holds it, where on the bone and how round, in the bone's units.
 
+**Line 137**, after `bool          fitted = false;`: [Throw] bFingersFitModel: lo to hi, its own shapes' box in its frame, put on the bone by hold
+
 **Line 154**, before `RE::NiPointer<RE::NiAVObject>& g_pin = Forever<RE::NiPointer<RE::NiAVObject>>();`:
 
 [Throw] sPinModel: the pin's stand-in in the off hand.
+
+**Line 156**, after `RE::NiPointer<RE::NiAVObject>& g_pinShape = Forever<RE::NiPointer<RE::NiAVObject>>();`: [Throw] sPinParts: the pin's own shape, on the off hand's bone
 
 **Line 170**, before `std::vector<std::string> Split(const std::string& a_s, char a_by)`:
 
@@ -299,10 +325,18 @@ down to 12.4 at 0.1 s and 5.4 at 0.5 s, and landed 6.5 m out), so it flies as th
 the launch, at 0.7 of what's asked, and drops it at its projectile's share of gravity, half (tbk1: 963 units a second asked,
 667 flown, falling at 345 a second squared), so its velocity's written each frame till it hits: the throw's, and the world's fall.
 
+**Line 1012**, after `m::Vec3             lastSet;`: the velocity set last frame
+
+**Line 1015**, after `float               flown = 0;`: its flight's seconds, by how far it went (VATS holds it still: vke5)
+
 **Line 1016**, before `bool                object = false;`:
 
 [Throw] bThrownAsObjects: a knife, a dart or a stick grenade, made as a grenade, so it has a body: how its model's root was
 held, the spin it leaves with and how it was going last frame.
+
+**Line 1022**, after `m::Vec3             goingAt;`: and its middle, world units
+
+**Line 1023**, after `m::Vec3             clearAt;`: its middle when it was last clear of the world
 
 **Line 1026**, after `constexpr float kGravity = 9.81f * m::kUnitsPerMetre;`: Havok's, units a second squared (thr4's flight fits 9.3 to 10)
 
@@ -313,6 +347,8 @@ lie down. Which class the game makes is read from its record's motion bits at th
 with the grenade's there instead, put back right after, and the game makes it one with its model's own body. What such a grenade
 strikes it doesn't cut: so when it hits somebody (HookedImpact, which may be on a physics thread) the game's own arrow is launched
 there the same way it was going, on the next update, and takes its place, with the weapon's damage, its effects and its fuse.
+
+**Line 1034**, after `std::atomic<RE::Projectile*> g_object{ nullptr };`: the one in flight
 
 **Line 1035**, after `std::atomic<const RE::TESObjectREFR*> g_justThrown{ nullptr };`: JustThrown: the last throw's, only compared
 
@@ -390,6 +426,10 @@ held still though the game's clock runs at x0.04 (vke5: 0.00 m in 10 s of VATS).
 A knife's tip that touches slows it less than a grenade's round side: its speed put back then drove it into the floor (objn:
 half in, then down through it). The drag takes about a fiftieth a 72nd of a second (thr8).
 
+**Line 1384**, after `bool         object = false;`: [Throw] bThrownAsObjects: launched as a grenade, from how it's held
+
+**Line 1389**, after `bool            g_launched = false;`: the armed throw's projectile was made
+
 **Line 1446**, before `auto* const base = p->GetObjectReference() ? p->GetObjectReference()->As<RE::BGSProjectile>() : nullptr;`:
 
 The game gives it its velocity after this, along the launch's angles (TakeLaunch: the swing's), at its projectile's speed:
@@ -455,6 +495,10 @@ The head's forward is its -z (x right, y up, z back), flattened to a heading, th
 
 [Throw] bFromPlayer: the camera root's place last frame, and its velocity (game units a second) as the last frame had it.
 
+**Line 1681**, after `std::atomic<int> g_claimSide{ -1 };`: [Throw] bBeforeHolsters: the hand at sBack with a throwable to take, this frame
+
+**Line 1698**, after `if (held.fitted) {`: [Throw] bFingersFitModel: its own box, put on the bone by its hold
+
 **Line 1725**, before `const float flip = a_side == 1 ? -1.0f : 1.0f;`:
 
 The hands' bones are mirror images across their z, so the right's turn is the left's mirrored: -pitch, -yaw, roll.
@@ -518,6 +562,8 @@ item 10).
 **Line 1913**, before `hands::Xform eyes;`:
 
 The way from the flame to the rag in the headset's axes too, so a test's fake hand can be put there.
+
+**Line 1942**, after `if (LitFor(static_cast<RE::TESModel*>(t.form)->GetModel())) ShowLighter(off);`: [Throw] sLighterModel
 
 **Line 1951**, before `if (LitFor(t.form ? static_cast<RE::TESModel*>(t.form)->GetModel() : nullptr)) Light(t);`:
 

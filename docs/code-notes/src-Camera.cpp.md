@@ -1,6 +1,6 @@
 # Comments from src/Camera.cpp
 
-The comments taken out of `src/Camera.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Camera.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 40**, before `void UnstickFirstPerson()`:
 
@@ -42,6 +42,8 @@ Smooth turn: the right stick turns the player at up to fSmoothTurnSpeed, by the 
 speed whatever the frame rate. Not while a menu pauses the game: the stick is the menu's then. The camera follows through the
 heading, as with a snap.
 
+**Line 170**, after `if (workshop::StickRotates() || workshop::StickBrowses()) return;`: the stick rotates what's held, or steps the menu, in workshop mode
+
 **Line 179**, before `math::PlayAnchor  g_anchor;`:
 
 The play space (MathLogic.h). The yaw follows the head while bHeadingFollowsHead turns the player with it.
@@ -50,12 +52,22 @@ The play space (MathLogic.h). The yaw follows the head while bHeadingFollowsHead
 
 Both stick clicks held: recentre. Once per hold.
 
+**Line 201**, after `std::atomic<std::uint64_t> g_cameraSerial{ 0 };`: the frame the camera was last placed from
+
+**Line 202**, after `std::atomic<std::uint64_t> g_poseGeneration{ 0 };`: [VR] bLatePoseWait: SetLatestPoses' count
+
+**Line 203**, after `std::uint64_t              g_cameraPoseGeneration = 0;`: the count PlaceCameraFromNewestPose last placed the camera at
+
+**Line 205**, after `float g_updateHeading = 0;`: the heading the last update left, with this frame's turn of the head in it
+
 **Line 206**, before `std::atomic<bool> g_vatsHeld{ false };`:
 
 [VATS] bKeepHeading. VATS turns the player to face its target (21.3 to 25.3 degrees in vx0) while the game has the camera
 disabled, so no update follows; with [VATS] bLeaveView the view stays where it was through VATS. The first update after, the
 game's first-person camera takes up the new heading and the view jumped by the turn (vx0: 31 px in the still as VATS closed).
 Set while the camera's updates are skipped in VATS; the first update after puts the heading and pitch back as the view had them.
+
+**Line 211**, after `float g_updatePitch = 0;`: the player's pitch at the last update, for the same
 
 **Line 212**, before `std::mutex       g_rootWroteMutex;`:
 
@@ -79,9 +91,31 @@ has moved the player onto the terminal's spot and turned them to it (run tmd5: 4
 sit state 1 then 2, 3 as TerminalMenu comes up 0.7 s later), and it stays 1 to 4 until the way out ends at 0, the player left
 there. So the place is the one from the update before. All on the camera update's thread.
 
+**Line 237**, after `HeldPlace          view;`: where the view's kept and the heading it keeps
+
+**Line 238**, after `float              angle = 0;`: the player's own heading then, to put back
+
+**Line 239**, after `RE::TESObjectCELL* cell = nullptr;`: the cell then
+
+**Line 241**, after `TerminalHold      g_free;`: the last update out of a terminal
+
+**Line 243**, after `TerminalHold      g_term;`: the one kept
+
+**Line 245**, after `RE::NiPoint3      g_written{};`: [Debug] bLogCamera: where PlaceCamera last put the root (WatchRenderCamera)
+
+**Line 246**, after `math::Vec3        g_lean{};`: and the head's lean it added
+
+**Line 247**, after `std::atomic<std::int64_t> g_keepEndedMs{ 0 };`: [Debug] bLogCameraAtKeep: when the last keep ended
+
+**Line 248**, after `std::atomic<std::uint32_t> g_keepVisits{ 0 };`: and how many have begun
+
 **Line 254**, before `bool              g_termPending = false;`:
 
 [Terminal] bKeepBeforeWalk: the game's walking the player, perhaps to a terminal or bench: the view's kept, not yet known for one.
+
+**Line 257**, after `bool              g_walkLetGo = false;`: a walk's keep let go while the game still walks the player: not kept again till it stops
+
+**Line 260**, after `int               g_termLogUpdates = 0;`: [Debug] bLogCamera: updates after the release still to log the view's yaw for
 
 **Line 262**, before `int KeptFurniture(RE::PlayerCharacter* a_player)`:
 
@@ -90,6 +124,8 @@ bKeepPlace), 2 a workbench other than the power armor station ([UI] bBenchKeepPl
 bench, none for a chair or a bed), 3 any other furniture but a power armor frame (its keyword FurnitureTypePowerArmor, 0x3430B,
 as ArmorSpeed reads it) or the power armor station ([Camera] bKeepPlaceInFurniture): Vault 118's door console, whose Pip-Boy plug
 animation moved the view 12 units into it (the user's play test of 30 November, F10 22:17:30), a chair, a bed. 0 for none.
+
+**Line 283**, after `int g_termKind = 1;`: the kept furniture's, for the logs
 
 **Line 293**, before `bool IsSeat(RE::PlayerCharacter* a_player)`:
 
@@ -113,6 +149,8 @@ way in as a terminal does, and its way out stands them up and moves them after a
 
 [Debug] bLogCameraAtKeep: the player moved, out of any kept furniture: how the game has them then, so a way in that moves
 them before the keep is seen (tkk3: from 29 units away the player slid to the terminal before it). 40 lines a keep.
+
+**Line 345**, after `static std::uint32_t s_movedLinesVisit = 0;`: a new keep, a new 40
 
 **Line 346**, before `const bool gamesMove = g_freeSeen && s.logCameraAtKeep && s_movedLines < 40 &&`:
 
@@ -163,7 +201,19 @@ second"). As its menu closes, the game's own quick stop of the furniture (Actor:
 which the game uses for an actor whose chair unloads) ends it at once: sit state 0, so [UI] bBenchKeepPlace puts the player back
 the same update. Its second argument, which moves the actor to the furniture's way out, is off: the put-back places them.
 
+**Line 585**, after `float      standHeight = 145.0f;`: the head over the feet as the seat began
+
+**Line 587**, after `math::Vec3 shown{};`: the feet shown
+
+**Line 588**, after `bool       latched = false;`: the way in's last feet, against the player's place, for the seated time
+
 **Line 590**, after `bool       seated = false;`: seated in first person once: the way out's state 9 is after it
+
+**Line 591**, after `bool       turned = false;`: bSeatTurnsView done
+
+**Line 592**, after `int        fade = 0;`: bFadeIntoSitting: 0 none, 1 out into the seat, 2 back in, 3 out of it, 4 back in
+
+**Line 599**, after `std::atomic<bool>  g_seatWayInBlack{ false };`: fade 1 or 3: SeatWayInBlack
 
 **Line 600**, before `std::atomic<bool>  g_looksSeatFadeAsked{ false };`:
 
@@ -176,6 +226,8 @@ seat's way out asked to fade, and the menu's view held till it's black.
 camera, which draws the head as it should (in first person the flat game draws it as a bald pointed skull, the play test of
 2026-11-20, item 4), and the view in front of the player facing them, as FO4VR's Game.PlaceHMDCharGen puts it (48 units ahead
 of the player's furniture, turned round). The user's answer to Q2 of 2026-11-21: "Go with option a". The camera update's thread.
+
+**Line 613**, after `bool              g_looksForced = false;`: the menu found the camera in first person: put back to it as it closes
 
 **Line 614**, before `RE::NiPoint3      g_looksFrom;`:
 
@@ -214,6 +266,8 @@ Only till they've been still that long: after that the menu's own turning of the
 
 [Camera] sFollowStates: the game's camera is in a state listed there, other than first person.
 
+**Line 749**, after `if (g_looksOn) return false;`: [Looks] bThirdPerson
+
 **Line 756**, before `bool BodyHeadAt(RE::PlayerCharacter* a_player, RE::NiPoint3& a_out)`:
 
 The third-person model's head bone, where the animation has it.
@@ -245,15 +299,21 @@ bSeatTurnsView: once seated, the way the game sits the player (at once, or in th
 
 The looks menu gone in this seat (LooksPlace): the way out fades from here, timed from now.
 
+**Line 839**, after `case 1:`: into the seat: still till black and seated, then there at once
+
 **Line 848**, before `v.glide = {};`:
 
 Never seated in first person: Doc Crocker's chair opens the looks menu in camera state 9 (the user's play test of
 5 December, black till they left). The menu's view once the player's still in it ([Looks] fSettleSeconds: the sit
 still moved them 0.6 s after the menu came up, 6 December), or the seat's at the time limit.
 
+**Line 858**, after `case 3:`: out of the seat: still till black and out, then at the player's place
+
 **Line 876**, before `if (s.fadeIntoSitting && v.seated && v.fade != 4 && (!first || !isSeat || sit != RE::SIT_SLEEP_STATE::kIsSitting)) {`:
 
 bFadeIntoSitting: the way out begins (the camera leaves first person, or the sit state moves on): fade out where seated.
+
+**Line 884**, after `const float inPhase = std::chrono::duration<float>(now - v.fadeAt).count();`: since a phase set above, if one was
 
 **Line 888**, before `if (!isSeat && v.fade == 0 && math::Length(v.glide.offset) == 0) {`:
 
@@ -263,11 +323,19 @@ Out of the seat, eased back to the player's place and not fading: over. The play
 
 [Camera] sFirstPersonStates: the game's camera is in a state listed there, other than first person; or in sFollowStates.
 
+**Line 928**, after `{`: each change of the game's camera state, for the logs
+
 **Line 936**, after `{`: Furniture, for the logs: each change of the player's sit or sleep state, or of the camera's while in furniture, then every
 
 **Line 937**, before `static int s_sit = 0, s_cam = -2;`:
 
 quarter second for 6 s: the furniture, where the player and the body's head are, and whether the body is culled.
+
+**Line 972**, after `HideInFurniture(player);`: [Camera] sHideInFurniture
+
+**Line 973**, after `UpdateSeat(a_cam, player);`: [Camera] bSeatMovesView
+
+**Line 976**, after `{`: [Camera] sFirstPersonStates: in those states the view's held over the player (PlaceCamera), so the player's own body isn't
 
 **Line 977**, before `static bool s_hidden = false;`:
 
@@ -379,6 +447,10 @@ Walking, the game has the root some way behind the player (23 units at a run in 
 fine on a flat screen, but the view has to be over the body. In a scene or VATS, the game's place stands, unless
 [Camera] sFirstPersonStates holds that state over the player too.
 
+**Line 1256**, after `if (seated) { at.x = g_seat.x; at.y = g_seat.y; }`: [Camera] bSeatMovesView
+
+**Line 1257**, after `else if (kept) { at.x = keptView.x; at.y = keptView.y; }`: [Terminal] bKeepPlace, [Looks] bThirdPerson
+
 **Line 1269**, before `if (auto* worldCam = RE::Main::WorldRootCamera(); worldCam && worldCam->parent != root) {`:
 
 The render camera may not hang off the root: set it as well.
@@ -388,7 +460,7 @@ The render camera may not hang off the root: set it as well.
 [Camera] bTreeEditsBetweenRenders: Throw and Reload change the first-person tree, so not while the world's drawn; Grab with
 them, as Throw decides first whether a grip is a grab.
 
-**Line 1290**, after `slowwork::Run("grab::Update", [] { grab::Update(); });`: reads last frame's reload::OwnsOffHand, which is fine: the reload wants the grip from where the hand is, before any press
+**Line 1305**, after `fpcull::Update();`: [Game] bGuardFirstPersonCull, [Debug] bLogFirstPersonCull: the root taken up, its SetAppCulled hooked
 
 **Line 1319**, before `if (GetSettings().logCamera) {`:
 

@@ -1,6 +1,6 @@
 # Comments from src/Aggression.cpp
 
-The comments taken out of `src/Aggression.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Aggression.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Aggression.h"`:
 
@@ -12,6 +12,12 @@ and the forgiving Actor.StopCombatAlarm on the player.
 Who's counted: a living human, ghoul or synth (the race's ActorTypeNPC, PLANCK's test), not a child, not the player's teammate
 (PLANCK's followersSkipAggression). Not ported: PLANCK's relationship rank, calmed and in-a-vehicle tests, the player swimming or
 staggered, and its hand touches (bTouch's pushes count nothing).
+
+**Line 30**, after `bool                held = false, shoved = false, knocked = false;`: since the last Update
+
+**Line 34**, after `std::unordered_map<std::uint32_t, Tracked> g_tracked;`: by form id; the game's update thread only
+
+**Line 35**, after `std::unordered_set<std::uint32_t>          g_teammatesSaid;`: logged once each
 
 **Line 53**, before `constexpr RE::TESFormID kNpc = 0x00013794, kChild = 0x001157E8;`:
 
@@ -39,6 +45,8 @@ Actor.IsPlayerTeammate (2251864) reads bit 26 of the actor's flags at +0x2D0.
 PLANCK's canPlayerAggress: a hold counts only while no menu has the game paused and the player is on their feet.
 
 **Line 183**, after `in.exempt = in.distance < 2;`: PLANCK's closeActorMinDistance: one sharing the player's place is in a scene
+
+**Line 195**, after `if (bumped) melee::PainGrunt(actor, "bumped");`: [Melee] bPainGrunts
 
 **Line 200**, after `if (out.assault && now - t.alarmAt >= 1) {`: NGVR's: once a second at most while the alarm doesn't take, where PLANCK sends it each frame
 

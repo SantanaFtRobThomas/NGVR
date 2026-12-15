@@ -1,6 +1,6 @@
 # Comments from src/Reload.cpp
 
-The comments taken out of `src/Reload.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Reload.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Reload.h"`:
 
@@ -39,11 +39,19 @@ player's graph last said WeaponFire (steady clock, ms; 0 none): HammerFireThumbH
 bHammerThumbStroke: when the last flick cocked the hammer (steady clock, ms; 0 none), and the hammer's spur on the gun's node as
 last drawn by hand (render thread, under g_spurMutex).
 
+**Line 73**, after `Lever g_lever;`: [Reload] bWorkLever: the wrist's stroke
+
+**Line 74**, after `Bolt g_bolt;`: [Reload] bWorkBolt: the bolt in the left hand
+
+**Line 75**, after `bool g_bolting = false;`: this gun's bolt is worked after every shot
+
 **Line 76**, before `std::atomic<bool> g_holdShot{ false }, g_shotDone{ false };`:
 
 [Reload] bBoltHoldsShot: the game's own bolt cycle after a shot, on a gun whose bolt the hand works, held back. g_holdShot: this
 gun's is (Update). g_shotAt: the steady clock (ns) of its last shot's weaponFire graph event, g_shotDone its cycle's reloadEnd (the
 thread the graph's events come on). g_spentCase: a shot's case still in the chamber, thrown as the hand draws the bolt back.
+
+**Line 80**, after `std::atomic<bool> g_handWorksAction{ false };`: bWorkBolt's bolt action or bWorkPump's pump gun in the hands (Update)
 
 **Line 84**, before `bool HoldingShotCycle()`:
 
@@ -60,9 +68,23 @@ bHammers: a gun cocked by hand's hammer, where the hand took it (in the gun's ax
 falls is the game's own, from its fire animation: the render thread's widest since the gun appeared (g_hammerSeen, under g_mutex),
 kept per form for the session.
 
+**Line 103**, after `bool g_nearEnough = false;`: [Reload] sNearEnoughWeapons: the gun in the hand seats its magazine when near, from any side
+
 **Line 104**, before `bool          g_crank = false;`:
 
 [Reload] sCrankWeapons: charged by a crank turned by the left hand.
+
+**Line 107**, after `std::uint64_t g_crankFor = 0;`: the gun the crank's state is for
+
+**Line 108**, after `int           g_crankLast = 0;`: the count as this last left it
+
+**Line 109**, after `float         g_crankSettle = 0;`: drawn again: the game's refill is undone this long
+
+**Line 112**, after `std::uint32_t g_boltShots = 0;`: bWorkBolt: shots fired, counted for the session; the render thread learns the bolt for a while after each
+
+**Line 116**, after `constexpr float kZeroedSeconds = 0.5f;`: how long a gun emptied at once is given to be put away
+
+**Line 118**, after `constexpr int   kGateWaitFrames = 400;`: bWatchAmmoGate: the longest a gun's measure waits for its gate node to be still
 
 **Line 119**, after `constexpr int   kMaxChambers = 8;`: bBreeches: a load in more chambers than this is taken as one     // the parts are measured this long after the gun appears, by when it's been placed
 
@@ -86,9 +108,31 @@ What the render thread found.
 
 [Reload] sBoltHandleShapes: a charging handle apart from the bolt, reached for at its shapes' middle on the gun, at its rest.
 
+**Line 141**, after `float         length = 8;`: the magazine's, from its origin to its bottom, from its bound
+
+**Line 143**, after `m::Vec3       heldAt{};`: [Reload] fHeldAtMiddleUnits: where its node's origin is taken from, in its axes: 0, or its box's middle
+
+**Line 144**, after `bool          cell = false;`: [Reload] sCellWeapons: the magazine is a cell, core or drum with no chamber behind it
+
+**Line 145**, after `bool          ammoModel = false;`: [Reload] sAmmoModelWeapons: single rounds, the round in the hand its ammo's model, no lever
+
+**Line 146**, after `bool          ammoWhole = false;`: sAmmoModelWeapons' "all": the one in the hand is as many as there's room for
+
+**Line 147**, after `bool          ammoAny = false;`: [Reload] bHandReloadAll: on no list, loaded so, taken anywhere near the gun
+
+**Line 148**, after `std::shared_ptr<const Geometry> geometry;`: bMeasureShapes: the parts and the magazine as boxes, if they could be had
+
 **Line 149**, before `bool          single = false;`:
 
 [Reload] bSingleRounds: a gun with a loading gate, a lever, a bolt and a round, by their node names. On the same frame.
+
+**Line 151**, after `m::Vec3       gate;`: the gate's middle, where a round goes in
+
+**Line 152**, after `m::Vec3       leverGrab;`: the lever's middle, where the hand takes it
+
+**Line 153**, after `Xform         lever, round;`: the lever as it sits (it turns about its origin), the round as it sits
+
+**Line 154**, after `float         leverReach = 1;`: from the lever's origin to its middle, across the turn
 
 **Line 155**, before `bool          boltFed = false;`:
 
@@ -122,6 +166,8 @@ chamber's middle on the opener.
 
 [Reload] sLatches: the latch's node on the gun, its origin the hinge, the axis it turns about in its own axes, and how far.
 
+**Line 183**, after `m::Vec3       latchFar{};`: the far end of its handle, in its own axes: twice its bound's centre from the hinge
+
 **Line 186**, before `enum class Shown { kInPlace, kHidden, kHeld, kFalling };`:
 
 Where the render thread is to put them.
@@ -132,6 +178,8 @@ A magazine held in the left hand's grip ([Reload] bHeldInGrip): turned as the ri
 it's upright, its rounds up and forward, and its origin fHeldDownUnits below and fHeldForwardUnits ahead of where the gun's frame
 would be in that hand, then moved by the hold learned for the weapon, if any. a_onGun: its place on the gun. Any frame, the hand's and the result alike. Its origin is its middle:
 the 10mm's runs 8 units down and 7.7 up from it (run shp6), so it's held there.
+
+**Line 196**, after `const Xform gunInHand = hands::GunInHand(1 - GetSettings().gunHand);`: the hand that isn't the gun's: the left, or left-handed the right
 
 **Line 199**, before `const Xform learned = hands::MagazineHold();`:
 
@@ -178,6 +226,8 @@ Whether anything under a node is drawn: a shape, not only empty nodes.
 [Reload] iBoltCompanions: the nodes named WeaponExtra... (the bones the gun's animations move) under a_object whose children are
 all shapes named as sBoltCompanionShapes says, at least one, neither the bolt or the magazine nor holding or under either.
 
+**Line 357**, after `if (!a_hide || g_gunHide.root.get() != a_gun) {`: shown again, or another gun: what was culled comes back
+
 **Line 369**, before `Xform HeldRound(const Xform& a_hand, const Xform& a_onGun)`:
 
 [Reload] bSingleRounds: a round in the hand that isn't the gun's, turned as it would sit in a gun held by that hand, so it points
@@ -213,6 +263,12 @@ The transform from a_node's frame into a_stop's, a_stop being one of its parents
 
 A shape drawn as part of a held round: it, its local as the gun has it, and where it sits on the round's frame.
 
+**Line 437**, before `int   chamber = 0;`:
+
+bBreeches: the load's chamber, where it sits on that chamber's frame (its middle), and whether it's a bullet (sBreechBulletShapes)
+
+**Line 441**, after `bool  ejector = false;`: a learned sBreech's ejector is it or above it: pushed as the load's thrown out
+
 **Line 444**, before `void CollectShapes(RE::NiAVObject* a_node, const RE::NiAVObject* a_top, std::vector<RoundShape>& a_out, int a_depth = 0)`:
 
 Every shape under a_node, a few levels down, each on a_top's frame.
@@ -225,6 +281,8 @@ there.
 **Line 466**, before `struct Geometry`:
 
 [Reload] bMeasureShapes: the gun's parts as boxes in its frame, the held magazine's box in its own, from their meshes.
+
+**Line 471**, after `int                     fromBounds = 0;`: parts whose points couldn't be read, taken as the sphere round them
 
 **Line 474**, before `void MeasureParts(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, const RE::NiAVObject* a_skip, Geometry& a_out,`:
 
@@ -264,6 +322,8 @@ it would leave the 10mm 3 of its 7 parts (seatc3): those stay.
 where it sits (well::CopyOf), each the highest node all of whose shapes are, or a shape. a_toMagazine takes a_frame's axes into
 the magazine's, and a_seated is the magazine's box in its axes.
 
+**Line 614**, after `if (in.box.Empty()) return;`: nothing drawn under it
+
 **Line 625**, before `Xform BoltDrawn(Xform a_rest, float a_pull, float a_degrees)`:
 
 [Reload] bWorkBolt: the bolt drawn back a_pull units and turned a_degrees, from a_rest, its place on the gun, in the gun's frame.
@@ -294,9 +354,17 @@ well::PullBack, so it comes out from where it sat. a_held and a_gun in one frame
 
 sCellWeapons: the gun in hand is loaded with a cell, for AgainstGun on either thread (set by Discover).
 
+**Line 679**, after `std::atomic<float> g_wellMouth{ 0 };`: [Reload] sWellMouths: this gun's mouth, 0 = not listed
+
 **Line 681**, before `struct Against`:
 
 [Reload] bCollide: a held magazine against the gun (WellLogic.h). a_held and a_gun in one frame, a_onGun and a_line on the gun's.
+
+**Line 703**, after `g.straightenRoll = s.reloadWellStraightensRoll && !cell;`: [Reload] bWellStraightensRoll: a box magazine, not a cell
+
+**Line 704**, after `g.straightAtOnce = cell && s.reloadCellGoesInStraight;`: [Reload] bCellGoesInStraight
+
+**Line 705**, after `g.fromAnySide = cell && s.reloadCellFromAnySide;`: [Reload] bCellFromAnySide
 
 **Line 715**, before `g.length = WellLength(a_length, a_geometry, a_ownDown);`:
 
@@ -321,6 +389,38 @@ bCellAnyRoll: a round cell (a tank or a core, sCellWeapons) looks the same at an
 it's tried at the well's roll, and with bCellEitherEnd either end of its length to the muzzle, and taken that way if that
 goes in. The user's Flamer tank was turned 77 to 113 degrees from the well's line on every try (2026-11-22 23:35).
 
+**Line 790**, after `float         pullOffset = 0;`: bPullOut: pulled from the well, PulledBack's offset (either way); 0 once it's out
+
+**Line 791**, after `float         pull = 0;`: how far back the slide is, in units; a single-round gun's bolt too
+
+**Line 792**, after `float         handlePull = 0;`: [Reload] sBoltHandleShapes: how far back the charging handle is, in units
+
+**Line 793**, after `bool          slideHeld = false;`: the slide's in the hand
+
+**Line 794**, after `float         lever = 0;`: bSingleRounds: how far the lever is swung down, 0 to 1
+
+**Line 795**, after `bool          byHand = false;`: bWorkLever, bWorkBolt: the action's worked by hand, so its parts are drawn every frame and the
+
+**Line 796**, before `float         boltDegrees = 0;  // bWorkBolt: how far the bolt's turned up about the barrel's line, the way the game turns it`:
+
+game's own cycling of them after a shot doesn't show
+
+**Line 797**, after `float         boltDegrees = 0;`: bWorkBolt: how far the bolt's turned up about the barrel's line, the way the game turns it
+
+**Line 798**, after `float         stroke = 0;`: bWorkLever: how far the wrist has the lever swung, 0 to 1 (LeverStroke)
+
+**Line 799**, after `bool          boltHeld = false;`: bWorkBolt: the bolt's in the left hand (BoltHeld)
+
+**Line 800**, after `std::uint32_t boltShots = 0;`: bWorkBolt: g_boltShots, for fBoltLearnSeconds
+
+**Line 801**, after `std::uint32_t inserts = 0;`: bShowGunRound: rounds in by hand on a sAmmoModelWeapons gun so far, whatever the gun
+
+**Line 802**, after `bool          gunEmpty = false;`: bHideEmptyGate: a sAmmoModelWeapons gun with nothing loaded
+
+**Line 803**, after `float         breech = 0;`: bBreeches: how far the opener's turned, in degrees about breechAxis of its own (TurnOf); magazine is the load
+
+**Line 805**, after `m::Vec3       breechShift;`: and how far its origin's moved
+
 **Line 806**, before `std::uint8_t  chambersIn = 0xFF, chambersFalling = 0, chambersSpent = 0;`:
 
 bBreeches, the load's shapes by their chamber (bit N for chamber N): which are in place in the gun, which falling, and which
@@ -328,6 +428,8 @@ one is in the hand (-1: the whole load, when magazine is kHeld). A load of them 
 fallingFromHand: the falling chamber is a shell let go of, framed by its own middle as it was held; else they fall together,
 framed by the load's middle. chambersSpent: the chambers whose cases are spent, in place or thrown out, whose bullets
 (sBreechBulletShapes) aren't drawn.
+
+**Line 814**, after `float         ejector = 0;`: how far a learned ejector's pushed out, 0 to 1 of its push
 
 **Line 815**, before `bool          hammerByHand = false;`:
 
@@ -347,6 +449,12 @@ sCrankWeapons: the crank drawn turned crankDegrees about crankAxis of its own fr
 
 [Reload] sLatches: the latch drawn turned latchAngle (CrankTurn's) from its rest, as the off hand has it.
 
+**Line 832**, after `well::Memory  well;`: bCollide: where the game's thread last had the held magazine against the gun
+
+**Line 839**, after `std::atomic<bool> g_learnable{ false };`: bLearnBreeches: the gun's own reload is to be watched
+
+**Line 840**, after `std::atomic<std::uint32_t> g_learnAsk{ 0 };`: a reload of it started: the render thread watches from its next frame
+
 **Line 843**, before `struct KeptGun`:
 
 The game thread's.
@@ -362,9 +470,17 @@ Kept per kind of gun, its ammo and its capacity: two copies of one gun built dif
 14: a 12-round .40 S&W and a 24-round .357 SIG) each keep their own. Keyed by the gun alone, each put away took the other's place,
 and the game filled the one drawn (22 to 24, 3 to 24).
 
+**Line 864**, after `m::Mat3       g_fallTurn;`: a falling magazine's turn in the world, once it's out of the well
+
 **Line 865**, before `float         g_dropFloor = 0;`:
 
 [Reload] bDropLands: the floor under the falling magazine, by a ray from its top down, and its turn as it landed and lying flat.
+
+**Line 869**, after `float         g_pullOffset = 0;`: bPullOut: PulledBack's offset while a pulled magazine is still in the well
+
+**Line 872**, after `std::vector<std::string> g_graphEvents;`: [Reload] sGraphEvents: this gun's, told to its own graph after a seat by hand
+
+**Line 877**, after `bool          g_single = false;`: bSingleRounds: this gun is loaded a round at a time
 
 **Line 878**, before `bool          g_coverOnEject = false;`:
 
@@ -379,19 +495,59 @@ bCoverOnEject: the cover listed was found on the gun's model (the render thread'
 [Reload] sLatches: the latch in the off hand or not, how far it's turned from shut (CrankTurn's sense about its axis), and the hand's
 angle round its hinge last frame.
 
+**Line 888**, after `bool          g_extraRound = true;`: bExtraRoundInChamber, unless the gun's ammo is on sNoExtraRoundAmmo
+
+**Line 889**, after `bool          g_cell = false;`: sCellWeapons: its magazine is a cell with no chamber
+
+**Line 890**, after `bool          g_gameCount = false;`: sGameCountWeapons: a cell whose seated count is the game's own reload's (a fusion core's charge)
+
+**Line 891**, after `int           g_gameKept = -1;`: sGameCountWeapons: the count as the core came out, given back as it's seated
+
+**Line 892**, after `bool          g_ammoModel = false;`: sAmmoModelWeapons: single rounds of the ammo's model, ready as each goes in
+
+**Line 893**, after `bool          g_nearGun = false;`: sGateNearGun: its round goes in within fGateCm of anywhere on the gun
+
+**Line 894**, after `float         g_gateCm = 0;`: sGateCmWeapons: this gun's fGateCm, 0 = fGateCm's
+
+**Line 895**, after `bool          g_ammoWhole = false;`: sAmmoModelWeapons' "all": the one in the hand is as many as there's room for
+
+**Line 896**, after `std::uint32_t g_ammoInserts = 0;`: bShowGunRound: rounds in by hand on a sAmmoModelWeapons gun so far, for PoseParts
+
+**Line 897**, after `bool          g_pump = false;`: [Reload] bWorkPump: a pump gun, its forend drawn back by the off hand after every shot
+
 **Line 898**, before `std::atomic<bool> g_pumpGunNow{ false };`:
 
 bWorkPump: the pump gun in the hand, for the graph's thread, and its pump sounds' names (sPumpHeldSounds) as its own graph plays them,
 the first heard first: back, then forward. Under g_pumpMutex.
 
+**Line 903**, after `bool          g_boltFed = false;`: sBoltFedWeapons: ...through its open bolt, which bWorkBolt works, not a lever
+
 **Line 904**, before `bool          g_breech = false;`:
 
 bBreeches: this gun opens to load (sBreechWeapons), how, and where it is.
+
+**Line 909**, after `Flick         g_coverFlick;`: [Reload] bCoverFlickShuts
+
+**Line 910**, after `float         g_breechShare = 0;`: how far open, 0 to 1
+
+**Line 911**, after `bool          g_loadIn = true;`: the gun shows a load in it, spent or live
+
+**Line 912**, after `bool          g_ejectPending = false;`: opened with a load in: it falls out once the opener's all the way open
+
+**Line 913**, after `std::uint32_t g_breechFor = 0;`: the serial the state above is for
+
+**Line 914**, after `int           g_breechLast = 0;`: the count on the last frame
 
 **Line 916**, before `bool          g_perChamber = false;`:
 
 bBreechChambers: this gun's load is in separate chambers, one a round, loaded one a push (ChambersNow); the count when it was last
 closed; and what's falling: the chambers thrown out together as it opened, their cases, or the one shell let go of from the hand.
+
+**Line 921**, after `int           g_fallChamber = -1;`: the shell let go of, framed by its own middle as it was held; -1: thrown out together
+
+**Line 922**, after `bool          g_openedSpent = false;`: a load of them all opened with no live round in it: what's thrown out is cases
+
+**Line 923**, after `float         g_ejectorAge = -1;`: seconds since the load was thrown out, for the ejector's push; -1: not pushing
 
 **Line 933**, before `equipped::Weapon EquippedGun(RE::PlayerCharacter* a_player) { return equipped::InHand(a_player); }`:
 
@@ -460,6 +616,14 @@ gun and the game loads it full of the new kind, the magazine back in (b47p1: the
 
 A magazine dropped from the gun as the change is made: still drawn falling or lying where it fell, through the re-equip.
 
+**Line 1130**, after `float                                        g_queueReadyFor = 0;`: the game thread's: how long the gun's been as its mod waits for
+
+**Line 1131**, after `float                                        g_unmeasuredFor = 0;`: the game thread's: a gun drawn whose parts aren't measured
+
+**Line 1132**, after `std::atomic<std::uint32_t>                   g_modWaitsGun{ 0 };`: the gun in hand's form and what its queued mod would wait for, for QueueGunMod's line
+
+**Line 1134**, after `constexpr float                              kQueuedModStill = 0.4f;`: seconds the gun's been as its mod waits for before it's made
+
 **Line 1146**, before `void SendQueuedMod(std::uint32_t a_form, QueuedMod a_mod, const KeptGun* a_kept, const char* a_why)`:
 
 The game thread's: a_mod sent to be made on a_form, the gun in hand, from F4SE's task queue as NGVR's other mod changes are.
@@ -493,6 +657,8 @@ game reloads itself.
 **Line 1255**, before `bool TakeSentKept(std::uint32_t a_form, KeptGun& a_out, KeptFall* a_fall = nullptr)`:
 
 A gun back as a new one, drawn after its queued mod was made: what it held then, to put back whatever its ammo now.
+
+**Line 1348**, after `const std::string key = KeyOf(equipped.form);`: plugin|id, as NGVR-Weapons.ini has it
 
 **Line 1349**, before `if (const int listed = CapacityOf(s.reloadCapacities, key); listed > 0) {`:
 
@@ -567,6 +733,8 @@ The instance's flags: WEAPON_FLAGS, the DNAM flags as xEdit lists them (bit 15 A
 
 bWorkBolt: a gun with its magazine and bolt, flagged a bolt action. The lever-action rifle has the flag too, and keeps to its lever.
 
+**Line 1473**, after `const m::Vec3 d = m::Mul(a_parts.magazine.r, a_parts.ownDown);`: the well's line, out of the gun, and how far its mouth is down it
+
 **Line 1477**, before `g_learnable = (s.reloadEnabled && s.reloadLearnBreeches && !g_manual && !a_parts.complete && !a_parts.single && !a_parts.boltFed && !learned && g_capa`:
 
 bLearnBreeches: the game's reload of a gun with nothing known about how it loads is watched, to learn its breech.
@@ -604,6 +772,8 @@ The last round's gone, and the game reloads by itself: straight away, or after a
 The trigger on a gun with nothing in it. The game would reload: here it's the empty gun's click, as it is with no ammo at all.
 
 **Line 1692**, after `g_kept.clear();`: what guns hold is now the save's; before the flag drops, as Update (the camera's thread) uses it once it has
+
+**Line 1725**, after `if (g_hammerGunNow.load(std::memory_order_relaxed) && is("weaponFire")) g_hammerFireAt = NowMs();`: fHammerThumbStillSeconds
 
 **Line 1726**, before `const bool pumpGun = g_pumpGunNow.load(std::memory_order_relaxed);`:
 
@@ -657,10 +827,16 @@ With [Physics] bHandsAtView, WorldHand and WorldWeapon have the shift in them al
 
 **Line 1914**, after `g_ejectLive = true;`: OwnsEjectPress: from here a press of the eject button with nothing to activate ejects
 
+**Line 1916**, after `ButtonFrom(s.reloadEjectAt, eject);`: the gun's hand's, left-handed with [Reload] bEjectSwaps
+
+**Line 1917**, after `const bool button = !inMenu && (input::PlayButtons(eject.hand, frame.hand[eject.hand].buttons) & eject.bit) != 0;`: [Input] bMenuLayout
+
 **Line 1918**, before `const bool learning = hands::LearningByHand();`:
 
 Adjusting its hold, it stays in the hand. Taught by hand ([Reload] bLearnByHand) it goes in and out of the gun as in play, so only
 while it's in the hand: the grip has to be pressed again to take it out of the gun.
+
+**Line 1921**, after `const bool gunHidden = learning && hands::LearnGunHidden();`: and nothing goes into a gun that isn't drawn
 
 **Line 1926**, before `static bool s_offTriggerWas = false;`:
 
@@ -688,9 +864,17 @@ against the gun from that side it was pushed 4.4 to 6.0 units off the well's lin
 mouth, along the gun, and the user wanted it "accepted like the laser rifle, just from the side" (the weapon test of 27 November,
 23:35:03 to 23:35:05).
 
+**Line 1958**, after `Xform heldWorld;`: where the held magazine is drawn
+
+**Line 1959**, after `float heldFree = 1e9f;`: bPullOut: how far where the hand would hold one is from where the magazine sits in the gun
+
+**Line 1960**, after `float heldAlong = 0;`: and how far out along the well's line from it
+
 **Line 1978**, before `s_well = collide && g_gun.phase == Phase::Held ? well::Remember(placed)`:
 
 Held, as the collision left it; loose in the gun, as it sits there, so the hand that takes it takes it up the well.
+
+**Line 1981**, after `if (g_gun.phase != Phase::Held || (collide && !placed.inWell)) g_pullOffset = 0;`: out of the mouth: the hand has it now
 
 **Line 1982**, before `const float insertUnits = (g_nearEnough ? std::max(s.reloadInsertCm, s.reloadNearEnoughCm) : s.reloadInsertCm) * kUnitsPerCm;`:
 
@@ -705,6 +889,8 @@ bSingleRounds: the gate stands for the well, and the lever for the slide: taken 
 
 [Reload] sGateNearGun: the round goes in near anywhere on the gun, its box from its meshes standing for the gate: the Broadsider's
 barrel end was out of reach with the other hand on the grip, even with its place moved back (the user's weapon test, 23 Nov).
+
+**Line 2001**, after `const bool leverGun = g_single && !g_boltFed && !g_ammoModel;`: the lever stands for the slide; a bolt-fed gun's bolt is worked as a bolt action's
 
 **Line 2002**, before `const bool handleGun = parts.handleKnown && !leverGun && !g_pump && !g_single;`:
 
@@ -723,6 +909,10 @@ The left controller from the headset, in centimetres.
 
 [Reload] sCrankWeapons, the Laser Musket's way: the left grip takes the crank near its pivot and the hand going round its axis turns
 it, a whole turn a charge, from what's carried, up to the capacity. Nothing goes in or out, and the game's reload never runs.
+
+**Line 2031**, after `static int s_graphCharge = -1;`: [Reload] bCrankTellsGraph: the charge the gun's graph was last told
+
+**Line 2040**, after `const bool wasSent = TakeSentKept(g_form, sent);`: after its queued mod (QueueGunMod), whatever its ammo now
 
 **Line 2055**, before `if (count == 0 && g_crankLast > 0 && g_zeroed < kZeroedSeconds) {`:
 
@@ -744,6 +934,8 @@ Where the left controller would put the palm on the pivot, as the head has it: a
 
 [Reload] bBreeches, the user's NVVR way for revolvers: the eject button opens it and what's in it falls out; a load from over the
 shoulder goes into the open cylinder; a flick of the muzzle up, or the button again, closes it. The trigger waits while it's open.
+
+**Line 2150**, after `const bool wasSent = TakeSentKept(g_form, sent);`: after its queued mod (QueueGunMod), whatever its ammo now
 
 **Line 2156**, before `g_breechState.phase = keptFrom->breechPhase;`:
 
@@ -815,6 +1007,8 @@ fired the shot that let the hammer fall.
 
 A learned ejector pushes out and back as the load's thrown out, over fBreechEjectorSeconds: out in the first half, back in the second.
 
+**Line 2408**, after `if (const ThumbStroke st = StrokeNow(); st.on) out.hammerShare = std::min(out.hammerShare, st.hammer);`: bHammerThumbStroke: drawn back by the thumb
+
 **Line 2423**, before `const ChamberSets inGun = ChambersNow(count, g_loadedAtClose, parts.chambers);`:
 
 Each chamber: in place with a round or a case in it (the cases thrown out stay until they fall), the next in the hand.
@@ -839,9 +1033,13 @@ And where it would put the palm on the hammer.
 
 Putting a gun away empties it a frame or so before it's gone. That isn't a shot: the rules wait a moment, and if the gun goes, it's kept as it was.
 
+**Line 2503**, after `in.cell = g_cell || g_ammoModel;`: sAmmoModelWeapons: no chamber, lever or bolt between a round and the count
+
 **Line 2505**, before `const bool cocking = leverGun && (g_pump || s.reloadWorkLever);`:
 
 [Reload] bWorkLever: each shot leaves the lever to be worked, by the wrist, not the left hand. bWorkPump: the pump, by the off hand.
+
+**Line 2507**, after `const bool bolting = g_bolting;`: bWorkBolt
 
 **Line 2510**, before `bool latchShut = false, atLatch = false;`:
 
@@ -854,6 +1052,8 @@ reloading. Same goes for the baseball gun".
 
 From the hinge along the handle to its far end, turned as it's drawn: the grip's nearest point on that.
 
+**Line 2523**, after `const m::Vec3 far = s.reloadLatchHandle ? hands::Apply(gunFrame, hands::Apply(turned, parts.latchFar)) : pivot;`: [Reload] bLatchHandle
+
 **Line 2562**, before `static float s_latchClock = 0;`:
 
 Where the left controller would put the palm on the hinge, as the head has it: a fake hand's place for tests.
@@ -861,6 +1061,8 @@ Where the left controller would put the palm on the hinge, as the head has it: a
 **Line 2577**, before `if (Eject(g_tap, button, target, dt, s.reloadTapSeconds) && g_coverOnEject && g_coverSeen) {`:
 
 The eject button does nothing on these, but open and shut a cover ([Reload] bCoverOnEject).
+
+**Line 2581**, after `Play(g_coverOpen ? g_sounds.boltOpen : g_sounds.boltClose);`: silent before (the user's play test of 3 December, the Railway Rifle)
 
 **Line 2584**, before `if (g_coverOnEject && g_coverSeen && g_coverOpen && s.reloadCoverFlickShuts && s.reloadFlickDegrees > 0) {`:
 
@@ -901,6 +1103,12 @@ sBoltFedWeapons: the way in is open only with the bolt back.
 
 sLatches: a magazine that would have gone in but for the shut latch is answered, once a time it's there.
 
+**Line 2679**, after `const bool shot = g_gun.weapon == g_serial && count < g_gun.last;`: as Update reads one
+
+**Line 2683**, after `g_spentCase = s.reloadBoltHoldsShot;`: bBoltHoldsShot: its case waits in the chamber for the hand
+
+**Line 2685**, after `if (shot && g_pump) g_spentCase = true;`: bWorkPump: the shell's thrown out as the hand draws the forend back
+
 **Line 2690**, before `if (g_gameCount && (step.eject || step.loose)) g_gameKept = count;`:
 
 sGameCountWeapons: the count the core had as it came out is kept, and as one's seated it's given back and the game's own reload
@@ -909,6 +1117,8 @@ sGameCountWeapons: the count the core had as it came out is kept, and as one's s
 **Line 2711**, before `KeptGun sent;`:
 
 As it was before its queued mod was made (QueueGunMod), whatever its ammo now; else as it was put away, in the same ammo.
+
+**Line 2715**, after `if (wasSent && fell.fall.active) {`: the magazine it dropped, still falling or lying where it fell
 
 **Line 2730**, before `if (wasSent) g_gun.gripWas = false;`:
 
@@ -923,9 +1133,17 @@ bLoseDropped: the rounds of a magazine out of the gun, out of the inventory and 
 
 The magazine leaves the gun, or the hand. Out of the gun it slides out along the well first (fEjectSpeed), with the gun.
 
+**Line 2756**, after `if (collide && placed.inWell) g_fall = EjectFall(placed.depth, ejectSpeed);`: let go of part way up the well: out along it
+
+**Line 2804**, after `if (!g_single && !g_ammoModel) TellGunGraph(g_graphEvents);`: [Reload] sGraphEvents
+
 **Line 2810**, before `const shape::Box* const dropBox = s.reloadDropLands && !g_single && !g_ammoModel && parts.geometry && !parts.geometry->magazine.Empty()`:
 
 [Reload] bDropLands: a magazine with a measured box (not a round, nor an ammo model) stops on what's under it and tips flat.
+
+**Line 2824**, after `g_fallTurn = wellWorld.r;`: out of the mouth: turned as it was as it left
+
+**Line 2836**, after `if (g_fall.landed) {`: tipping onto its flat side, its lowest corner kept on the floor
 
 **Line 2846**, before `const bool wanted = !cocking && !bolting && SlideWanted(g_gun);`:
 
@@ -951,10 +1169,14 @@ works the lever, after each shot and to bring up rounds fed into an empty gun. U
 The pump gun's own sounds (sPumpHeldSounds) as its graph has played them: back, then forward, by name as the graph's SoundPlay
 names them (BSAudioManager::GetSoundHandleByName; the forms keep no editor ids to look up). Until it has, sGunSounds' or sSounds'.
 
+**Line 2896**, after `if (g_spentCase) {`: the shot's case, held back from the game's own pump
+
 **Line 2921**, before `BoltMotion motion{ s.reloadBoltLiftDegrees, s.reloadBoltTravelCm * kUnitsPerCm };`:
 
 [Reload] bWorkBolt, the user's NVVR design: the left grip at the bolt takes it; turned up about the barrel's line, drawn back, pushed
 home and turned down, it's worked. How far it turns and comes back is the game's own, once its animation has shown this gun's.
+
+**Line 2925**, after `m::Vec3 boltGrabWorld = boltWorld.t;`: where the grip takes the bolt, in the world: its origin, or bBoltGrabAtHandle's knob
 
 **Line 2939**, before `const Xform& boltHand = carried ? right : left;`:
 
@@ -973,6 +1195,8 @@ The handle's side, from a hand that takes it shut; a bolt left turned up keeps t
 Within reach of the bolt where it is now, drawn back or not.
 [Reload] bBoltGrabAtHandle: at its handle's knob, turned and drawn back as the bolt's drawn; else at its origin.
 
+**Line 2976**, after `if (g_spentCase) {`: bBoltHoldsShot: the shot's case, held back from the game's own bolt cycle
+
 **Line 3000**, after `{`: The trigger pulled before the lever's worked: the game's own click for a gun with nothing to fire.
 
 **Line 3011**, before `if (g_gun.phase == Phase::Held && s.reloadGuideCm > 0) {`:
@@ -982,6 +1206,8 @@ A guide for finding the well: ticks in the hand, quicker as it nears.
 **Line 3017**, before `Wanted out;`:
 
 What's drawn where.
+
+**Line 3022**, after `if (handleGun) {`: [Reload] sBoltHandleShapes: the bolt locked back till the handle's pulled it off the catch; then the two go together
 
 **Line 3036**, before `out.lever = cocking ? g_lever.share : travel > 0 ? std::clamp(g_slide.pull / travel, 0.0f, 1.0f) : 0;`:
 
@@ -1042,22 +1268,52 @@ well, which bCellAnyRoll takes away: for a test's hand to turn it about its leng
 
 [Reload] bHideMagazineCopies: copies of the magazine where it sits, hidden while it's out, each with the scale it had.
 
+**Line 3182**, after `static Xform s_fromNode;`: fHeldAtMiddleUnits: the magazine's frame (Parts' magazine) in its node's: heldAt, or nothing
+
+**Line 3188**, before `static bool s_single = false, s_leverMoved = false, s_pump = false, s_pumpShown = false;`:
+
+bSingleRounds
+
+**Line 3190**, after `static bool s_ammoModel = false;`: sAmmoModelWeapons: s_round is the ammo's model, shown only in the hand or falling
+
+**Line 3191**, after `static RE::NiAVObject* s_gate = nullptr;`: and the gun's gate, shown again after a round goes in (bShowGunRound)
+
+**Line 3192**, after `static RE::NiAVObject* s_boltGate = nullptr;`: sBoltFedWeapons: the gate, kept at its rest through the game's bolt cycle (bBoltHoldsShot)
+
+**Line 3196**, after `static bool s_gateHidden = false;`: bHideEmptyGate culled s_gate: shown again when a round's in
+
+**Line 3201**, after `static std::vector<RoundShape> s_roundShapes;`: sBoltFedWeapons: the shapes drawn as the round, on its frame (s_roundOnGun)
+
 **Line 3202**, before `static bool s_breech = false, s_breechMoved = false;`:
 
 bBreeches: the opener, the shapes on it that turn with it, and the load's, each on the load's frame (the opener's, from its middle)
+
+**Line 3208**, after `static m::Vec3 s_ejectorPush;`: a learned ejector's push, on the opener's frame
 
 **Line 3209**, before `static RE::NiAVObject* s_hammer = nullptr;`:
 
 bHammers: the hammer's node and its rest, cocked; what this last wrote to it; and the game's fall watched after each shot, its widest.
 
+**Line 3211**, after `static Farthest s_hammerSpur;`: bHammerThumbStroke: its spur, in its axes
+
+**Line 3214**, after `static RE::NiAVObject* s_crank = nullptr;`: sCrankWeapons: the crank's node, drawn turned every frame
+
+**Line 3216**, after `static RE::NiAVObject* s_cover = nullptr;`: sCovers: the cover's node, drawn opened while the magazine's out
+
+**Line 3219**, after `static float s_coverShare = 0;`: how far open it's drawn, 0 to 1
+
 **Line 3224**, before `struct Watched`:
 
 bLearnBreeches: the gun's plugin|id and name, and each node under it as the game's reload moves it, from the reload's start.
+
+**Line 3228**, after `Xform rest, widest, last;`: its local when the reload began; its turn from there at its widest (Inverse(rest) after it), and at the end
 
 **Line 3244**, before `if (s_cover && s_held) s_cover->local = s_coverRest;   // sLatches turns it without stepping s_coverShare`:
 
 sCovers: a cover left open is shut on the gun it's on, which s_held still keeps, so a model drawn again doesn't measure its
 open turn as its rest.
+
+**Line 3251**, after `for (auto& c : s_magazineCopies)`: shown again on the model they're on
 
 **Line 3295**, before `if (s_frames > 0) {`:
 
@@ -1124,6 +1380,8 @@ they'd move as its magazine is the barrels (run bdr5).
 
 [Reload] sMagazineWithoutPlug: a gun listed has WeaponMagazine taken out as its magazine with no P-Mag, as some mods' pistols
 and rifles with a box magazine have none (Weaponsmith Extended 2's Glock 20 and FN Five-seveN; the 2026-11-29 sweep, wsw).
+
+**Line 3450**, after `g_learnedLift = 0;`: bWorkBolt: nothing seen of this gun's bolt yet
 
 **Line 3461**, before `if (s.reloadBoltCompanions > 0) {`:
 
@@ -1219,6 +1477,8 @@ own pump draws 5.87 and 6.68 units straight back (pmp0, pmp3, pmp4). No lever: t
 The round in the hand by its shapes' middle, as a bolt-fed gun's: the SPAS-12's shell is under WeaponMagazineChild1, 18
 units back from WeaponMagazine's origin; the China Lake's grenade and the Holorifle's cell are straight under it.
 
+**Line 3785**, after `parts.leverGrab = MiddleOnGun(bolt, parts.bolt);`: the forend's middle
+
 **Line 3794**, before `if (!parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && !ammoListed) {`:
 
 sAmmoModelWeapons wins over a lever gun's parts too: the Salvaged Assaultron Head has nodes by those names (run cse3).
@@ -1230,6 +1490,8 @@ A gun loaded a round at a time: its gate, its lever and the round its own reload
 **Line 3828**, before `const RE::BSFixedString gateName{ s.reloadBoltFedGateNode.c_str() }, roundName{ s.reloadRoundNode.c_str() };`:
 
 sBoltFedWeapons: loaded through the open bolt, no lever: where the round goes in, the round its own reload shows, the bolt.
+
+**Line 3834**, after `parts.boltFed = s_single = true;`: drawn as a single-round gun's round, with a bolt action's bolt
 
 **Line 3838**, before `s_round = round;`:
 
@@ -1250,6 +1512,8 @@ run bc1), so the round sat mostly back inside the hand.
 once and copied onto the gate, where it sits when it goes in. There's no lever: each round is ready as it goes in. The bolt, if
 there is one, stays as it is.
 
+**Line 3881**, after `bool ammoFromGun = false;`: the entry's "gun": the round is a copy of the gate as the gun's model has it
+
 **Line 3883**, before `bool ammoAny = false;`:
 
 [Reload] bHandReloadAll: a gun on no list that lacks what a reload by hand needs is loaded as an "all" entry is, at the first of
@@ -1261,6 +1525,8 @@ Never a gun on sCrankWeapons, read below: from 4 to 14 December this took the La
 
 Hung on the gun's root, at the gate: the game hides the gate's own node once it's fired (the Fat Man's
 WeaponMagazineChild2), and a child of a hidden node isn't drawn (the user, 2026-11-09: the Fat Man's hand empty, run fm3).
+
+**Line 3921**, after `if (child && child->name == s_roundName) round = child.get();`: put there when this gun was last found
 
 **Line 3932**, before `auto* const copy = ammoFromGun ? static_cast<RE::NiAVObject*>(gate->Clone()) : loaded ? static_cast<RE::NiAVObject*>(loaded->Clone()) : nullptr;`:
 
@@ -1345,6 +1611,10 @@ the bolt last is how far this gun's bolt goes: the turn about the barrel's line 
 [Reload] fBoltLearnSeconds: only for a while after a shot. The game writes it at other times too: closing the Pip-Boy or taking a
 Stealth Boy put the Hunting Rifle's bolt in a pose read as -180 degrees and 17.7 cm (the user's play test, 2026-11-16; sbw1).
 
+**Line 4253**, after `if ((std::fabs(degrees) >= 10 || back >= 1) && boltNow - s_skipSaid > std::chrono::seconds(1)) {`: what would have been learned
+
+**Line 4265**, after `static bool s_lockSaid = false;`: bLog: the lock's slide said since it was last let go
+
 **Line 4266**, before `const auto restCompanions = [&] {`:
 
 [Reload] iBoltCompanions: put back at their rests, or carried as the bolt is (its move on the gun, about its own origin).
@@ -1388,6 +1658,8 @@ bHammers: the hammer as the game thread has it, drawn every frame while it's coc
 And how far the game's fire animation drops it: its widest turn from rest in the second after each shot, read in a frame the game
 wrote it (it differs from what this wrote last), as bWorkBolt learns the bolt's. Given to the game thread as that second ends.
 
+**Line 4431**, after `std::scoped_lock sl(g_spurMutex);`: bHammerThumbStroke: where the thumb goes
+
 **Line 4433**, before `g_spurOnGun = hands::Apply(chainOf(s_hammer), s_hammerSpur.at);`:
 
 On the gun's node, from the locals just written: the nodes' worlds are the game's last pose of the gun, not where
@@ -1407,6 +1679,10 @@ A learned ejector's shapes are pushed along the crane before it's turned, so a c
 
 Each of the load's shapes by its chamber: in the hand (by the load's middle, or by its own chamber's), falling, in place turned
 with the opener, or hidden.
+
+**Line 4479**, after `fallWhere = wanted.falling;`: the world, into first-person space
+
+**Line 4490**, after `const bool spentBullet = r.bullet && (wanted.chambersSpent & bit);`: the case is empty: its bullet isn't drawn
 
 **Line 4503**, after `{`: The ejector as drawn, on the opener, as its push passes half way out and as it's back.
 
@@ -1440,6 +1716,8 @@ Hidden while the gun's empty; shown again as a round goes in, if hidden here.
 bWorkPump: the round in the hand is shown though the game has it hidden: 1.2 to 1.3 s after each shot the China Lake's and
 Holorifle's graph culls WeaponMagazine for 0.4 s (CullBone, UncullBone), and a round taken then was nothing in the hand (pne1,
 pnf1, png1). Left shown after: the game's UncullBone comes at the end anyway, whether or not the round goes in.
+
+**Line 4608**, after `where = wanted.falling;`: the world, into first-person space
 
 **Line 4631**, before `if (!s_lever && !s_pump) {`:
 

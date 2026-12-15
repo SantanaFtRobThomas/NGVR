@@ -1,6 +1,6 @@
 # Comments from src/InputLogic.h
 
-The comments taken out of `src/InputLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/InputLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <algorithm>`:
 
@@ -29,11 +29,21 @@ so a walk already going goes on, till it's back there with the grip let go. True
 A snap turn: +1 right or -1 left once the stick's x is past a_threshold and more than its y, so a flick up doesn't turn; then
 nothing until it's back under the threshold.
 
+**Line 78**, after `float down[2]{};`: seconds each has been down, while the other hasn't joined
+
+**Line 79**, after `float pulse[2]{};`: seconds left of a tap that ended before the wait, still being shown to the game
+
+**Line 80**, after `bool  passing[2]{};`: reached the game this press
+
+**Line 81**, after `bool  together = false;`: both went down: neither reaches the game until both are up
+
 **Line 89**, before `inline SticksOut StepSticks(Sticks& a_s, bool a_left, bool a_right, float a_dt, float a_wait)`:
 
 One poll. a_wait: how long a click alone waits before the game sees it; 0 = at once. A click let go before the wait is shown to the
 game for a_wait after, so a quick tap still sprints or sneaks. The other click joining within the wait makes them the hold, and
 nothing of either reaches the game until both are up.
+
+**Line 109**, after `if (a_s.down[h] > 0 && !a_s.passing[h] && !a_s.together && a_wait > 0) a_s.pulse[h] = a_wait;`: a tap: show it now
 
 **Line 121**, before `inline bool HeldFor(float& a_held, bool a_down, float a_dt, float a_hold)`:
 

@@ -1,6 +1,6 @@
 # Comments from tests/DrsTests.cpp
 
-The comments taken out of `tests/DrsTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/DrsTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "DrsLogic.h"`:
 
@@ -31,6 +31,10 @@ fSoftBodyDamping: half of the velocity gain's softening held back, all of it, an
 **Line 89**, before `Frame upper, lower;`:
 
 found swapped, the same gap.
+
+**Line 91**, after `lower.at = { 0, 0, -0.30f };`: the elbow, 0.30 below the shoulder
+
+**Line 92**, after `const Vec a{ 0, 0, -0.30f }, b{ 0, 0, 0 };`: pivot a on the upper arm reaches the elbow; b is the forearm's origin
 
 **Line 100**, before `lower.at = { 0, 0, -0.29f };`:
 

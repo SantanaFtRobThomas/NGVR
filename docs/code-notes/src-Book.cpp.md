@@ -1,8 +1,14 @@
 # Comments from src/Book.cpp
 
-The comments taken out of `src/Book.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Book.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 20**, after `constexpr std::ptrdiff_t kModel = 0x118;`: BookMenu's model, an NiAVObject (0x141034b50 sets it, the destructor 0x141033085 lets it go)
+
+**Line 29**, after `RE::NiPointer<RE::NiAVObject> g_copy, g_from;`: the copy in the world and the menu's own it follows
+
+**Line 31**, after `hands::Xform                  g_place;`: the copy's root in the world, set as the menu opened
+
+**Line 37**, after `std::atomic<bool>             g_failed{ false };`: the world's cull never reached the copy: the menu's own back
 
 **Line 38**, before `std::atomic<bool>             g_noteChecked{ false };`:
 
@@ -60,6 +66,8 @@ The texture a shape's material draws as its colour: its lighting shader's diffus
 the world: the page's texture and its text drawn on the panel by Stereo.cpp's PipboyScreen. A page that can't be read leaves
 the note to the game.
 
+**Line 316**, after `if (g_note && s.bookNoteOnUi) {`: on the panel, or left to the game if its page can't be read
+
 **Line 347**, before `if (NowMs() - g_madeAt > 500) {`:
 
 The world's cull never reaching the copy (its fade node's frame count still 0 half a second on): the menu's own back, with
@@ -69,3 +77,5 @@ its frozen picture, so there's always a book.
 
 The menu's turn and size in its scene, about the copy's place in the world: the book flies in on the menu's camera, which
 isn't the eyes', so its place in the scene isn't taken.
+
+**Line 366**, after `if (g_note) {`: [Book] bNoteText: the page's corners in the world, as the copy's now placed

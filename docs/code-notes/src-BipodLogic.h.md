@@ -1,6 +1,28 @@
 # Comments from src/BipodLogic.h
 
-The comments taken out of `src/BipodLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/BipodLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
+
+**Line 2**, before `#include "HandLogic.h"`:
+
+BipodLogic.h - [Physics] bBipod: a gun rested on something solid is latched there and aimed about the point it rests on, as on a bipod.
+ROCK's idea (its weapon surface support, WeaponSurfaceSupport.h and .cpp, GPL-3.0-only), and its 0.25 units, its 0.2 s back and its
+tenth of the kick; none of its code. ROCK latches what its gun's collision body touches. Here rays go down from the barrel. The gun
+turns the least that keeps the point it rests on where it latched and puts the gun hand's palm on the line from that point to where
+the controller has the palm.
+
+**Line 20**, after `Xform      capture;`: the gun as it latched, in the world
+
+**Line 21**, after `math::Vec3 anchor;`: the point it rests on, in the world
+
+**Line 22**, after `math::Vec3 support;`: that point in the gun's own frame
+
+**Line 23**, after `math::Vec3 grip;`: the gun hand's palm, in the gun's own frame
+
+**Line 24**, after `math::Vec3 gripAt;`: where the palm was in the world as it latched
+
+**Line 25**, after `Xform      last;`: where it was put last
+
+**Line 26**, after `math::Vec3 shift;`: what moved the gun as drawn off the controllers' gun as it latched (a wall's push), kept after
 
 **Line 29**, before `inline Xform Shifted(const Rest& a_rest, Xform a_wanted)`:
 

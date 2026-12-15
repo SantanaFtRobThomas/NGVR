@@ -1,6 +1,6 @@
 # Comments from src/Lockpick.cpp
 
-The comments taken out of `src/Lockpick.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Lockpick.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 21**, before `constexpr std::ptrdiff_t kPick = 0x188;      // the pick's angle, degrees, 0 straight up, + to the left`:
 
@@ -17,11 +17,25 @@ The bobby pins the player carries (form 0000000A).
 [Lockpick] bWrists: each hand's turn as the menu opened (or as it was first tracked after), the eased pick and turn, the rolls
 last read (bLog), and the menu's last frame's time
 
+**Line 71**, after `bool  g_wristWait = false;`: [Lockpick] bWristsWaitAfterBreak: a pin broke and the lock hand hasn't rolled back since
+
 **Line 72**, after `bool  g_pressWait = false;`: the same for the trigger or stick: a pin broke while it turned the lock, and it hasn't been let go since
+
+**Line 74**, after `std::atomic<bool> g_boxUp{ false };`: a message box over the lock, as its last frame saw
 
 **Line 78**, before `constexpr std::ptrdiff_t kLockModel = 0x168, kPickModel = 0x170, kModelNode = 0x20;`:
 
 [Lockpick] bWorld: the copies, the game's nodes they follow, and where the menu's scene stands in the world. The game's thread.
+
+**Line 89**, after `hands::Xform              g_scene;`: the menu's scene in the world
+
+**Line 92**, after `std::atomic<bool>         g_worldFailed{ false };`: the world's cull never reached a copy: the lock's on the panel
+
+**Line 93**, after `bool                      g_clearedBG = false, g_clearedPause = false;`: the menu's freeze flags this took off
+
+**Line 94**, before `RE::NiPointer<RE::NiAVObject> g_skipHidden[2];`:
+
+[Lockpick] bSkip: the game's lock and pick culled while a skipped menu was up, and that menu's last frame
 
 **Line 98**, before `void ClearFreezeFlags(RE::IMenu* a_menu)`:
 
@@ -77,6 +91,8 @@ How far past the scene's origin the lock's face stands, along where you face.
 ahead, behind a barricade nearer than that). Rays from the eyes past the face, at its middle and four points round it,
 the nearest hit taken.
 
+**Line 242**, after `const float side = 8 * scale / 0.7f;`: round the lock's face
+
 **Line 256**, before `const math::Vec3 shift{ 0, s.lockpickWorldLockDepth - lock.y, 0 };`:
 
 world(p) = origin + r * scale * (p + shift): the lock's root, and the pick's with it, at fWorldLockDepth along +y.
@@ -118,6 +134,8 @@ A menu just opened (no frame of one for a quarter second): a grip already held a
 
 A message box over the lock, its tutorial the first time: the hands leave the lock alone while it's read (the laser's back for it).
 
+**Line 452**, after `const bool box = s.lockpickTutorialText && menus::IsOpen(RE::UI::GetSingleton(), kBox);`: [Lockpick] bTutorialText
+
 **Line 462**, before `if (const auto pins = PinsCarried(); pins < g_lastPins) {`:
 
 A pin broke: the bobby pins carried fall by one. (The strain the game rumbles falls at a new turn too, lws0: not a break.)
@@ -126,6 +144,8 @@ A pin broke: the bobby pins carried fall by one. (The strain the game rumbles fa
 
 bWristsWaitAfterBreak: whichever was turning the lock waits to be let go. The trigger or stick only with bWrists, the
 roll only with bWristTurnsLock.
+
+**Line 470**, after `if (rollWait) { g_wristWait = true; g_wristTurn = 0; }`: at once, not eased: the new pin isn't turned meanwhile (lws2: to 0.22 eased)
 
 **Line 481**, before `const auto now = NowMs();`:
 
@@ -174,6 +194,8 @@ more child past its own (slot 7; lkx6 the lock in its empty slot 4 never drew, l
 
 The world drawn behind the menu, or a lock in the world would never be drawn (ClearFreezeFlags).
 
+**Line 616**, after `if (g_worldFailed) {`: the panel has it now (WorldShown), till the menu goes
+
 **Line 620**, before `if (auto* const ui = RE::UI::GetSingleton()) {`:
 
 The freeze flags back as the menu had them, and the UI's counts with them: without them the game draws its lock
@@ -183,6 +205,8 @@ over the eyes' pictures, not on the panel (lkx22: the panel back, the lock still
 
 Its movie (the hint bar, the lock's backdrop): with the panel away (Terminal.cpp WorldMenus) it would go over the eyes with the
 HUD. On the menu's own advance, the movie's thread; the movie goes with the menu, so nothing is put back.
+
+**Line 647**, after `ClearFreezeFlags(a_menu);`: the world drawn behind it: frozen, the eyes went black with the panel (skl1)
 
 **Line 648**, before `RE::NiAVObject* const models[2]{ MenuModel(a_menu, kLockModel), MenuModel(a_menu, kPickModel) };`:
 

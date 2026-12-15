@@ -1,6 +1,6 @@
 # Comments from src/Prompts.cpp
 
-The comments taken out of `src/Prompts.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Prompts.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "Prompts.h"`:
 
@@ -13,10 +13,14 @@ change and every two seconds; between walks only the display objects that held h
 so a bar that rebuilds its hints is caught the next frame. What each control shows is the controllers' kind's ([Prompts] sController,
 the runtime's name for them by default) with sMarks over it: a pad glyph, or a word in the hint's own font where the pad has none.
 
+**Line 49**, after `constexpr const char* kWordFont = "$MAIN_Font";`: its keys' in the laser's mouse mode, "R)": for a word mark
+
 **Line 51**, before `const Marks& CurrentMarks(const Settings& a_s)`:
 
 The marks for the controllers now: sController's kind, or the runtime's name for them; sMarks over it. Made again when any of
 those changes, and logged then. The UI thread's.
+
+**Line 67**, after `if (padOn) {`: [Input] sPadRegions: the pads' regions as the controls they press
 
 **Line 79**, before `constexpr const char* kBetterKeys[2]{ "tfKey1", "tfKey2" };`:
 
@@ -35,15 +39,49 @@ A node's own members: the simple ones by value, the rest by type.
 
 One starting '<' is html written as it is, such as an <img>, to see what an icon can draw.
 
+**Line 191**, before `using Chain = std::vector<std::string>;   // names from a menu's root down to a display object`:
+
+---- The glyphs, on the UI thread only ----
+
+**Line 193**, after `using Chain = std::vector<std::string>;`: names from a menu's root down to a display object
+
+**Line 197**, after `std::vector<Chain>          places;`: the display objects holding hints (a bar, or a header with its own)
+
+**Line 200**, after `std::string   html;`: the icon's htmlText as it read after we wrote it
+
+**Line 201**, after `std::string   drawn;`: and as the game drew it, before
+
+**Line 202**, after `std::uint64_t route = 0;`: g_routeSerial when written
+
+**Line 204**, after `std::map<std::string, Written> written;`: by place, hint name and which icon
+
+**Line 205**, after `std::set<std::string>       hidden;`: [Prompts] bTrueHints: the hints hidden as nothing does them here, by the same names
+
+**Line 206**, after `int                         objects = -1;`: display objects the last walk went over; -1 before the first
+
+**Line 208**, after `Clock::time_point           opened{};`: its first walk: [Prompts] fNewMenuSeconds counts from it
+
+**Line 209**, after `std::map<std::string, int>  watched;`: [Prompts] sWatchBars: each watched bar's children as last seen, -1 for none
+
+**Line 210**, after `std::set<std::string>       boxed;`: [Prompts] bHoverBox: the hints whose box shows, by the same names
+
+**Line 211**, after `std::set<std::string>       over;`: [Prompts] bLog: the hints the game had bMouseOver on at the last look, box or none
+
+**Line 212**, after `std::map<std::string, std::array<double, 4>> boxAt;`: each hint's box as drawn on its sprite: the hint's bounds on the menu's stage
+
 **Line 215**, before `constexpr int  kSmallMenu = 100;`:
 
 A menu this small is walked every frame, so a bar that fills in after its menu opens is caught at once; a bigger one as it
 opens and then every kWalkEvery, one a frame.
 
+**Line 220**, after `std::map<std::string, MenuHints> g_menus;`: the menus on the stack last frame
+
 **Line 221**, before `route::Uses                      g_route{}, g_keyRoute{};   // the pad's, and the mouse mode's`:
 
 [Prompts] bTrueHints: each control's route (Input.cpp, RouteLogic.h) as of this frame's Tick, and a count of its changes: an
 icon written by an older route is written again from what the game drew.
+
+**Line 223**, after `route::Uses                      g_route{}, g_keyRoute{};`: the pad's, and the mouse mode's
 
 **Line 225**, before `bool                             g_images = false;`:
 
@@ -54,6 +92,10 @@ written again.
 
 [Prompts] bFixAfterAdvance: Tick (a UI task) and the menus' advance hooks both use g_menus. The UI's frame job runs on a
 different job thread from frame to frame (532, then 548, gfl9), the tasks inside it, so they take turns; the lock makes sure.
+
+**Line 233**, after `std::uint32_t                    g_afterFixes = 0, g_startFixes = 0;`: bLog: icons written after a menu's advance, at the frame's start
+
+**Line 234**, after `std::uint32_t                    g_writes = 0;`: anything written into a movie (an icon, a label, a hint hidden or shown): a capture again
 
 **Line 236**, before `std::string ImageFor(glyphs::Glyph a_g, std::string_view a_html, const Settings& a_s, double a_fieldHeight = 0)`:
 
@@ -80,6 +122,8 @@ setter (MessageBoxMenu.swf: SetText into Body_tf), so its background fits the te
 (skl1's still: LOCKPICKING over the container): answered by its own OK, MessageBoxMenu's code object onButtonPress(0), as A
 would, and hidden, before it's drawn (the play log of 2 December: its first frame with draws 20 ms after this walk found it).
 
+**Line 304**, after `if (!answered) minigames::LockTutorialAnswered();`: once: the box stays the game's
+
 **Line 308**, before `if (!before.starts_with("LOCKPICKING")) {`:
 
 Only the tutorial: any other box over the lock keeps its own text. Its header, as the English game has it.
@@ -100,9 +144,17 @@ control does (with [Debug] bDryPresses, the presses).
 
 The route's part, with bTrueHints: how the control's press reaches the game, and why it isn't its setting's.
 
+**Line 445**, after `moved[i] = a_s.controlHand[i] != hands::kControlHand[i];`: left-handed, a control that swaps
+
+**Line 446**, before `map[i] = actions::PromptPad(i) == 0 && input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));`:
+
+a control set to an action shows the pad button the game's gameplay map puts that action on
+
 **Line 452**, before `void FixIcon(GV& a_hint, const char* a_holder, const std::string& a_key, MenuHints& a_menu, const Settings& a_s, bool a_pipboy,`:
 
 One icon of a hint: the glyph its key or pad button should show, and the label moved up to it.
+
+**Line 457**, after `const bool better = std::string_view(a_holder).starts_with("tfKey");`: a FallUI BetterButton's key field, the icon itself
 
 **Line 473**, before `const std::string before = ours ? mine->second.drawn : now;`:
 
@@ -123,6 +175,8 @@ By the route Input.cpp presses by; bTrueHints=0: [Input]'s map as it's set, noth
 **Line 491**, before `const bool primary = std::string_view(a_holder) == kHolders[0] || std::string_view(a_holder) == kBetterKeys[0];`:
 
 Hidden while nothing does it here; shown again, as the game has it, once the hint's button is one a control presses.
+
+**Line 494**, after `if (ours) mine->second.route = g_routeSerial;`: left as it is while hidden, till the route changes again
 
 **Line 508**, after `GV wanted;`: BSButtonHint's own: whether the game shows it
 
@@ -179,6 +233,8 @@ Its "press (A) to build it": with bTwoModes, Spawn places on a trigger, the pad'
 hand's with bPlaceOnPointingTrigger (the user, 2 December: "It's press RT (or LT if left handed)"). The box comes up in
 General, where nothing is pointed at and the route has no trigger for A, so that trigger is named here.
 
+**Line 626**, after `before = source.game;`: ours from an older route: worked out again from the game's
+
 **Line 634**, before `const std::function<std::string(char, bool)> image = g_images && a_s.promptsTutorialGlyphs ?`:
 
 [Prompts] bNvvrGlyphs with bTutorialGlyphs: each glyph run drawn as NVVR's image, as the hints' are (wse2, the
@@ -229,6 +285,8 @@ SELECT and CYCLE TARGET, which with the gun's pick and trigger say what VR's con
 a_colour as it shows on a_obj: each of its clips' colour transforms on the way up, not the root's, which BoxLayer's sprite has
 too. The sleep menu's text is white, made green above it (bed8: the box white on the layer).
 
+**Line 856**, after `if (!at.GetMember("parent", &up) || !up.IsDisplayObject() || !up.GetMember("parent", &upper) || !upper.IsDisplayObject()) break;`: at is the root
+
 **Line 871**, before `bool BoxLayer(Scaleform::GFx::Movie* a_movie, GV& a_root, GV& a_layer)`:
 
 The box's layer: a sprite of its own on top of the menu's root, which the mouse passes through. Drawn on the hint's own graphics,
@@ -249,6 +307,14 @@ box stayed a frame round the emptied glyph (bed10, frames 31 and 22; the user's 
 moving the laser onto an option"). A box whose hint moves while it shows is drawn again there.
 BoxLayer's sprite fetched the first time a pass needs it: a menu nothing's under the pointer in gets none after its advance, the
 HUD none at all.
+
+**Line 911**, after `int                    state = 0;`: 0 not looked for yet, 1 there, -1 none
+
+**Line 924**, after `if (a_s.logPrompts && overNow != a_menu.over.contains(a_key)) {`: whether the hover itself comes and goes, with the box or without
+
+**Line 930**, after `const bool ahead = a_s.promptsHoverBox && !g_afterAdvance && a_menuName != "HUDMenu";`: the HUD's hints are never under the pointer
+
+**Line 990**, after `std::set<std::string> seen;`: the hints HoverBox looked at this pass
 
 **Line 998**, before `static const RE::BSFixedString& s_pipboy = Forever<RE::BSFixedString>("PipboyMenu");`:
 
@@ -289,6 +355,8 @@ A menu's first walk is said even with no hints: a bar the walk can't find shows 
 
 The cost, as it grows: a frame with a big menu's walk, and one with only the small ones' and the hints.
 
+**Line 1193**, after `double        g_slowestAfter = 0;`: bLog: the after pass's longest, ms, over the ten seconds
+
 **Line 1197**, before `if (!s.logPrompts) return;`:
 
 bLog, every ten seconds: icons written as each frame started were each a frame drawn with the game's glyph (none with
@@ -323,3 +391,5 @@ The menus hints have been found in (the play logs and the harness's, 2026-11-20)
 advance, and its hint bar takes no laser. SleepWaitMenu, SitWaitMenu, TerminalMenuButtons and Workshop_CaravanMenu since
 6 December: the play logs found hints in them too, and the sleep menu's A OK came up a frame at a time with the game's own
 glyph as the laser went on and off it, its box growing and shrinking round the two sizes (the user's play test of 6 December).
+
+**Line 1384**, after `if (mark.None()) return out;`: the pad button's own glyph is the control's

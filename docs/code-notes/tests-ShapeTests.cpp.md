@@ -1,6 +1,6 @@
 # Comments from tests/ShapeTests.cpp
 
-The comments taken out of `tests/ShapeTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/ShapeTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "ShapeLogic.h"`:
 
@@ -45,6 +45,10 @@ No VF_UV: none to read.
 **Line 83**, before `using ngvr::math::Vec3;`:
 
 with one corner outside it. Only the ring's triangles are taken.
+
+**Line 85**, after `const std::vector<Vec3> points{ { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 1, 1, 0 },`: the ring, 0-3
+
+**Line 86**, after `{ 5, 0, 0 }, { 6, 0, 0 }, { 5, 1, 0 }, { 6, 0, 0 }, { 9, 9, 9 }, { 6, 1, 0 } };`: the body, 4-9, 5 and 7 twins
 
 **Line 90**, before `const auto all = PartsInBox(points, idx, { -1, -1, -1 }, { 10, 10, 10 });`:
 

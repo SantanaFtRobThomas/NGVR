@@ -1,6 +1,6 @@
 # Comments from src/GlyphLogic.h
 
-The comments taken out of `src/GlyphLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/GlyphLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <algorithm>`:
 
@@ -35,14 +35,32 @@ Letters as strokes in a box one high (y down), their width in that unit.
 
 Up to four letters centred on (cx, cy), height high, strokes weight wide.
 
+**Line 200**, after `case Glyph::RMenu: {`: the grip's slab, its grip three bars: the wands' (and Windows') menu button
+
+**Line 213**, after `case Glyph::RPad:`: the stick's ring round a disc, L or R cut from it: the wands' pad, pressed
+
+**Line 222**, after `case Glyph::DRight: {`: a d-pad's cross in outline, the arm pressed filled
+
+**Line 229**, after `float x0 = a0, y0 = e0, x1 = a1, y1 = 29;`: up
+
+**Line 243**, after `case Glyph::PadRight: {`: the pad's rim, the region pressed filled: the centre, the band round it, or a quarter of the band
+
+**Line 244**, after `const float kIn = 15, kOut = m - 10;`: the band: the centre's half of the pad to just inside the rim
+
 **Line 255**, before `c.Fill([&](float x, float y) {`:
 
 The quarter's way out from the middle (v) and across it (u), y down: within 45 degrees of v, a 2 pixel gap each side.
+
+**Line 258**, after `float u = dx, v = -dy;`: up
+
+**Line 266**, after `c.Fill([&](float x, float y) { return std::abs(std::hypot(x - m, y - m) - kIn + 4) - 1.2f; });`: the centre's outline
 
 **Line 274**, before `constexpr unsigned MipBytes()`:
 
 One glyph alone, kPixels square, then each mip level after it down to 1x1 (a box filter): premultiplied RGBA, white times the
 coverage, as Scaleform draws an image the game hands it (Prompts.cpp's hint images). kMipBytes long.
+
+**Line 282**, after `constexpr unsigned kMipBytes = MipBytes(), kMipLevels = 7;`: 64 32 16 8 4 2 1
 
 **Line 303**, before `inline void PaintAtlas(std::uint8_t* a_rgba)`:
 

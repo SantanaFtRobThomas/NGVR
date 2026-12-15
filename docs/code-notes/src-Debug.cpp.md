@@ -1,6 +1,6 @@
 # Comments from src/Debug.cpp
 
-The comments taken out of `src/Debug.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Debug.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 31**, before `RE::TESObjectREFR* NearestOf(std::uint32_t a_base, float& a_distance)`:
 
@@ -83,6 +83,8 @@ every 0.1 s for 3 s after. For telling the game's own block from what NGVR does 
 
 "ngvr.blockfor S": the player is blocking, as far as anything asks, for S seconds (0 stops it): block::ForceFor (Block.cpp).
 "ngvr.hpwatch S": each drop of the player's health logged for S seconds, with NGVR's block and the player's blocking then.
+
+**Line 378**, after `g_noCone = n.ends_with("nocone");`: "ngvr.blockfor S nocone": the cone test left unhooked, for a control
 
 **Line 393**, before `if (cmd == "ngvr.refflags") {`:
 
@@ -192,7 +194,17 @@ XAUDIO2_VER 7 (dlls/xaudio2_7/xaudio_dll.c); 10, 12 and 16 also match the game's
 ([vtable+0x60], the volume and 0), 16 SetOutputMatrix ([vtable+0x80], X3DAudio's matrix); 19 Start and 20 Stop. Those slots of the
 first voice's vtable are swapped for loggers. (GetState, 25, gave 0 samples played for voices heard playing, so it isn't read.)
 
+**Line 751**, after `std::array<std::pair<const void*, float>, 4>  sends{};`: destination voice, the sum of the matrix put on it
+
+**Line 755**, after `int                                           wma = -1;`: its last buffer: 1 xWMA, 0 PCM
+
+**Line 756**, after `std::string                                   other;`: the other setters: name, count and last arguments
+
 **Line 771**, after `using VoiceSetOutputFilter = long(__stdcall*)(void*, void*, const float*, std::uint32_t);`: XAUDIO2_FILTER_PARAMETERS: type, frequency, 1/Q
+
+**Line 782**, after `if (pcm && GetSettings().soundTest == 2) a_volume = 0.0f;`: [Debug] iSoundTest 2: PCM voices muted, only xWMA ones heard
+
+**Line 801**, after `if (GetSettings().soundTest == 1) return 0;`: [Debug] iSoundTest 1: the game's output low-pass dropped
 
 **Line 804**, before `void* g_voiceOther[32]{};`:
 
@@ -212,6 +224,8 @@ The blasts of the current 2 s window: their handles' sound IDs and their distanc
 
 [Debug] bLogExplosions. Explosion::Update, slot 0xC7 of CommonLibF4's VTABLE::Explosion (ID 1408942, 0x14257c7f0, whose RTTI in
 the exe is .?AVExplosion@@), 0x140e265d0. Each explosion logged at its first update and once past half a second of age.
+
+**Line 972**, after `if (now >= g_blastUntil) { g_blastSaid = 0; g_blastEmitters.clear(); g_blastSoundIDs.clear(); g_blastDistances.clear(); }`: a new window
 
 **Line 1056**, before `static bool s_loaded = false;`:
 

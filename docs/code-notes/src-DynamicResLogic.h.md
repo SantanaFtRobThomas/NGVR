@@ -1,6 +1,6 @@
 # Comments from src/DynamicResLogic.h
 
-The comments taken out of `src/DynamicResLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/DynamicResLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include <algorithm>`:
 
@@ -41,6 +41,24 @@ fDynamicLateShare of them run past 1.05 periods. Then:
   late, the hold doubling), the hold starting where the descent ended in this rung; not the plain steps up, which crossed back every
   judgement (a rung switch, and DLSS's history started again, every 1.5 to 3 s).
 
+**Line 45**, after `float floor = 0.5f;`: the least share of a side drawn
+
+**Line 47**, after `float lateShare = 0.05f;`: a ratio's share of late frames past which it's late
+
+**Line 48**, after `float downShare = 0.9f;`: the GPU's span over the period past which a descent may start
+
+**Line 49**, after `float upShare = 0.85f;`: the GPU's span expected at the step up, over the period, under which it steps up when not late
+
+**Line 50**, after `int   window = 45;`: frames
+
+**Line 51**, after `int   holdFrames = 450;`: no try for this many frames after one ends with nothing kept, doubling
+
+**Line 52**, after `float ultra = 0;`: a rung under the floor, as a ratio ([DLSS] bDynamicUltra); 0 = none
+
+**Line 53**, after `float modelBelow = 0;`: under this ratio another model runs ([DLSS] fDynamicModelBelow); 0 = none
+
+**Line 60**, after `static constexpr int kJudge = 2;`: windows at a ratio before it's judged
+
 **Line 65**, before `int n = 0, late = 0, gpuN = 0;`:
 
 The window being added up.
@@ -57,10 +75,18 @@ A descent: where it began, the last ratio's frames and span, and the highest rat
 
 A step up to see: the ratio before it and its frames.
 
+**Line 80**, after `bool downNext = true;`: which try comes next while late
+
+**Line 81**, after `bool crossed = false;`: a descent's last step went into a lower rung
+
 **Line 82**, before `float crossFrom = 0;`:
 
 Where a descent last went from the top rung into t.modelBelow's: the ratio it came from and the span there, what that model added
 to the span (-1 unknown; measured at the next judgement, costNext), and the span when a descent last reached the ultra rung.
+
+**Line 88**, after `double holdMean = 0;`: the frames when the hold began
+
+**Line 89**, after `int ended = 0;`: tries ended in a row with nothing kept, for the hold's doubling
 
 **Line 90**, before `double windowMean = 0, windowGpu = -1;`:
 
@@ -82,6 +108,8 @@ Once a frame after the tuning's set: the ratio inside it. At the ultra rung its 
 ([DLSS] sMode or fRenderFraction live) moves it (1 to 0.67 asked left a third of the old ask: 0.22 of the eye drawn, DLSS told a
 third); else within the floor and the whole.
 
+**Line 123**, after `if (AtUltra() && ratio < (t.ultra + Lo()) * 0.5f) {`: nearer the third than the floor: the ultra rung
+
 **Line 129**, before `void NewAsk(bool a_atUltra)`:
 
 A new ask, the tuning already set for it; a_atUltra: at the ultra rung on the last one's. Where the ladder crossed is in ratios
@@ -93,6 +121,12 @@ the floor if the new ask has none); any other ratio under the new floor goes to 
 One frame: its time frame to frame, the GPU's span for a recent frame (below 0: none came back this frame) and the headset's
 period, all in ms. What happened, at a judgement; kNone between.
 
+**Line 186**, after `if (descending && std::exchange(crossed, false)) {`: into a lower rung: the descent starts again from here
+
+**Line 187**, after `if (std::exchange(costNext, false) && Rung() == 1) {`: what the dearer model adds: its span less the cheaper one's, by the square
+
+**Line 214**, after `if (!isLate) { descending = false; ended = 0; ResetBase(); return Step::kNone; }`: the steps took the late frames away
+
 **Line 237**, before `const bool canDown = gpuHeavy && CanDown(),`:
 
 Out of the ultra rung only when the GPU's span, grown by the side's ratio, fits the period: from the floor it's a jump,
@@ -101,6 +135,10 @@ and a third's frames a little late (5 of 90, lad3) would try it every hold, each
 **Line 258**, before `const bool top = modelCost >= 0 && crossGpu >= 0 && ultraGpu > 0 && crossFrom > Lo() + 1e-4f &&`:
 
 Straight into the top rung where the descent left it, when its span there, grown as this rung's has since, fits.
+
+**Line 261**, after `if (top || gpu * (Lo() / ratio) < t.upShare * a_periodMs) {`: the side's ratio, not its square: see the top
+
+**Line 272**, after `if (Rung(next) < Rung() && AboveLate(next, a_periodMs)) {`: into a rung the descent left late: a step up to see
 
 **Line 281**, before `if (Rung() == 1 && hold == 0 && modelCost >= 0 && crossFrom > ratio + 1e-4f &&`:
 

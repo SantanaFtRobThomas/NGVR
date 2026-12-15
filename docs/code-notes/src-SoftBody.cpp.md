@@ -1,6 +1,6 @@
 # Comments from src/SoftBody.cpp
 
-The comments taken out of `src/SoftBody.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/SoftBody.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "SoftBody.h"`:
 
@@ -72,15 +72,29 @@ Why a living actor isn't to be moved, or nothing: what the reaction and [Melee] 
 
 Why an actor isn't to react, or nothing.
 
+**Line 261**, after `float         scale = -1;`: the push's, given; below 0 from the damage
+
 **Line 266**, before `struct Qs`:
 
 [Grab] bFootTrip: a bone's place from its parent in an animation pose, Havok's hkQsTransform: its offset, its turn (x y z w)
 and its scale.
 
+**Line 281**, after `float                  scale = 1;`: the skeleton's
+
+**Line 284**, after `bool                   touch = false;`: [Melee] bTouch's: held solid while a hand is near, at fTouchStiffness, no push
+
+**Line 285**, after `float                  heldUntil = -1;`: [Grab] bStanding: a hand holds a part of it till then
+
+**Line 286**, after `bool                   heldLayer = false;`: its bodies are on kDeadBip
+
+**Line 290**, after `std::vector<Span>      spans;`: bLog: each joint's two bodies apart at the blow, and their bones
+
 **Line 292**, before `std::vector<Qs>        animated;`:
 
 [Grab] bFootTrip and bStretchLetGo: while it's held, where the last driveToPose's animation has each bone of its animation
 skeleton, in the actor's own frame (game units), as of animatedAt.
+
+**Line 296**, after `std::uintptr_t         animSkeleton = 0;`: its animation skeleton, found once
 
 **Line 303**, before `struct YankLeft { std::uint32_t form, held; m::Vec3 hand; float until; };`:
 
@@ -95,6 +109,10 @@ At `until` it's given to whatever has the bodies. Game thread only.
 **Line 320**, before `struct Watch`:
 
 bLog: a struck body's place against its actor's, at these seconds after the blow, on or off.
+
+**Line 326**, after `m::Vec3       last{}, atMark{};`: from its feet, in game units
+
+**Line 327**, after `float         path = 0;`: how far it went, frame by frame, since the last mark
 
 **Line 330**, before `constexpr float    kMarks[]{ 0.0f, 0.05f, 0.1f, 0.15f, 0.25f, 0.35f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };`:
 
@@ -140,6 +158,8 @@ driveToPose's targets come from track 2, the local pose (a 0x30-byte hkQsTransfo
 have the skeleton's scale: a smaller NPC was pulled to a grown-up's size. So for the call each bone's offset is scaled by it, as DRS
 does, and put back after. Not when track 2's flags have 0x10, which DRS leaves alone.
 
+**Line 567**, after `const float stiffness = r.most * drs::Stiffness(now - r.start, r.softness / r.most, r.recover);`: from the softness up to r.most
+
 **Line 568**, before `if ((GetSettings().grabFootTrip || GetSettings().grabStretchLetGo) && now < r.heldUntil) Animate(r, a_context, a_output, now);`:
 
 [Grab] bFootTrip and bStretchLetGo: before the driver has the pose (and before PoseScale's sizing).
@@ -164,9 +184,21 @@ The original keeps the reference the entry held, as DRS leaves it: other NPCs sh
 and the pivots written, so a copy is never sized twice; if the skeleton's size changes, the original is sized afresh and the old
 copy let go (hkReferencedObject::removeReference, 2195747).
 
+**Line 618**, after `constexpr float        kSpansAt = 0.3f;`: bLog: the joints' spans are measured again this long after the blow
+
 **Line 639**, before `const Copy* CopyAt(std::uintptr_t a_data)`:
 
 The copy NGVR made that's at a_data now, if it's one: at that address, with the pivots NGVR wrote.
+
+**Line 660**, after `int                unknown = 0;`: of a kind that can't be copied
+
+**Line 661**, after `float              worst = 0;`: the widest gap, of the longer pivot
+
+**Line 662**, after `std::vector<Joint> known;`: the two kinds that can be
+
+**Line 663**, after `std::vector<float> gaps;`: every read joint's
+
+**Line 664**, after `std::vector<std::pair<std::uint32_t, std::uint32_t>> bodies;`: each read joint's two
 
 **Line 677**, before `bool MeasureJoints(std::uintptr_t a_driver, RE::hknpBSWorld* a_world, Joints& a_out)`:
 
@@ -180,7 +212,13 @@ Another kind of joint is measured as DRS does, at the same places.
 
 What SizeJoints did.
 
+**Line 720**, after `int  sized = 0, kept = 0;`: copies made now; joints sized to this size already
+
 **Line 721**, after `int  motors = 0, counted = 0, up = 0;`: motors referenced; those with a count (a size); those whose count went up one
+
+**Line 722**, after `int  heldOnce = 0;`: of those kept, the ones whose count is 1, the entry's
+
+**Line 723**, after `bool failed = false;`: the heap gave no copies: none made
 
 **Line 726**, before `Sized SizeJoints(const Joints& a_joints, float a_size, bool a_want)`:
 
@@ -199,6 +237,8 @@ bLog, kSpansAt into a reaction: each joint's span against the blow's, and its ga
 
 Starts a reaction, or begins one again. False: try again next frame (the world's lock was busy). a_touch: [Melee] bTouch's, a
 hand near: held at fTouchStiffness, no push, for fTouchSeconds from the last frame a hand was near; a blow during it is a blow's.
+
+**Line 885**, after `if (r.touch) {`: a blow on a body held by a touch: the blow's softness, recovery and damping from now
 
 **Line 908**, before `if (s.softBodyFitJoints || s.meleeLog) measured = MeasureJoints(driver, world, joints);`:
 
@@ -229,6 +269,8 @@ False: try again next frame (the world's lock was busy).
 50 m in the world, driven to its animation; here one is, while a hand or the weapon in it is within fTouchReachUnits of one of
 its ragdoll's bodies, and fTouchSeconds after. The hands' and the weapon's layers touch layer 33 then (Physics.cpp), so a part
 they meet is pushed, and the engine's controller pulls it back at fTouchStiffness. Each frame, on the game thread.
+
+**Line 1134**, after `float                  g_scanSaid = 0;`: bLog: the nearest body to a hand, every kScanEvery, on or off
 
 **Line 1182**, before `if (scanSay && nearest <= 3 * reach && nearestId != kNoBody) {`:
 

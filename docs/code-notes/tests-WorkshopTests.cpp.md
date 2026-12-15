@@ -1,6 +1,6 @@
 # Comments from tests/WorkshopTests.cpp
 
-The comments taken out of `tests/WorkshopTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/WorkshopTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "WorkshopLogic.h"`:
 
@@ -18,9 +18,19 @@ WorkshopTests.cpp - [Workshop]'s pure logic (WorkshopLogic.h).
 
 **Line 64**, after `{`: The longer axis wins with push and pull; without it the stick's x always turns.
 
+**Line 68**, after `CHECK(SplitStick(0.5f, 0.5f, true).turn == 0.5f);`: a tie turns
+
 **Line 70**, after `{`: Kept from the d-pad while it works what's held, and till it's back in the middle.
 
+**Line 75**, after `CHECK(!StepStickKept(kept, false, 0.1f, 0.1f, 0.25f) && !kept);`: back in the middle
+
+**Line 77**, after `CHECK(StepStickKept(kept, true, 0, 0, 0.25f) && !kept);`: working what's held, centred
+
 **Line 79**, after `{`: The line averaged over a time; a frame's second caller adds nothing; a still hand adds each frame; a jump starts again.
+
+**Line 83**, after `for (int k = 0; k < 10; ++k) m.Step(k + 1, o, ahead, 300, 0.011 * k, 0.1f, 6);`: held still
+
+**Line 95**, after `CHECK(std::fabs(m.outAlong.x - std::sin(a)) < 1e-4f);`: caught up
 
 **Line 106**, after `{`: Nudge steps: the list in its own order, spaces allowed, the bad ones left out, the fallback for nothing usable.
 
@@ -33,6 +43,8 @@ WorkshopTests.cpp - [Workshop]'s pure logic (WorkshopLogic.h).
 **Line 145**, after `{`: Nudge actions by name.
 
 **Line 159**, after `{`: The nudge wheel's buttons.
+
+**Line 162**, after `CHECK((b == std::vector<std::string>{ "+x", "drop", "place", "-yaw" }));`: lower case, each once, order kept
 
 **Line 169**, after `{`: [Workshop] sPaletteButtons: switch keys in any case, with or without the b, each once, eight at most; the default when none.
 
@@ -71,3 +83,5 @@ bPlaceOnPointingTrigger: Spawn and Carry place with the pointing hand's trigger;
 **Line 253**, after `{`: The pointed actions by name.
 
 **Line 259**, after `{`: A stick changes hands only near the middle; kept from both till then.
+
+**Line 261**, after `CHECK(!StickHandOver(ours, false, 0.9f, 0, 0.25f) && !ours);`: walking

@@ -1,10 +1,14 @@
 # Comments from src/GameReticle.cpp
 
-The comments taken out of `src/GameReticle.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/GameReticle.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 14**, after `constexpr int kFrames = 21;`: ScopeMenu.swf's ScopeMenu clip (sprite 136): 21 frames
 
+**Line 18**, after `bool             g_asked = false;`: the menu asked open, and not yet asked closed
+
 **Line 19**, after `int              g_idle = 0;`: Wants in a row with none wanted
+
+**Line 29**, after `return static_cast<int>(std::chrono::duration<float>(now - g_cycleStart).count()) % kFrames;`: a second each
 
 **Line 38**, before `menuFlags.set(RE::UI_MENU_FLAGS::kAllowSaving, RE::UI_MENU_FLAGS::kCustomRendering);`:
 
@@ -26,6 +30,8 @@ The frame wanted, through the movie's own SetOverlay, as ScopeMenu does at its o
 **Line 71**, before `Scaleform::GFx::Value hint, button, vita;`:
 
 The Hold Breath hint: its bar hidden, and its buttons too, as ScopeMenu.SetIsVita turns them (ButtonVisible).
+
+**Line 85**, after `if (m_said == 1 && !m_toldState) {`: once: how the game sees it, for a menu it never draws
 
 **Line 91**, before `if (GetSettings().dumpGameReticles && ++m_advances % 1800 == 1)`:
 

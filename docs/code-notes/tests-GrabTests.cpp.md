@@ -1,6 +1,6 @@
 # Comments from tests/GrabTests.cpp
 
-The comments taken out of `tests/GrabTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/GrabTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "GrabLogic.h"`:
 
@@ -30,9 +30,19 @@ A half-turn about z with the origin staying put: a centre off to one side has to
 
 Capped, and the direction stays.
 
+**Line 75**, after `CHECK(Near(Gap({ 0.5f, 0, 0 }, {}, 1), 0));`: inside
+
+**Line 83**, after `CHECK(Near(Pointing({}, { 1, 0, 0 }, { 50, 0, 0 }, 10), -1));`: beyond the reach
+
 **Line 85**, before `const float c6 = std::cos(6 * 0.017453292f);`:
 
 fPullRadiusUnits: within the cone, or within the radius of the line; off the line by so much.
+
+**Line 89**, after `CHECK(Near(PullOffLine({}, { 0, 1, 0 }, { 0, 100, 20 }, 420, c6, 21), 20));`: 20 units off, within 21
+
+**Line 91**, after `CHECK(PullOffLine({}, { 0, 1, 0 }, { 0, -50, 1 }, 420, c6, 21) < 0);`: behind
+
+**Line 92**, after `CHECK(PullOffLine({}, { 0, 1, 0 }, { 0, 500, 0 }, 420, c6, 21) < 0);`: beyond the reach
 
 **Line 94**, before `const Xform held = At(0, 0, 0, 1.5707964f);`:
 
@@ -41,6 +51,8 @@ Its centre of mass ends up at the palm, whichever way round it's held.
 **Line 102**, before `CHECK(Near(TowardHead({ 0, 0, 2 }, { 0, 0, -1 }, { 0, 0, 0 }), 2));`:
 
 Toward the head counts, away from it is negative, across it is nothing.
+
+**Line 107**, after `CHECK(Near(TowardHead({ 1, 1, 1 }, { 1, 2, 3 }, { 1, 2, 3 }), 0));`: the hand at the head: no direction, no flick
 
 **Line 108**, before `CHECK(Near(FlickSpeed(0.5f, 1.4f, true), 1.4f));`:
 
@@ -58,9 +70,19 @@ From the hand's recent places, as Update reads it: 0.2 m toward the head in 0.1 
 
 Held still a while after: no flick.
 
+**Line 127**, after `CHECK(StepFlick(true, true, 1.2f, 1.2f) == FlickStep::kWait);`: the least itself isn't enough
+
+**Line 128**, after `CHECK(StepFlick(false, true, 5.0f, 1.2f) == FlickStep::kCancel);`: let go first, even mid-flick
+
+**Line 129**, after `CHECK(StepFlick(true, false, 5.0f, 1.2f) == FlickStep::kCancel);`: the thing's gone
+
 **Line 134**, before `const math::Vec3 from{ 0, 0, 0 }, to{ 10, 0, 2 };`:
 
 From where it set off to the hand, raised at the middle by the height, on the line at both ends.
+
+**Line 140**, after `CHECK(Near(ArcPoint(from, to, 2, 3), to));`: held to the ends
+
+**Line 142**, after `CHECK(Near(ArcPoint(from, to, 0.5f, 0), math::Vec3{ 5, 0, 1 }));`: no height: the straight line
 
 **Line 143**, before `CHECK(Near(ArcSeconds(100, 0, 500), 0.2f));`:
 
@@ -70,9 +92,19 @@ Its time: the straight line's with no height; a quarter of the span high is abou
 
 The long side of a box, and how many times the next it is: a wine bottle's bounds.
 
+**Line 155**, after `CHECK(LongSide({ 0, 0, 0 }, { 4, 4, 4 }, ratio) == 0 && Near(ratio, 1));`: a cube: no long side to speak of
+
+**Line 156**, after `CHECK(LongSide({ 0, 0, 0 }, { 0, 7, 0 }, ratio) == 1 && ratio > 1e6f);`: a stick with no thickness
+
 **Line 158**, before `const math::Vec3 z{ 0, 0, 1 };`:
 
 The least turn onto a line, either way along it.
+
+**Line 161**, after `CHECK(Near(math::Mul(TurnOnto({ 0, 0, -1 }, z), math::Vec3{ 0, 0, -1 }), math::Vec3{ 0, 0, -1 }));`: already on it, backwards: no turn
+
+**Line 162**, after `CHECK(Near(math::Mul(TurnOnto({ 0.1f, 0, -1 }, z), math::Vec3{ 0, 1, 0 }), math::Vec3{ 0, 1, 0 }));`: nearer backwards: a small turn, about y
+
+**Line 165**, after `CHECK(Near(math::Dot(math::Column(r, 0), math::Column(r, 1)), 0) && Near(math::Length(math::Column(r, 2)), 1));`: still a rotation
 
 **Line 167**, before `CHECK(Near(GripLine(1, 0), math::Vec3{ 0, 0, 1 }) && Near(GripLine(0, 0), math::Vec3{ 0, 0, -1 }));`:
 
@@ -82,6 +114,8 @@ The grip line: through the fist, z; the left bone's z is the other way; tilted t
 
 A bottle along the hand (its z on the hand's x) is turned to lie along the grip line; turned already, it's left.
 
+**Line 172**, after `const math::Mat3 along = math::FromColumns({ 0, 1, 0 }, { 0, 0, 1 }, { 1, 0, 0 });`: its z is the hand's x
+
 **Line 183**, before `CHECK(Near(MouthAt({ 0, 0, 100 }, { 0, 1, 0 }, { 0, 0, 1 }, 7, 7), math::Vec3{ 0, 7, 93 }));`:
 
 In front of the head and below it, along the head's own axes: tilted back, the mouth goes up and forward with it.
@@ -89,6 +123,12 @@ In front of the head and below it, along the head's own axes: tilted back, the m
 **Line 188**, before `const math::Mat3 upright = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });`:
 
 A wine bottle's bounds, upright at (10, 0, 0): its side, its top, inside, and turned on its side and scaled.
+
+**Line 194**, after `const math::Mat3 lying = math::FromColumns({ 0, 0, 1 }, { 0, 1, 0 }, { -1, 0, 0 });`: its z along the world's -x
+
+**Line 195**, after `CHECK(Near(BoxGap({ 10 - 50 - 4, 0, 0 }, lying, { 10, 0, 0 }, 2, lo, hi), 4));`: twice the size, its top 50 out, 4 beyond it
+
+**Line 196**, after `CHECK(Near(BoxGap({ 10 - 20, 0, 6 + 1 }, lying, { 10, 0, 0 }, 2, lo, hi), 1));`: beside it, 1 off its side
 
 **Line 198**, before `float held = 0;`:
 
@@ -105,6 +145,8 @@ Its long side, y, against an axis above it: across it, 90; pointed at it, 0; at 
 **Line 227**, before `FingerChain c;`:
 
 A finger along x from 5 ahead of the hand, joints 3 and 2 long and a tip 2 past, each joint closing 90 degrees about z: x toward y.
+
+**Line 236**, after `p = FingerPoints(c, 1);`: a fist: up y, back along -x, then down -y
 
 **Line 238**, before `Xform box;`:
 
@@ -141,6 +183,8 @@ A can, 8 across and 21 long, its long side along z, its middle at (6, 6): round,
 **Line 280**, before `const math::Vec3 lowLo{ 2, 2, -10 }, lowHi{ 10, 10, 11 };   // the same can, its middle level with the finger`:
 
 The finger closes further round the can than round its box, whose corner it meets first, and stops clear of the can.
+
+**Line 281**, after `const math::Vec3 lowLo{ 2, 2, -10 }, lowHi{ 10, 10, 11 };`: the same can, its middle level with the finger
 
 **Line 291**, before `const math::Vec3 right = PalmNormal(1), left = PalmNormal(0);`:
 
@@ -184,6 +228,8 @@ bTakeDrawsIn: that ball 25 in front of the palm and 4 along: its nearest point c
 
 A pole along x, held by the right hand 20 from its middle each way. Both hands where the holds say: it stays as it is.
 
+**Line 370**, after `handB.r = math::FromColumns({ 0, 1, 0 }, { -1, 0, 0 }, { 0, 0, 1 });`: turned, as a second hand is: its hold says so
+
 **Line 375**, before `Xform raised = handB;`:
 
 The right hand raised 40, turning nothing: the pole lies from one hand to the other, its middle between them.
@@ -199,6 +245,8 @@ The two places together: the first hand's hold alone.
 **Line 391**, before `CHECK(Near(math::Column(math::TurnFromTo({ 1, 0, 0 }, { 0, 2, 0 }), 0), math::Vec3{ 0, 1, 0 }));`:
 
 A directed turn: x onto y, and nothing for exactly opposite.
+
+**Line 401**, after `CHECK(Near(r.Velocity(0.1f), math::Vec3{}));`: one sample says nothing
 
 **Line 405**, before `Recent stopped;`:
 
@@ -224,9 +272,27 @@ The folder doesn't count: a toaster under a Bottles folder doesn't smash.
 
 A movement type with one speed: 1 at it, 3 past it.
 
+**Line 473**, after `CHECK(StretchAction(22.5f, 22, 1.9f, 2) == Stretch::LetGo);`: walked off, or a slow pull
+
+**Line 475**, after `CHECK(StretchAction(140, 22, 9, 0) == Stretch::LetGo);`: fStretchYankMetresPerSecond 0: never knocked over
+
 **Line 476**, before `CHECK(StretchActionWalked(250, 22, 600, true, 0.5f, 2) == Stretch::Hold);`:
 
 fStretchWalkingUnits (600) while the held walk walks them: a slow pull holds to 600, a fast one past 22 still knocks over.
+
+**Line 480**, after `CHECK(StretchActionWalked(23, 22, 600, false, 0.5f, 2) == Stretch::LetGo);`: not walked: fStretchUnits as before
+
+**Line 494**, after `CHECK(!LostHold(5, 10, 0.1f, 0.25f, t));`: back in reach starts it again
+
+**Line 500**, after `CHECK(Near(HeavyShare(1, 10, 0.25f), 1));`: light: the full speed
+
+**Line 502**, after `CHECK(Near(HeavyShare(20, 10, 0.25f), 0.5f));`: twice as heavy, half as fast
+
+**Line 503**, after `CHECK(Near(HeavyShare(100, 10, 0.25f), 0.25f));`: never under the least
+
+**Line 504**, after `CHECK(Near(HeavyShare(100, 0, 0.25f), 1));`: 0 leaves weight out
+
+**Line 505**, after `CHECK(Near(HeavyShare(100, 10, 2), 1));`: a least over 1 is 1
 
 **Line 508**, before `void ThrownByWeight()`:
 
@@ -236,7 +302,11 @@ fStretchWalkingUnits (600) while the held walk walks them: a slow pull holds to 
 
 Damage grows with weight and Strength; the cost grows with weight and falls with Strength. At Strength 5, as the keys say.
 
+**Line 512**, after `CHECK(Near(ThrownDamage(8, 5, 2.5f), 20));`: the bowling ball
+
 **Line 519**, after `CHECK(Near(ThrownDamage(8, 0, 2.5f), 4) && Near(ThrowCost(8, -3, 2), 80));`: Strength under 1 counts as 1
+
+**Line 521**, after `CHECK(ThrowCost(8, 5, 0) == 0);`: a free throw
 
 **Line 522**, before `CHECK(Near(CostPaid(16, 8), 0.5f) && Near(CostPaid(16, 40), 1) && Near(CostPaid(16, 0), 0) && Near(CostPaid(0, 0), 1));`:
 
@@ -246,9 +316,13 @@ Short of points: their share of the cost; enough or free: all of it.
 
 The player's change of speed: nothing for the first two steps, then the change; a jump starts it over.
 
+**Line 534**, after `CHECK(Near(p.Step(0.02f, { 0, 0, 0 }, 0.05f, 150), math::Vec3{}));`: standing
+
 **Line 535**, before `math::Vec3 sum{};`:
 
 Sets off at 300 a second: the average over 0.05 s comes up to it, and the changes add up to it.
+
+**Line 540**, after `CHECK(Near(p.Step(0.23f, { 63, 0, 0 }, 0.05f, 150), math::Vec3{}, 0.5f));`: running on: no change
 
 **Line 541**, before `CHECK(Near(p.Step(0.24f, { 2063, 0, 0 }, 0.05f, 150), math::Vec3{}));`:
 
@@ -266,14 +340,30 @@ The cap counts from the player's speed: 400 forward with the player at 300 is 10
 
 Over the ground it would have been cut to 334; beside the player, 600 is cut to 300 + 334.
 
+**Line 556**, after `CHECK(Near(CapBeside({ 0, 500, 0 }, {}, 100), math::Vec3{ 0, 100, 0 }));`: standing, as before
+
 **Line 557**, before `CHECK(Near(LeadWith({}, { 300, 0, 0 }, 334), math::Vec3{ 300, 0, 0 }));`:
 
 bLeadWithPlayer: caught up, the player's velocity alone; behind after a long frame (ct28's still: 9 units at 6 ms is 1500 a
 second), the player's and 334 toward the hand; a sprint faster than the top speed still keeps the player's whole.
 
+**Line 562**, after `CHECK(Near(LeadWith({ -100, 0, 0 }, { 500, 0, 0 }, 334), math::Vec3{ 400, 0, 0 }));`: ahead of the hand: less than the player
+
 **Line 564**, before `const math::Vec3 lo{ -20, -15, 0 }, hi{ 20, 15, 1 };`:
 
 A tray, 40 by 30 and 1 thick, level at (100, 0, 50).
+
+**Line 567**, after `CHECK(RestsIn({ 100, 0, 53 }, level, { 100, 0, 50 }, 1, lo, hi, 12));`: a can lying on it
+
+**Line 568**, after `CHECK(RestsIn({ 110, 5, 50.5f }, level, { 100, 0, 50 }, 1, lo, hi, 12));`: inside its bounds
+
+**Line 569**, after `CHECK(!RestsIn({ 100, 0, 70 }, level, { 100, 0, 50 }, 1, lo, hi, 12));`: 19 above its top: falling, not resting
+
+**Line 570**, after `CHECK(!RestsIn({ 125, 0, 53 }, level, { 100, 0, 50 }, 1, lo, hi, 12));`: beside it
+
+**Line 571**, after `CHECK(!RestsIn({ 100, 0, 45 }, level, { 100, 0, 50 }, 1, lo, hi, 12));`: under it
+
+**Line 572**, after `CHECK(!RestsIn({ 100, 0, 53 }, level, { 100, 0, 50 }, 1, lo, hi, 0));`: nothing above counts with 0
 
 **Line 573**, before `const math::Mat3 turned = math::RotZ(1.5707964f);`:
 
@@ -291,6 +381,36 @@ Tipped on its side about x: its own z is the world's -y, so its top faces away, 
 
 On its upper edge, which is 15 up; y -0.5 is the middle of its thickness, which is its own z from 0 to 1.
 
+**Line 600**, after `CHECK(FingerHintOn(true, 0.2f, 0.9f, -1, 0.3f));`: slow, in reach
+
+**Line 602**, after `CHECK(!FingerHintOn(false, 0.0f, 0.9f, -1, 0.3f));`: nothing near
+
+**Line 603**, after `CHECK(FingerHintOn(false, 2.0f, 0.9f, 0.1f, 0.3f));`: just let go, however fast
+
+**Line 604**, after `CHECK(!FingerHintOn(false, 0.0f, 0.9f, 0.3f, 0.3f));`: the hold after the let-go is over
+
+**Line 605**, after `CHECK(!FingerHintOn(false, 0.0f, 0.9f, 0.1f, 0.0f));`: no hold after a let-go
+
 **Line 610**, before `using ngvr::math::Vec3;`:
 
 [Physics] bHandsSetOffTraps: a hand's capsule, its line less its radius, against a pressure plate's model bounds.
+
+**Line 613**, after `const Vec3 lo{ -20, -20, 0 }, hi{ 20, 20, 2 };`: a plate 40 across, 2 high, at the origin
+
+**Line 615**, after `CHECK(gap({ -3, 0, 4 }, { 4, 0, 4 }, {}) < 1.0f);`: a hand lying 2 above it: 0.5 off
+
+**Line 616**, after `CHECK(gap({ 0, 0, 1 }, { 7, 0, 1 }, {}) < 0);`: pressed into it
+
+**Line 617**, after `CHECK(gap({ 0, 0, 30 }, { 0, 0, 37 }, {}) > 25);`: well above it
+
+**Line 618**, after `CHECK(gap({ 30, 0, 1 }, { 23, 0, 1 }, {}) < 1.6f);`: its tip just past the edge
+
+**Line 619**, after `CHECK(gap({ 30, 0, 1 }, { 23, 0, 1 }, { 100, 0, 0 }) > 48);`: the plate moved away: its edge 50 off, less the radius
+
+**Line 626**, after `CHECK(Landed(Vec3{ 0, 0, -4.4f }, Vec3{ 0, 0, 0.5f }, 1));`: stopped by the floor, a little bounce
+
+**Line 627**, after `CHECK(Landed(Vec3{ 3, 0, 0 }, Vec3{ 0, 2.5f, 0 }, 1));`: turned by a wall
+
+**Line 628**, after `CHECK(!Landed(Vec3{ 3, 0, 0 }, Vec3{ 2.5f, 0, 0 }, 1));`: slowed by less than the change
+
+**Line 629**, after `CHECK(Landed(Vec3{ 3, 0, 0 }, Vec3{ 2, 0, 0 }, 1));`: at the change exactly

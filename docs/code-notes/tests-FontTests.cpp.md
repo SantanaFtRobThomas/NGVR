@@ -1,6 +1,6 @@
 # Comments from tests/FontTests.cpp
 
-The comments taken out of `tests/FontTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/FontTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "FontLogic.h"`:
 
@@ -35,6 +35,10 @@ A square with a square hole, the hole drawn the other way round, as the game's f
 
 Read back.
 
+**Line 139**, before `{`:
+
+A compressed movie: CWS, zlib after the header.
+
 **Line 150**, before `const Bytes ttf = font::BuildTrueType(f);`:
 
 Rebuilt as TrueType and read by stb_truetype.
@@ -46,6 +50,8 @@ Each code's own glyph: the first build put every glyph one along, so 'Q' drew 'R
 **Line 169**, before `{`:
 
 Drawn: the square solid, the O's middle empty and its ring solid.
+
+**Line 178**, after `CHECK(o[(h / 2) * w + w / 2] == 0 && o[(h / 2) * w + 10] == 255 && o[10 * w + w / 2] == 255);`: the hole, and the ring round it
 
 **Line 182**, before `{`:
 

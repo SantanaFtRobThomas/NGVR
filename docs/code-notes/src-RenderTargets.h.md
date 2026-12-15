@@ -1,6 +1,6 @@
 # Comments from src/RenderTargets.h
 
-The comments taken out of `src/RenderTargets.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/RenderTargets.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `struct ID3D11DepthStencilView;`:
 
@@ -11,6 +11,10 @@ BSGraphics::RenderTargetManager::CreateRenderTarget / CreateDepthStencilTarget f
 **Line 10**, before `void EyeTargetSize(std::uint32_t& a_w, std::uint32_t& a_h);   // the size the game renders at`:
 
 The size the eye-sized targets are made at; both 0 if they keep the engine's sizes.
+
+**Line 11**, after `void EyeTargetSize(std::uint32_t& a_w, std::uint32_t& a_h);`: the size the game renders at
+
+**Line 12**, after `void EyeOutputSize(std::uint32_t& a_w, std::uint32_t& a_h);`: the size that reaches the eye, after DLSS
 
 **Line 13**, before `void UseWorldDepth(bool a_world);`:
 

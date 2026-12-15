@@ -1,6 +1,6 @@
 # Comments from src/Holsters.h
 
-The comments taken out of `src/Holsters.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Holsters.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#pragma once`:
 
@@ -35,3 +35,5 @@ Whether a_object is one of those copies of a weapon's model (named as the model 
 
 [Holsters] iShowSlots: the slots to draw now, as Update found them: each one's middle from the player's feet in the game's units,
 its radius in centimetres, and whether a press there would act. Any thread.
+
+**Line 30**, after `bool  square = false;`: [Holsters] bZones: a square, not a ring

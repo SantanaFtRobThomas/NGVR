@@ -1,6 +1,6 @@
 # Comments from src/Stealth.cpp
 
-The comments taken out of `src/Stealth.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Stealth.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 8**, before `namespace ngvr::stealth`:
 
@@ -13,6 +13,8 @@ also flag 13, kRefractionClamp, and the material's refraction power. Turning it 
 call turns it on, the two flags come off every shape under the first-person WEAPON node, and again each frame while it stays on, for a
 weapon drawn or swapped under it. The arms keep the game's look unless bSolidArms takes it off everything in first person. On the fake
 headset the game's look leaves nothing of the arms or the Pip-Boy in either eye (sbs1), where the flat game shows a shimmer.
+
+**Line 22**, after `std::atomic<bool> g_on{ false };`: the game's last SetRefraction on the player turned it on
 
 **Line 28**, before `int ClearUnder(RE::NiAVObject* a_node, int a_depth)`:
 

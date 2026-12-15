@@ -1,6 +1,6 @@
 # Comments from src/GetUpLogic.h
 
-The comments taken out of `src/GetUpLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/GetUpLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#pragma once`:
 
@@ -18,6 +18,12 @@ Its ragdoll is in the world, lying where it fell.
 **Line 16**, before `inline bool GettingUp(std::uint32_t a_knock) { return a_knock == kQueued || a_knock == kGetUp || a_knock == kWaitForTaskQueue; }`:
 
 On its way up from the ragdoll: where the game has the root under the ground.
+
+**Line 19**, after `inline constexpr float kBelowUnits = 2.0f;`: under the ground by more than this is lifted
+
+**Line 20**, after `inline constexpr float kAboveLyingUnits = 30.0f;`: the ground is looked for from this far over where the root lay
+
+**Line 21**, after `inline constexpr float kAboveRootUnits = 60.0f;`: or over the root, the higher of the two
 
 **Line 23**, before `inline float RayFrom(float a_root, bool a_lain, float a_lay)`:
 

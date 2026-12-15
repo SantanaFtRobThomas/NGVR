@@ -1,6 +1,6 @@
 # Comments from tests/HandHudTests.cpp
 
-The comments taken out of `tests/HandHudTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/HandHudTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "HandHudLogic.h"`:
 
@@ -14,6 +14,12 @@ Rectangles.
 
 bLeaveOutOthers: the workshop's item piece over the build row's right half.
 
+**Line 36**, after `CHECK(!Holds(r, 700, 580));`: the row's part is out
+
+**Line 40**, after `CHECK(Near(area, 603.0f * 604.0f - 603.0f * 125.0f));`: the whole box less the row's band across it
+
+**Line 42**, after `CHECK(std::ranges::any_of(parts, [](const Rect& r) { return Holds(r, 700, 700); }));`: below the row: still the piece's
+
 **Line 43**, before `const auto keep = PartsLeftOut(item, { { 638, 500, 100, 100 } }, row);`:
 
 An own element's box over the other's: kept.
@@ -22,9 +28,13 @@ An own element's box over the other's: kept.
 
 Nothing of another's in the box, or only the piece's own: the box alone.
 
+**Line 49**, after `CHECK(PartsLeftOut(item, { { 638, 520, 603, 125 } }, row).size() == 1);`: an own box smaller than the other's over it: kept
+
 **Line 51**, before `const auto tall = PartsLeftOut(item, { { 633, 134, 580, 33 }, { 788, 164, 257, 546 } }, { { 213, 551, 854, 73 }, { 46, 515, 1187, 30 } });`:
 
 FallUI's requirements list reaching down over the row (wrl1): the smaller box, the row's, has the cells both cover.
+
+**Line 55**, after `CHECK(std::ranges::any_of(tall, [](const Rect& r) { return Holds(r, 900, 548); }));`: between the path and the brackets
 
 **Line 56**, before `const auto compass = PartsLeftOut({ 461, 579, 380, 133 }, { { 461, 579, 380, 133 } }, { { 508, 596, 274, 46 } });`:
 
@@ -45,6 +55,8 @@ Back from pixels, and a box cut at the layer's top keeps the shape of what's lef
 **Line 81**, before `CHECK(CoversStage({ 0, 0, 1280, 720 }, same));`:
 
 A part covering the whole stage, as FallUI - HUD's FallUiHUD_coverAllFix (0 0 1280 720), and the compass without it.
+
+**Line 85**, after `CHECK(!CoversStage({ 0, 0, 1280, 300 }, same));`: a full-width strip isn't the stage
 
 **Line 89**, before `const auto flat = PieceOn({ 1, 2, 3 }, math::Mat3{}, Mount{ 0.1f, 0.2f, 0.3f }, 0.2f, 0.1f);`:
 
@@ -106,6 +118,10 @@ inside "RightMeters_mc".
 **Line 171**, before `using namespace ngvr;`:
 
 seen 20.7 degrees side-on. Turned, the front points across the floor at the eyes; its lean is kept.
+
+**Line 180**, after `CHECK(std::fabs(fp.centre.x + 0.7f) < 1e-5f && std::fabs(fp.centre.z + 1.85f) < 1e-5f);`: it turns where it is
+
+**Line 181**, after `CHECK(std::fabs(fp.up.y - 1.0f) < 1e-5f);`: still upright
 
 **Line 182**, before `auto q = handhud::PieceOn({ 0, 0, 0 }, level, handhud::Mount{ -0.7f, -0.14f, -1.85f, 10, 0, 0 }, 0.4f, 0.2f);`:
 

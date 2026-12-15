@@ -1,6 +1,6 @@
 # Comments from src/BoneTree.h
 
-The comments taken out of `src/BoneTree.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/BoneTree.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "ArmLogic.h"`:
 
@@ -11,10 +11,16 @@ BoneTree.h - a skeleton's flat bone table, and an arm laid on it. Both the first
 A bone against the tree's root, composed from the locals alone: the pose the animation wrote, before any world update. The worlds
 are what was last drawn.
 
+**Line 26**, after `int chest = -1;`: the skeleton's Chest bone, for [Hands] bFrikArms; -1 if it has none
+
+**Line 29**, after `float handLength = 0;`: and its length from that bone
+
 **Line 33**, before `struct ArmIk`:
 
 [Hands] bFrikArms at one place an arm is solved, for one side: the wrist's smoothing and when it was last stepped. Each place keeps
 its own and passes it once a frame, or the smoothing would go faster.
+
+**Line 39**, after `float turn = 0;`: bWristAwareElbow: last frame's turn of the elbow, radians, and when
 
 **Line 43**, before `Arm ArmOf(const RE::BSFlattenedBoneTree* a_tree, int a_side);`:
 

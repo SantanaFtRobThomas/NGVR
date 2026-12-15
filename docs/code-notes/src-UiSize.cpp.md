@@ -1,6 +1,6 @@
 # Comments from src/UiSize.cpp
 
-The comments taken out of `src/UiSize.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/UiSize.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "UiSize.h"`:
 
@@ -21,6 +21,10 @@ target 1 at 2560x1440 takes them away, and none of the other depth or colour tar
 Going past the eye's size would take a depth target for the UI alone.
 The mouse crosses the same gap, so a real mouse's position is scaled up on its way in and the game's cursor placement scaled down
 on its way out. NGVR's laser posts positions in the game's pixels, marked so they aren't scaled.
+
+**Line 34**, after `int  g_gameW = 0, g_gameH = 0;`: what the game works at
+
+**Line 35**, after `int  g_winW = 0, g_winH = 0;`: the client area the prefs asked for
 
 **Line 53**, before `RECT big{ 0, 0, g_gameW, g_gameH };`:
 

@@ -1,11 +1,19 @@
 # Comments from src/WeaponTestLogic.h
 
-The comments taken out of `src/WeaponTestLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/WeaponTestLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "ConfigLogic.h"   // config::trim`:
 
 WeaponTestLogic.h - [WeaponTest]'s pure parts: key names, the catalog's options and labels, the queue and results files (JSON),
 what's next in the queue, and the status lines. WeaponTest.cpp has the game's side; tests/WeaponTestTests.cpp checks these.
+
+**Line 4**, after `#include "ConfigLogic.h"`: config::trim
+
+**Line 5**, after `#include "McmLogic.h"`: mcm::Json, mcm::ParseJson
+
+**Line 19**, before `inline int VirtualKeyOf(std::string_view a_name)`:
+
+---- Keys --------------------------------------------------------------------------------------------------------------------
 
 **Line 21**, before `inline int VirtualKeyOf(std::string_view a_name)`:
 
@@ -19,6 +27,10 @@ The game's own keys a weapon-test key mustn't be: F5 quicksave, F9 quickload. Tr
 **Line 66**, before `inline bool PressEdge(bool a_down, bool& a_was)`:
 
 A press: down now and not before. a_was holds the last reading.
+
+**Line 74**, before `struct Option`:
+
+---- The catalog -------------------------------------------------------------------------------------------------------------
 
 **Line 76**, before `struct Option`:
 
@@ -40,9 +52,17 @@ The index of the option with a_key in a_all, or -1.
 
 The next index round a_count, from a_at.
 
+**Line 121**, before `inline std::string Escape(std::string_view a_text)`:
+
+---- JSON out ----------------------------------------------------------------------------------------------------------------
+
 **Line 154**, before `inline std::string CatalogJson(const std::vector<Gun>& a_guns, std::string_view a_made, std::string_view a_scopeSlot, std::string_view a_magazineSlot)`:
 
 The catalog file: every gun, its stock mods, scopes and magazines, one gun to a block.
+
+**Line 178**, before `struct Result`:
+
+---- Results -----------------------------------------------------------------------------------------------------------------
 
 **Line 180**, before `struct Result`:
 
@@ -58,6 +78,10 @@ The results file read back. Entries it can't read are counted in a_skipped and l
 The results file as another wrote it (the desktop tool with the game shut, or a hand) since the game last read or wrote it, put
 together with the game's: the file's entries in its order, the game's own in place of any with the same id (a note the NOK window
 gave since), then the game's that aren't in it. a_added: how many of the file's the game didn't have.
+
+**Line 276**, before `inline std::string NormalKey(std::string_view a_key)`:
+
+---- The queue ---------------------------------------------------------------------------------------------------------------
 
 **Line 278**, before `inline std::string NormalKey(std::string_view a_key)`:
 
@@ -102,6 +126,20 @@ Soaker, the gun after the 10mm in hand, when the user's last verdict by name was
 The weapon key's walk by name: the next gun after a_at, past the melee weapons and explosives (the desktop tool puts those in
 hand; the user's play test of 29 November, 8, asked for them there). a_at itself if nothing else is a gun.
 
+**Line 423**, before `struct Shown`:
+
+---- What the panel says -----------------------------------------------------------------------------------------------------
+
+**Line 432**, after `std::string queueId, queueWhy;`: the queue entry it came from, if it did
+
+**Line 433**, after `int         pending = 0;`: queue entries not done
+
+**Line 436**, after `std::string keys;`: the keys' line
+
+**Line 456**, before `struct Command`:
+
+---- The desktop tool ([WeaponTest] bDesktop): tools/wtdesk writes command.json, the game writes status.json -------------------
+
 **Line 458**, before `struct Command`:
 
 What the tool asks: the command file, written whole, {"ping": ms, "serial": ms, "do": verb, "id", "weapon", "verdict", "note",
@@ -131,3 +169,19 @@ section's, such as NGVR-LoadsOfAmmo's), the user's weapon test of 30 November, 7
 
 What the game tells the tool: the status file, written whole while the tool's there, when what's in hand or an answer changes and
 every 2 s. features: what this NGVR.dll does, so the tool offers only that.
+
+**Line 526**, after `std::string              answer;`: what that one did
+
+**Line 528**, after `int                      pending = 0;`: queued configs not judged
+
+**Line 531**, after `bool                     byTool = false;`: put in hand by the tool
+
+**Line 532**, after `bool                     readDone = false;`: read back since it was built
+
+**Line 534**, after `int                      capacity = -1;`: its magazine, read back
+
+**Line 537**, after `std::string              ammoName;`: the held gun's ammo
+
+**Line 538**, after `int                      carried = -1;`: how many are carried
+
+**Line 540**, after `std::vector<std::string> panel;`: the panel's lines

@@ -1,6 +1,6 @@
 # Comments from src/Book.h
 
-The comments taken out of `src/Book.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Book.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "MathLogic.h"`:
 
@@ -15,6 +15,8 @@ its book ([VRUI] fBookModelY 41.8 and Z -7 from the headset, fBookModelScale 1.4
 hidden. The panel keeps the menu's buttons. Only for 1.11.240; read at load.
 
 **Line 18**, after `void Install();`: BookMenu's AdvanceMovie, with [Book] bWorld
+
+**Line 20**, after `bool WorldShown();`: the copy's in the world
 
 **Line 22**, before `bool NoteTextWanted();`:
 

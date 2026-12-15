@@ -1,6 +1,6 @@
 # Comments from src/PaletteLogic.h
 
-The comments taken out of `src/PaletteLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/PaletteLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "MathLogic.h"`:
 
@@ -28,6 +28,12 @@ The crossing is found on the line between the two, so a quick poke in and out ag
 A press disarms it until the tip is a_release in front again or off the panel's edges, so resting on a button presses it once.
 Only from in front: a tip coming through from behind, past the hand, presses nothing. A tip more than kNear from the panel on
 either side isn't poking it (a tracking jump), so it presses nothing either.
+
+**Line 53**, after `bool    have = false;`: last holds the tip's last frame
+
+**Line 59**, after `int pressed = -1;`: the button pressed this frame, -1 for none
+
+**Line 60**, after `int over = -1;`: the button the tip is over, within a_hover in front of it, -1 for none
 
 **Line 80**, before `inline void ControllerFor(const ui::PanelPose& a_pose, const math::Vec3& a_point, float a_depth, const math::Vec3& a_tip, math::Vec3& a_pos, math::Mat`:
 

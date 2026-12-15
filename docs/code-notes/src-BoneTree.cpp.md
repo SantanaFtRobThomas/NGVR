@@ -1,6 +1,6 @@
 # Comments from src/BoneTree.cpp
 
-The comments taken out of `src/BoneTree.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/BoneTree.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "BoneTree.h"`:
 
@@ -53,6 +53,8 @@ An arm's bones bend towards their own +y and hinge about +z (measured on both ar
 **Line 212**, before `const m::Mat3 neutral = RollX(foreRot, sign * m::Rad(90));`:
 
 The wrist's roll against the forearm, some of it taken up along the forearm. At rest the hand lies a quarter turn round from the forearm (right +, left -).
+
+**Line 218**, after `static std::chrono::steady_clock::time_point s_said[2][3]{};`: each arm, each way it's solved
 
 **Line 221**, before `if (now - s_said[a_side][way] > std::chrono::milliseconds(500)) {`:
 

@@ -1,6 +1,6 @@
 # Comments from src/AimLog.cpp
 
-The comments taken out of `src/AimLog.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/AimLog.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "AimLog.h"`:
 
@@ -23,6 +23,8 @@ and copies the creation's +0x00 into its location and +0x10 into its normal, as 
 
 The game's hit event (TESHitEvent) was the first try: it comes for the floor too, but with no hit data, its location (0, 0, 0)
 (alog1).
+
+**Line 51**, after `std::deque<Shot> g_shots;`: the last few, the newest last
 
 **Line 68**, before `std::atomic<int> g_critHits{ 0 };`:
 

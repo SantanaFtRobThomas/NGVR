@@ -1,6 +1,6 @@
 # Comments from src/WristLogic.h
 
-The comments taken out of `src/WristLogic.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/WristLogic.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "HandLogic.h"`:
 
@@ -9,6 +9,16 @@ a wrist can make. Whatever solves the elbow, FRIK's way or NGVR's, picks its dir
 there looks at the bend and roll that leaves between the forearm and the hand. A hand held up in front of the chest, the gun pointing
 up, came out bent 102 degrees from its forearm and rolled 161 (run wb6). Turning the elbow round that line keeps both bones' lengths and
 the hand where it is, and changes only the forearm's line and its roll. No game types; tested in tests/WristTests.cpp.
+
+**Line 20**, after `float bendFreeDegrees = 35;`: the hand's bend from the forearm's line that costs nothing
+
+**Line 21**, after `float rollFreeDegrees = 70;`: its roll about that line that costs nothing; the forearm takes most of a roll
+
+**Line 22**, after `float rollWeight = 0.5f;`: a degree of roll past that against a degree of bend past its own
+
+**Line 23**, after `float stayWeight = 0.02f;`: per degree squared of turn from the solved elbow, and from last frame's turn
+
+**Line 24**, after `float retention = 0.8f;`: how much of last frame's turn is kept each frame at 90 Hz, against a jump
 
 **Line 25**, before `float elbowInMostDegrees = 30, elbowOutMostDegrees = 120;`:
 
@@ -24,6 +34,10 @@ a_v turned about the unit a_axis by a_radians.
 **Line 40**, before `inline float Wrapped(float a_radians)`:
 
 An angle in radians brought into -pi to pi.
+
+**Line 48**, after `float bend = 0;`: degrees between the forearm's line and the hand's length
+
+**Line 49**, after `float roll = 0;`: degrees the hand is rolled from the forearm's rest, either way
 
 **Line 52**, before `inline Wrist WristAt(int a_side, const Vec3& a_shoulder, const Vec3& a_elbow, const Vec3& a_hand, const Mat3& a_handRot)`:
 
@@ -51,6 +65,10 @@ and weighed (fElbowPastWeight). 0 within them.
 
 The turn, in radians from -pi to pi, that leaves the wrist least past what it can do, held near none and near a_last, last frame's.
 a_forward and a_right, the body's, keep the elbow within fElbowInMostDegrees and fElbowOutMostDegrees (ElbowCost); none given, no such limit.
+
+**Line 136**, after `for (int i = -36; i < 36; ++i) consider(math::Rad(5.0f * static_cast<float>(i)));`: every 5 degrees round
+
+**Line 139**, after `for (int i = -10; i <= 10; ++i) consider(coarse + math::Rad(0.5f * static_cast<float>(i)));`: then every half degree near the best
 
 **Line 143**, before `struct Limit`:
 

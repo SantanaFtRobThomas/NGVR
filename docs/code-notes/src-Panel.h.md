@@ -1,6 +1,6 @@
 # Comments from src/Panel.h
 
-The comments taken out of `src/Panel.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Panel.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "Headset.h"`:
 
@@ -46,6 +46,8 @@ triggers 0x10000 (LT) and 0x20000 (RT); 0 otherwise. Any thread.
 
 The panel is up and the laser is working it: the game should be in its mouse mode, with no gamepad connected.
 
+**Line 42**, after `bool Up();`: a panel is showing
+
 **Line 43**, before `std::string_view PartMenu();`:
 
 The menu [UI] sSmallPanelMenus made the panel that menu's part for, as the last Update chose (empty: none). Render thread.
@@ -53,6 +55,8 @@ The menu [UI] sSmallPanelMenus made the panel that menu's part for, as the last 
 **Line 45**, before `const float* PipboyScreenColour();`:
 
 The Pip-Boy screen's colour the panel gives it with [Pipboy] bScreenEffects=0 (rgba): the game's Display setting, or power armor's.
+
+**Line 47**, after `bool LaserShows();`: the laser is drawn this frame (any thread: read as Up is)
 
 **Line 48**, before `bool PicturePoint(float a_u, float a_v, math::Vec3& a_track);`:
 

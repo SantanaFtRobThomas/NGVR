@@ -1,6 +1,6 @@
 # Comments from tests/PhysicsTests.cpp
 
-The comments taken out of `tests/PhysicsTests.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `tests/PhysicsTests.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "PhysicsLogic.h"`:
 
@@ -29,6 +29,10 @@ Applying what it says takes the body there: a small turn in small time, from an 
 **Line 35**, before `v = DriveTo({ 0, 0, 0 }, same, { 0, 0, 0 }, m::RotZ(m::Rad(270)), 1, 100);`:
 
 The short way round, past a half turn.
+
+**Line 43**, after `rows[2] = std::uint64_t{ 1 } << 5;`: a row in it already, to lose
+
+**Line 44**, after `rows[4] = std::uint64_t{ 1 } << 9;`: a row that gains and keeps what it had
 
 **Line 52**, before `CHECK(Near(Beyond({ 0, 0, 0 }, { 10, 0, 0 }, 2), m::Vec3{ 12, 0, 0 }));`:
 

@@ -1,11 +1,17 @@
 # Comments from src/Terminal.cpp
 
-The comments taken out of `src/Terminal.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/Terminal.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 28**, before `struct Monitor`:
 
 The glass as the game thread found it when the menu came up: its triangles in its own axes and where it is in the world. A
 terminal doesn't move while it's in use, so the frames after read this copy, not the game's scene.
+
+**Line 40**, after `std::atomic<bool>              g_projected{ false };`: [Terminal] bProjected: the terminal's screen is on the panel now
+
+**Line 42**, after `float                          g_hiddenScale = 1;`: its own scale, given back as it's shown
+
+**Line 43**, after `RE::NiPointer<RE::NiAVObject>  g_blank;`: [Terminal] bProjectedBlank: the model's own glass, dark, shown in its place
 
 **Line 47**, before `math::Vec3     g_beamFrom, g_beamTo;   // tracking space, metres`:
 
@@ -27,6 +33,8 @@ the one whose coordinates span the most (35 terminal meshes: always one); else t
 a culled one, which the game's text lies over (all but TerminalOnImprovisedWorkshop.nif, one point off).
 a_shape: the glass itself, for [Terminal] bProjected to hide (on the game thread; Monitor is shared with the Present thread
 and holds no reference to the game's scene).
+
+**Line 123**, after `std::vector<std::pair<std::uint32_t, std::uint32_t>> culled;`: points and triangles
 
 **Line 180**, before `auto* const texture = DiffuseTextureOf(byTexture);`:
 
@@ -60,6 +68,8 @@ What the game's TerminalMenu renderer draws the menu onto, for the log: its glas
 
 [Terminal] bProjected: the screen on the panel (Stereo.cpp's PipboyScreen), the monitor's glass hidden meanwhile; the laser on
 the panel, not the monitor.
+
+**Line 362**, after `if (g_projected) {`: looked at again every second
 
 **Line 397**, before `const int hand = s.laserHandAt;`:
 

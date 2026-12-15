@@ -1,6 +1,6 @@
 # Comments from src/OffPrompt.cpp
 
-The comments taken out of `src/OffPrompt.cpp` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/OffPrompt.cpp` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 1**, before `#include "OffPrompt.h"`:
 
@@ -11,10 +11,20 @@ prompt hangs on that hand. Input.cpp gives that hand's lower button to it while 
 meets, read the same way, shown while the HUD shows its rollover for it (HandHud.cpp ReadRollover), and the HUD's rollover piece left
 undrawn meanwhile. The game's Activate stays the game's.
 
+**Line 39**, after `std::uint32_t     handle = 0;`: the reference line is for
+
+**Line 44**, after `bool              same = false;`: [Activate] bBothPromptsSameCard: the other hand's card is the game's
+
+**Line 45**, after `const char*       key;`: its setting, for the logs
+
+**Line 46**, after `const char*       what;`: whose, for the logs
+
 **Line 52**, before `struct Shown`:
 
 [Activate] bCardPrompt: the HUD's rollover and the glyphs of the controls that press the pad's A and X, as the UI thread last
 read them.
+
+**Line 59**, after `bool              bench = false;`: [Activate] bCardBenches: the pick's on a workbench, its loot list's buttons the card's
 
 **Line 73**, before `glyphs::Glyph OtherGlyph(const Settings& a_s) { return prompts::AImage(a_s.gunHand == 1 ? 0 : 1); }`:
 

@@ -1,6 +1,6 @@
 # Comments from src/PerfMeter.h
 
-The comments taken out of `src/PerfMeter.h` in the cleanup of 15 December 2026, word for word as they stood at 4ba07ca, each with its line there and the code line it was beside. History: the code may have changed since.
+Every comment taken out of `src/PerfMeter.h` or reworded in the cleanup of 15 December 2026, word for word as it stood at 4ba07ca, with its line there and the code line it was beside. History: the code may have changed since.
 
 **Line 2**, before `#include "Headset.h"`:
 
@@ -13,7 +13,19 @@ figures and where it is. Hidden while NGVR's settings menu, a game menu or the w
 
 One frame's facts, at its present, on the render thread.
 
+**Line 18**, after `double           frameMs = 0;`: present to present
+
+**Line 19**, after `double           waitMs = 0;`: the render thread's waits for the headset this frame
+
+**Line 20**, after `float            periodMs = 0;`: the headset's
+
+**Line 22**, after `bool             world = false;`: the frame drew the world in stereo
+
 **Line 23**, after `bool             dlss = false;`: DLSS made the eyes
+
+**Line 24**, after `bool             dynamic = false;`: with [DLSS] bDynamic choosing the drawn share
+
+**Line 27**, after `std::string_view model;`: and its model
 
 **Line 33**, before `struct Shown`:
 
