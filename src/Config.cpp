@@ -922,6 +922,7 @@ namespace ngvr
             s.grabBreakSeconds = r.getFloat("Grab", "fBreakSeconds", s.grabBreakSeconds);
             s.grabLeaveSeconds = r.getFloat("Grab", "fLeaveSeconds", s.grabLeaveSeconds);
             s.grabLeaveClearUnits = std::max(0.0f, r.getFloat("Grab", "fLeaveClearUnits", s.grabLeaveClearUnits));
+            s.grabLeaveOverHeld = r.getBool("Grab", "bLeaveOverHeld", s.grabLeaveOverHeld);
             s.grabPull = r.getBool("Grab", "bPull", s.grabPull);
             s.grabPullReach = r.getFloat("Grab", "fPullReachUnits", s.grabPullReach);
             s.grabPullDegrees = r.getFloat("Grab", "fPullDegrees", s.grabPullDegrees);
@@ -2144,6 +2145,7 @@ namespace ngvr
             s.traceCull = r.getBool("Debug", "bTraceCull", s.traceCull);
             s.traceD3dCalls = r.getBool("Debug", "bTraceD3dCalls", s.traceD3dCalls);
             s.traceSameDiscards = r.getBool("Debug", "bTraceSameDiscards", s.traceSameDiscards);
+            s.findConstantFloats = r.getString("Debug", "sFindConstantFloats", s.findConstantFloats);
             s.sampleRenderThread = std::clamp(r.getInt("Debug", "iSampleRenderThread", s.sampleRenderThread), 0, 4000);
             s.sampleBlocks = std::clamp(r.getInt("Debug", "iSampleBlocks", s.sampleBlocks), 1, 5000);
             s.sampleOtherThreads = std::clamp(r.getInt("Debug", "iSampleOtherThreads", s.sampleOtherThreads), 0, 16);
@@ -2205,6 +2207,7 @@ namespace ngvr
             s.dlssDynamicDrawnFallback = r.getBool("DLSS", "bDynamicDrawnFallback", s.dlssDynamicDrawnFallback);
             s.dlssDynamicKeepRatio = r.getBool("DLSS", "bDynamicKeepRatio", s.dlssDynamicKeepRatio);
             s.dlssDynamicWholeWithScope = r.getBool("DLSS", "bDynamicWholeWithScope", s.dlssDynamicWholeWithScope);
+            s.dlssDynamicFreshUvs = r.getBool("DLSS", "bDynamicFreshUvs", s.dlssDynamicFreshUvs);
             s.dlssDynamicWholeMenus = stringList(r.getString("DLSS", "sDynamicWholeMenus", "ContainerMenu,BarterMenu,ExamineMenu,PipboyMenu,LooksMenu,PowerArmorModMenu"));
             s.dlssJitterPhases = r.getInt("DLSS", "iJitterPhases", s.dlssJitterPhases);
             s.dlssMotionTarget = r.getInt("DLSS", "iMotionTarget", s.dlssMotionTarget);

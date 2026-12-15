@@ -534,6 +534,33 @@ namespace ngvr
         bool g_frameDynamic = false;   // this frame's eyes went through DLSS with the controller on: it's given the frame's time
         bool g_dynTimer = false;       // the GPU timer started for it
         bool g_frameMenuWhole = false;   // [DLSS] sDynamicWholeMenus or bDynamicWholeWithScope: the whole size this frame for that
+        // [DLSS] bDynamicFreshUvs. The image-space draws a dynamic resolution's frame through ImageSpaceManager's dynamic screen shape
+        // (+0x38), whose texture coordinates FUN_142186110 writes as the render's ratio times 2 (from Render_PreUI at 0x1421f9f3b). The
+        // draw uploads them once a frame: it skips while the shape's stamp (+0x174) is the frame counter (ID 2704653; 0x14221f2ca,
+        // 0x141821268). So after [Scope] bRender's picture the eyes' tonemap read 0.626 (the scope's 0.313) for 1.074 (ptZ7, ptY7 at
+        // 0.40, ptO7 without the scope: batch-1289). The upload writes one of 5 slots of its vertex buffer, one a frame (0x1438e13c4),
+        // no-overwrite, so a second this frame would change what the scope's still queued draws read: a discard first leaves them theirs.
+        void FreshScreenUvs()
+        {
+            auto* const ism = RE::ImageSpaceManager::GetSingleton();
+            auto* const shape = ism ? ism->dynamicScreenTriShape.get() : nullptr;
+            if (!shape || !g_context) return;
+            auto* const base = reinterpret_cast<std::uint8_t*>(shape);
+            auto* const holder = *reinterpret_cast<std::uint8_t**>(base + 0x190);
+            // The game waits on +0x28's event while +0x44 counts a pending creation (0x141821288).
+            if (!holder || *reinterpret_cast<std::uint32_t*>(holder + 0x44) > 0) return;
+            auto* const buffer = *reinterpret_cast<ID3D11Buffer**>(holder);
+            if (!buffer) return;
+            D3D11_MAPPED_SUBRESOURCE m{};
+            if (FAILED(g_context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
+                if (static bool s_said = false; !std::exchange(s_said, true)) REX::WARN("dynamic: the screen shape's vertex buffer didn't map ([DLSS] bDynamicFreshUvs)");
+                return;
+            }
+            g_context->Unmap(buffer, 0);
+            static REL::Relocation<std::uint32_t*> frame{ REL::ID(2704653) };
+            *reinterpret_cast<std::uint32_t*>(base + 0x174) = *frame - 1;
+            if (static bool s_said = false; !std::exchange(s_said, true)) REX::INFO("dynamic: the eyes upload their own screen texture coordinates after the scope's ([DLSS] bDynamicFreshUvs)");
+        }
         // The renderer's ratio for this frame's eyes, a share of each side of their targets: [DLSS] bDynamic's, or the share [DLSS] sMode and
         // fRenderFraction ask live under the size the targets were made at (fRenderFractionMax). 0 = their whole size, the game's own path.
         float FrameRatioAndRung(const Settings& a_s, bool a_dlss, bool a_scopeRendered, int& a_rung);
@@ -867,6 +894,7 @@ namespace ngvr
                 D3D11_TEXTURE2D_DESC c{};
                 a_colour->GetDesc(&c);
                 REX::INFO("dlss: eye {} colour in {}x{}", a_eye, c.Width, c.Height);
+                DumpBmp(a_colour, DumpDir() / std::format("eye{}-dlss-in.bmp", a_eye));   // DLSS's input, the drawn corner in its top left
                 LogDepthStats("depth given", a_eye, f.depth);
                 LogDepthStats("platform slot 1", a_eye, reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[1].texture));   // what it was given before 1.11.240's mapping was found
             }
@@ -2927,6 +2955,7 @@ namespace ngvr
             const bool gameFovWas = gameFov;
             gameFov = false;
             g_eyeIndex = 2;
+            threadtrace::SetEye(2);
             g_skipSunShadows = s.sunShadowsOnce;   // the left eye's maps from the last frame, which the eyes' own hooks kept
             DepthBounds(false);
             const float dynW = rtm->GetDynamicWidthRatio(), dynH = rtm->GetDynamicHeightRatio();
@@ -2934,6 +2963,7 @@ namespace ngvr
             rtm->SetDynamicResolutionState(scale, scale, true);
             (*g_renderHook)();
             g_scopeRendered = true;
+            if (s.dlssDynamicFreshUvs) FreshScreenUvs();
             {
                 D3D11_VIEWPORT vp{};
                 UINT n = 1;
@@ -3427,6 +3457,7 @@ namespace ngvr
             g_stageEyeMark = t0;
             g_stageEyeDraws = g_drawCalls;
             g_eyeIndex = 0;
+            threadtrace::SetEye(0);
             if (s.keepLeftLists) SetAutoClear(false);
             PixelTraceBegin(0);
             vats::BeforeEyes();
@@ -3557,6 +3588,7 @@ namespace ngvr
             if (s.keepLeftLists) SetAutoClear(true);
             // Right eye: world now; the caller's own Imagespace follows and HookedImagespace keeps that picture.
             g_eyeIndex = 1;
+            threadtrace::SetEye(1);
             PixelTraceBegin(1);
             g_stageEyeMark = std::chrono::steady_clock::now();
             g_stageEyeDraws = g_drawCalls;

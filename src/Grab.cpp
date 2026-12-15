@@ -3094,20 +3094,31 @@ namespace ngvr::grab
             const bool there = StillThere(world, it->body, it->shape, it->ourFilter);
             // [Grab] fLeaveClearUnits: clear of the player, it's solid at once. Held things are in the player's group too (Take), so one
             // let go over another still in hand fell through it (item 31).
-            bool clear = false;
+            bool clear = false, over = false;
             float off = 0;
-            if (now < it->until && there && it->letGo && s.grabLeaveClearUnits > 0) {
+            if (now < it->until && there && it->letGo && (s.grabLeaveClearUnits > 0 || s.grabLeaveOverHeld)) {
                 const auto& body = *BodyOf(world, it->body);
                 const m::Vec3 at = m::Scale(CentreOf(MotionOf(world, body)), 1.0f / kHavokPerUnit);
                 const float radius = FromHalf(body.m_radiusOfComCenteredBoundingSphere.m_value) / kHavokPerUnit;
                 off = std::hypot(at.x - me->data.location.x, at.y - me->data.location.y) - radius;
-                clear = off > s.grabLeaveClearUnits;
+                clear = s.grabLeaveClearUnits > 0 && off > s.grabLeaveClearUnits;
+                // [Grab] bLeaveOverHeld: or over what a hand still holds, within the two's sizes across the floor and above its middle. A
+                // plate is held close, inside fLeaveClearUnits, and a can let go onto it still fell through (the user's play test,
+                // 2026-11-19, item 13).
+                for (const auto& h : g_held) {
+                    if (clear || !s.grabLeaveOverHeld || h.body == kNoBody || h.body == it->body || !StillThere(world, h.body, h.shape, h.ourFilter)) continue;
+                    const auto& under = *BodyOf(world, h.body);
+                    const m::Vec3 c = m::Scale(CentreOf(MotionOf(world, under)), 1.0f / kHavokPerUnit);
+                    const float r = FromHalf(under.m_radiusOfComCenteredBoundingSphere.m_value) / kHavokPerUnit;
+                    over = clear = std::hypot(at.x - c.x, at.y - c.y) < r + radius && at.z > c.z;
+                }
             }
             if (now < it->until && !clear) { ++it; continue; }
             if (there) {
                 world->SetBodyCollisionFilterInfo(IdOf(it->body), it->filter);
                 if (s.grabLog) {
-                    if (clear) REX::INFO("grab: body {} has its filter {:#x} back, {:.0f} units clear of the player ([Grab] fLeaveClearUnits)", it->body, it->filter, off);
+                    if (over) REX::INFO("grab: body {} has its filter {:#x} back, over what's held ([Grab] bLeaveOverHeld)", it->body, it->filter);
+                    else if (clear) REX::INFO("grab: body {} has its filter {:#x} back, {:.0f} units clear of the player ([Grab] fLeaveClearUnits)", it->body, it->filter, off);
                     else REX::INFO("grab: body {} has its filter {:#x} back", it->body, it->filter);
                 }
             }

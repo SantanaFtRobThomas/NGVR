@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <format>
 #include <string>
@@ -179,6 +180,35 @@ namespace ngvr::threadtrace
         std::uint64_t g_sameMaps = 0, g_sameHits = 0, g_sameBytes = 0, g_sameHitBytes = 0;
         constexpr std::uint8_t kFill = 0xA5;
 
+        // [Debug] sFindConstantFloats: where floats in the ranges asked turn up in those buffers.
+        struct FloatRange { float lo, hi; };
+        std::vector<FloatRange> g_findRanges;
+        struct FoundKey {
+            int range, eye; UINT width, offset; const char* stage;
+            bool operator==(const FoundKey&) const = default;
+        };
+        struct FoundHash { std::size_t operator()(const FoundKey& k) const { return std::hash<std::uint64_t>{}((std::uint64_t(k.range) << 56) ^ (std::uint64_t(k.eye + 1) << 52) ^ (std::uint64_t(k.width) << 32) ^ k.offset ^ reinterpret_cast<std::uintptr_t>(k.stage)); } };
+        struct Found { std::uint64_t count = 0; float last = 0; };
+        std::unordered_map<FoundKey, Found, FoundHash> g_found;
+        const char* g_stage = "outside";
+        int         g_traceEye = -1;
+
+        void FindFloats(const std::vector<std::uint8_t>& a_bytes)
+        {
+            const std::size_t n = a_bytes.size() / 4;
+            for (std::size_t i = 0; i < n; ++i) {
+                float v;
+                std::memcpy(&v, a_bytes.data() + 4 * i, 4);
+                for (int r = 0; r < static_cast<int>(g_findRanges.size()); ++r) {
+                    if (v >= g_findRanges[r].lo && v <= g_findRanges[r].hi) {
+                        auto& f = g_found[{ r, g_traceEye, static_cast<UINT>(a_bytes.size()), static_cast<UINT>(4 * i), g_stage }];
+                        ++f.count;
+                        f.last = v;
+                    }
+                }
+            }
+        }
+
         void STDMETHODCALLTYPE HookedUnmap(ID3D11DeviceContext* a_this, ID3D11Resource* a_resource, UINT a_sub)
         {
             if (a_sub == 0 && g_thread != 0 && GetCurrentThreadId() == g_thread) {
@@ -192,6 +222,7 @@ namespace ngvr::threadtrace
                         ++g_sameHits;
                         g_sameHitBytes += e.copy.size();
                     }
+                    if (!g_findRanges.empty()) FindFloats(e.copy);
                     std::memcpy(e.real, e.copy.data(), e.copy.size());
                     e.last.swap(e.copy);
                 }
@@ -246,7 +277,6 @@ namespace ngvr::threadtrace
         DrawIndexedFn g_drawIndexed = nullptr;
         DrawFn        g_draw = nullptr;
         bool          g_depthOn = false;
-        const char*   g_stage = "outside";
         ID3D11DepthStencilState* g_depthState = nullptr;
         using SetBlendFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11BlendState*, const FLOAT*, UINT);
         SetBlendFn    g_setBlend = nullptr;
@@ -376,6 +406,20 @@ namespace ngvr::threadtrace
                     perFrame(g_sameMaps), average(g_sameBytes, g_sameMaps), perFrame(g_sameHits), g_sameMaps ? 100.0 * g_sameHits / g_sameMaps : 0.0,
                     g_sameBytes ? 100.0 * g_sameHitBytes / g_sameBytes : 0.0, g_same.size());
                 g_sameMaps = g_sameHits = g_sameBytes = g_sameHitBytes = 0;
+                if (!g_findRanges.empty()) {
+                    std::vector<std::pair<FoundKey, Found>> found(g_found.begin(), g_found.end());
+                    std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.second.count > b.second.count; });
+                    std::string places;
+                    for (std::size_t i = 0; i < found.size() && i < 400; ++i) {
+                        const auto& [k, f] = found[i];
+                        places += std::format(" [{}] e{} {}+{} {} {:.4f} x{:.1f};", k.range, k.eye, k.width, k.offset, k.stage, f.last, static_cast<double>(f.count) / kLogEvery);
+                        if ((i + 1) % 80 == 0 || i + 1 == found.size() || i + 1 == 400) {
+                            REX::INFO("threadtrace: floats found in constant buffers ([range] eye width+offset stage last value, a frame), {} of {}:{}", i + 1, found.size(), places);
+                            places.clear();
+                        }
+                    }
+                    g_found.clear();
+                }
             }
         }
     }
@@ -653,6 +697,16 @@ namespace ngvr::threadtrace
         g_waitsOn = s.traceWaits;
         g_callsOn = s.traceD3dCalls;
         g_sameOn = s.traceD3dCalls && s.traceSameDiscards;
+        if (g_sameOn) {
+            for (std::string_view rest = s.findConstantFloats; !rest.empty();) {
+                const auto comma = rest.find(',');
+                const std::string item(rest.substr(0, comma));
+                rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
+                FloatRange r{};
+                if (std::sscanf(item.c_str(), "%f:%f", &r.lo, &r.hi) == 2) g_findRanges.push_back(r);
+            }
+            if (!g_findRanges.empty()) REX::INFO("threadtrace: looking for {} float ranges in constant buffers ([Debug] sFindConstantFloats)", g_findRanges.size());
+        }
         if (g_waitsOn) {
             LARGE_INTEGER f;
             QueryPerformanceFrequency(&f);
@@ -668,6 +722,7 @@ namespace ngvr::threadtrace
     }
 
     const char* CurrentStage() { return g_stage; }
+    void SetEye(int a_eye) { g_traceEye = a_eye; }
 
     void SetPath(bool a_on) { g_path.store(a_on ? 1 : 0, std::memory_order_relaxed); }
 

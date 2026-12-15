@@ -112,6 +112,7 @@ namespace ngvr
         bool        dlssDynamicDrawnFallback = true;    // [DLSS] bDynamicDrawnFallback (dev): a viewport well under the ask taken as the last good size
         bool        dlssDynamicKeepRatio = true;        // [DLSS] bDynamicKeepRatio (dev): the game's own ratio step skipped while the eyes draw at bDynamic's
         bool        dlssDynamicWholeWithScope = true;   // [DLSS] bDynamicWholeWithScope (dev): the whole size while [Scope] bRender's picture renders
+        bool        dlssDynamicFreshUvs = false;   // [DLSS] bDynamicFreshUvs (dev): after [Scope] bRender's picture, the eyes upload their own screen texture coordinates
         std::vector<std::string> dlssDynamicWholeMenus{ "ContainerMenu", "BarterMenu", "ExamineMenu", "PipboyMenu", "LooksMenu", "PowerArmorModMenu" };   // [DLSS] sDynamicWholeMenus (dev): the whole size while one's open
         int         dlssJitterPhases = 32; // [DLSS] how many steps the camera's jitter takes before it repeats, per eye
         int         dlssMotionTarget = 29; // [DLSS] the render target slot holding the game's motion vectors
@@ -196,6 +197,7 @@ namespace ngvr
         bool        traceCull = false;     // [Debug] the frustum the camera holds and the one the cell cull reads, in the log
         bool        traceD3dCalls = false; // [Debug] D3D calls a frame on the immediate context, by method, and how buffers are mapped, in the log
         bool        traceSameDiscards = false; // [Debug] bTraceSameDiscards: with bTraceD3dCalls, constant buffers rewritten with the bytes they had, counted
+        std::string findConstantFloats;   // [Debug] sFindConstantFloats: with bTraceSameDiscards, "lo:hi,..." ranges of floats looked for in those buffers
         int         sampleRenderThread = 0; // [Debug] iSampleRenderThread: samples a second of the render thread's instruction pointer, logged by place
         int         sampleBlocks = 80;     // [Debug] iSampleBlocks: how many of the busiest 64-byte blocks it logs
         int         sampleOtherThreads = 0; // [Debug] iSampleOtherThreads: with it, the busiest this many other threads sampled too
@@ -919,6 +921,7 @@ namespace ngvr
         float       grabBreakSeconds = 0.4f;      // for this long, and it's dropped
         float       grabLeaveSeconds = 0.3f;      // a thing let go passes through you for this long
         float       grabLeaveClearUnits = 20.0f;  // [Grab] fLeaveClearUnits: unless it's this far clear of your middle, across the floor; 0 = always
+        bool        grabLeaveOverHeld = true;     // [Grab] bLeaveOverHeld: or over what a hand still holds
         bool        grabPull = true;              // a thing pointed at comes to the hand
         float       grabPullReach = 420;          // units
         float       grabPullDegrees = 6;          // how far off the line it can be
