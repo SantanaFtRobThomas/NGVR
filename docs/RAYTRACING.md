@@ -184,13 +184,32 @@ isn't (sourced). Its notes are a useful list of what breaks in Fallout 4: precom
 3. Ray-traced AO in place of the game's, into its AO target; sun shadows through the shader patch only once casters are complete.
 4. A denoiser: SVGF (portable, any vendor) or DLSS-RR (NVIDIA only; whether Streamline offers it on D3D11 isn't checked).
 
-## The user's calls
+## The user's calls (answered 16 December)
 
-1. Route A (Vulkan in NGVR's DXVK; Proton first, Windows only through DXVK) or route B (D3D12 beside D3D11; Windows natively, Proton
-   through vkd3d-proton)?
-2. Is an NVIDIA-only denoiser acceptable, or must it work on any card?
-3. Which effect first: AO, sun shadows, or cs4-style Skylighting (no rays at all)?
-4. Are GPL-3.0-only shader ports from cs4 acceptable?
+1. Route A (Vulkan in NGVR's DXVK) or route B (D3D12 beside D3D11)? **Route B.**
+2. Is an NVIDIA-only denoiser acceptable? **Start with NVIDIA, but keep the option open.**
+3. Which effect first? **Asked for a recommendation: ray-traced AO, in place of the game's (below).**
+4. Are GPL-3.0 ports acceptable? **Yes, with attribution.** Builds that take any of cs4's 17 GPL-3.0-only shaders become
+   GPL-3.0-only. Skyrim CS's seven files under NVIDIA's proprietary header stay out.
+
+### Why AO first
+
+Three things from this study decide it: Diamond City has 0.2 ms to spare, so the effect must replace a cost; the captured scene will be
+incomplete for a long time; and the result should land without changing the game's shaders.
+
+| | Replaces a cost now | Right with an incomplete scene | No game-shader change | Kind |
+|---|---|---|---|---|
+| Ray-traced AO | Yes, the game's AO (1.18 ms) | Mostly: its rays are short, so only nearby geometry counts; actors could keep the game's screen-space term until they're captured | Yes, it writes the AO target the composite reads | inferred |
+| Ray-traced sun shadows | Only once every caster out to the shadow distance, actors included, is captured | No: a missing caster is a missing shadow | No, it needs the shader patch | inferred |
+| cs4's Skylighting | No, it adds 0.4 to 0.8 ms (estimated) | Yes, it draws the game's own geometry | No, the ambient term in the light shaders changes | inferred |
+
+AO also suits two eyes: screen-space AO only knows what each eye sees, so the eyes can disagree near the edges, and NGVR's AO reads the
+other eye's last AO (sourced, NGVR). Ray-traced AO comes from the same world for both (inferred).
+
+On the denoiser: DLSS Ray Reconstruction is an upscaler that denoises, taking the place of NGVR's DLSS upscale; it denoises the lit
+image, not an AO texture on its own (sourced: Streamline's `sl_dlss_d.h` options give the final output size and sharpening, as the
+upscaler's do). So AO needs a small filter of its own, with a history per eye, and the NVIDIA denoiser comes in with GI or
+reflections (inferred). Whether Streamline offers Ray Reconstruction on D3D11 is still unchecked.
 
 ## Not tested
 

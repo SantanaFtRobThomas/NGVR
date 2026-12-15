@@ -11693,8 +11693,15 @@ every comment and keep what was learned in docs; commit the pending work first (
   the system's Wine 11.20) update that prefix. Backup and file lists in `shots/work/s1112/pfx-incident-1215/`. batch-2312 (pxA, repo
   INI) then ran normally: the same warning as kmC, a normal picture, and the game wrote to steamuser's folders again. Left over:
   ProfileList's ProfileImagePath is `C:\users\callum` (FO4VR's prefix, the same Proton, has steamuser), empty `drive_c/users/callum`,
-  104 files only Wine 11.20 has (`dll-class-after-pxA.txt`), and six `~/.local/share/applications/wine-extension-*.desktop` that
+  55 files only Wine 11.20 has (`dll-class-after-pxA.txt`; its 49 placeholders are Proton's own, the same as Proton's template), and six `~/.local/share/applications/wine-extension-*.desktop` that
   open .chm, .crt, .hlp, .msp, .reg and .vbs with the system Wine in the game's prefix (opening one would run the update again), and
   650 registry keys Proton's run didn't rewrite (`reg-keys-left-after-pxA.txt`: device entries such as WINEBTH and WINEBUS, COM classes,
-  six file associations). Proton's own install was not written (nothing in it changed in the window). Repair is the user's call. run.sh now refuses
+  six file associations). Proton's own install was not written (nothing in it changed in the window).
+- Repaired 16 December at the user's yes: ProfileImagePath set back to `C:\users\steamuser`; `users/callum` removed (its seven links
+  into the home folders deleted as links, then the empty folders); the 55 files moved to `pfx-incident-1215/removed-wine1120/`; the six
+  .desktop files deleted and the MIME cache rebuilt (`repair-before/` holds system.reg and the cache as they were). The 650 keys stay.
+  batch-2313 (pxB, repo INI) after it: kmC's one warning, pxA's file list, a normal picture, and nothing came back (no users/callum,
+  steamuser in ProfileImagePath, Proton's update stamp, none of the 55, none of the six). Still there: 11 registry entries naming
+  moved files (thumbcache, rtscom, windows.devices.radios, windows.graphics COM and WinRT entries; the SamSs service, demand start,
+  naming lsass.exe), and Wine 11.20's Ink folder under both `Program Files/Common Files/Microsoft Shared` (5 files, not in Proton's template). run.sh now refuses
   a compatdata prefix and builds with WINEPREFIX unset.
