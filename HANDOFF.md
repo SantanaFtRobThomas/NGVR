@@ -11532,12 +11532,15 @@ The user: "look at if and how Vulkan can be used to further optimise performance
   is the right one.
 - Proof, the left eye's lower-half mean, both eyes alike (measured): wgB 53.2 against the game's own wet look with SSR on and AO off 53.3 (wetS), the
   same picture to 2.4 to 3.0 a pixel, about what AO on differs from itself 2 s later; white without it 182.6 (wex0). Rain and clear every 4 s with a
-  still every 0.1 s (whT, 438 a side): no white or black frame, the switch logged the same frame the wetness rose. Drying after `sw` to clear
-  (whS): AO off again when the wetness reached 0. Diamond City in rain (whD), the scope's picture in rain (whG; white with `bAoForRain=0`, whH), the
-  repo's INI with AO off (whN) and as shipped (whP, no "wet ao" lines): all right.
+  still every 0.1 s (whT, 438 a side, so about one frame in ten seen): no white or black still. The composite reads the wetness through 0x143e62188,
+  a copy of the same pointer (0x1421f0ac0 sets it), and every switch was logged before the left eye, so none fell between the eyes. Drying after
+  `sw` to clear (whS): AO off again when the wetness reached 0. Diamond City in rain (whD), the scope's picture in rain (whG; white with
+  `bAoForRain=0`, whH), the repo's INI as shipped (whP, no "wet ao" lines): right. The repo's INI with AO off read 60 to 70 in whN, a scene unlike
+  the others (a robot near, a brighter start); again in batch-2305 it read 54.0 (wjN) against 53.4 for that INI with SSR on and AO off (wjS, the
+  game's own look without AO) and 51.9 with AO on (wjP).
 - Frame, ms, the paced rig (measured, one run each unless two given): dry Diamond City 12.93, 13.00 against AO on 13.64; dry Sanctuary 10.62
-  against 11.13; Sanctuary in rain 10.83 (10.74, 10.78 in batch-2301) against 11.24 (11.23, 11.27). A loop variable reused by `gone` in batch-2304
-  left its second round mostly unrun. Unit tests 72 of 72.
+  against 11.13; Sanctuary in rain 10.83 against 11.24 (11.23, 11.27 in batch-2301; that batch's blank runs, 10.74 and 10.78, were of the black
+  build, whose clear came before the world). A loop variable reused by `gone` in batch-2304 left its second round mostly unrun. Unit tests 72 of 72.
 - Installed 15 December about 11:15: the DLL, and in the user's INI `bAoRunsInWet=0` after `bAmbientOcclusion=0` with a dated comment (before:
   `shots/work/NGVR.user-before-wetao-1115.ini`).
 - A side effect of batch-2296: DXVK throws away its shader cache when another version opens it, so the runs on Proton's own DXVK emptied the one in
