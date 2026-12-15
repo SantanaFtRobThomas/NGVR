@@ -373,7 +373,7 @@ namespace ngvr
             s.looksNoFaceScreen = r.getBool("Looks", "bNoFaceScreen", s.looksNoFaceScreen);
             s.looksAheadUnits = std::clamp(r.getFloat("Looks", "fAheadUnits", s.looksAheadUnits), 0.0f, 500.0f);
             s.looksSettleSeconds = std::clamp(r.getFloat("Looks", "fSettleSeconds", s.looksSettleSeconds), 0.0f, 5.0f);
-            s.pickHand = r.getString("Activate", "sHand", s.pickHand);
+            s.pickHand = config::lower(r.getString("Activate", "sHand", s.pickHand));
             s.viewRecoil = r.getBool("Hands", "bViewRecoil", s.viewRecoil);
             s.viewRecoilEquipped = r.getBool("Hands", "bViewRecoilEquipped", s.viewRecoilEquipped);
             s.skipEquipAnimation = r.getBool("Hands", "bSkipEquipAnimation", s.skipEquipAnimation);
@@ -1632,7 +1632,7 @@ namespace ngvr
             s.movePad = r.getString("Input", "sMovePad", s.movePad);
             s.turnPadPressOnly = r.getBool("Input", "bTurnPadPressOnly", s.turnPadPressOnly);
             s.movePadPressOnly = r.getBool("Input", "bMovePadPressOnly", s.movePadPressOnly);
-            s.moveRelativeTo = r.getString("Input", "sMoveRelativeTo", s.moveRelativeTo);
+            s.moveRelativeTo = config::lower(r.getString("Input", "sMoveRelativeTo", s.moveRelativeTo));
             s.hudScale = r.getFloat("UI", "fHudScale", s.hudScale);
             s.hudOffsetX = r.getFloat("UI", "fHudOffsetX", s.hudOffsetX);
             s.hudOffsetY = r.getFloat("UI", "fHudOffsetY", s.hudOffsetY);

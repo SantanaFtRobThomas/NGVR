@@ -7,6 +7,7 @@
 #include "PixelTrace.h"
 
 #include "Config.h"
+#include "SinglePassCopy.h"
 #include "ThreadTrace.h"
 
 #include <windows.h>
@@ -70,12 +71,9 @@ namespace ngvr::pixeltrace
         UINT BytesPerPixel(DXGI_FORMAT a_format)
         {
             switch (a_format) {
-            case DXGI_FORMAT_R16G16B16A16_FLOAT:
-            case DXGI_FORMAT_R16G16B16A16_UNORM:
-            case DXGI_FORMAT_R16G16B16A16_TYPELESS: return 8;
-            case DXGI_FORMAT_R32G32B32A32_FLOAT:
-            case DXGI_FORMAT_R32G32B32A32_TYPELESS: return 16;
-            default: return 4;
+            case DXGI_FORMAT_R32G32B32A32_TYPELESS: case DXGI_FORMAT_R32G32B32A32_FLOAT: case DXGI_FORMAT_R32G32B32A32_UINT: case DXGI_FORMAT_R32G32B32A32_SINT: return 16;
+            case DXGI_FORMAT_R32G32B32_TYPELESS: case DXGI_FORMAT_R32G32B32_FLOAT: case DXGI_FORMAT_R32G32B32_UINT: case DXGI_FORMAT_R32G32B32_SINT: return 12;
+            default: { const int bytes = spcopy::FormatBytes(a_format); return bytes > 0 ? static_cast<UINT>(bytes) : 4; }
             }
         }
         Watched* Find(std::vector<Watched>& a_list, ID3D11Resource* a_source, const D3D11_TEXTURE2D_DESC& a_desc, bool a_wholeCopy)

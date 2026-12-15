@@ -637,7 +637,8 @@ namespace ngvr::melee
                 it = g_saidLog.erase(it);
             }
         }
-        const auto reset = [] { g_shoveTips[0].clear(); g_shoveTips[1].clear(); g_pivotHave = false; g_strikers[0].have = g_strikers[1].have = g_heldStrikers[0].have = g_heldStrikers[1].have = g_heldCarried[0].have = g_heldCarried[1].have = g_heldInHandSet[0] = g_heldInHandSet[1] = false; };
+        const auto reset = [] { g_shoveTips[0].clear(); g_shoveTips[1].clear(); g_pivotHave = false; g_strikers[0].have = g_strikers[1].have = g_heldStrikers[0].have = g_heldStrikers[1].have = g_heldCarried[0].have = g_heldCarried[1].have = g_heldInHandSet[0] = g_heldInHandSet[1] = false;
+            g_heldSince[0] = g_heldSince[1] = g_handPeakAt[0] = g_handPeakAt[1] = -1; g_handPeak[0] = g_handPeak[1] = 0; };
         // A throwable in the hand ([Throw]): the swing is a throw, and the gun's out of sight, so neither hand strikes.
         {
             // [Melee] sTriggerWeapons: read here, on the game's thread, for the input's (TriggerWeaponOut).

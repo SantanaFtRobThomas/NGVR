@@ -403,6 +403,8 @@ namespace ngvr::holsters
             for (auto& h : g_held) { any = any || h.form != 0; h = {}; }
             for (int i = 0; i < kSlots; ++i) Post(i);
             g_sidePending = {};
+            g_sideForm = 0;   // or the same gun sheathed again is taken as still shown
+            g_sideInstance = 0;
             if (any && GetSettings().holstersLog) REX::INFO("holsters: all slots emptied: {}", a_why);
         }
 

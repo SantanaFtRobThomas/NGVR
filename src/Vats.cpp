@@ -917,7 +917,6 @@ namespace ngvr::vats
             auto* const u = RE::UI::GetSingleton();
             if (u && menus::IsOpen(u, kVatsMenu)) LogStretch();
         }
-        if (!s.vatsShowHands && !s.vatsEndAtNoAP && !s.vatsLog && !s.vatsGunPick && !s.vatsFloatChance) return;
         static const RE::BSFixedString& kVats = Forever<RE::BSFixedString>("VATSMenu");
         auto* const ui = RE::UI::GetSingleton();
         static bool s_wasOpen = false;

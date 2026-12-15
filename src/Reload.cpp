@@ -2224,7 +2224,7 @@ namespace ngvr::reload
             BreechIn bin;
             bin.tap = tap;
             bin.grip = grip;
-            bin.atShoulder = atShoulder && !grab::Holding(0);
+            bin.atShoulder = atShoulder && !grab::Holding(offSide);
             bin.seated = g_breechShare >= 1.0f && toLoad <= s.reloadBreechCm * kUnitsPerCm;
             bin.flick = flicked;
             bin.loaded = count;
@@ -2257,7 +2257,7 @@ namespace ngvr::reload
                 }
             }
             if (gripPressed && was == BreechPhase::Open && atShoulder && !step.taken)
-                REX::INFO("reload: no load to take: {} loaded of {}, carried {}{}", count, g_capacity, bin.carried, grab::Holding(0) ? ", and the hand's holding something" : "");
+                REX::INFO("reload: no load to take: {} loaded of {}, carried {}{}", count, g_capacity, bin.carried, grab::Holding(offSide) ? ", and the hand's holding something" : "");
             if (step.taken) {
                 g_fall.active = false;
                 g_openedSpent = false;
@@ -2441,7 +2441,7 @@ namespace ngvr::reload
             Publish(out);
 
             const bool wants = g_breechState.phase == BreechPhase::Held || hammerWants
-                || (g_breechState.phase == BreechPhase::Open && !grab::Holding(0) && atShoulder && count < g_capacity && carriedNow() > count);
+                || (g_breechState.phase == BreechPhase::Open && !grab::Holding(offSide) && atShoulder && count < g_capacity && carriedNow() > count);
             g_owns = OwnsGrip(wants, grip, g_latched);
             g_breechLast = static_cast<int>(player->GetCurrentAmmoCount(index));
 
@@ -3074,7 +3074,7 @@ namespace ngvr::reload
         else if (offTriggerPressed) s_triggerLatched = (wanted && atSlide) || (!carried && atBolt);
         g_ownsTrigger = onTrigger && (s_triggerLatched || g_slide.held || (!carried && g_bolt.held));
         const bool wants = g_gun.phase == Phase::Held || (g_latchOn && (g_latch.held || atLatch)) || (!onTrigger && (g_slide.held || (!carried && (g_bolt.held || atBolt)))) ||
-            (!grab::Holding(0) && ((g_gun.phase == Phase::Out && atShoulder && in.carried > spareFrom) || (!onTrigger && wanted && atSlide) || (g_gun.phase == Phase::Loose && in.atMagazine) ||
+            (!grab::Holding(offSide) && ((g_gun.phase == Phase::Out && atShoulder && in.carried > spareFrom) || (!onTrigger && wanted && atSlide) || (g_gun.phase == Phase::Loose && in.atMagazine) ||
                                    (g_single && g_gun.phase == Phase::In && atShoulder && RoundRoom(g_gun, count, g_capacity, g_extraRound) > 0 && SpareRounds(g_gun, count, in.carried) > 0)));
         g_owns = OwnsGrip(wants, grip, g_latched);
 
@@ -3243,7 +3243,7 @@ namespace ngvr::reload
             HideGun(nullptr, nullptr, false);
             // sCovers: a cover left open is shut on the gun it's on, which s_held still keeps, so a model drawn again doesn't measure its
             // open turn as its rest.
-            if (s_cover && s_coverShare > 0 && s_held) s_cover->local = s_coverRest;
+            if (s_cover && s_held) s_cover->local = s_coverRest;   // sLatches turns it without stepping s_coverShare
             for (auto& c : s_boltCompanions)   // put back on the model they're on, in case it's drawn again
                 if (c.node && c.moved) c.node->local = c.rest;
             s_boltCompanions.clear();

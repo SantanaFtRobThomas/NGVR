@@ -462,7 +462,7 @@ namespace ngvr
         float       sightDotColor[4]{ 1.0f, 0.15f, 0.1f, 0.6f };
         bool        reloadEnabled = true;         // [Reload] magazines and slides by hand
         std::string reloadWeapons = "*";          // which guns, as form ids in hex, or * for any with the parts
-        std::string reloadSkipWeapons = "E5881";  // left to the game's reload whatever else says
+        std::string reloadSkipWeapons = "E5881,ccbgsfo4116-heavyflamer.esl|000809,fallout4.esm|0fd11b";  // left to the game's reload whatever else says
         std::string reloadEject = "RightA";       // the button that drops the magazine, with nothing to activate
         bool        reloadKeepCount = true;       // a gun comes back as it was put away
         bool        reloadQueuedModsWait = true;  // [Reload] bQueuedModsWait: a patch's queued change (Loads of Ammo's ammo kind) waits for the gun's load
