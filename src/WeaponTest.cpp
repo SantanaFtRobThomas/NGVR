@@ -1223,8 +1223,8 @@ namespace ngvr::weapontest
             if (!ammo) { Busy("no ammo to give: no gun in hand, or it takes none"); return "no ammo to give"; }
             const auto before = player->GetInventoryObjectCount(ammo);
             player->AddObjectToContainer(ammo, nullptr, rounds, nullptr, RE::ITEM_REMOVE_REASON::kNone);
-            const char* name = RE::TESFullName::GetFullName(*ammo).data();
-            const std::string said = std::format("{} {} given ({} carried now)", rounds, name ? name : "rounds", player->GetInventoryObjectCount(ammo));
+            const auto full = RE::TESFullName::GetFullName(*ammo);
+            const std::string said = std::format("{} {} given ({} carried now)", rounds, full.empty() ? std::string_view("rounds") : full, player->GetInventoryObjectCount(ammo));
             REX::INFO("weapon test: {} for {}, {} carried before", said, hands::FormKey(held.form), before);
             Busy(said);
             Publish();
@@ -1283,7 +1283,7 @@ namespace ngvr::weapontest
                         g_gun = resume;
                     } else {
                         if (resumeOn && g_byNameAt >= 0) g_gun = g_byNameAt;
-                        else if (g_gun < 0 && TakeFromHand()) {}
+                        else if (g_gun < 0) TakeFromHand();
                         g_gun = L::NextGunByName(g_guns, g_gun);   // guns only: melee weapons and explosives from the desktop tool
                     }
                     g_byNameAt = g_gun;

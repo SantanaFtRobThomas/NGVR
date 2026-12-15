@@ -54,7 +54,6 @@ namespace ngvr::nudgebox
         ImFont* font = menu::QuickFont();
         const float pad = a_h * 0.08f, round = a_h * 0.12f;
         const ImVec2 lo{ a_x + pad * 0.5f, a_y + pad * 0.5f }, hi{ a_x + a_w - pad * 0.5f, a_y + a_h - pad * 0.5f };
-        dl->AddRectFilled({ a_x, a_y }, { a_x + a_w, a_y + a_h }, IM_COL32(0, 0, 0, 0));
         dl->AddRectFilled(lo, hi, look.glass ? look.glass : look.fill, round);
         dl->AddRect(lo, hi, look.edgeOn, round, 0, 2.0f);
         const bool taken = workshop::Nudging();

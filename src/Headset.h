@@ -75,7 +75,6 @@ namespace ngvr
         // its wait, which the caller then makes with WaitBeforeEyes at the left eye's G-buffer (its poses unused). True with them in
         // a_poses; false when this backend can't, or this frame's wait was already made (then WaitBeforeEyes as before).
         virtual bool            PredictBeforeWait(Frame& a_poses) { (void)a_poses; return false; }
-        Pose                    WaitPose() { return WaitFrame().head; }
         virtual bool            Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, bool a_linear) = 0;  // linear: float texture, not gamma-encoded
         virtual const char*     Name() const = 0;
         // What the runtime calls the controllers (OpenVR's Prop_ControllerType_String, OpenXR's interaction profile for the right
@@ -118,5 +117,4 @@ namespace ngvr
     // The OpenXR backend ([VR] sBackend=openxr, HeadsetOpenXR.cpp); InitHeadset picks it. Nothing of it runs until its Init.
     Headset* OpenXRHeadset();
     bool     InitHeadset();   // reads settings, opens the runtime; logs and returns false on failure
-    void     ShutdownHeadset();
 }

@@ -46,7 +46,7 @@ namespace ngvr::physics
     struct Anchor
     {
         std::uint32_t  id = 0x7FFFFFFF;
-        RE::hknpShape* shape = nullptr;   // our own reference
+        RE::hknpShape* shape = nullptr;   // our own reference, so its address can't come back as another shape's
         std::uint32_t  filter = 0;
         bool Valid() const { return id != 0x7FFFFFFF; }
     };

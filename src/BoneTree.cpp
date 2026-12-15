@@ -150,15 +150,11 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
             // The shoulder's reach: the collarbone turns from its rest so the upper arm moves after the hand. From the rest each frame, as
             // nothing else puts it back on the body, whose animation doesn't run.
             const int collarParent = a_arm.collar >= 0 ? a_tree->bone[a_arm.collar].parent : -1;
-            a_ik->reached = false;
             if (parent == a_arm.collar && collarParent >= 0) {
                 Xform collar = Compose(WorldOf(a_tree, collarParent), a_arm.collarAtRest);
                 const m::Vec3 rest = Apply(collar, a_arm.upperAtRest.t);
                 const m::Vec3 reach = s.frikArm.shoulderReach > 0 ? arm::ShoulderReach(rest, hand.t, upperLength + foreLength, s.frikArm) : m::Vec3{};
-                if (m::Length(reach) > 1e-3f) {
-                    collar.r = m::Mul(arm::TurnBetween(m::Sub(rest, collar.t), m::Sub(m::Add(rest, reach), collar.t)), collar.r);
-                    a_ik->reached = true;
-                }
+                if (m::Length(reach) > 1e-3f) collar.r = m::Mul(arm::TurnBetween(m::Sub(rest, collar.t), m::Sub(m::Add(rest, reach), collar.t)), collar.r);
                 PutLocal(a_tree, a_arm.collar, Compose(Inverse(WorldOf(a_tree, collarParent)), collar));
                 parentWorld = collar;
                 shoulder = Apply(collar, a_arm.upperAtRest.t);

@@ -802,11 +802,8 @@ namespace ngvr::softbody
             for (const auto& [first, second] : a_bodies) {
                 const auto* const one = BodyOf(a_world, first);
                 const auto* const two = BodyOf(a_world, second);
-                RE::hknpBodyId oneId, twoId;
-                oneId.m_value = first;
-                twoId.m_value = second;
-                auto* const oneBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(a_world, oneId);
-                auto* const twoBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(a_world, twoId);
+                auto* const oneBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(a_world, havok::IdOf(first));
+                auto* const twoBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(a_world, havok::IdOf(second));
                 if (!one || !two || !oneBone || !twoBone) continue;
                 const auto& p = oneBone->world.translate;
                 const auto& q = twoBone->world.translate;
@@ -844,9 +841,7 @@ namespace ngvr::softbody
                 ++n;
             }
             const auto name = [&](std::uint32_t a_body) {
-                RE::hknpBodyId id;
-                id.m_value = a_body;
-                auto* const bone = a_body != kNoBody ? RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, id) : nullptr;
+                auto* const bone = a_body != kNoBody ? RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, havok::IdOf(a_body)) : nullptr;
                 return std::string(bone ? bone->name.c_str() : "?");
             };
             if (n) {
@@ -977,11 +972,8 @@ namespace ngvr::softbody
                         REX::INFO("soft body: {:X}'s copies: {} motors given a reference, {} of them counted, {} counted one more", a_blow.form, sized.motors, sized.counted, sized.up);
                     for (const auto& j : joints.known) {
                         if (j.gap < drs::kJointGapFit) continue;
-                        RE::hknpBodyId one, two;
-                        one.m_value = j.first;
-                        two.m_value = j.second;
-                        auto* const oneBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, one);
-                        auto* const twoBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, two);
+                        auto* const oneBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, havok::IdOf(j.first));
+                        auto* const twoBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, havok::IdOf(j.second));
                         REX::INFO("soft body: {:X}'s joint of '{}' and '{}' apart by {:.0f} % of its pivot, a {} joint", a_blow.form, oneBone ? oneBone->name.c_str() : "?",
                             twoBone ? twoBone->name.c_str() : "?", j.gap * 100, j.bytes == kRagdollJointSize ? "ragdoll" : "hinge");
                     }
@@ -1039,9 +1031,7 @@ namespace ngvr::softbody
                 const RE::hkVector4f linear{ motion[16] + dv.x, motion[17] + dv.y, motion[18] + dv.z, 0 };   // the motion's linear velocity at +0x40, angular at +0x50
                 const RE::hkVector4f angular{ motion[20], motion[21], motion[22], 0 };
                 const m::Vec3 was{ motion[16], motion[17], motion[18] };
-                RE::hknpBodyId id;
-                id.m_value = p.id;
-                world->SetBodyVelocity(id, linear, angular);
+                world->SetBodyVelocity(havok::IdOf(p.id), linear, angular);
                 if (p.id == struck && s.meleeLog) {
                     const auto* const now = reinterpret_cast<const float*>(world->AccessMotion(body->m_motionId));
                     REX::INFO("soft body: the struck body was going ({:.0f} {:.0f} {:.0f}) a second, now ({:.0f} {:.0f} {:.0f})", was.x / kHavokPerUnit, was.y / kHavokPerUnit,
@@ -1050,7 +1040,7 @@ namespace ngvr::softbody
                 ++pushed;
             }
             if (s.meleeLog) {
-                auto* const struckBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, [&] { RE::hknpBodyId id; id.m_value = struck; return id; }());
+                auto* const struckBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, havok::IdOf(struck));
                 REX::INFO("soft body: {:X} pushed: {} of {} bodies along ({:.2f} {:.2f} {:.2f}) x{:.2f}, the struck one {} '{}' ({})", a_blow.form, pushed, parts.size(), a_blow.along.x,
                     a_blow.along.y, a_blow.along.z, scale, struck, struckBone ? struckBone->name.c_str() : "?", struck == a_blow.body ? "the ray's" : "nearest the contact");
             }
@@ -1193,9 +1183,7 @@ namespace ngvr::softbody
                 if (scanSay && nearest <= 3 * reach && nearestId != kNoBody) {
                     g_scanSaid = a_now;
                     const auto* const body = BodyOf(world, nearestId);
-                    RE::hknpBodyId bid;
-                    bid.m_value = nearestId;
-                    auto* const bone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, bid);
+                    auto* const bone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, havok::IdOf(nearestId));
                     const m::Vec3 at = m::Scale(PlaceOf(*body), 1.0f / kHavokPerUnit);
                     const m::Vec3 from{ actor->data.location.x, actor->data.location.y, actor->data.location.z };
                     const m::Vec3 off = m::Sub(at, from);
@@ -1291,9 +1279,7 @@ namespace ngvr::softbody
                         if (const float d = m::Length(m::Sub(PlaceOf(*body), m::Scale(a_point, kHavokPerUnit))); d < nearest) { nearest = d; watched = id; }
                     }
                 if (watched != kNoBody) {
-                    RE::hknpBodyId id;
-                    id.m_value = watched;
-                    auto* const bone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, id);
+                    auto* const bone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, havok::IdOf(watched));
                     REX::INFO("soft body: {:X}'s ragdoll body nearest the blow is {} '{}', {:.1f} units off; the ray's is {}", a_actor->GetFormID(), watched, bone ? bone->name.c_str() : "?",
                         nearest / kHavokPerUnit, a_body);
                 }
@@ -1405,9 +1391,7 @@ namespace ngvr::softbody
                 const auto* const motion = reinterpret_cast<const float*>(world->AccessMotion(body->m_motionId));
                 if (!motion) continue;
                 if (id == a_held) heldWas = m::Length(m::Vec3{ motion[16], motion[17], motion[18] }) / kHavokPerUnit;
-                RE::hknpBodyId bodyId;
-                bodyId.m_value = id;
-                world->SetBodyVelocity(bodyId, RE::hkVector4f{ motion[16] + dv.x, motion[17] + dv.y, motion[18] + dv.z, 0 }, RE::hkVector4f{ motion[20], motion[21], motion[22], 0 });
+                world->SetBodyVelocity(havok::IdOf(id), RE::hkVector4f{ motion[16] + dv.x, motion[17] + dv.y, motion[18] + dv.z, 0 }, RE::hkVector4f{ motion[20], motion[21], motion[22], 0 });
                 if (id == a_held) heldNow = m::Length(m::Vec3{ motion[16], motion[17], motion[18] }) / kHavokPerUnit;
                 ++given;
             }

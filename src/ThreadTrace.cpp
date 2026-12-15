@@ -585,28 +585,37 @@ namespace ngvr::threadtrace
                     }
                     return { -1, a };
                 };
-                std::unordered_map<std::string, std::uint32_t> modCount;
-                std::vector<std::pair<std::uint32_t, std::string>> top;
-                for (const auto& [a, n] : blocks) {
-                    const auto [m, off] = where(a);
-                    const std::string name = m >= 0 ? mods[m].name : std::string("?");
-                    modCount[name] += n;
-                    top.emplace_back(n, std::format("{}+{:x}", name, off));
-                }
-                std::vector<std::pair<std::string, std::uint32_t>> byMod(modCount.begin(), modCount.end());
-                std::sort(byMod.begin(), byMod.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
-                std::sort(top.begin(), top.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-                std::string line;
-                for (std::size_t i = 0; i < byMod.size() && i < 12; ++i) line += std::format(" {} {:.1f}%", byMod[i].first, 100.0 * byMod[i].second / total);
+                using Top = std::vector<std::pair<std::uint32_t, std::string>>;
+                const auto tally = [&](const std::unordered_map<std::uintptr_t, std::uint32_t>& a_blocks, std::uint32_t a_total, Top& a_top) {
+                    std::unordered_map<std::string, std::uint32_t> modCount;
+                    for (const auto& [a, n] : a_blocks) {
+                        const auto [m, off] = where(a);
+                        const std::string name = m >= 0 ? mods[m].name : std::string("?");
+                        modCount[name] += n;
+                        a_top.emplace_back(n, std::format("{}+{:x}", name, off));
+                    }
+                    std::vector<std::pair<std::string, std::uint32_t>> byMod(modCount.begin(), modCount.end());
+                    std::sort(byMod.begin(), byMod.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+                    std::sort(a_top.begin(), a_top.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+                    std::string byModule;
+                    for (std::size_t i = 0; i < byMod.size() && i < 12; ++i) byModule += std::format(" {} {:.1f}%", byMod[i].first, 100.0 * byMod[i].second / a_total);
+                    return byModule;
+                };
+                Top top;
+                std::string line = tally(blocks, total, top);
                 REX::INFO("threadtrace: render thread samples {}, by module:{}", total, line);
                 // [Debug] iSampleBlocks: the busiest this many, a line for each 100 after the first's
                 const std::size_t shown = static_cast<std::size_t>(GetSettings().sampleBlocks);
-                for (std::size_t from = 0; from < top.size() && from < shown; from += 100) {
-                    line.clear();
-                    for (std::size_t i = from; i < top.size() && i < shown && i < from + 100; ++i) line += std::format(" {} {:.2f}%", top[i].second, 100.0 * top[i].first / total);
-                    if (from == 0) REX::INFO("threadtrace: render thread's busiest 64-byte blocks:{}", line);
-                    else REX::INFO("threadtrace: render thread's busiest 64-byte blocks, more:{}", line);
-                }
+                const auto logTop = [&](const Top& a_top, std::uint32_t a_total, std::string_view a_who) {
+                    for (std::size_t from = 0; from < a_top.size() && from < shown; from += 100) {
+                        std::string blocksLine;
+                        for (std::size_t i = from; i < a_top.size() && i < shown && i < from + 100; ++i)
+                            blocksLine += std::format(" {} {:.2f}%", a_top[i].second, 100.0 * a_top[i].first / a_total);
+                        if (from == 0) REX::INFO("threadtrace: {} busiest 64-byte blocks:{}", a_who, blocksLine);
+                        else REX::INFO("threadtrace: {} busiest 64-byte blocks, more:{}", a_who, blocksLine);
+                    }
+                };
+                logTop(top, total, "render thread's");
                 std::vector<std::pair<std::uint32_t, std::string>> up;
                 for (const auto& [a, n] : callers) {
                     const auto [m, off] = where(a);
@@ -617,27 +626,11 @@ namespace ngvr::threadtrace
                 for (std::size_t i = 0; i < up.size() && i < 30; ++i) line += std::format(" {} {:.2f}%", up[i].second, 100.0 * up[i].first / total);
                 REX::INFO("threadtrace: in NGVR, the word at the stack's top (a leaf's return address):{}", line);
                 if (pathTotal) {
-                    std::unordered_map<std::string, std::uint32_t> pathMods;
-                    std::vector<std::pair<std::uint32_t, std::string>> pathTop;
-                    for (const auto& [a, n] : pathBlocks) {
-                        const auto [m, off] = where(a);
-                        const std::string name = m >= 0 ? mods[m].name : std::string("?");
-                        pathMods[name] += n;
-                        pathTop.emplace_back(n, std::format("{}+{:x}", name, off));
-                    }
-                    std::vector<std::pair<std::string, std::uint32_t>> pm(pathMods.begin(), pathMods.end());
-                    std::sort(pm.begin(), pm.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
-                    std::sort(pathTop.begin(), pathTop.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-                    line.clear();
-                    for (std::size_t i = 0; i < pm.size() && i < 12; ++i) line += std::format(" {} {:.1f}%", pm[i].first, 100.0 * pm[i].second / pathTotal);
+                    Top pathTop;
+                    line = tally(pathBlocks, pathTotal, pathTop);
                     REX::INFO("threadtrace: path samples {} ({:.1f}% of the render thread's: the pose wait's end to the right eye's last copy), by module:{}", pathTotal,
                         100.0 * pathTotal / total, line);
-                    for (std::size_t from = 0; from < pathTop.size() && from < shown; from += 100) {
-                        line.clear();
-                        for (std::size_t i = from; i < pathTop.size() && i < shown && i < from + 100; ++i) line += std::format(" {} {:.2f}%", pathTop[i].second, 100.0 * pathTop[i].first / pathTotal);
-                        if (from == 0) REX::INFO("threadtrace: path's busiest 64-byte blocks:{}", line);
-                        else REX::INFO("threadtrace: path's busiest 64-byte blocks, more:{}", line);
-                    }
+                    logTop(pathTop, pathTotal, "path's");
                     pathBlocks.clear();
                     if (ucrtPath) {
                         std::vector<std::pair<std::uint32_t, std::string>> uc;
@@ -659,28 +652,12 @@ namespace ngvr::threadtrace
                     pathTotal = 0;
                 }
                 if (otherTotal) {
-                    std::unordered_map<std::string, std::uint32_t> otherMods;
-                    std::vector<std::pair<std::uint32_t, std::string>> otherTop;
-                    for (const auto& [a, n] : otherBlocks) {
-                        const auto [m, off] = where(a);
-                        const std::string name = m >= 0 ? mods[m].name : std::string("?");
-                        otherMods[name] += n;
-                        otherTop.emplace_back(n, std::format("{}+{:x}", name, off));
-                    }
-                    std::vector<std::pair<std::string, std::uint32_t>> om(otherMods.begin(), otherMods.end());
-                    std::sort(om.begin(), om.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
-                    std::sort(otherTop.begin(), otherTop.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-                    line.clear();
-                    for (std::size_t i = 0; i < om.size() && i < 12; ++i) line += std::format(" {} {:.1f}%", om[i].first, 100.0 * om[i].second / otherTotal);
+                    Top otherTop;
+                    line = tally(otherBlocks, otherTotal, otherTop);
                     std::string ids;
                     for (const auto* o : picked) ids += std::format(" {}", o->id);
                     REX::INFO("threadtrace: other threads samples {} (the {} busiest each second; now{}), by module:{}", otherTotal, otherCount, ids, line);
-                    for (std::size_t from = 0; from < otherTop.size() && from < shown; from += 100) {
-                        line.clear();
-                        for (std::size_t i = from; i < otherTop.size() && i < shown && i < from + 100; ++i) line += std::format(" {} {:.2f}%", otherTop[i].second, 100.0 * otherTop[i].first / otherTotal);
-                        if (from == 0) REX::INFO("threadtrace: other threads' busiest 64-byte blocks:{}", line);
-                        else REX::INFO("threadtrace: other threads' busiest 64-byte blocks, more:{}", line);
-                    }
+                    logTop(otherTop, otherTotal, "other threads'");
                     otherBlocks.clear();
                     otherTotal = 0;
                 }

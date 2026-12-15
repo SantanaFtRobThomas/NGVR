@@ -43,22 +43,22 @@ namespace ngvr::gputimer
         float g_span = -1.0f;   // TakeSpanMs
         float g_lastSpan = -1.0f;   // LastSpanMs
 
-        void Collect()
+        bool Collect()
         {
             auto& f = g_ring[g_read];
-            if (!f.inFlight) return;
+            if (!f.inFlight) return false;
             D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dis{};
-            if (g_context->GetData(f.disjoint, &dis, sizeof dis, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) return;
+            if (g_context->GetData(f.disjoint, &dis, sizeof dis, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) return false;
             UINT64 t[kMarkCount]{};
             for (int i = 0; i < kMarkCount; ++i)
-                if (g_context->GetData(f.stamps[i], &t[i], sizeof t[i], D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) return;
+                if (g_context->GetData(f.stamps[i], &t[i], sizeof t[i], D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) return false;
             UINT64 stage[2][kMaxStageMarks]{};
             for (int e = 0; e < 2; ++e)
                 for (int i = 0; i < f.stageCount[e]; ++i)
-                    if (g_context->GetData(f.stageStamps[e][i], &stage[e][i], sizeof stage[e][i], D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) return;
+                    if (g_context->GetData(f.stageStamps[e][i], &stage[e][i], sizeof stage[e][i], D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) return false;
             f.inFlight = false;
             g_read = (g_read + 1) % kRing;
-            if (dis.Disjoint || !dis.Frequency) { ++g_disjoint; return; }
+            if (dis.Disjoint || !dis.Frequency) { ++g_disjoint; return true; }
             const double toMs = 1000.0 / static_cast<double>(dis.Frequency);
             for (int i = 1; i < kMarkCount; ++i) g_sum[i] += static_cast<double>(t[i] - t[i - 1]) * toMs;
             g_total += static_cast<double>(t[kMarkCount - 1] - t[0]) * toMs;
@@ -71,7 +71,7 @@ namespace ngvr::gputimer
                     g_stageNames[e][i] = f.stageNames[e][i];
                 }
             }
-            if (++g_count < 600) return;
+            if (++g_count < 600) return true;
             std::string line;
             for (int i = 1; i < kMarkCount; ++i) { line += std::format(" {} {:.2f}", kNames[i], g_sum[i] / g_count); g_sum[i] = 0; }
             REX::INFO("gpu: {:.2f} ms a frame over {} frames, window {}:{}{}", g_total / g_count, g_count, g_windows, line, g_disjoint ? std::format("; {} disjoint", g_disjoint) : std::string{});
@@ -86,6 +86,7 @@ namespace ngvr::gputimer
             }
             g_total = 0; g_count = 0; g_disjoint = 0;
             ++g_windows;
+            return true;
         }
     }
 
@@ -237,6 +238,7 @@ namespace ngvr::gputimer
             else { passes::g_section = std::string("after ") + kNames[a_mark]; passes::Mark(passes::g_section); }
         }
         if (a_mark == kStart) {
+            if (f.inFlight) while (Collect()) {}   // the read-back after the right eye's copy never runs while frames are left out, so a full ring drains here
             g_open = !f.inFlight;   // the ring is full: leave this frame out rather than wait
             if (!g_open) return;
             g_context->Begin(f.disjoint);

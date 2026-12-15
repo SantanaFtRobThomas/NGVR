@@ -117,7 +117,7 @@ namespace
         const ngvr::throwing::Back back;
         const Facing f = FacingOf(0.0f);
         const ngvr::math::Vec3 eyes{ 0, 0, 160 };
-        const char* const defaults[] = { "RLeg_Thigh, 8, 4, -4, 0, -90, 0, 0", "LLeg_Thigh, -8, 4, -4, 0, 90, 0, 180", "Chest, -10, 14, -6, 0, 0, -60, 90" };
+        const char* const defaults[] = { "RLeg_Thigh, 8, 19, 11, 0, -90, 0, 0", "LLeg_Thigh, -8, 19, 11, 0, 90, 0, 180", "Chest, -10, 20, 0, 0, 0, -60, 90" };
         for (const char* d : defaults) {
             const auto s = ParseSlot(d, 12);
             CHECK(s && s->on);

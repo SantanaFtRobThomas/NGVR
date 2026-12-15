@@ -441,6 +441,21 @@ namespace ngvr::panel
             return shows;
         }
 
+        std::string FocusPath(const Scaleform::GFx::Value& a_obj)
+        {
+            using GV = Scaleform::GFx::Value;
+            std::string path;
+            GV at = a_obj;
+            for (int i = 0; i < 8 && at.IsObject(); ++i) {
+                GV name, parent;
+                at.GetMember("name", &name);
+                path = (name.IsString() ? std::string(name.GetString()) : std::string("?")) + (path.empty() ? "" : "." + path);
+                if (!at.GetMember("parent", &parent)) break;
+                at = parent;
+            }
+            return path;
+        }
+
         // [Laser] bLog: what has the keyboard's focus in the menu in use (its stage.focus, as names up the display list), logged as it
         // changes. Read on the UI thread, one look in flight at a time.
         void WatchFocus(const std::string& a_menu)
@@ -457,17 +472,8 @@ namespace ngvr::panel
                 auto menu = menus::Get(ui, RE::BSFixedString(a_menu));
                 GV root, stage, focus;
                 if (auto* movie = menu ? menu->uiMovie.get() : nullptr; movie && movie->GetVariable(&root, "root") && root.IsObject() &&
-                    root.GetMember("stage", &stage) && stage.IsObject() && stage.GetMember("focus", &focus) && focus.IsObject()) {
-                    path.clear();
-                    GV at = focus;
-                    for (int i = 0; i < 8 && at.IsObject(); ++i) {
-                        GV name, parent;
-                        at.GetMember("name", &name);
-                        path = (name.IsString() ? std::string(name.GetString()) : std::string("?")) + (path.empty() ? "" : "." + path);
-                        if (!at.GetMember("parent", &parent)) break;
-                        at = parent;
-                    }
-                }
+                    root.GetMember("stage", &stage) && stage.IsObject() && stage.GetMember("focus", &focus) && focus.IsObject())
+                    path = FocusPath(focus);
                 const std::string said = a_menu + ": " + path;
                 if (said != s_said) { REX::INFO("panel: the keyboard's focus in {}", said); s_said = said; }
                 s_asked = false;
@@ -497,18 +503,6 @@ namespace ngvr::panel
                 const auto num = [](const GV& a) { return gfx::Num(a); };
                 const auto hidden = [](const GV& a) { GV v; return a.GetMember("visible", &v) && v.IsBoolean() && !v.GetBoolean(); };
                 const auto isList = [](const GV& a) { GV e, i; return a.GetMember("entryList", &e) && e.IsArray() && a.GetMember("selectedIndex", &i) && !i.IsUndefined(); };
-                const auto pathOf = [](const GV& a) {
-                    std::string path;
-                    GV at = a;
-                    for (int i = 0; i < 8 && at.IsObject(); ++i) {
-                        GV name, parent;
-                        at.GetMember("name", &name);
-                        path = (name.IsString() ? std::string(name.GetString()) : std::string("?")) + (path.empty() ? "" : "." + path);
-                        if (!at.GetMember("parent", &parent)) break;
-                        at = parent;
-                    }
-                    return path;
-                };
                 const char* why = nullptr;
                 if (!focus.IsObject()) {
                     why = "nothing";
@@ -527,7 +521,7 @@ namespace ngvr::panel
                         focus.GetMember("htmlText", &html) && html.IsString())
                         why = "a label";
                 }
-                const std::string was = focus.IsObject() ? pathOf(focus) : "none";
+                const std::string was = focus.IsObject() ? FocusPath(focus) : "none";
                 if (!why) {
                     if (a_log) REX::INFO("panel: after the click the keyboard's focus in {} is {}, left there", a_menu, was);
                     return;
@@ -558,9 +552,9 @@ namespace ngvr::panel
                 if (pick) stage.SetMember("focus", *pick);
                 if (a_log) {
                     std::string all;
-                    for (const auto& l : lists) all += (all.empty() ? "" : ", ") + pathOf(l);
+                    for (const auto& l : lists) all += (all.empty() ? "" : ", ") + FocusPath(l);
                     REX::INFO("panel: after the click the keyboard's focus in {} was {} ({}); {}; lists on show: {}", a_menu, was, why,
-                        pick ? "given to " + pathOf(*pick) : std::string("none to give it to"), all.empty() ? "none" : all);
+                        pick ? "given to " + FocusPath(*pick) : std::string("none to give it to"), all.empty() ? "none" : all);
                 }
             });
         }
@@ -1096,7 +1090,7 @@ namespace ngvr::panel
                 // Why, as the perk chart's mouse mode went off and on every second or so in the user's 18 Nov log (item 6).
                 REX::INFO("panel: mouse mode off: {}", !s.laserEnabled ? "the laser's off" : !a_up ? "the panel's down" : !g_placed ? "the panel isn't placed" :
                     !c.tracked || !c.pose.valid ? "the laser's hand isn't tracked" : menu::QuickOpen() ? "the quick wheel's open" :
-                    triggerPad ? "the triggers are the menu's ([Input] sTriggerPadMenus)" : "the hands work a lock");
+                    menu::KeysOpen() ? "NGVR's keyboard is open ([Input] bOwnKeyboard)" : triggerPad ? "the triggers are the menu's ([Input] sTriggerPadMenus)" : "the hands work a lock");
                 ReleaseKeys();
             }
             g_mouseMode = false;

@@ -30,7 +30,6 @@ namespace ngvr::perfmeter
             while (!m_p.empty() && m_p.front().t < a_seconds - a_keep) m_p.pop_front();
             while (!m_changes.empty() && m_changes.front() < a_seconds - a_keep - 60.0) m_changes.pop_front();
         }
-        void Clear() { m_p.clear(); m_changes.clear(); }
         double Span() const { return m_p.size() < 2 ? 0.0 : m_p.back().t - m_p.front().t; }
         // Refreshes in the span with no new frame: the span over the period, less the frames that ended in it.
         int Reprojected(double a_periodMs) const
@@ -81,25 +80,11 @@ namespace ngvr::perfmeter
             for (int i = 0; i < m_n; ++i) sum += m_v[static_cast<std::size_t>(i)];
             return sum / static_cast<float>(m_n);
         }
-        void Clear() { m_n = m_next = 0; }
 
     private:
         std::array<float, kCount> m_v{};
         int m_n = 0, m_next = 0;
     };
-
-    // The DLSS mode whose input share of each side is nearest a_share (the drawn share times the targets' fraction): DLAA 1, Quality
-    // 0.667, Balanced 0.58, Performance 0.5, UltraPerformance 0.333.
-    inline std::string_view ModeNear(float a_share)
-    {
-        struct M { std::string_view name; float share; };
-        static constexpr M kModes[]{ { "DLAA", 1.0f }, { "Quality", 0.667f }, { "Balanced", 0.58f }, { "Performance", 0.5f }, { "Ultra Performance", 0.333f } };
-        std::string_view best = kModes[0].name;
-        float gap = 2.0f;
-        for (const auto& m : kModes)
-            if (const float g = std::fabs(m.share - a_share); g < gap) { gap = g; best = m.name; }
-        return best;
-    }
 
     // A meter's fill, the time over the period, 0 to a_most.
     inline float Fill(float a_ms, float a_periodMs, float a_most = 1.25f)

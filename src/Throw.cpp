@@ -173,16 +173,6 @@ namespace ngvr::throwing
         // sPinParts gives for the throwable's model become a shape of their own, the rest another that takes the original's place in
         // the hand. Each is a copy of the original shape (its shader and material as the game set them up) drawing only its triangles
         // (ShapeOf). The pin's shape goes onto the off hand's bone where it was on the throwable, so it's pulled away.
-        std::string ToLower(std::string a_s)
-        {
-            for (auto& c : a_s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            return a_s;
-        }
-        std::string Trim(const std::string& a_s)
-        {
-            const auto b = a_s.find_first_not_of(" \t"), e = a_s.find_last_not_of(" \t");
-            return b == std::string::npos ? std::string{} : a_s.substr(b, e - b + 1);
-        }
         std::vector<std::string> Split(const std::string& a_s, char a_by)
         {
             std::vector<std::string> out;
@@ -203,7 +193,7 @@ namespace ngvr::throwing
             if (bar == std::string::npos) return false;
             float f[6]{};
             if (std::sscanf(a_entry.c_str() + bar + 1, "%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) != 6) return false;
-            a_out = { Trim(a_entry.substr(0, bar)), { f[0], f[1], f[2] }, { f[3], f[4], f[5] } };
+            a_out = { std::string(config::trim(a_entry.substr(0, bar))), { f[0], f[1], f[2] }, { f[3], f[4], f[5] } };
             return true;
         }
         // Every box sPinParts gives a model: the flash bang's two rings are one box, and each ring's pin, through the fuse head, its own.
@@ -211,10 +201,10 @@ namespace ngvr::throwing
         {
             std::vector<shape::Box> out;
             if (!a_model) return out;
-            const std::string want = ToLower(a_model);
+            const std::string want = config::lower(a_model);
             for (const auto& entry : Split(GetSettings().throwPinParts, ';')) {
                 PinBox one;
-                if (!PinBoxOf(entry, one) || ToLower(one.model) != want) continue;
+                if (!PinBoxOf(entry, one) || config::lower(one.model) != want) continue;
                 auto& box = out.emplace_back();
                 box.lo = one.lo;
                 box.hi = one.hi;
@@ -225,13 +215,13 @@ namespace ngvr::throwing
         bool HoldFor(const char* a_model, float (&a_out)[6])
         {
             if (!a_model) return false;
-            const std::string want = ToLower(a_model);
+            const std::string want = config::lower(a_model);
             for (const auto& entry : Split(GetSettings().throwHoldModels, ';')) {
                 const auto bar = entry.find('|');
                 if (bar == std::string::npos) continue;
                 float f[6]{};
                 if (std::sscanf(entry.c_str() + bar + 1, "%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) != 6) continue;
-                if (Trim(ToLower(entry.substr(0, bar))) != want) continue;
+                if (config::trim(config::lower(entry.substr(0, bar))) != want) continue;
                 std::copy(std::begin(f), std::end(f), a_out);
                 return true;
             }
@@ -241,13 +231,13 @@ namespace ngvr::throwing
         bool PinAtFor(const char* a_model, m::Vec3& a_out)
         {
             if (!a_model) return false;
-            const std::string want = ToLower(a_model);
+            const std::string want = config::lower(a_model);
             for (const auto& entry : Split(GetSettings().throwPinAt, ';')) {
                 const auto bar = entry.find('|');
                 if (bar == std::string::npos) continue;
                 float f[3]{};
                 if (std::sscanf(entry.c_str() + bar + 1, "%f,%f,%f", &f[0], &f[1], &f[2]) != 3) continue;
-                if (Trim(ToLower(entry.substr(0, bar))) != want) continue;
+                if (config::trim(config::lower(entry.substr(0, bar))) != want) continue;
                 a_out = { f[0], f[1], f[2] };
                 return true;
             }
@@ -257,9 +247,9 @@ namespace ngvr::throwing
         bool LitFor(const char* a_model)
         {
             if (!a_model) return false;
-            const std::string want = ToLower(a_model);
+            const std::string want = config::lower(a_model);
             for (const auto& entry : Split(GetSettings().throwLitModels, ';'))
-                if (Trim(ToLower(entry)) == want) return true;
+                if (config::trim(config::lower(entry)) == want) return true;
             return false;
         }
         RE::BSTriShape* FirstShape(RE::NiAVObject* a_object, int a_depth = 0)
@@ -1114,7 +1104,6 @@ namespace ngvr::throwing
             RE::ObjectRefHandle handle;
             const char*         by = "";
             std::chrono::steady_clock::time_point at{};
-            m::Vec3             from;
             std::uint64_t       flags = 0;
             bool                fused = false, resting = false, first = true;
             float               lastFuse = 0, said = 0;
@@ -1971,8 +1960,8 @@ namespace ngvr::throwing
             Unshow();
             pulse(on, 0.5f);
             REX::INFO("throw: {}: put back", in.pinless ? "let go behind the back" : "let go with the pin in");
+            g_heldForm = nullptr;
         }
-        if (step.cancel) g_heldForm = nullptr;
         if (step.thrown) {
             // From where it's drawn in the hand, or the hand, or where the hand was last seen.
             m::Vec3 from;

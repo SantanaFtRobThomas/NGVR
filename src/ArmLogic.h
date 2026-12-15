@@ -262,9 +262,8 @@ namespace ngvr::arm
     {
         const float t = std::clamp(a_t, 0.0f, 1.0f);
         a_pos = math::Add(math::Scale(a_fromPos, 1 - t), math::Scale(a_toPos, t));
-        const auto col = [](const math::Mat3& a_m, int c) { return math::Vec3{ a_m.m[0][c], a_m.m[1][c], a_m.m[2][c] }; };
-        math::Vec3 y = math::Normalized(math::Add(math::Scale(col(a_fromRot, 1), 1 - t), math::Scale(col(a_toRot, 1), t)));
-        const math::Vec3 z0 = math::Add(math::Scale(col(a_fromRot, 2), 1 - t), math::Scale(col(a_toRot, 2), t));
+        math::Vec3 y = math::Normalized(math::Add(math::Scale(math::Column(a_fromRot, 1), 1 - t), math::Scale(math::Column(a_toRot, 1), t)));
+        const math::Vec3 z0 = math::Add(math::Scale(math::Column(a_fromRot, 2), 1 - t), math::Scale(math::Column(a_toRot, 2), t));
         math::Vec3 x = math::Normalized(math::Cross(y, z0));
         if (math::Length(x) < 0.5f) { a_rot = t < 0.5f ? a_fromRot : a_toRot; return; }   // turned right round: no way between to take
         const math::Vec3 z = math::Cross(x, y);

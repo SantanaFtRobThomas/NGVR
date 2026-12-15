@@ -3,6 +3,7 @@
 #include "Headset.h"
 #include "KeyboardLogic.h"
 #include "MathLogic.h"
+#include "PoseMath.h"
 #include "PredictLogic.h"
 #include <chrono>
 #include <format>
@@ -29,6 +30,25 @@ namespace ngvr
 {
     namespace headset
     {
+        namespace
+        {
+            void AimHandAt(Frame& a_f, int a_i, const math::Vec3& a_target)
+            {
+                auto& h = a_f.hand[a_i];
+                const auto head = MatOf(a_f.head);
+                const auto handAt = math::Add(PosOf(a_f.head), math::Mul(head, math::Vec3{ a_i == 0 ? -0.2f : 0.2f, -0.3f, -0.25f }));
+                // the controller's axes built as RA builds them, so its -z points at the target
+                const auto d = math::Mul(math::Transpose(head), math::Normalized(math::Sub(a_target, handAt)));
+                const float yaw = std::atan2(-d.x, -d.z), pitch = std::asin(std::clamp(d.y, -1.0f, 1.0f));
+                const float cosY = std::cos(yaw), sinY = std::sin(yaw), cosP = std::cos(pitch), sinP = std::sin(pitch);
+                const auto aim = math::Mul(head, math::FromColumns({ cosY, 0, -sinY }, { sinY * sinP, cosP, cosY * sinP }, { sinY * cosP, -sinP, cosY * cosP }));
+                h.tracked = true;
+                h.pose.valid = true;
+                h.pose.pos[0] = handAt.x; h.pose.pos[1] = handAt.y; h.pose.pos[2] = handAt.z;
+                for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) h.pose.rot[r][c] = aim.m[r][c];
+            }
+        }
+
         // [Debug] sFakeInput: every entry whose time has passed is applied in order, so the latest state wins.
         void ApplyFakeInput(Frame& a_f)
         {
@@ -86,22 +106,7 @@ namespace ngvr
                     }
                     std::string label(spec);
                     std::replace(label.begin(), label.end(), '_', ' ');
-                    if (const auto target = menu::PointOf(label, du, dv)) {
-                        const int i = what[0] == 'L' ? 0 : 1;
-                        auto& h = a_f.hand[i];
-                        const auto head = math::FromColumns({ a_f.head.rot[0][0], a_f.head.rot[1][0], a_f.head.rot[2][0] },
-                            { a_f.head.rot[0][1], a_f.head.rot[1][1], a_f.head.rot[2][1] }, { a_f.head.rot[0][2], a_f.head.rot[1][2], a_f.head.rot[2][2] });
-                        const auto handAt = math::Add(math::Vec3{ a_f.head.pos[0], a_f.head.pos[1], a_f.head.pos[2] }, math::Mul(head, math::Vec3{ i == 0 ? -0.2f : 0.2f, -0.3f, -0.25f }));
-                        // The way to it in the head's axes, as a turn left and up, then the controller's axes as RA makes them: -z along it.
-                        const auto d = math::Mul(math::Transpose(head), math::Normalized(math::Sub(*target, handAt)));
-                        const float yaw = std::atan2(-d.x, -d.z), pitch = std::asin(std::clamp(d.y, -1.0f, 1.0f));
-                        const float cosY = std::cos(yaw), sinY = std::sin(yaw), cosP = std::cos(pitch), sinP = std::sin(pitch);
-                        const auto aim = math::Mul(head, math::FromColumns({ cosY, 0, -sinY }, { sinY * sinP, cosP, cosY * sinP }, { sinY * cosP, -sinP, cosY * cosP }));
-                        h.tracked = true;
-                        h.pose.valid = true;
-                        h.pose.pos[0] = handAt.x; h.pose.pos[1] = handAt.y; h.pose.pos[2] = handAt.z;
-                        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) h.pose.rot[r][c] = aim.m[r][c];
-                    }
+                    if (const auto target = menu::PointOf(label, du, dv)) AimHandAt(a_f, what[0] == 'L' ? 0 : 1, *target);
                 } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && (what[1] == 'G' || what[1] == 'Q')) {
                     // RG<u>,<v>: the controller is tracked, beside and below the head as RM's, and aims at the point of a terminal's monitor
                     // whose picture is at u, v (0 to 1 from its top left), while [Terminal] bLaserOnMonitor has the terminal on its monitor.
@@ -111,21 +116,8 @@ namespace ngvr
                     float pu = 0, pv = 0;
                     math::Vec3 target;
                     if (comma != std::string_view::npos && config::parseFloat(spec.substr(0, comma), pu) && config::parseFloat(spec.substr(comma + 1), pv) &&
-                        (what[1] == 'Q' ? panel::PicturePoint(pu, pv, target) : terminal::PicturePoint(pu, pv, target))) {
-                        const int i = what[0] == 'L' ? 0 : 1;
-                        auto& h = a_f.hand[i];
-                        const auto head = math::FromColumns({ a_f.head.rot[0][0], a_f.head.rot[1][0], a_f.head.rot[2][0] },
-                            { a_f.head.rot[0][1], a_f.head.rot[1][1], a_f.head.rot[2][1] }, { a_f.head.rot[0][2], a_f.head.rot[1][2], a_f.head.rot[2][2] });
-                        const auto handAt = math::Add(math::Vec3{ a_f.head.pos[0], a_f.head.pos[1], a_f.head.pos[2] }, math::Mul(head, math::Vec3{ i == 0 ? -0.2f : 0.2f, -0.3f, -0.25f }));
-                        const auto d = math::Mul(math::Transpose(head), math::Normalized(math::Sub(target, handAt)));
-                        const float yaw = std::atan2(-d.x, -d.z), pitch = std::asin(std::clamp(d.y, -1.0f, 1.0f));
-                        const float cosY = std::cos(yaw), sinY = std::sin(yaw), cosP = std::cos(pitch), sinP = std::sin(pitch);
-                        const auto aim = math::Mul(head, math::FromColumns({ cosY, 0, -sinY }, { sinY * sinP, cosP, cosY * sinP }, { sinY * cosP, -sinP, cosY * cosP }));
-                        h.tracked = true;
-                        h.pose.valid = true;
-                        h.pose.pos[0] = handAt.x; h.pose.pos[1] = handAt.y; h.pose.pos[2] = handAt.z;
-                        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) h.pose.rot[r][c] = aim.m[r][c];
-                    }
+                        (what[1] == 'Q' ? panel::PicturePoint(pu, pv, target) : terminal::PicturePoint(pu, pv, target)))
+                        AimHandAt(a_f, what[0] == 'L' ? 0 : 1, target);
                 } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && what[1] == 'P') {
                     // RP<label>[@<depth>]: the poking hand's controller is tracked and placed so its fingertip ([Workshop] sPaletteTip) is depth
                     // metres (0.03 if not given; below 0 is behind) in front of the middle of [Workshop] bPalette's button with that label or
@@ -169,9 +161,7 @@ namespace ngvr
                         auto& h = a_f.hand[i];
                         h.tracked = true;
                         h.pose.valid = true;
-                        const auto head = what[1] == 'W' ? math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 })
-                            : math::FromColumns({ a_f.head.rot[0][0], a_f.head.rot[1][0], a_f.head.rot[2][0] },
-                                  { a_f.head.rot[0][1], a_f.head.rot[1][1], a_f.head.rot[2][1] }, { a_f.head.rot[0][2], a_f.head.rot[1][2], a_f.head.rot[2][2] });
+                        const auto head = what[1] == 'W' ? math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }) : MatOf(a_f.head);
                         const float cosY = std::cos(math::Rad(yaw)), sinY = std::sin(math::Rad(yaw)), cosP = std::cos(math::Rad(pitch)), sinP = std::sin(math::Rad(pitch));
                         const auto aim = math::Mul(math::Mul(head, math::FromColumns({ cosY, 0, -sinY }, { sinY * sinP, cosP, cosY * sinP }, { sinY * cosP, -sinP, cosY * cosP })),
                             math::RotZ(-math::Rad(values[5])));
@@ -920,18 +910,13 @@ namespace ngvr
             }
             int KeyboardResult(std::string& a_text) override
             {
-                {
-                    std::scoped_lock l(m_keyboard.lock);
-                    if (m_keyboard.hidePending) { m_keyboard.hidePending = false; m_keyboard.up = false; REX::INFO("fake headset: the keyboard taken down"); }
-                }
+                const auto fake = keyboard::ParseFake(GetSettings().fakeKeyboard);
                 bool due = false;
                 {
                     std::scoped_lock l(m_keyboard.lock);
-                    const auto fake = keyboard::ParseFake(GetSettings().fakeKeyboard);
                     due = m_keyboard.up && std::chrono::duration<float>(std::chrono::steady_clock::now() - m_keyboard.shownAt).count() >= fake.seconds;
                 }
                 if (due) {
-                    const auto fake = keyboard::ParseFake(GetSettings().fakeKeyboard);
                     REX::INFO("fake headset: the keyboard answers: {}", fake.done ? std::format("Done, '{}'", fake.text) : std::string("closed without Done"));
                     m_keyboard.Answer(fake.done ? 1 : 2, fake.text);
                 }
@@ -1153,10 +1138,5 @@ namespace ngvr
         g_headset = chosen;
         if (s.shutdownOnQuit || s.quickExit) WatchForQuit(chosen);
         return true;
-    }
-
-    void ShutdownHeadset()
-    {
-        if (g_headset) { g_headset->Shutdown(); g_headset = nullptr; }
     }
 }

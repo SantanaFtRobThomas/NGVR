@@ -17,8 +17,6 @@
 
 #include <d3d11.h>
 #include "ShaderCompile.h"
-#include <d3dcompiler.h>
-#undef ERROR
 
 namespace ngvr::blit
 {
@@ -438,6 +436,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         ID3D11BlendState*        g_blendMax = nullptr;     // DrawMax: each channel the larger of the two
         ID3D11Device*       g_device = nullptr;
         bool                g_ready = false;
+        bool                g_failed = false;   // no retry: Init is called for each eye every frame, so a failure would log and leak each time
 
         using shader::D3DCompileFn;
 
@@ -485,11 +484,12 @@ float4 PSAntialias(VSOut i) : SV_Target
     bool Init(ID3D11Device* a_device)
     {
         if (g_ready) return true;
+        if (g_failed) return false;
         g_device = a_device;
         // d3dcompiler_47 is a Windows system DLL; Proton has its own. Loaded by hand so a missing one is a log line, not a crash.
         auto* lib = REX::W32::LoadLibraryW(L"d3dcompiler_47.dll");
         auto compile = lib ? reinterpret_cast<D3DCompileFn>(REX::W32::GetProcAddress(lib, "D3DCompile")) : nullptr;
-        if (!compile) { REX::ERROR("blit: d3dcompiler_47.dll / D3DCompile not found; the headset can't get converted frames"); return false; }
+        if (!compile) { REX::ERROR("blit: d3dcompiler_47.dll / D3DCompile not found; the headset can't get converted frames"); g_failed = true; return false; }
         auto* vs = Compile(compile, "VSMain", "vs_5_0");
         auto* ps = Compile(compile, "PSMain", "ps_5_0");
         auto* vq = Compile(compile, "VSQuad", "vs_5_0");
@@ -500,7 +500,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         auto* pg = Compile(compile, "PSGlow", "ps_5_0");
         auto* po = Compile(compile, "PSScope", "ps_5_0");
         auto* pl = Compile(compile, "PSFrameLine", "ps_5_0");
-        if (!vs || !ps || !vq || !pc || !pz || !pf || !vg || !pg || !po || !pl) { for (auto* b : { vs, ps, vq, pc, pz, pf, vg, pg, po, pl }) if (b) b->Release(); return false; }
+        if (!vs || !ps || !vq || !pc || !pz || !pf || !vg || !pg || !po || !pl) { for (auto* b : { vs, ps, vq, pc, pz, pf, vg, pg, po, pl }) if (b) b->Release(); g_failed = true; return false; }
         bool ok = SUCCEEDED(a_device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &g_vs)) &&
                   SUCCEEDED(a_device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &g_ps)) &&
                   SUCCEEDED(a_device->CreateVertexShader(vq->GetBufferPointer(), vq->GetBufferSize(), nullptr, &g_vsQuad)) &&
@@ -555,6 +555,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         bld.RenderTarget[0].BlendOp = bld.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_MAX;
         ok = ok && SUCCEEDED(a_device->CreateBlendState(&bld, &g_blendMax));
         g_ready = ok;
+        g_failed = !ok;
         REX::INFO("blit: {}", ok ? "shaders ready" : "creating objects FAILED");
         return ok;
     }
@@ -624,12 +625,6 @@ float4 PSAntialias(VSOut i) : SV_Target
     bool DrawSolid(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const float a_rgba[4])
     {
         Job j; j.dst = a_dst; j.corners = a_corners; j.colour = a_rgba; j.blend = true;
-        return Run(a_ctx, j);
-    }
-
-    bool DrawSharpened(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_amount)
-    {
-        Job j; j.src = a_src; j.dst = a_dst; j.srgb = true; j.sharpen = a_amount;
         return Run(a_ctx, j);
     }
 

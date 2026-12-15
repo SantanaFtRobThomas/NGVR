@@ -12,9 +12,8 @@ namespace ngvr::aimblock
         State state = State::kIdle;
     };
 
-    // a_down: the button's value isn't 0. a_fresh: it went down this event (held for 0 s). a_gun: a gun is drawn. a_enabled: the setting.
-    // True: the game mustn't see this event.
-    inline bool Swallow(Gate& a_gate, bool a_down, bool a_fresh, bool a_gun, bool a_enabled)
+    // only a press's first event reads a_block, so a hold is never half kept and half passed
+    inline bool Swallow(Gate& a_gate, bool a_down, bool a_fresh, bool a_block)
     {
         using S = Gate::State;
         if (a_down && a_fresh) a_gate.state = S::kIdle;
@@ -28,7 +27,7 @@ namespace ngvr::aimblock
             case S::kIdle:
             default:
                 if (!a_down) return false;
-                a_gate.state = a_gun && a_enabled ? S::kBlocking : S::kPassing;
+                a_gate.state = a_block ? S::kBlocking : S::kPassing;
                 return a_gate.state == S::kBlocking;
         }
     }

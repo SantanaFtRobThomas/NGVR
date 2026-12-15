@@ -1,6 +1,7 @@
 #pragma once
 // WeaponTestLogic.h - [WeaponTest]'s pure parts: key names, the catalog's options and labels, the queue and results files (JSON),
 // what's next in the queue, and the status lines. WeaponTest.cpp has the game's side; tests/WeaponTestTests.cpp checks these.
+#include "ConfigLogic.h"   // config::trim
 #include "McmLogic.h"   // mcm::Json, mcm::ParseJson
 
 #include <algorithm>
@@ -278,21 +279,16 @@ namespace ngvr::weapontest::logic
     // A key written by hand may differ in case, leading zeros or a 0x. Returned as given when it isn't a key.
     inline std::string NormalKey(std::string_view a_key)
     {
-        const auto trim = [](std::string_view a_s) {
-            while (!a_s.empty() && std::isspace(static_cast<unsigned char>(a_s.front()))) a_s.remove_prefix(1);
-            while (!a_s.empty() && std::isspace(static_cast<unsigned char>(a_s.back()))) a_s.remove_suffix(1);
-            return a_s;
-        };
         const auto bar = a_key.rfind('|');
-        if (bar == std::string_view::npos) return std::string(trim(a_key));
-        const std::string_view plugin = trim(a_key.substr(0, bar));
-        std::string_view id = trim(a_key.substr(bar + 1));
+        if (bar == std::string_view::npos) return std::string(config::trim(a_key));
+        const std::string_view plugin = config::trim(a_key.substr(0, bar));
+        std::string_view id = config::trim(a_key.substr(bar + 1));
         if (id.size() > 2 && id[0] == '0' && (id[1] == 'x' || id[1] == 'X')) id.remove_prefix(2);
-        if (plugin.empty() || id.empty() || id.size() > 8) return std::string(trim(a_key));
+        if (plugin.empty() || id.empty() || id.size() > 8) return std::string(config::trim(a_key));
         std::uint32_t v = 0;
         for (const char c : id) {
             const int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-            if (d < 0) return std::string(trim(a_key));
+            if (d < 0) return std::string(config::trim(a_key));
             v = v * 16 + static_cast<std::uint32_t>(d);
         }
         std::string out;

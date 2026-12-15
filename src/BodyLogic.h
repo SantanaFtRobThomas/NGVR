@@ -26,17 +26,6 @@ namespace ngvr::body
 
     inline Vec3 ForwardOf(float a_heading) { return { std::sin(a_heading), std::cos(a_heading), 0 }; }
 
-    // The model's root: on the floor below the head, set back so the eyes are ahead of the neck.
-    inline Xform RootUnderHead(const Vec3& a_head, float a_floorZ, float a_heading, float a_back, float a_up, float a_scale)
-    {
-        Xform x;
-        x.r = math::RotZ(-a_heading);
-        const Vec3 forward = ForwardOf(a_heading);
-        x.t = { a_head.x - forward.x * a_back, a_head.y - forward.y * a_back, a_floorZ + a_up };
-        x.s = a_scale;
-        return x;
-    }
-
     // The model's size to have its eyes at the head's height, within limits. Below the lower one the body has to crouch for the rest.
     inline float ScaleToHead(float a_headHeight, float a_modelEyes, float a_least, float a_most)
     {

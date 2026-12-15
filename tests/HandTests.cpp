@@ -120,18 +120,6 @@ int main()
         CHECK(Near(math::Length(e), 25));
     }
 
-    // Aiming a bone: +x lands on the direction and the matrix stays a rotation.
-    {
-        const auto m = AimX(FromEulerDegrees(10, 20, 30), { 1, 2, -2 });
-        CHECK(Near(math::Column(m, 0), math::Normalized({ 1, 2, -2 })));
-        CHECK(Near(math::Dot(math::Column(m, 1), math::Column(m, 2)), 0));
-        CHECK(Near(math::Length(math::Column(m, 1)), 1));
-        // Already there: unchanged. Opposite: flipped and still a right-handed rotation.
-        const auto same = AimX(math::Mat3{}, { 1, 0, 0 });
-        CHECK(Near(math::Column(same, 1), { 0, 1, 0 }));
-        const auto back = AimX(math::Mat3{}, { -1, 0, 0 });
-        CHECK(Near(math::Dot(math::Cross(math::Column(back, 0), math::Column(back, 1)), math::Column(back, 2)), 1));
-    }
     // Rolling brings an axis across, and RollBetween finds the angle.
     {
         const math::Mat3 a = FromEulerDegrees(0, 0, 0);
@@ -269,7 +257,6 @@ int main()
         CHECK(drum.at("fallout4.esm|00463f")[0] == "sMagazine.fallout4.esm|18896f=7,8,9,0.1,0.2,0.3");
     }
 
-    std::printf("hand tests passed\n");
     {
         // A finger's curl moves no faster than its time allows, and gets there.
         CHECK(std::fabs(StepCurl(0, 1, 0.1f, 0.01f) - 0.1f) < 1e-4f);
@@ -302,7 +289,6 @@ int main()
     }
     {
         // Two hands on a sledgehammer: its line on its frame from 20 below the main hand to 40 above, along z.
-        using namespace ngvr::hands;
         Xform frame;
         frame.t = { 100, 0, 0 };
         TwoHandSettings s;
@@ -331,7 +317,6 @@ int main()
     }
     {
         // The weapon hidden while a laser shows: at once, and back only after 3 frames running without one.
-        using namespace ngvr::hands;
         LaserHide h;
         CHECK(!StepLaserHide(h, false, 3));
         CHECK(StepLaserHide(h, true, 3));
@@ -343,7 +328,6 @@ int main()
     }
     {
         // Two hands: a gun along +y, 40 long, at the origin.
-        using namespace ngvr::hands;
         Xform gun;
         TwoHandSettings s;
         s.seconds = 0;
@@ -492,7 +476,6 @@ int main()
     }
     {
         // [Hands] bTwoHandReachBox: a Junk Jet's box (as the user's log measured it) round a barrel down its middle.
-        using namespace ngvr::hands;
         Xform gun;
         TwoHandSettings s;
         s.seconds = 0;
@@ -671,5 +654,6 @@ int main()
         const float base = m::Deg(std::acos(std::clamp(few[0].m[0][0], -1.0f, 1.0f)));
         CHECK(base <= 10.01f);
     }
+    std::printf("hand tests passed\n");
     return 0;
 }

@@ -153,9 +153,21 @@ namespace ngvr::armorspeed
         constexpr double kHoldWaitSeconds = 1.5;   // a hold's fade with no way out by then (the armor won't let you out here) comes back
         std::int64_t Now() { return Clock::now().time_since_epoch().count(); }
         double Seconds(std::int64_t a_ticks) { return std::chrono::duration<double>(Clock::duration(a_ticks)).count(); }
-    }
 
-    float ArmorFadeAlpha();
+        float ArmorFadeAlpha()
+        {
+            const float fade = GetSettings().powerArmorFadeSeconds;
+            if (fade <= 0) return 0;
+            const auto now = Now();
+            if (g_way) return static_cast<float>(std::clamp(Seconds(now - g_wayStart) / fade, 0.0, 1.0));   // out to black as it starts
+            if (const auto hold = g_holdFade.load(); hold != 0) return static_cast<float>(std::clamp(Seconds(now - hold) / fade, 0.0, 1.0));
+            const auto end = g_wayEnd.load();
+            if (end == 0) return 0;
+            // Black a moment more as the view lets go and settles where the body now is, then back in.
+            const double after = Seconds(now - end) - fade * 0.5;
+            return after < 0 ? 1.0f : static_cast<float>(std::clamp(1.0 - after / fade, 0.0, 1.0));
+        }
+    }
 
     float FadeAlpha()
     {
@@ -163,20 +175,6 @@ namespace ngvr::armorspeed
         const float seat = SeatFadeAlpha();
         const float armor = ArmorFadeAlpha();
         return seat > armor ? seat : armor;
-    }
-
-    float ArmorFadeAlpha()
-    {
-        const float fade = GetSettings().powerArmorFadeSeconds;
-        if (fade <= 0) return 0;
-        const auto now = Now();
-        if (g_way) return static_cast<float>(std::clamp(Seconds(now - g_wayStart) / fade, 0.0, 1.0));   // out to black as it starts
-        if (const auto hold = g_holdFade.load(); hold != 0) return static_cast<float>(std::clamp(Seconds(now - hold) / fade, 0.0, 1.0));
-        const auto end = g_wayEnd.load();
-        if (end == 0) return 0;
-        // Black a moment more as the view lets go and settles where the body now is, then back in.
-        const double after = Seconds(now - end) - fade * 0.5;
-        return after < 0 ? 1.0f : static_cast<float>(std::clamp(1.0 - after / fade, 0.0, 1.0));
     }
 
     void NoteActivateHeld(bool a_held)

@@ -1074,7 +1074,7 @@ namespace ngvr::hands
         }
 
         REL::THook<bool(RE::ProjectileLaunchData*)>* g_prepareHook = nullptr;
-        std::uint64_t g_shots = 0;
+        std::atomic<std::uint64_t> g_shots{ 0 };
 
         // What each aim model kicked the view by, in degrees per shot, before [Hands] bViewRecoil took it away. A modded gun has an
         // aim model of its own, made from one of these.
@@ -1228,15 +1228,6 @@ namespace ngvr::hands
 
         // What the game's pick met, read as its caller reads it after the pick (2233116 at +0x132): the view caster's getter (2219548,
         // 0x140994460) copies its 0x24-byte result under its lock, a reference handle first, which LookupRefByHandle (2188681) takes.
-        bool PickMetRef(void* a_caster)
-        {
-            using Get_t = void*(void*, void*);
-            static REL::Relocation<Get_t*> s_get{ REL::ID{ 2219548 } };
-            alignas(16) std::byte out[0x40]{};
-            s_get(a_caster, out);
-            return static_cast<bool>(reinterpret_cast<const RE::BSPointerHandle<RE::TESObjectREFR>*>(out)->get());
-        }
-
         // The same result's reference as its handle's value, 0 for none or one that's gone.
         std::uint32_t PickHandle(void* a_caster)
         {
@@ -1248,8 +1239,8 @@ namespace ngvr::hands
             return handle.get() ? handle.get_handle() : 0u;
         }
 
-        // [Activate] bBothPrompts: what the other hand's line met at the last pick, and sHand's, as handles' values; when.
-        std::atomic<std::uint32_t> g_otherRef{ 0 }, g_ownRef{ 0 };
+        // kept for the other hand's own prompt ([Activate] bBothPrompts): what its line met at the last pick, and when
+        std::atomic<std::uint32_t> g_otherRef{ 0 };
         std::atomic<std::int64_t>  g_otherRefAt{ 0 };
         // [Activate] bCardPrompt: what the game's own pick met last, on which side's line (-1 the head's), and when.
         std::atomic<std::uint32_t> g_gameRef{ 0 };
@@ -1484,10 +1475,10 @@ namespace ngvr::hands
             const int configured = ConfiguredPickSide(s);
             if (!s.pickEitherHand || configured < 0) {
                 if (!PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, configured)) (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer);
-                const bool met = PickMetRef(a_caster);
-                if (s.handHudTargetOnlyWhilePicked) g_pickMetRef = met;
-                g_pickRef = met ? PickHandle(a_caster) : 0u;
-                if (s.pickCardPrompt || s.pickCardBenches) GameMet(met ? PickHandle(a_caster) : 0u, configured);
+                const std::uint32_t ref = PickHandle(a_caster);
+                if (s.handHudTargetOnlyWhilePicked) g_pickMetRef = ref != 0;
+                g_pickRef = ref;
+                if (s.pickCardPrompt || s.pickCardBenches) GameMet(ref, configured);
                 return;
             }
             // [Activate] bEitherHand: sHand's line first, then the other's; the first to meet something to activate has the pick, its
@@ -1509,27 +1500,28 @@ namespace ngvr::hands
                         s.pickBothOwnRay ? "NGVR's own ray (bBothPromptsOwnRay)" : "the game's pick");
                 }
                 g_otherRef = other;
-                g_otherRefAt = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                g_otherRefAt = NowMs();
             }
             bool cast = false;
             for (const int side : { first, second }) {
                 if (!PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, side)) continue;
                 cast = true;
-                if (!PickMetRef(a_caster)) continue;
-                if (s.pickBothPrompts) g_ownRef = side == first ? PickHandle(a_caster) : 0u;
-                if (s.pickCardPrompt || s.pickCardBenches) GameMet(PickHandle(a_caster), side);
+                const std::uint32_t ref = PickHandle(a_caster);
+                if (!ref) continue;
+                if (s.pickCardPrompt || s.pickCardBenches) GameMet(ref, side);
                 g_pickFound = true;
                 g_pickMetRef = true;
-                g_pickRef = PickHandle(a_caster);
+                g_pickRef = ref;
                 if (g_pickSide.exchange(side) != side && s.logActivate)
                     REX::INFO("hands: the pick's on the {} hand: it meets something to activate ([Activate] bEitherHand)", side == 1 ? "right" : "left");
                 return;
             }
             if (!cast) (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer);
-            if (s.pickCardPrompt || s.pickCardBenches) GameMet(!cast && PickMetRef(a_caster) ? PickHandle(a_caster) : 0u, -1);
+            const std::uint32_t ref = !cast ? PickHandle(a_caster) : 0u;
+            if (s.pickCardPrompt || s.pickCardBenches) GameMet(ref, -1);
             g_pickFound = false;
-            g_pickMetRef = !cast && s.handHudTargetOnlyWhilePicked && PickMetRef(a_caster);
-            g_pickRef = !cast && PickMetRef(a_caster) ? PickHandle(a_caster) : 0u;
+            g_pickMetRef = s.handHudTargetOnlyWhilePicked && ref != 0;
+            g_pickRef = ref;
             if (g_pickSide.exchange(-1) != -1 && s.logActivate) REX::INFO("hands: neither hand's line meets anything to activate ([Activate] bEitherHand)");
         }
 
@@ -1588,9 +1580,9 @@ namespace ngvr::hands
             auto* cam = RE::PlayerCamera::GetSingleton();
             auto* root = cam ? cam->cameraRoot.get() : nullptr;
             if (!tree || !root || !cam->currentState || cam->currentState->id.get() != RE::CameraState::kFirstPerson) { a_why = "the game's: not the first person's camera"; return false; }
-            const auto& bones = BonesOf(tree);
-            auto* muzzle = FireNode(tree, bones.weapon);
-            auto* weapon = bones.weapon >= 0 ? tree->bone[bones.weapon].node.get() : nullptr;
+            const int weaponBone = FindBone(tree, "Weapon");   // shots come on the game thread, which must not rebuild the render thread's bone table
+            auto* muzzle = FireNode(tree, weaponBone);
+            auto* weapon = weaponBone >= 0 ? tree->bone[weaponBone].node.get() : nullptr;
             const Frame frame = GetLatestFrame();
             const int gunSide = s.gunHand, offSide = 1 - gunSide;
             const auto& hand = frame.hand[gunSide];
@@ -1675,10 +1667,10 @@ namespace ngvr::hands
                 const m::Vec3 drawn{ w.translate.x + player->data.location.x, w.translate.y + player->data.location.y, w.translate.z + player->data.location.z };
                 const m::Vec3 drawnAlong{ w.rotate.entry[1].x, w.rotate.entry[1].y, w.rotate.entry[1].z };
                 const auto da = AnglesFor(drawnAlong);
-                REX::INFO("hands: shot {}: drawn muzzle ({:.1f} {:.1f} {:.1f}) heading {:.1f} pitch {:.1f}", g_shots, drawn.x, drawn.y, drawn.z, m::Deg(da.z), m::Deg(da.x));
+                REX::INFO("hands: shot {}: drawn muzzle ({:.1f} {:.1f} {:.1f}) heading {:.1f} pitch {:.1f}", g_shots.load(), drawn.x, drawn.y, drawn.z, m::Deg(da.z), m::Deg(da.x));
             }
             if (s.logShots || g_shots < 3) {
-                REX::INFO("hands: shot {}: game's origin ({:.1f} {:.1f} {:.1f}) heading {:.1f} pitch {:.1f}; from the muzzle ({:.1f} {:.1f} {:.1f}) heading {:.1f} pitch {:.1f}", g_shots,
+                REX::INFO("hands: shot {}: game's origin ({:.1f} {:.1f} {:.1f}) heading {:.1f} pitch {:.1f}; from the muzzle ({:.1f} {:.1f} {:.1f}) heading {:.1f} pitch {:.1f}", g_shots.load(),
                     a_data->origin.x, a_data->origin.y, a_data->origin.z, m::Deg(a_data->zAngle), m::Deg(a_data->xAngle), from.x, from.y, from.z, m::Deg(angles.z), m::Deg(angles.x));
             }
             ++g_shots;
@@ -2734,7 +2726,7 @@ namespace ngvr::hands
         // [Hands] bTwoHandGripKeptInReload: not while the game reloads. Its animation's left hand can go to a part on top of the barrel that
         // still reads as on the gun: the Junk Jet's to its lid, 11.7 units off the line (JunkJet\WPNReload.hkx), so the left hand held on it
         // went up to the lid and back (the user's weapon test, 23 Nov).
-        const bool gameReloading = player && static_cast<RE::GUN_STATE>(static_cast<std::uint32_t>(player->gunState)) == RE::GUN_STATE::kReloading;
+        const bool gameReloading = player && player->gunState == RE::GUN_STATE::kReloading;
         const bool keepHold = s.twoHandGripKeptInReload && gameReloading && s_hold.ok;
         // [Hands] sTwoHandGrips: this weapon's own place for the off hand. Its off hand isn't moved to the animation's hold: the Minigun's
         // animation holds its top handle 30 units along, and the user wanted the rear grip (the weapon test of 27 November).
@@ -3631,7 +3623,7 @@ namespace ngvr::hands
         // bLogGrip: where the left hand is drawn against the drawn weapon, against the game's hold it was meant to take.
         if (s.logGrip && !s.leftHanded && s_two.on && haveRightGun && s_hold.ok && bones.arm[0].hand >= 0) {
             static int s_said = 0;
-            const bool reloading = static_cast<RE::GUN_STATE>(static_cast<std::uint32_t>(player->gunState)) == RE::GUN_STATE::kReloading;
+            const bool reloading = player->gunState == RE::GUN_STATE::kReloading;
             if (++s_said % (reloading ? 20 : 120) == (reloading ? 10 : 60)) {
                 const Xform onGun = Compose(Inverse(WorldOf(tree, bones.weapon)), WorldOf(tree, bones.arm[0].hand));
                 float turned = 0;
@@ -4120,7 +4112,7 @@ namespace ngvr::hands
         const auto& s = GetSettings();
         const int first = ConfiguredPickSide(s);
         if (!s.pickEitherHand || !s.pickBothPrompts || first < 0 || !g_active) return false;
-        const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const auto now = NowMs();
         // sHand's line has the game's pick and meets something; the other's meets something too, at a pick in the last quarter second:
         // the same thing as well, as each hand has its own prompt (the play test of 2026-11-20, Q1: "It should come up for each hand").
         const std::uint32_t other = g_otherRef.load();

@@ -14,6 +14,7 @@ namespace ngvr::borrow
     namespace
     {
         using d3d::SavedDraw;
+        using d3d::Drop;
         const char* kHlsl = R"(
 cbuffer Borrow : register(b0)
 {
@@ -251,8 +252,6 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         };
         static_assert(sizeof(Constants) % 16 == 0);
 
-        template <class T> void Drop(T*& a_p) { if (a_p) { a_p->Release(); a_p = nullptr; } }
-
         ID3D11Device*            g_device = nullptr;
         ID3D11ComputeShader*     g_csSplat = nullptr;
         ID3D11ComputeShader*     g_csZone = nullptr;
@@ -424,7 +423,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             ok = ok && Texture(a_w, a_h, DXGI_FORMAT_R32_FLOAT, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, g_borrowed) &&
                  SUCCEEDED(g_device->CreateRenderTargetView(g_borrowed, nullptr, &g_borrowedRtv)) &&
                  SUCCEEDED(g_device->CreateShaderResourceView(g_borrowed, nullptr, &g_borrowedSrv));
-            if (!ok) { REX::ERROR("borrow: creating its {}x{} textures FAILED; off", a_w, a_h); DropSized(); g_failed = true; return false; }
+            if (!ok) { REX::ERROR("borrow: creating its {}x{} textures FAILED; off", a_w, a_h); DropSized(); g_failed = true; g_ready = false; return false; }
             g_w = a_w; g_h = a_h;
             REX::INFO("borrow: textures for {}x{}", a_w, a_h);
             return true;
@@ -748,6 +747,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         a_ctx->OMSetRenderTargets(1, &g_highlightView.rtv, nullptr);
         ID3D11ShaderResourceView* views[7]{ nullptr, nullptr, nullptr, g_borrowedSrv, nullptr, nullptr, g_leftHighlightSrv };
         a_ctx->PSSetShaderResources(0, 7, views);
+        a_ctx->PSSetSamplers(0, 2, g_samplers);
         a_ctx->PSSetShader(g_psHighlight, nullptr, 0);
         a_ctx->OMSetDepthStencilState(g_depthOff, 0);
         a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
@@ -922,6 +922,5 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
 
     ID3D11Texture2D* BorrowedDepth() { return g_borrowed; }
     ID3D11ShaderResourceView* BorrowedView() { return g_maskedThisEye ? g_borrowedSrv : nullptr; }
-    bool MaskedThisEye() { return g_maskedThisEye; }
     ZoneInfo LastZone() { return g_zoneInfo; }
 }

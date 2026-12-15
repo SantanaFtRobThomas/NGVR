@@ -34,6 +34,7 @@
 #include <map>
 #include <mutex>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 namespace ngvr::reload
@@ -201,8 +202,8 @@ namespace ngvr::reload
             inHand.t = m::Add(inHand.t, learned.t);
             // bLog: where it's held, in the holding hand's axes, every 300th frame it's held: which hold took it is in the hands log.
             if (s.reloadLog) {
-                static int s_calls = 0;
-                if (s_calls++ % 300 == 0) {
+                static std::atomic<int> s_calls{ 0 };
+                if (s_calls.fetch_add(1, std::memory_order_relaxed) % 300 == 0) {
                     const m::Vec3 x = m::Column(inHand.r, 0), y = m::Column(inHand.r, 1);
                     REX::INFO("reload: the magazine held in the {} hand: at ({:.2f} {:.2f} {:.2f}) in its axes, its x ({:.3f} {:.3f} {:.3f}) and y ({:.3f} {:.3f} {:.3f}); "
                               "the hold's turn trace {:.3f}, move ({:.2f} {:.2f} {:.2f})",
@@ -416,8 +417,6 @@ namespace ngvr::reload
             o.degrees = a_record.degrees;
             o.about = a_record.axis;
             o.shift = a_record.shift;
-            const m::Vec3 a{ std::fabs(a_record.axis.x), std::fabs(a_record.axis.y), std::fabs(a_record.axis.z) };
-            o.axis = a.x >= a.y && a.x >= a.z ? 0 : a.y >= a.z ? 1 : 2;
             return o;
         }
 
@@ -546,23 +545,6 @@ namespace ngvr::reload
             auto* vb = rd ? rd->vertexBuffer : nullptr;
             if (!vb || !vb->data || vb->invalidCpuData) return;
             const Xform to = ChainTo(shape, a_part);
-            shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, shape->numVertices, shape::LayoutOf(shape->vertexDesc.desc),
-                [&](const m::Vec3& a_p) { a_out.Add(hands::Apply(to, a_p)); });
-        }
-
-        // [Reload] bBoltGrabAtHandle: every point of the shapes under a_root, in a_bolt's axes, for the one farthest from its line.
-        void MeasureBoltHandle(RE::NiAVObject* a_root, const RE::NiAVObject* a_bolt, BoltHandle& a_out, int a_depth = 0)
-        {
-            if (!a_root || a_depth > 16 || a_root->GetAppCulled()) return;
-            if (auto* node = a_root->IsNode()) {
-                for (auto& child : node->children) MeasureBoltHandle(child.get(), a_bolt, a_out, a_depth + 1);
-                return;
-            }
-            auto* shape = a_root->IsTriShape();
-            auto* rd = shape && !shape->skinInstance ? static_cast<RE::BSGraphics::TriShape*>(shape->rendererData) : nullptr;
-            auto* vb = rd ? rd->vertexBuffer : nullptr;
-            if (!vb || !vb->data || vb->invalidCpuData) return;
-            const Xform to = ChainTo(shape, a_bolt);
             shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, shape->numVertices, shape::LayoutOf(shape->vertexDesc.desc),
                 [&](const m::Vec3& a_p) { a_out.Add(hands::Apply(to, a_p)); });
         }
@@ -949,16 +931,7 @@ namespace ngvr::reload
         RE::BGSEquipIndex EquipIndex() { return equipped::GunIndex(); }   // what the game's own fire and reload paths pass
 
         // The gun in the hand, as the player's process has it.
-        struct Equipped
-        {
-            RE::TESObjectWEAP*               form = nullptr;
-            RE::TESObjectWEAP::InstanceData* instance = nullptr;
-        };
-        Equipped EquippedGun(RE::PlayerCharacter* a_player)
-        {
-            const auto w = equipped::InHand(a_player);
-            return { w.form, w.instance };
-        }
+        equipped::Weapon EquippedGun(RE::PlayerCharacter* a_player) { return equipped::InHand(a_player); }
 
         // The equipped gun as plugin|id, as NGVR-Weapons.ini and the [Reload] lists of guns name it; empty if there's none.
         std::string KeyOf(const RE::TESObjectWEAP* a_form) { return hands::FormKey(a_form); }
@@ -2066,7 +2039,7 @@ namespace ngvr::reload
                 KeptGun sent;
                 const bool wasSent = TakeSentKept(g_form, sent);   // after its queued mod (QueueGunMod), whatever its ammo now
                 const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(KeptKeyNow());
-                if (const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() && found->second.ammo == g_ammo ? &found->second : nullptr) {
+                if (const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() ? &found->second : nullptr) {
                     const int gave = count;
                     setCount(std::min(Fill(keptFrom->kept.count, carriedNow()), g_capacity));
                     g_crankSettle = kSettleSeconds;
@@ -2176,7 +2149,7 @@ namespace ngvr::reload
                 KeptGun sent;
                 const bool wasSent = TakeSentKept(g_form, sent);   // after its queued mod (QueueGunMod), whatever its ammo now
                 const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(KeptKeyNow());
-                if (const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() && found->second.ammo == g_ammo ? &found->second : nullptr) {
+                if (const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() ? &found->second : nullptr) {
                     const int gave = count;
                     setCount(std::min(Fill(keptFrom->kept.count, carriedNow()), g_capacity));
                     g_breechSettle = kSettleSeconds;
@@ -2295,7 +2268,7 @@ namespace ngvr::reload
             }
             if (step.loaded) {
                 const int into = next;
-                setCount(g_perChamber ? BreechLoaded(true, count, g_capacity, carriedNow()) : std::min(g_capacity, carriedNow()));
+                setCount(BreechLoaded(g_perChamber, count, g_capacity, carriedNow()));
                 g_loadIn = true;
                 g_ejectPending = false;
                 g_fall.active = false;
@@ -2748,7 +2721,7 @@ namespace ngvr::reload
                 g_dropLayer = fell.layer;
             }
             const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(KeptKeyNow());
-            const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() && found->second.ammo == g_ammo ? &found->second : nullptr;
+            const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() ? &found->second : nullptr;
             if (keptFrom) {
                 const int restored = Restore(g_gun, keptFrom->kept, g_capacity, static_cast<int>(player->GetInventoryObjectCount(g_ammo)));
                 player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(restored));
@@ -3934,7 +3907,7 @@ namespace ngvr::reload
                 auto* const gateNode = a_held->GetObjectByName(RE::BSFixedString{ ammoGate.c_str() });
                 auto* const gate = gateNode ? gateNode->IsNode() : nullptr;
                 auto* const player = RE::PlayerCharacter::GetSingleton();
-                const auto equipped = player ? EquippedGun(player) : Equipped{};
+                const auto equipped = EquippedGun(player);
                 RE::TESAmmo* ammo = player ? player->GetCurrentAmmo(EquipIndex()) : nullptr;
                 if (!ammo && equipped.instance) ammo = equipped.instance->ammo;
                 const char* const path = ammo ? static_cast<RE::TESModel*>(ammo)->GetModel() : nullptr;
@@ -4109,7 +4082,7 @@ namespace ngvr::reload
             // [Reload] bBoltGrabAtHandle: the bolt's handle, where the grip takes it.
             if (s.reloadBoltGrabAtHandle && ((parts.complete && !parts.cell) || parts.boltFed) && s_bolt && s_bolt != s_magazine) {
                 BoltHandle handle;
-                MeasureBoltHandle(s_bolt, s_bolt, handle);
+                MeasurePoints(s_bolt, s_bolt, handle);
                 parts.boltHandleKnown = handle.Found();
                 parts.boltHandle = handle.at;
                 if (s.reloadLog) {

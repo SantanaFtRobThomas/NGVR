@@ -39,12 +39,12 @@ namespace ngvr
             "DLSS.iLogLevel", "DLSS.sFolder", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bLogExplosions", "Debug.bLogInputEvents", "Debug.bLogListener", "Debug.bLogTextInput", "Debug.bMaskDepthBounds", "Debug.bPlantDrawListFault",
             "Debug.bShaderCensus", "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.iSampleRenderThread", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
             "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.iLogHistory", "Debug.sPixelTrace",
-            "Debug.sShaderReplace", "Debug.sSinglePassShader", "Debug.sSkipStage", "Game.bAlwaysActive", "Game.fAutoAimScreenPercent", "Game.bFixQuitMusicCrash", "Game.bFixQuitVatsCrash", "Game.bFixQuitHang", "Game.bFixDrawListHang", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "Game.iVisQueryJobs", "Game.iSubmitThread", "Game.sDxvkCachedResources", "General.bEnabled", "General.iLogLevel", "Grab.bKnockedDown", "Grab.bKnockedStaysDown",
+            "Debug.sShaderReplace", "Debug.sSinglePassShader", "Debug.sSkipStage", "Game.bAlwaysActive", "Game.fAutoAimScreenPercent", "Game.bFixQuitMusicCrash", "Game.bFixQuitVatsCrash", "Game.bFixQuitHang", "Game.bFixDrawListHang", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepFractional", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "Game.iVisQueryJobs", "Game.iSubmitThread", "Game.sDxvkCachedResources", "General.bEnabled", "General.iLogLevel", "Grab.bKnockedDown", "Grab.bKnockedStaysDown",
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Hands.bViewRecoilEquipped", "Input.bEnabled", "Input.bKeyboard", "Input.bSendActions", "Laser.bEnabled", "Lockpick.bSkip", "Lockpick.bVR", "Melee.bSoftBody", "Melee.bTouch", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
-            "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bAoForRain", "Stereo.bAoDepthView", "Stereo.bFoveatedShading", "Stereo.fFoveatedInner", "Stereo.fFoveatedOuter", "Debug.iFoveatedStages", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
-            "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bSinglePass", "Stereo.bWaitForUiJob", "Prompts.bFixAfterAdvance", "Subtitles.iDialogue", "Subtitles.iGeneral", "Stereo.bGuardUiLists", "Debug.bTraceUiLists", "Stereo.bZPrePass",
+            "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stealth.bSolidArms", "Stealth.bSolidWeapon", "Stereo.bAmbientOcclusion", "Stereo.bAoForRain", "Stereo.bAoDepthView", "Stereo.bFoveatedShading", "Stereo.fFoveatedInner", "Stereo.fFoveatedOuter", "Debug.iFoveatedStages", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
+            "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bSinglePass", "Stereo.bWaitForUiJob", "Prompts.bFixAfterAdvance", "Subtitles.iDialogue", "Subtitles.iGeneral", "Stereo.bGuardUiLists", "Debug.bTraceUiLists", "Stereo.bZPrePass", "Stereo.fNormalAwayLimit",
             "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "Terminal.bSkipHacking", "UI.bBenchQuickExit", "UI.bHideCrosshair", "UI.bMarkersOnOverlay", "UI.bNoMenuBlur", "UI.bNoTestCard", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
-            "VATS.bFireCrit", "VATS.bFloatChance", "VATS.bGunPart", "VATS.bGunPick", "VATS.bLeaveView", "VATS.bPartsOnOverlay", "VATS.fShotAPMult", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
+            "VATS.bFireCrit", "VATS.bFireFillsCrit", "VATS.bFloatChance", "VATS.bGunPart", "VATS.bGunPick", "VATS.bKeepUpdating", "VATS.bLeaveView", "VATS.bPartsOnOverlay", "VATS.fShotAPMult", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
 
         bool Named(const config::Record& a_rec, std::string_view a_section, std::string_view a_key)
@@ -112,6 +112,29 @@ namespace ngvr
         Settings Read(config::Reader& r)
         {
             Settings s;
+            auto intList = [](const std::string& text) {
+                std::vector<int> out; std::string_view rest = text;
+                while (!rest.empty()) {
+                    const auto c = rest.find(','); auto part = config::trim(rest.substr(0, c)); rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
+                    int v; if (config::parseInt(part, v)) out.push_back(v);
+                }
+                return out;
+            };
+            auto stringList = [](const std::string& text) {
+                std::vector<std::string> out; std::string_view rest = text;
+                while (!rest.empty()) {
+                    const auto c = rest.find(','); auto part = config::trim(rest.substr(0, c)); rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
+                    if (!part.empty()) out.emplace_back(part);
+                }
+                return out;
+            };
+            auto floatsInto = [](const std::string& text, float* a_out, int a_count) {
+                std::string_view rest = text;
+                for (int i = 0; i < a_count && !rest.empty(); ++i) {
+                    const auto c = rest.find(','); auto part = config::trim(rest.substr(0, c)); rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
+                    float v = 0; if (config::parseFloat(part, v)) a_out[i] = v;
+                }
+            };
             // [Patches] first: the lists of guns read below take what compatibility patches gave them (Api.cpp), before the INI's own.
             s.patchesEnabled = r.getBool("Patches", "bEnabled", s.patchesEnabled);
             s.patchesIgnore = r.getString("Patches", "sIgnore", s.patchesIgnore);
@@ -327,27 +350,10 @@ namespace ngvr
             s.posture.lookDownShare = std::clamp(r.getFloat("Body", "fPostureLookDownShare", s.posture.lookDownShare), 0.0f, 1.0f);
             s.posture.outsidePowerArmor = std::clamp(r.getFloat("Body", "fPostureOutsidePowerArmor", s.posture.outsidePowerArmor), 0.5f, 4.0f);
             s.nearUnits = r.getFloat("Camera", "fNearUnits", s.nearUnits);
-            {
-                const std::string slots = r.getString("Body", "sHideSlots", "30,31,32,46,47,48,49,52");
-                std::string_view rest = slots;
-                s.bodyHideSlots.clear();
-                while (!rest.empty()) {
-                    const auto comma = rest.find(',');
-                    int slot = 0;
-                    if (config::parseInt(config::trim(rest.substr(0, comma)), slot)) s.bodyHideSlots.push_back(slot);
-                    rest.remove_prefix(comma == std::string_view::npos ? rest.size() : comma + 1);
-                }
-            }
+            s.bodyHideSlots = intList(r.getString("Body", "sHideSlots", "30,31,32,46,47,48,49,52"));
             for (auto [key, list] : { std::pair{ "sHideShapes", &s.bodyHideShapes }, std::pair{ "sPowerArmorHideShapes", &s.bodyArmorHideShapes } })
             if (const std::string shapes = r.getString("Body", key, "?"); shapes != "?") {   // left empty, nothing's hidden by name
-                list->clear();
-                std::string_view rest = shapes;
-                while (!rest.empty()) {
-                    const auto comma = rest.find(',');
-                    if (const auto name = config::trim(rest.substr(0, comma)); !name.empty()) list->emplace_back(name);
-                    if (comma == std::string_view::npos) break;
-                    rest.remove_prefix(comma + 1);
-                }
+                *list = stringList(shapes);
             }
             s.bodyEyeAhead = r.getFloat("Body", "fEyeAheadUnits", s.bodyEyeAhead);
             s.bodyEyeAbove = r.getFloat("Body", "fEyeAboveUnits", s.bodyEyeAbove);
@@ -383,15 +389,7 @@ namespace ngvr
             const auto layers = [&](const char* a_key, std::vector<int>& a_out) {
                 std::string fallback;
                 for (const int layer : a_out) fallback += (fallback.empty() ? "" : ",") + std::to_string(layer);
-                std::string rest = r.getString("Physics", a_key, fallback);
-                a_out.clear();
-                while (!rest.empty()) {
-                    const auto comma = rest.find(',');
-                    int layer = 0;
-                    if (config::parseInt(config::trim(rest.substr(0, comma)), layer)) a_out.push_back(layer);
-                    if (comma == std::string::npos) break;
-                    rest.erase(0, comma + 1);
-                }
+                a_out = intList(r.getString("Physics", a_key, fallback));
             };
             layers("sCollidesWith", s.physicsCollidesWith);
             s.physicsWeapon = r.getBool("Physics", "bWeapon", s.physicsWeapon);
@@ -929,8 +927,7 @@ namespace ngvr
             s.grabPullRadius = std::clamp(r.getFloat("Grab", "fPullRadiusUnits", s.grabPullRadius), 0.0f, 140.0f);
             s.grabPullLeeway = std::clamp(r.getFloat("Grab", "fPullLeewaySeconds", s.grabPullLeeway), 0.0f, 2.0f);
             {
-                std::string from = r.getString("Grab", "sPullFrom", s.grabPullFromPalm ? "palm" : "pointer");
-                std::transform(from.begin(), from.end(), from.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                const std::string from = config::lower(r.getString("Grab", "sPullFrom", s.grabPullFromPalm ? "palm" : "pointer"));
                 if (from != "palm" && from != "pointer") REX::WARN("config: [Grab] sPullFrom={} isn't palm or pointer: pointer", from);
                 s.grabPullFromPalm = from == "palm";
             }
@@ -1062,14 +1059,7 @@ namespace ngvr
             s.twoHandMelee = r.getBool("Hands", "bTwoHandMelee", s.twoHandMelee);
             s.handsArmorHideOnReload = r.getBool("Hands", "bPowerArmorHideOnReload", s.handsArmorHideOnReload);
             if (const std::string shapes = r.getString("Hands", "sPowerArmorTwoHandHide", "?"); shapes != "?") {   // left empty, none
-                s.handsArmorTwoHandHide.clear();
-                std::string_view rest = shapes;
-                while (!rest.empty()) {
-                    const auto comma = rest.find(',');
-                    if (const auto name = config::trim(rest.substr(0, comma)); !name.empty()) s.handsArmorTwoHandHide.emplace_back(name);
-                    if (comma == std::string_view::npos) break;
-                    rest.remove_prefix(comma + 1);
-                }
+                s.handsArmorTwoHandHide = stringList(shapes);
             }
             s.swungHolds = r.getBool("Hands", "bSwungHolds", s.swungHolds);
             s.swungHoldTwoHanded = r.getString("Hands", "sSwungHoldTwoHanded", s.swungHoldTwoHanded);
@@ -1141,30 +1131,7 @@ namespace ngvr
             s.eyeHeight = r.getInt("Stereo", "iEyeHeight", s.eyeHeight);
             s.renderScale = r.getFloat("Stereo", "fRenderScale", s.renderScale);
             s.windowVsync = r.getBool("Stereo", "bWindowVsync", s.windowVsync);
-            auto intList = [](const std::string& text) {
-                std::vector<int> out; std::string_view rest = text;
-                while (!rest.empty()) {
-                    const auto c = rest.find(','); auto part = config::trim(rest.substr(0, c)); rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
-                    int v; if (config::parseInt(part, v)) out.push_back(v);
-                }
-                return out;
-            };
-            auto stringList = [](const std::string& text) {
-                std::vector<std::string> out; std::string_view rest = text;
-                while (!rest.empty()) {
-                    const auto c = rest.find(','); auto part = config::trim(rest.substr(0, c)); rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
-                    if (!part.empty()) out.emplace_back(part);
-                }
-                return out;
-            };
             s.interfaceDrawLast = stringList(r.getString("Stereo", "sInterfaceDrawLast", "FlatScreenModel"));
-            auto floatsInto = [](const std::string& text, float* a_out, int a_count) {
-                std::string_view rest = text;
-                for (int i = 0; i < a_count && !rest.empty(); ++i) {
-                    const auto c = rest.find(','); auto part = config::trim(rest.substr(0, c)); rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
-                    float v = 0; if (config::parseFloat(part, v)) a_out[i] = v;
-                }
-            };
             s.handHudEnabled = r.getBool("HandHud", "bEnabled", s.handHudEnabled);
             s.handHudRefresh = r.getFloat("HandHud", "fRefreshSeconds", s.handHudRefresh);
             s.handHudPad = r.getFloat("HandHud", "fPadUnits", s.handHudPad);
@@ -1837,16 +1804,7 @@ namespace ngvr
             s.subtitlesGeneral = std::clamp(r.getInt("Subtitles", "iGeneral", s.subtitlesGeneral), -1, 1);
             s.subtitlesLog = r.getBool("Subtitles", "bLog", s.subtitlesLog);
             s.subtitlesOwn = r.getBool("Subtitles", "bOwn", s.subtitlesOwn);
-            {
-                const std::string mount = r.getString("Subtitles", "sMount", "0,-0.34,-0.46,-37,0,0");
-                std::string_view rest = mount;
-                for (int i = 0; i < 6 && !rest.empty(); ++i) {
-                    const auto c = rest.find(',');
-                    float v = 0;
-                    if (config::parseFloat(config::trim(rest.substr(0, c)), v)) s.subtitlesMount[i] = v;
-                    rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
-                }
-            }
+            floatsInto(r.getString("Subtitles", "sMount", "0,-0.34,-0.46,-37,0,0"), s.subtitlesMount, 6);
             s.subtitlesWidth = std::clamp(r.getFloat("Subtitles", "fWidth", s.subtitlesWidth), 0.05f, 5.0f);
             s.subtitlesSpeaker = r.getBool("Subtitles", "bSpeaker", s.subtitlesSpeaker);
             s.subtitlesSkipPrompt = r.getBool("Subtitles", "bSkipPrompt", s.subtitlesSkipPrompt);
@@ -1862,14 +1820,10 @@ namespace ngvr
             s.sitYIsPadY = r.getBool("Input", "bSitYIsPadY", s.sitYIsPadY);
             {
                 const std::string name = r.getString("Input", "sPadYControl", "LeftB");
-                const auto same = [](std::string_view a_a, std::string_view a_b) {
-                    return a_a.size() == a_b.size() && std::equal(a_a.begin(), a_a.end(), a_b.begin(),
-                        [](char a_x, char a_y) { return std::tolower(static_cast<unsigned char>(a_x)) == std::tolower(static_cast<unsigned char>(a_y)); });
-                };
                 int slot = -1;
                 for (int i = 0; i < 12; ++i)
-                    if (same(name, route::kSlotNames[i])) slot = i;
-                if (slot < 0 && !name.empty() && !same(name, "none")) {
+                    if (config::lower(name) == config::lower(route::kSlotNames[i])) slot = i;
+                if (slot < 0 && !name.empty() && config::lower(name) != "none") {
                     REX::WARN("config: [Input] sPadYControl={} isn't a control (RightTrigger ... LeftMenu) or none: LeftB", name);
                     slot = 7;
                 }
@@ -1908,16 +1862,7 @@ namespace ngvr
             s.lockpickWorldLockDepth = std::clamp(r.getFloat("Lockpick", "fWorldLockDepth", s.lockpickWorldLockDepth), -200.0f, 200.0f);
             s.lockpickWorldClearance = std::clamp(r.getFloat("Lockpick", "fWorldClearance", s.lockpickWorldClearance), -1.0f, 200.0f);
             s.lockpickWorldNearest = std::clamp(r.getFloat("Lockpick", "fWorldNearest", s.lockpickWorldNearest), 0.0f, 500.0f);
-            {
-                const std::string turn = r.getString("Lockpick", "sWorldTurn", "0,0,0");
-                std::string_view rest = turn;
-                for (int i = 0; i < 3 && !rest.empty(); ++i) {
-                    const auto c = rest.find(',');
-                    float v = 0;
-                    if (config::parseFloat(config::trim(rest.substr(0, c)), v)) s.lockpickWorldTurn[i] = v;
-                    rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
-                }
-            }
+            floatsInto(r.getString("Lockpick", "sWorldTurn", "0,0,0"), s.lockpickWorldTurn, 3);
             s.bookWorld = r.getBool("Book", "bWorld", s.bookWorld);
             s.bookNoteOnPanel = r.getBool("Book", "bNoteOnPanel", s.bookNoteOnPanel);
             s.bookNoteText = r.getBool("Book", "bNoteText", s.bookNoteText);
@@ -1925,16 +1870,7 @@ namespace ngvr
             s.bookWorldAhead = std::clamp(r.getFloat("Book", "fWorldAhead", s.bookWorldAhead), 0.0f, 500.0f);
             s.bookWorldDown = std::clamp(r.getFloat("Book", "fWorldDown", s.bookWorldDown), -200.0f, 200.0f);
             s.bookWorldScale = std::clamp(r.getFloat("Book", "fWorldScale", s.bookWorldScale), 0.01f, 20.0f);
-            {
-                const std::string turn = r.getString("Book", "sWorldTurn", "0,0,0");
-                std::string_view rest = turn;
-                for (int i = 0; i < 3 && !rest.empty(); ++i) {
-                    const auto c = rest.find(',');
-                    float v = 0;
-                    if (config::parseFloat(config::trim(rest.substr(0, c)), v)) s.bookWorldTurn[i] = v;
-                    rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
-                }
-            }
+            floatsInto(r.getString("Book", "sWorldTurn", "0,0,0"), s.bookWorldTurn, 3);
             s.terminalKeepPlaceMostUnits = std::max(r.getFloat("Terminal", "fKeepPlaceMostUnits", s.terminalKeepPlaceMostUnits), 0.0f);
             s.terminalKeepBeforeWalk = r.getBool("Terminal", "bKeepBeforeWalk", s.terminalKeepBeforeWalk);
             s.terminalWalkMostSeconds = std::clamp(r.getFloat("Terminal", "fWalkMostSeconds", s.terminalWalkMostSeconds), 0.2f, 30.0f);
@@ -2052,16 +1988,7 @@ namespace ngvr
                 }
                 s.pickBothRings = std::move(out);
             }
-            {
-                const std::string mount = r.getString("Activate", "sBothMount", "0,0.104,0.003,-70,0,0");
-                std::string_view rest = mount;
-                for (int i = 0; i < 6 && !rest.empty(); ++i) {
-                    const auto c = rest.find(',');
-                    float v = 0;
-                    if (config::parseFloat(config::trim(rest.substr(0, c)), v)) s.pickBothMount[i] = v;
-                    rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
-                }
-            }
+            floatsInto(r.getString("Activate", "sBothMount", "0,0.104,0.003,-70,0,0"), s.pickBothMount, 6);
             s.pickBothWidth = std::clamp(r.getFloat("Activate", "fBothWidth", s.pickBothWidth), 0.02f, 3.0f);
             s.pickCardPrompt = r.getBool("Activate", "bCardPrompt", s.pickCardPrompt);
             s.pickCardBenches = r.getBool("Activate", "bCardBenches", s.pickCardBenches);
@@ -2283,16 +2210,7 @@ namespace ngvr
             s.weaponTestMagazineSlot = r.getString("WeaponTest", "sMagazineSlot", s.weaponTestMagazineSlot);
             s.weaponTestAmmo = std::clamp(r.getInt("WeaponTest", "iAmmo", s.weaponTestAmmo), 0, 10000);
             s.weaponTestWidth = std::clamp(r.getFloat("WeaponTest", "fWidth", s.weaponTestWidth), 0.1f, 2.0f);
-            {
-                const std::string mount = r.getString("WeaponTest", "sMount", "0,0.2,-0.7,15,0,0");
-                std::string_view rest = mount;
-                for (int i = 0; i < 6 && !rest.empty(); ++i) {
-                    const auto c = rest.find(',');
-                    float v = 0;
-                    if (config::parseFloat(config::trim(rest.substr(0, c)), v)) s.weaponTestMount[i] = v;
-                    rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
-                }
-            }
+            floatsInto(r.getString("WeaponTest", "sMount", "0,0.2,-0.7,15,0,0"), s.weaponTestMount, 6);
             if (s.singlePass) {
                 // One pass draws the right eye's G-buffer from the left eye's, with no G-buffer stage of its own: what works in that stage
                 // can't run with it.
@@ -2354,11 +2272,20 @@ namespace ngvr
                 REX::WARN("config: {} is listed as read at load, but there's no such setting", name);
         }
         // A key under the wrong section, or misspelt, is read by nothing: said, with where it belongs if it's anywhere.
+        std::string unusedPieces;
         for (const auto& u : config::UnreadKeys(values, records)) {
             const auto dot = u.name.rfind('.');
+            // a piece's section is read only once sPieces names it, so its keys aren't misspelt
+            if (const std::string_view section = std::string_view(u.name).substr(0, dot); section.starts_with("handhud.") &&
+                std::none_of(settings.hudPieces.begin(), settings.hudPieces.end(), [&](const auto& p) { return config::lower(p.name) == section.substr(8); })) {
+                const std::string named = "[" + std::string(section) + "]";
+                if (unusedPieces.find(named) == std::string::npos) unusedPieces += (unusedPieces.empty() ? "" : ", ") + named;
+                continue;
+            }
             if (u.elsewhere.empty()) REX::WARN("config: [{}] {} in the file isn't a setting: nothing reads it", u.name.substr(0, dot), u.name.substr(dot + 1));
             else REX::WARN("config: [{}] {} in the file isn't a setting there, so nothing reads it; {} is the one", u.name.substr(0, dot), u.name.substr(dot + 1), u.elsewhere);
         }
+        if (!unusedPieces.empty()) REX::INFO("config: {} in the file: pieces not in [HandHud] sPieces, so not read", unusedPieces);
         for (const auto name : config::kDevKeys) {
             const auto dot = name.rfind('.');   // a section may hold dots (HandHud.Health), a key never does
             if (std::none_of(records.begin(), records.end(), [&](const config::Record& r) { return Named(r, name.substr(0, dot), name.substr(dot + 1)); }))
@@ -2426,7 +2353,7 @@ namespace ngvr
         std::string text;
         if (std::ifstream in(path, std::ios::binary); in) text.assign(std::istreambuf_iterator<char>(in), {});
         for (const auto& name : g_changed) {
-            const auto dot = name.find('.');
+            const auto dot = name.rfind('.');
             const std::string_view section = std::string_view(name).substr(0, dot), key = std::string_view(name).substr(dot + 1);
             const auto* value = g_values.find(section, key);
             auto next = config::WithValue(text, section, key, value ? *value : std::string{});
@@ -2493,7 +2420,13 @@ namespace ngvr
             const std::string section = name.substr(0, dot), key = name.substr(dot + 1);
             const auto rec = std::find_if(g_records.begin(), g_records.end(), [&](const config::Record& r) { return Named(r, section, key); });
             const auto* value = now.find(section, key);
-            if (rec == g_records.end()) { ++unknown; continue; }
+            if (rec == g_records.end()) {
+                // kept as LoadSettings keeps it: a piece added to [HandHud] sPieces later reads its section from here
+                if (value) values.set(section, key, *value);
+                else values.entries.erase(name);
+                ++unknown;
+                continue;
+            }
             if (rec->atLoad) {
                 ++atStart;
                 REX::INFO("config: [{}] {} changed in the file to '{}': read at the start, so it takes effect at the next one ([General] bWatchFile)",
@@ -2506,6 +2439,7 @@ namespace ngvr
         }
         g_fileValues = std::move(now);
         if (applied.empty()) {
+            g_values = std::move(values);
             if (unknown) REX::INFO("config: the file changed in {} line(s) that aren't settings; nothing applied ([General] bWatchFile)", unknown);
             return;
         }

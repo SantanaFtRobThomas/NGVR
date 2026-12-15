@@ -757,7 +757,7 @@ namespace ngvr::grab
                         continue;
                     }
                     const auto& h = g_held[side];
-                    if (!h.Any() || h.pulling || h.body == kNoBody) continue;
+                    if (!h.Any() || h.pulling) continue;
                     held[side] = h.body;
                     if (side == 1 && held[0] == held[1]) continue;
                     const float mass = MassOf(MotionOf(a_world, *BodyOf(a_world, h.body)));
@@ -1965,8 +1965,6 @@ namespace ngvr::grab
             return {};
         }
 
-        bool Smashes(RE::TESObjectREFR* a_ref) { return WhyNoSmash(a_ref).empty(); }
-
         // [Grab] bSmashGlass: the glass sound at a_at (sSmashSound), the pieces there (sSmashPieces, an explosion), and the thing gone:
         // disabled, and one the game made (an FF form, dropped or placed) deleted once it can be, as a script's Delete. On the game's
         // main thread, from the landing watch.
@@ -2331,11 +2329,6 @@ namespace ngvr::grab
 
         // iPullMode 3. Havok's gravity, its metres a second squared (Throw.cpp's thr4 flight fits 9.3 to 10).
         constexpr float kHavokGravity = 9.81f * m::kUnitsPerMetre * kHavokPerUnit;
-
-        bool IsLaunched(std::uint32_t a_body)
-        {
-            return a_body != kNoBody && (g_launched[0].body == a_body || g_launched[1].body == a_body);
-        }
 
         // Within fPullAimSeconds of the flick it's given the velocity that brings it to its target in what's left of its flight
         // (HiggsLogic.h PullVelocity), with no spin. After that it flies on its own.
@@ -2705,7 +2698,7 @@ namespace ngvr::grab
             };
             // A thing stays carried kCarryLinger after it was last seen resting, so a change and the one that takes it back both reach it
             // even if the first moves it out of the bounds: as HIGGS's player-space bodies get last frame's added velocity taken off.
-            struct Carried { std::uint32_t body; int side; float seen; };
+            struct Carried { std::uint32_t body; int side; float seen; RE::ObjectRefHandle ref; };
             static std::vector<Carried> s_linger;
             constexpr float kCarryLinger = 0.15f;
             static std::vector<Carried> s_found;
@@ -2729,7 +2722,7 @@ namespace ngvr::grab
                     const m::Vec3 at = m::Scale(CentreOf(motion), 1.0f / kHavokPerUnit);
                     if (m::Length(m::Sub(at, middle)) > reach) continue;
                     if (!RestsIn(at, box.r, box.t, box.s, held.modelLo, held.modelHi, s.grabCarryAbove)) continue;
-                    s_found.push_back({ found.body, side, a_now });
+                    s_found.push_back({ found.body, side, a_now, found.ref->GetHandle() });
                 }
             }
             for (const auto& f : s_found) {
@@ -2740,6 +2733,9 @@ namespace ngvr::grab
             std::erase_if(s_linger, [&](const Carried& a_c) {
                 const auto& held = g_held[a_c.side];
                 if (!held.Any() || held.pulling || a_now - a_c.seen > kCarryLinger || a_c.body == g_held[0].body || a_c.body == g_held[1].body) return true;
+                // a freed slot can keep its id and shape (brk1), so only its reference's body counts
+                const auto self = a_c.ref.get();
+                if (!self || self->IsDeleted() || self->IsDisabled() || BodyIdOf(a_world, self.get()) != a_c.body) return true;
                 const std::uint32_t preset = PresetOf(MotionOf(a_world, *BodyOf(a_world, a_c.body)));
                 return preset == std::to_underlying(Preset::kStatic) || IsAsleep(preset);
             });
@@ -3078,8 +3074,7 @@ namespace ngvr::grab
         static const RE::BSFixedString& s_loading = Forever<RE::BSFixedString>("LoadingMenu");
         if (auto* const ui = RE::UI::GetSingleton(); !ui || menus::IsOpen(ui, s_loading)) { ForgetAll(); return; }
 
-        static const auto s_start = std::chrono::steady_clock::now();
-        const float now = std::chrono::duration<float>(std::chrono::steady_clock::now() - s_start).count();
+        const float now = Clock();
         static float s_last = now;
         const float dt = now - s_last;
         s_last = now;
@@ -3172,7 +3167,7 @@ namespace ngvr::grab
             const bool equippable = s.grabTriggerEquips && alone && !held.pulling && tracked && !busy && Equippable(held.ref.get().get());
             if (equippable && trigger && !triggerWas && EquipHeld(world, side, now)) { g_owns[side] = false; g_triggerKept[side] = true; }
             if (!trigger) g_triggerKept[side] = false;
-            g_ownsTrigger[side] = (equippable && held.Any()) || g_triggerKept[side];
+            g_ownsTrigger[side] = equippable || g_triggerKept[side];
 
             // bMouthUse: food, drink or a chem held at the mouth, steadily, a moment, is used.
             if (s.grabMouthUse && alone && !held.pulling && tracked && !busy && Edible(held.ref.get().get(), held.key)) {

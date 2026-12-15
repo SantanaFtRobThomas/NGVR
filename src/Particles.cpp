@@ -7,6 +7,7 @@
 #include "CallSite.h"
 #include "Config.h"
 #include "ParticlesLogic.h"
+#include "ShapeLogic.h"
 #include <cmath>
 #include <cstring>
 #include <format>
@@ -35,13 +36,6 @@ namespace ngvr::particles
         math::Vec3 Read(const std::byte* a_at) { const auto* f = reinterpret_cast<const float*>(a_at); return { f[0], f[1], f[2] }; }
         void Write(std::byte* a_at, const math::Vec3& a_v) { auto* f = reinterpret_cast<float*>(a_at); f[0] = a_v.x; f[1] = a_v.y; f[2] = a_v.z; }
 
-        float Half(std::uint16_t a_h)
-        {
-            const std::uint32_t sign = (a_h >> 15) & 1, exp = (a_h >> 10) & 0x1F, man = a_h & 0x3FF;
-            float v = exp == 0 ? std::ldexp(static_cast<float>(man), -24) : std::ldexp(static_cast<float>(man | 0x400), static_cast<int>(exp) - 25);
-            return sign ? -v : v;
-        }
-
         // The consumer's side: each sprite's first edge as written (16-byte vertices, four a sprite, x y z as halves in the system's own
         // space), turned to the world by the system's rotation (the builder's sum the other way) and measured as an angle in the level
         // view's right and up. One system, the first of 10 or more sprites seen, its first three sprites, once a second of calls.
@@ -61,7 +55,8 @@ namespace ngvr::particles
             for (int sprite = 0; sprite < 3; ++sprite) {
                 const auto* v0 = v + sprite * 32;   // 4 vertices of 8 halves
                 const auto* v1 = v0 + 8;
-                const math::Vec3 e{ Half(v1[0]) - Half(v0[0]), Half(v1[1]) - Half(v0[1]), Half(v1[2]) - Half(v0[2]) };
+                const math::Vec3 e{ shape::HalfToFloat(v1[0]) - shape::HalfToFloat(v0[0]), shape::HalfToFloat(v1[1]) - shape::HalfToFloat(v0[1]),
+                    shape::HalfToFloat(v1[2]) - shape::HalfToFloat(v0[2]) };
                 const auto world = math::Add(math::Add(math::Scale(row(0), e.x), math::Scale(row(1), e.y)), math::Scale(row(2), e.z));
                 const float deg = std::atan2(math::Dot(world, levelRight), math::Dot(world, levelUp)) * 57.2957795f;
                 text += std::format(" {:.1f}", deg);

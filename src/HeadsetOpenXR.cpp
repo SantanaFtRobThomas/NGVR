@@ -23,7 +23,6 @@
 #include <d3d11.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <format>

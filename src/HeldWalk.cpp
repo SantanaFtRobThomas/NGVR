@@ -271,14 +271,6 @@ namespace ngvr::heldwalk
         std::array<Turning, 4>     g_turning{};
         std::atomic<std::uint32_t> g_turnFrames{ 0 };   // frames the hook turned one, for the log's travel lines
 
-        float Wrap(float a_angle)   // to -pi..pi
-        {
-            constexpr float kPi = 3.14159265f;
-            while (a_angle > kPi) a_angle -= 2 * kPi;
-            while (a_angle < -kPi) a_angle += 2 * kPi;
-            return a_angle;
-        }
-
         // A rate of 0 is a halt: no turn and no step, so a walk given speed 0 stops where it is instead of coasting on (hwq4-6).
         void HookedModify(RE::Actor* a_this, float a_delta, RE::NiPoint3& a_move, RE::NiPoint3& a_angle)
         {
@@ -287,7 +279,7 @@ namespace ngvr::heldwalk
             for (auto& t : g_turning) {
                 if (t.actor.load(std::memory_order_acquire) != self) continue;
                 const float most = t.rate.load(std::memory_order_relaxed) * std::max(a_delta, 0.0f);
-                a_angle.z = std::clamp(Wrap(t.to.load(std::memory_order_relaxed) - a_this->data.angle.z), -most, most);
+                a_angle.z = std::clamp(m::WrapPi(t.to.load(std::memory_order_relaxed) - a_this->data.angle.z), -most, most);
                 a_move = RE::NiPoint3{ 0, 0, 0 };   // it turns where it stands
                 g_turnFrames.fetch_add(1, std::memory_order_relaxed);
                 return;
@@ -636,8 +628,8 @@ namespace ngvr::heldwalk
             // turning it round. The heading it turns to is the pull's when the turn began: the held part moves as the body turns, so the
             // pull swung after it, and the turn stopped 13 deg short of a pull that had moved 70 deg (hwq0).
             const float pullHeading = std::atan2(pull.x, pull.y);
-            const float offDeg = std::abs(Wrap(pullHeading - heading)) * 57.29578f;
-            const float toDeg = std::abs(Wrap(w.turnTo - heading)) * 57.29578f;
+            const float offDeg = std::abs(m::WrapPi(pullHeading - heading)) * 57.29578f;
+            const float toDeg = std::abs(m::WrapPi(w.turnTo - heading)) * 57.29578f;
             const bool pulledOff = w.walking && offDeg > s.grabHeldWalkTurnStartDegrees && far >= s.grabHeldWalkTurnStartUnits;
             const bool turnNow = s.grabHeldWalkTurns && w.walking && (w.turning ? toDeg > s.grabHeldWalkTurnStopDegrees : pulledOff);
             if (turnNow != w.turning) {

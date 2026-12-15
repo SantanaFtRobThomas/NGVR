@@ -936,7 +936,7 @@ namespace ngvr::quick
             if (more) {
                 label = "More";
                 Label(dl, at, width, size, "More", over && hud ? look.textHover : look.text);
-                Label(dl, ImVec2(at.x, at.y + size * 0.9f), width, size * 0.6f, std::to_string((((g_page % PageCount(total)) + PageCount(total)) % PageCount(total)) + 1) + " of " + std::to_string(PageCount(total)), over && hud ? look.textHover : look.textDim);
+                Label(dl, ImVec2(at.x, at.y + size * 0.9f), width, size * 0.6f, std::to_string((((g_page % PageCount(total, slots)) + PageCount(total, slots)) % PageCount(total, slots)) + 1) + " of " + std::to_string(PageCount(total, slots)), over && hud ? look.textHover : look.textDim);
             } else {
                 label = item->name;
                 if (const int n = ++seen[label]; n > 1) label += " #" + std::to_string(n);   // two alike: the second's label has its number
@@ -951,7 +951,7 @@ namespace ngvr::quick
             if (over && a_click) {
                 if (more) {
                     ++g_page;
-                    if (GetSettings().quickLog) REX::INFO("quick: page {} of {}", (g_page % PageCount(total)) + 1, PageCount(total));
+                    if (GetSettings().quickLog) REX::INFO("quick: page {} of {}", (g_page % PageCount(total, slots)) + 1, PageCount(total, slots));
                 } else if (assigning) {
                     assign(*item);
                 } else {

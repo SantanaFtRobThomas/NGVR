@@ -3,6 +3,7 @@
 #include "Dlss.h"
 #include "Config.h"
 #include "DlssLogic.h"
+#include "ShapeLogic.h"
 #include "SubmitQueue.h"
 #include "Debug.h"
 #include "SkyMotion.h"
@@ -81,7 +82,7 @@ namespace ngvr::dlss
             for (const auto& p : kPoints) {
                 const auto x = static_cast<std::uint32_t>(p[0] * w), y = static_cast<std::uint32_t>(p[1] * h);
                 const auto* texel = reinterpret_cast<const std::uint16_t*>(static_cast<const std::uint8_t*>(m.pData) + y * m.RowPitch + x * 4);
-                const float readX = HalfToFloat(texel[0]), readY = HalfToFloat(texel[1]);
+                const float readX = shape::HalfToFloat(texel[0]), readY = shape::HalfToFloat(texel[1]);
                 const float cx = 2.0f * p[0] - 1.0f, cy = 1.0f - 2.0f * p[1];
                 const float px = cx * row[0] + cy * row[4] + row[8] + row[12];
                 const float py = cx * row[1] + cy * row[5] + row[9] + row[13];
@@ -524,7 +525,7 @@ namespace ngvr::dlss
 
     ID3D11Texture2D* Evaluate(ID3D11DeviceContext* a_context, int a_eye, const EyeFrame& a_f)
     {
-        if (!Ready() || a_eye < 0 || a_eye > 1 || !a_f.colour || !a_f.depth || !a_f.motion || !a_f.proj || !a_f.current || !a_f.previous || g_failures > 3) return nullptr;
+        if (!Ready() || a_eye < 0 || a_eye > 1 || !a_f.colour || !a_f.depth || !a_f.motion || !a_f.proj || !a_f.current || !a_f.previous) return nullptr;
         submitq::Direct direct("dlss");   // [Game] iSubmitThread: Streamline reaches DXVK past the context's calls
         D3D11_TEXTURE2D_DESC in{};
         a_f.colour->GetDesc(&in);

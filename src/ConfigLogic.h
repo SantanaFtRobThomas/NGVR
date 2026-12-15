@@ -30,6 +30,13 @@ namespace ngvr::config
         return s;
     }
 
+    inline std::size_t CommentStart(std::string_view a_line)
+    {
+        for (std::size_t c = 0; c < a_line.size(); ++c)
+            if ((a_line[c] == ';' || a_line[c] == '#') && (c == 0 || a_line[c - 1] == ' ' || a_line[c - 1] == '\t')) return c;
+        return a_line.size();
+    }
+
     // Parsed file: "section.key" (lower case) -> raw value text.
     struct Values
     {
@@ -47,13 +54,7 @@ namespace ngvr::config
                 text.remove_prefix(nl == std::string_view::npos ? text.size() : nl + 1);
                 if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
                 // A comment starts at ';' or '#' at the line's start or after whitespace, so "a; b" is a value.
-                for (std::size_t c = 0; c < line.size(); ++c) {
-                    if ((line[c] == ';' || line[c] == '#') && (c == 0 || line[c - 1] == ' ' || line[c - 1] == '\t')) {
-                        line = line.substr(0, c);
-                        break;
-                    }
-                }
-                line = trim(line);
+                line = trim(line.substr(0, CommentStart(line)));
                 if (line.empty()) continue;
                 if (line.front() == '[') {
                     const auto e = line.find(']');
@@ -86,14 +87,6 @@ namespace ngvr::config
         for (const auto& [name, value] : a_was.entries)
             if (a_now.entries.find(name) == a_now.entries.end()) out.push_back(name);
         return out;
-    }
-
-    // Where a line's comment starts, as Values::parse finds it: ';' or '#' at the start or after whitespace. The line's length if none.
-    inline std::size_t CommentStart(std::string_view a_line)
-    {
-        for (std::size_t c = 0; c < a_line.size(); ++c)
-            if ((a_line[c] == ';' || a_line[c] == '#') && (c == 0 || a_line[c - 1] == ' ' || a_line[c - 1] == '\t')) return c;
-        return a_line.size();
     }
 
     // The text of an INI file with one setting's value changed and everything else as it was: each line's spacing, its comment, the

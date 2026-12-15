@@ -75,10 +75,8 @@ namespace ngvr::menu
     // A setting's text as a switch: 1, true, yes and on are on, as config::Reader reads a bool.
     inline bool IsOn(std::string_view a_text)
     {
-        auto is = [&](std::string_view a_word) {
-            return a_text.size() == a_word.size() && std::equal(a_text.begin(), a_text.end(), a_word.begin(), [](char a, char b) { return (a >= 'A' && a <= 'Z' ? a - 'A' + 'a' : a) == b; });
-        };
-        return is("1") || is("true") || is("yes") || is("on");
+        bool on = false;
+        return config::parseBool(a_text, on) && on;
     }
 
     // ---- The page of every setting -------------------------------------------------------------------------------------------

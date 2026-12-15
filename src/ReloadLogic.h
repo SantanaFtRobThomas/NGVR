@@ -14,7 +14,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 namespace ngvr::reload {
@@ -548,31 +547,22 @@ inline std::uint32_t FormOf(std::string_view text) {
     return r.ec == std::errc{} && r.ptr == text.data() + text.size() ? out : 0;
 }
 
-// Is this form on a comma-separated list of them in hex? * is everything.
-inline bool OnList(std::string_view list, std::uint32_t form) {
-    while (!list.empty()) {
-        const auto comma = list.find(',');
-        const std::string_view one = list.substr(0, comma);
-        if (one.find('*') != std::string_view::npos || (form != 0 && FormOf(one) == form)) return true;
-        if (comma == std::string_view::npos) break;
-        list.remove_prefix(comma + 1);
-    }
-    return false;
+namespace detail {
+inline std::string_view Trim(std::string_view a) {
+    while (!a.empty() && (a.front() == ' ' || a.front() == '\t')) a.remove_prefix(1);
+    while (!a.empty() && (a.back() == ' ' || a.back() == '\t')) a.remove_suffix(1);
+    return a;
+}
 }
 
 // Is this weapon, as plugin|id (NGVR-Weapons.ini's names), on a comma-separated list of them? Case and spaces don't matter, nor
 // leading zeros in the id.
 inline bool OnKeys(std::string_view list, std::string_view key) {
-    const auto trim = [](std::string_view s) {
-        while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
-        while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
-        return s;
-    };
     const auto split = [&](std::string_view s, std::string_view& plugin, std::uint32_t& id) {
-        s = trim(s);
+        s = detail::Trim(s);
         const auto bar = s.rfind('|');
         if (bar == std::string_view::npos) return false;
-        plugin = trim(s.substr(0, bar));
+        plugin = detail::Trim(s.substr(0, bar));
         id = FormOf(s.substr(bar + 1));
         return !plugin.empty() && id != 0;
     };
@@ -828,11 +818,6 @@ struct CellEntry {
     math::Vec3  down{ 0, 0, -1 };
 };
 inline bool CellOf(std::string_view list, std::string_view key, CellEntry& out) {
-    const auto trim = [](std::string_view t) {
-        while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
-        while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.remove_suffix(1);
-        return t;
-    };
     while (!list.empty()) {
         const auto comma = list.find(',');
         const std::string_view entry = list.substr(0, comma);
@@ -842,7 +827,7 @@ inline bool CellOf(std::string_view list, std::string_view key, CellEntry& out) 
         if (colon == std::string_view::npos || !OnKeys(entry.substr(0, colon), key)) continue;
         std::string_view rest = entry.substr(colon + 1);
         const auto second = rest.find(':');
-        const std::string_view shape = trim(rest.substr(0, second));
+        const std::string_view shape = detail::Trim(rest.substr(0, second));
         if (shape.empty()) return false;
         CellEntry e;
         e.shape = std::string(shape);
@@ -859,11 +844,6 @@ inline bool CellOf(std::string_view list, std::string_view key, CellEntry& out) 
 // comma-separated, the way (ParseWay) it comes out of the gun in its own axes. False, and a_down left, for a gun not listed or a way that
 // isn't one.
 inline bool MagazineWayOf(std::string_view list, std::string_view key, math::Vec3& a_down) {
-    const auto trim = [](std::string_view t) {
-        while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
-        while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.remove_suffix(1);
-        return t;
-    };
     while (!list.empty()) {
         const auto comma = list.find(',');
         const std::string_view entry = list.substr(0, comma);
@@ -871,7 +851,7 @@ inline bool MagazineWayOf(std::string_view list, std::string_view key, math::Vec
         const auto bar = entry.find('|');
         const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
         if (colon == std::string_view::npos || !OnKeys(entry.substr(0, colon), key)) continue;
-        return ParseWay(trim(entry.substr(colon + 1)), a_down);
+        return ParseWay(detail::Trim(entry.substr(colon + 1)), a_down);
     }
     return false;
 }
@@ -915,11 +895,6 @@ inline bool PlaceOf(std::string_view list, std::string_view key, math::Vec3& a_a
 // full), which the game's reload animation sends at 1.37 s and a reload by hand didn't. False,
 // a_events left, for a gun not listed or with no events.
 inline bool GraphEventsOf(std::string_view list, std::string_view key, std::vector<std::string>& a_events) {
-    const auto trim = [](std::string_view t) {
-        while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
-        while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.remove_suffix(1);
-        return t;
-    };
     while (!list.empty()) {
         const auto comma = list.find(',');
         const std::string_view entry = list.substr(0, comma);
@@ -931,7 +906,7 @@ inline bool GraphEventsOf(std::string_view list, std::string_view key, std::vect
         std::string_view rest = entry.substr(colon + 1);
         while (!rest.empty()) {
             const auto slash = rest.find('/');
-            const std::string_view one = trim(rest.substr(0, slash));
+            const std::string_view one = detail::Trim(rest.substr(0, slash));
             rest.remove_prefix(slash == std::string_view::npos ? rest.size() : slash + 1);
             if (!one.empty()) events.emplace_back(one);
         }
@@ -1011,11 +986,6 @@ struct CoverEntry {
     math::Vec3  axis{ 0, 0, 1 };
 };
 inline bool CoverOf(std::string_view list, std::string_view key, CoverEntry& out) {
-    const auto trim = [](std::string_view t) {
-        while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
-        while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.remove_suffix(1);
-        return t;
-    };
     bool found = false;
     CoverEntry last;
     while (!list.empty()) {
@@ -1031,8 +1001,8 @@ inline bool CoverOf(std::string_view list, std::string_view key, CoverEntry& out
         found = false;
         if (second == std::string_view::npos) continue;
         CoverEntry e;
-        e.node = std::string(trim(rest.substr(0, second)));
-        const std::string degrees(trim(rest.substr(second + 1, third - second - 1)));
+        e.node = std::string(detail::Trim(rest.substr(0, second)));
+        const std::string degrees(detail::Trim(rest.substr(second + 1, third - second - 1)));
         char* end = nullptr;
         e.degrees = degrees.empty() ? 0.0f : std::strtof(degrees.c_str(), &end);
         if (e.node.empty() || degrees.empty() || !end || *end || !std::isfinite(e.degrees) || std::fabs(e.degrees) > 360.0f) continue;
@@ -1058,11 +1028,6 @@ inline int CapacityWith(int a_listed, int a_game, int a_base) {
 }
 
 inline bool AmmoModelOf(std::string_view list, std::string_view key, std::string& gate, bool* a_whole = nullptr, bool* a_gun = nullptr) {
-    const auto trim = [](std::string_view t) {
-        while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
-        while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.remove_suffix(1);
-        return t;
-    };
     const auto is = [](std::string_view a_flag, std::string_view a_word) {
         if (a_flag.size() != a_word.size()) return false;
         for (std::size_t i = 0; i < a_word.size(); ++i)
@@ -1078,12 +1043,12 @@ inline bool AmmoModelOf(std::string_view list, std::string_view key, std::string
         if (!OnKeys(entry.substr(0, colon), key)) continue;
         std::string_view rest = colon == std::string_view::npos ? std::string_view{} : entry.substr(colon + 1);
         const auto second = rest.find(':');
-        const std::string_view name = trim(rest.substr(0, second));
+        const std::string_view name = detail::Trim(rest.substr(0, second));
         rest.remove_prefix(second == std::string_view::npos ? rest.size() : second + 1);
         bool whole = false, gun = false;
         while (second != std::string_view::npos && !rest.empty()) {
             const auto next = rest.find(':');
-            const std::string_view flag = trim(rest.substr(0, next));
+            const std::string_view flag = detail::Trim(rest.substr(0, next));
             whole = whole || is(flag, "all");
             gun = gun || is(flag, "gun");
             rest.remove_prefix(next == std::string_view::npos ? rest.size() : next + 1);
@@ -1215,11 +1180,6 @@ struct BreechRecord {
 };
 
 namespace detail {
-inline std::string_view Trim(std::string_view a) {
-    while (!a.empty() && (a.front() == ' ' || a.front() == '\t')) a.remove_prefix(1);
-    while (!a.empty() && (a.back() == ' ' || a.back() == '\t')) a.remove_suffix(1);
-    return a;
-}
 // a_count numbers split by spaces, and nothing after them.
 inline bool Numbers(std::string_view a, float* a_out, int a_count) {
     for (int i = 0; i < a_count; ++i) {

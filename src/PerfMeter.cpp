@@ -68,13 +68,13 @@ namespace ngvr::perfmeter
                 g_shown.atMenus = std::min(g_shown.reprojected, g_presents.AtMenus(g_last.periodMs, s.perfMeterMenuSeconds));
                 g_shown.reprojected -= g_shown.atMenus;
             }
+            g_shown.seconds = static_cast<float>(g_presents.Span());
             static int s_loggedReprojected = -1, s_loggedAtMenus = -1;
             if (s.perfMeterLog && (g_shown.reprojected != s_loggedReprojected || g_shown.atMenus != s_loggedAtMenus)) {
                 s_loggedReprojected = g_shown.reprojected;
                 s_loggedAtMenus = g_shown.atMenus;
                 REX::INFO("perfmeter: {} reprojected in {:.0f} s, {} more at menus and loads", g_shown.reprojected, g_shown.seconds, g_shown.atMenus);
             }
-            g_shown.seconds = static_cast<float>(g_presents.Span());
             g_shown.dlss = DlssText(g_last);
             g_shown.wait = WaitText(g_last.wait);
             g_shown.serial = ++g_serial;

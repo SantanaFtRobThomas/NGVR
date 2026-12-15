@@ -392,7 +392,6 @@ int main() {
         CHECK(Manual("4822", "", 0x4822, ""));
         CHECK(!Manual("dlccoast.esm|025fc4", "", 0x04025FC4, ""));
         CHECK(Listed("dlccoast.esm|025fc4,*", 0, "") && !Listed("", 0x4822, "fallout4.esm|004822"));
-        CHECK(!OnList("", 0));
     }
     {   // A gun's sounds on the default's.
         const Sounds fallback{ 1, 2, 3, 4 };

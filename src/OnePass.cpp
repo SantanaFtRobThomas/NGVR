@@ -228,29 +228,6 @@ namespace ngvr::onepass
                 static_cast<unsigned>(GetSettings().singlePassStencilBits) & 0xFF);
         }
 
-        void DrawAgain(ID3D11DeviceContext* a_ctx, const shaderswap::DrawArgs& a_args, const shaderswap::Originals& a_originals)
-        {
-            using shaderswap::DrawKind;
-            switch (a_args.kind) {
-            case DrawKind::Indexed:
-                if (a_originals.drawIndexed) reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT)>(a_originals.drawIndexed)(a_ctx, a_args.count, a_args.start, a_args.base);
-                break;
-            case DrawKind::Plain:
-                if (a_originals.draw) reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT)>(a_originals.draw)(a_ctx, a_args.count, a_args.start);
-                break;
-            case DrawKind::IndexedInstanced:
-                if (a_originals.drawIndexedInstanced)
-                    reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT)>(a_originals.drawIndexedInstanced)(a_ctx, a_args.count,
-                        a_args.instances, a_args.start, a_args.base, a_args.startInstance);
-                break;
-            case DrawKind::Instanced:
-                if (a_originals.drawInstanced)
-                    reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT)>(a_originals.drawInstanced)(a_ctx, a_args.count, a_args.instances,
-                        a_args.start, a_args.startInstance);
-                break;
-            }
-        }
-
         // The game's G-buffer targets and depth read back, in its order (the depth last). Slow: check frames only.
         bool ReadGame(ID3D11DeviceContext* a_ctx, std::vector<std::vector<std::uint8_t>>& a_out, std::size_t& a_pitch)
         {
@@ -414,7 +391,7 @@ namespace ngvr::onepass
         a_ctx->VSSetConstantBuffers(12, 1, &right);
         if (viewports) a_ctx->RSSetViewports(viewports, moved);
         if (rects) a_ctx->RSSetScissorRects(rects, movedRc);
-        DrawAgain(a_ctx, a_args, a_originals);
+        shaderswap::DrawAgain(a_ctx, a_args, a_originals);
         a_ctx->VSSetConstantBuffers(12, 1, &game);
         if (viewports) a_ctx->RSSetViewports(viewports, vp);
         if (rects) a_ctx->RSSetScissorRects(rects, rc);

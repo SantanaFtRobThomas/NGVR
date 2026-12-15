@@ -154,7 +154,7 @@ namespace ngvr::aimblock
                     g_graphLogUntil = g_graphLogFrom + std::chrono::seconds(4);
                 }
                 const bool drawn = player && player->GetWeaponMagicDrawn();
-                const bool swallow = Swallow(g_gate, down, fresh, gun ? set.blockAim : drawn && !set.meleeBlocks, true);
+                const bool swallow = Swallow(g_gate, down, fresh, gun ? set.blockAim : drawn && !set.meleeBlocks);
                 // What the game makes of the hold half a second in: its gun state (6 sighted, 8 firing sighted) is the proof either way.
                 static bool s_loggedThisHold = false;
                 if (!down || fresh) s_loggedThisHold = false;

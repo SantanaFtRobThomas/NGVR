@@ -107,19 +107,8 @@ namespace ngvr::prompts
         return out;
     }
 
-    inline std::string_view Trim(std::string_view a_s)
-    {
-        while (!a_s.empty() && (a_s.front() == ' ' || a_s.front() == '\t')) a_s.remove_prefix(1);
-        while (!a_s.empty() && (a_s.back() == ' ' || a_s.back() == '\t' || a_s.back() == '\r')) a_s.remove_suffix(1);
-        return a_s;
-    }
-    inline bool SameWord(std::string_view a, std::string_view b)
-    {
-        if (a.size() != b.size()) return false;
-        for (std::size_t i = 0; i < a.size(); ++i)
-            if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) return false;
-        return true;
-    }
+    using pad::SameWord;
+    using pad::Trim;
 
     // The kind from what the runtime calls the controllers: OpenVR's Prop_ControllerType_String ("oculus_touch", "knuckles",
     // "vive_controller", "holographic_controller", "frame_controller") or OpenXR's interaction profile
@@ -558,13 +547,11 @@ namespace ngvr::prompts
 
     // The glyph a hint should show instead of what it shows, or 0 to leave it. A pad glyph goes through [Input] to the VR control that
     // presses that button; a key goes through [Laser] to the VR control that sends it. Nothing pressing it, or the grips: left alone.
-    // The same control on the other hand: what a control that swaps hands left-handed ([Input] bRightTriggerSwaps and the rest) is pressed
-    // with. The order is Settings::map's, as SideLogic.h's kControlTwin.
+    // the route's own table, so a hint's hand can't drift from the hand Input.cpp presses by
     inline Control OtherHand(Control a_c)
     {
-        static constexpr int kTwin[12]{ 1, 0, 3, 2, 6, 7, 4, 5, 9, 8, 11, 10 };
         const int i = static_cast<int>(a_c);
-        return i >= 0 && i < 12 ? static_cast<Control>(kTwin[i]) : a_c;
+        return i >= 0 && i < 12 ? static_cast<Control>(route::kTwin[i]) : a_c;
     }
 
     // a_laserHand: the hand the laser is on now. a_moved: for each control in Settings::map's order, whether it's on the other hand now;
@@ -620,10 +607,7 @@ namespace ngvr::prompts
     // [Input] bRightTriggerSwaps and the rest) is its twin there.
     inline Control ControlOfSlot(int a_slot, int a_hand)
     {
-        static constexpr int kHome[12]{ 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0 };   // SideLogic.h kControlHand
-        if (a_slot < 0 || a_slot >= 12) return Control::None;
-        const auto c = static_cast<Control>(a_slot);
-        return a_hand == kHome[a_slot] ? c : OtherHand(c);
+        return a_slot < 0 || a_slot >= 12 ? Control::None : static_cast<Control>(route::PlaceOf(a_slot, a_hand));
     }
 
     // [Prompts] bTrueHints, by the route (RouteLogic.h: what Input.cpp presses by, and the mouse mode's keys and click): the mark of

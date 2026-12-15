@@ -1,6 +1,7 @@
 #pragma once
 // SubtitlesLogic.h - [Subtitles] bOwn's pure parts: the panel's turn, following the head with a lag as FO4VR's info panel does, and when
 // a line can be skipped. No game or D3D: tests/SubtitlesTests.cpp.
+#include "MathLogic.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -20,23 +21,15 @@ namespace ngvr::subtitles
         bool  set = false;
     };
 
-    inline float WrapPi(float a_angle)
-    {
-        constexpr float kPi = 3.14159265358979f;
-        while (a_angle > kPi) a_angle -= 2 * kPi;
-        while (a_angle < -kPi) a_angle += 2 * kPi;
-        return a_angle;
-    }
-
     inline void StepLag(Lag& a_lag, float a_headYaw, float a_min, float a_max, float a_accel, float a_maxSpeed, float a_dt)
     {
         if (!a_lag.set) {
             a_lag = Lag{ a_headYaw, 0, false, true };
             return;
         }
-        float d = WrapPi(a_headYaw - a_lag.yaw);
+        float d = math::WrapPi(a_headYaw - a_lag.yaw);
         if (a_max > 0 && std::abs(d) > a_max) {
-            a_lag.yaw = WrapPi(a_headYaw - std::copysign(a_max, d));
+            a_lag.yaw = math::WrapPi(a_headYaw - std::copysign(a_max, d));
             d = std::copysign(a_max, d);
         }
         if (!a_lag.moving && std::abs(d) > a_min) a_lag.moving = true;
@@ -49,7 +42,7 @@ namespace ngvr::subtitles
             a_lag.moving = false;
             return;
         }
-        a_lag.yaw = WrapPi(a_lag.yaw + std::copysign(step, d));
+        a_lag.yaw = math::WrapPi(a_lag.yaw + std::copysign(step, d));
     }
 
     // A line can be skipped while a conversation is open and its line is showing, but not once the choices are up: the right A then

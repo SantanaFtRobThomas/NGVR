@@ -79,8 +79,6 @@ namespace
         CHECK(!r.Any() && r.Mean() == 0);
         for (int i = 0; i < 100; ++i) r.Add(i < 64 ? 20.0f : 10.0f);   // the last 36 are 10
         CHECK(std::fabs(r.Mean() - 10.0f) < 1e-4f);
-        CHECK(ModeNear(1.0f) == "DLAA" && ModeNear(0.667f) == "Quality" && ModeNear(0.6f) == "Balanced");
-        CHECK(ModeNear(0.52f) == "Performance" && ModeNear(0.34f) == "Ultra Performance" && ModeNear(0.75f) == "Quality");
         CHECK(Fill(6.945f, 13.89f) == 0.5f && Fill(30.0f, 13.89f) == 1.25f && Fill(5.0f, 0.0f) == 0.0f);
         CHECK(BandOf(0.5f) == Band::kGood && BandOf(0.9f) == Band::kTight && BandOf(1.05f) == Band::kOver);
     }

@@ -11,7 +11,6 @@
 #include "WhereLogic.h"
 #include "Holotape.h"
 #include <cmath>
-#include <cstring>
 #include <format>
 #include <string>
 #include <windows.h>

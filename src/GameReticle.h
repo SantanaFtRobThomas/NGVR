@@ -5,8 +5,6 @@
 // (Stereo.cpp's OwnMenuRender), and PSScope draws it in the scope's picture in place of the crosshair.
 #pragma once
 
-#include <string_view>
-
 namespace ngvr::gamereticle
 {
     // Registers the menu with the game's UI. GameDataReady, once.
@@ -18,7 +16,4 @@ namespace ngvr::gamereticle
 
     // The frame the menu's movie shows now, -1 before any: set as the menu advances, read where its picture is kept.
     int Shown();
-
-    // [Debug] bDumpGameReticles: the menu steps through every frame, one each half second, whatever the scope wants.
-    bool Cycling();
 }

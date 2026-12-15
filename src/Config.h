@@ -644,7 +644,7 @@ namespace ngvr
         float       reloadShoulderSideCm = 60;    // and no further to either side
         std::string reloadSounds = "C7D61,C7D62,C7D63,C7D64";   // magazine out, in, slide back, home
         std::string reloadSoundTake = "347DF";    // taking a magazine
-        std::string reloadGunSounds;              // each gun's own: gun:out,in,back,home|..., the gun in hex or as plugin|id
+        std::string reloadGunSounds = "463F:C7D65,C7D66,C7D67,C7D68|DF42E:C7D65,C7D66,C7D67,C7D68|14831C:B811A,B8119,B8117,B8118|DC8E7:E1F60,DDB83,,DDB84|D1EB0:,D20BB,D20BA,D20BC|4F46A:5A29C,5A29E,5A29B,5A29D|24F55:BDAE8,BDAE9,BDAEA,BDAEB|15B043:1A6E93,1A6E92,1A6E91,1A6E90|dlccoast.esm|025fc4:dlccoast.esm|05d430,dlccoast.esm|05d42f,dlccoast.esm|05d42e,dlccoast.esm|05d42d|dlcnukaworld.esm|033b60:dlcnukaworld.esm|030088,dlcnukaworld.esm|030087,dlcnukaworld.esm|030086,dlcnukaworld.esm|030085|FE268:0,12C0A1,12C0A0,12C09F|221235:0,12C0A1,12C0A0,12C09F";   // each gun's own: gun:out,in,back,home|..., the gun in hex or as plugin|id
         bool        reloadHaptics = true;
         float       reloadHapticSeconds = 0.03f;
         float       reloadHapticStrength = 0.8f;

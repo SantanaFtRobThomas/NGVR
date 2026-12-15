@@ -13,9 +13,6 @@ namespace ngvr::melee
     // Stops the game's own melee hit, whose reach and cone have nothing to do with where your hand went. Call when the game's data is ready.
     void InstallHooks();
 
-    // What's the swing's speed made of the damage, for the hit being made. Scaled while Update is landing one.
-    float DamageScaleNow();
-
     // [Melee] sTriggerWeapons: the drawn melee weapon's trigger still goes to the game (the Ripper's rev). Any thread.
     bool TriggerWeaponOut();
 

@@ -636,10 +636,9 @@ namespace ngvr::holsters
 
         if (g_sheatheUntil != std::chrono::steady_clock::time_point{}) {
             const auto now = std::chrono::steady_clock::now();
-            const auto st = static_cast<RE::WEAPON_STATE>(static_cast<std::uint32_t>(player->weaponState));
-            const bool down = st == RE::WEAPON_STATE::kSheathed || st == RE::WEAPON_STATE::kWantToSheathe || st == RE::WEAPON_STATE::kSheathing;
+            const bool down = state == RE::WEAPON_STATE::kSheathed || state == RE::WEAPON_STATE::kWantToSheathe || state == RE::WEAPON_STATE::kSheathing;
             if (weapon || now > g_sheatheUntil || (now >= g_sheatheFrom && down)) {
-                if (s.holstersLog) REX::INFO("holsters: the fists after the holster: weapon state {} after {} tries{}", static_cast<int>(st), g_sheatheTries,
+                if (s.holstersLog) REX::INFO("holsters: the fists after the holster: weapon state {} after {} tries{}", static_cast<int>(state), g_sheatheTries,
                     weapon ? ", a weapon's equipped" : now > g_sheatheUntil ? ", given up after 2 s" : "");
                 g_sheatheUntil = {};
             } else if (now >= g_sheatheFrom) {
@@ -845,17 +844,16 @@ namespace ngvr::holsters
                 m::Vec3 eyes{};
                 if (auto* const cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot)
                     eyes = m::Add(m::Vec3{ cam->cameraRoot->world.translate.x, cam->cameraRoot->world.translate.y, cam->cameraRoot->world.translate.z }, hands::ViewShift());
+                const Facing view = FacingOf(ngvr::PlayHeading());
                 std::string line;
                 for (int i = 0; i < kSlots; ++i) {
                     if (!slots[i].on) continue;
                     const m::Vec3 d = m::Scale(m::Sub(centre[i], eyes), 1.0f / unitsPerCm);
-                    const Facing view = FacingOf(ngvr::PlayHeading());
                     line += std::format(" {} {:.0f} cm{} (at {:.0f} {:.0f} {:.0f}; in the view's axes {:.0f} {:.0f} {:.0f})", SlotName(i), distanceCm[i], g_held[i].form ? " (full)" : "",
                         m::Dot(d, facing.right), m::Dot(d, facing.forward), m::Dot(d, facing.up), m::Dot(d, view.right), m::Dot(d, view.forward), m::Dot(d, view.up));
                 }
                 const m::Vec3 h = m::Scale(m::Sub(hand.t, eyes), 1.0f / unitsPerCm);
                 const float facingHeading = std::atan2(facing.forward.x, facing.forward.y);
-                const Facing view = FacingOf(ngvr::PlayHeading());
                 REX::INFO("holsters: the hand from the slots ({}):{}; the hand at ({:.0f} {:.0f} {:.0f}; in the view's {:.0f} {:.0f} {:.0f}){}; the body faces {:.1f} degrees from the view; weapon {} drawn {} state {}; "
                           "the hand tracked but not placed in {} of {} updates{}",
                     two ? "from the eyes" : onBody ? "on the body" : "under the headset", line, m::Dot(h, facing.right), m::Dot(h, facing.forward), m::Dot(h, facing.up), m::Dot(h, view.right), m::Dot(h, view.forward), m::Dot(h, view.up), handOk ? "" : frame.hand[side].tracked ? " (not placed)" : " (not tracked)",

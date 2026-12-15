@@ -526,8 +526,6 @@ namespace ngvr::melee
         }
     }
 
-    float DamageScaleNow() { return g_scale; }
-
     void LetGoOf(RE::Actor* a_actor)
     {
         const auto& s = GetSettings();

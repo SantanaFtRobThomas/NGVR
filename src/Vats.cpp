@@ -237,8 +237,7 @@ namespace ngvr::vats
         const auto cost = REL::ID{ 2209661 }.address();
         const auto shotsFn = REL::ID{ 2224734 }.address();
         const bool sinkOk = slot == REL::ID{ 2224754 }.address();
-        const bool costOk = BytesAre(cost + 0x1f, { 0xF3, 0x41, 0x0F, 0x10, 0x89, 0xF4, 0x00, 0x00, 0x00 }) && BytesAre(cost + 0x8d, { 0xE8 }) &&
-                            RipTarget(cost + 0x8d, 1, 5) == REL::ID{ 2209662 }.address();
+        const bool costOk = BytesAre(cost + 0x1f, { 0xF3, 0x41, 0x0F, 0x10, 0x89, 0xF4, 0x00, 0x00, 0x00 }) && callsite::CallsTo(2209661, 0x8d, 2209662);
         const bool shotsOk = BytesAre(shotsFn + 0x44, { 0x8B, 0x1D }) && BytesAre(shotsFn + 0x4c, { 0x48, 0x8B, 0x15 }) && BytesAre(shotsFn + 0x60, { 0x8B, 0x1D }) &&
                              BytesAre(shotsFn + 0x68, { 0x0F, 0x45, 0x1D }) &&
                              RipTarget(shotsFn + 0x44, 2, 6) == REL::ID{ 1263059 }.address() + 8 && RipTarget(shotsFn + 0x4c, 3, 7) == REL::ID{ 4799685 }.address() &&
@@ -589,7 +588,7 @@ namespace ngvr::vats
         // target while the selection stayed on the one the gun picked, 30 degrees right, inside the overlay near its edge (pof1).
         // Why isn't known.
         using Project_t = bool(RE::NiCamera*, const RE::NiPoint3*, float*, float*, float*, float);
-        REL::THook<Project_t>* g_partProject[1]{};
+        REL::THook<Project_t>* g_partProject = nullptr;
         std::atomic<std::uint32_t> g_partsMoved{ 0 }, g_partsLeft{ 0 };
 
         // [VATS] bFloatChance: the parts laid out round the middle of the stage as they stand round the target, seen square from the
@@ -601,12 +600,11 @@ namespace ngvr::vats
         std::atomic<std::uint32_t> g_partsPinned{ 0 };
         std::atomic<int> g_stageRight{ 0 }, g_stageUp{ 0 };
 
-        template <int I>
         bool HookedPartProject(RE::NiCamera* a_cam, const RE::NiPoint3* a_world, float* a_x, float* a_y, float* a_z, float a_tolerance)
         {
             const auto& s = GetSettings();
             if (s.vatsFloatChance) {
-                const bool ahead = (*g_partProject[I])(a_cam, a_world, a_x, a_y, a_z, a_tolerance);
+                const bool ahead = (*g_partProject)(a_cam, a_world, a_x, a_y, a_z, a_tolerance);
                 math::Vec3 head, from;
                 bool ok;
                 {
@@ -623,8 +621,8 @@ namespace ngvr::vats
                     // The stage's sense of right and up, from the game's camera; kept from the last time the head was ahead of it.
                     float hx = 0, hy = 0, hz = 0, rx = 0, ry = 0, rz = 0, ux = 0, uy = 0, uz = 0;
                     const RE::NiPoint3 h{ head.x, head.y, head.z }, r{ head.x + right.x * 64.0f, head.y + right.y * 64.0f, head.z }, u{ head.x, head.y, head.z + 64.0f };
-                    if ((*g_partProject[I])(a_cam, &h, &hx, &hy, &hz, a_tolerance) && (*g_partProject[I])(a_cam, &r, &rx, &ry, &rz, a_tolerance) &&
-                        (*g_partProject[I])(a_cam, &u, &ux, &uy, &uz, a_tolerance)) {
+                    if ((*g_partProject)(a_cam, &h, &hx, &hy, &hz, a_tolerance) && (*g_partProject)(a_cam, &r, &rx, &ry, &rz, a_tolerance) &&
+                        (*g_partProject)(a_cam, &u, &ux, &uy, &uz, a_tolerance)) {
                         if (std::abs(rx - hx) > 1e-5f) g_stageRight = rx > hx ? 1 : -1;
                         if (std::abs(uy - hy) > 1e-5f) g_stageUp = uy > hy ? 1 : -1;
                     }
@@ -647,10 +645,10 @@ namespace ngvr::vats
             auto* const copy = reinterpret_cast<RE::NiCamera*>(buffer);
             if (a_cam && markers::OverlayCamera(a_cam, copy)) {
                 ++g_partsMoved;
-                return (*g_partProject[I])(copy, a_world, a_x, a_y, a_z, a_tolerance);
+                return (*g_partProject)(copy, a_world, a_x, a_y, a_z, a_tolerance);
             }
             ++g_partsLeft;
-            return (*g_partProject[I])(a_cam, a_world, a_x, a_y, a_z, a_tolerance);
+            return (*g_partProject)(a_cam, a_world, a_x, a_y, a_z, a_tolerance);
         }
 
         void InstallPartsOnOverlay()
@@ -663,8 +661,8 @@ namespace ngvr::vats
                 REX::WARN("vats: VATS's part placing (ID 2224771) isn't as expected; [VATS] bPartsOnOverlay and bFloatChance's still boxes do nothing");
                 return;
             }
-            static REL::THook<Project_t> parts{ "VATS menu, its parts' places on screen", REL::ID{ 2224771 }, 0x1215, &HookedPartProject<0> };
-            g_partProject[0] = &parts;
+            static REL::THook<Project_t> parts{ "VATS menu, its parts' places on screen", REL::ID{ 2224771 }, 0x1215, &HookedPartProject };
+            g_partProject = &parts;
             parts.Init();
             REX::INFO("vats: VATS's part boxes placed {}: {}", s.vatsFloatChance ? "still round the middle of the stage (bFloatChance)" : "for the overlay (bPartsOnOverlay)", parts.Enable() ? "installed" : "FAILED");
         }

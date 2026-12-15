@@ -1,10 +1,10 @@
 #include "Minigames.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "Lockpick.h"
 
 #include <atomic>
 #include <chrono>
-#include <cstring>
 #include <format>
 #include <string>
 
@@ -12,7 +12,6 @@ namespace ngvr::minigames
 {
     namespace
     {
-        bool At(std::uintptr_t a_offset, std::uintptr_t a_expected) { return a_offset == a_expected; }
         std::uintptr_t OffsetOf(std::uint64_t a_id) { return REL::ID{ a_id }.address() - REX::FModule::GetExecutingModule().GetBaseAddress(); }
 
         // Each game function used here, by its Address Library ID, at the offset read in text.asm: none is called unless all match.
@@ -139,16 +138,6 @@ namespace ngvr::minigames
             return result;
         }
 
-        bool Calls(std::uintptr_t a_site, std::uint8_t a_op, std::uintptr_t a_target)
-        {
-            const auto at = REL::Offset{ a_site }.address();
-            const auto* p = reinterpret_cast<const std::uint8_t*>(at);
-            if (p[0] != a_op) return false;
-            std::int32_t rel;
-            std::memcpy(&rel, p + 1, 4);
-            return at + 5 + rel == REL::Offset{ a_target }.address();
-        }
-
         std::uintptr_t SlotTarget(std::uint64_t a_vtableId, std::size_t a_slot)
         {
             return *reinterpret_cast<const std::uintptr_t*>(REL::ID{ a_vtableId }.address() + a_slot * sizeof(void*)) - REX::FModule::GetExecutingModule().GetBaseAddress();
@@ -166,7 +155,7 @@ namespace ngvr::minigames
         }
         if (lockFrames) {
             const auto vtable = RE::VTABLE::LockpickingMenu[0].id();
-            if (!At(SlotTarget(vtable, 4), kLockAdvance)) {
+            if (SlotTarget(vtable, 4) != kLockAdvance) {
                 REX::WARN("minigames: LockpickingMenu's AdvanceMovie isn't where known ({:#x}): [Lockpick] bSkip and bVR do nothing", SlotTarget(vtable, 4));
             } else {
                 static REL::THookVFT<void(RE::IMenu*, float, std::uint64_t)> advance{ "LockpickingMenu::AdvanceMovie", RE::VTABLE::LockpickingMenu[0], 4, &HookedLockAdvance };
@@ -181,10 +170,10 @@ namespace ngvr::minigames
         if (s.terminalSkipHacking) {
             std::string wrong;
             for (const auto& k : kKnown)
-                if (const auto at = OffsetOf(k.id); !At(at, k.offset)) wrong += std::format(" {} at {:#x}, not {:#x};", k.what, at, k.offset);
+                if (const auto at = OffsetOf(k.id); at != k.offset) wrong += std::format(" {} at {:#x}, not {:#x};", k.what, at, k.offset);
             const auto vtable = RE::VTABLE::BGSTerminal[0].id();
-            if (!At(SlotTarget(vtable, 0x40), kTerminalActivate)) wrong += std::format(" BGSTerminal::Activate at {:#x};", SlotTarget(vtable, 0x40));
-            if (!Calls(kHackGateCall, 0xE8, 0x6cea10)) wrong += " the gate's call;";
+            if (SlotTarget(vtable, 0x40) != kTerminalActivate) wrong += std::format(" BGSTerminal::Activate at {:#x};", SlotTarget(vtable, 0x40));
+            if (!callsite::Is(REL::Offset{ kHackGateCall }.address(), REL::Offset{ 0x6cea10 }.address())) wrong += " the gate's call;";
             if (!wrong.empty()) {
                 REX::WARN("minigames: hacking isn't as known:{} [Terminal] bSkipHacking does nothing", wrong);
             } else {

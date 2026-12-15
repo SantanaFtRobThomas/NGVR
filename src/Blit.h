@@ -31,9 +31,7 @@ namespace ngvr::blit
     // over the destination rather than multiplied by its alpha again, which drew it darker.
     bool DrawQuad(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], bool a_blend, bool a_clear, const float* a_srcRect = nullptr, float a_alpha = 1.0f, bool a_srgbEncode = false,
         const float* a_tint = nullptr, bool a_premultiplied = false);
-    // a_src into a_dst, the same size, sRGB encoded and sharpened: a_amount from just over 0 to 1. [Stereo] fSharpen.
-    bool DrawSharpened(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_amount);
-    // The eye's picture into a_dst as DrawSharpened has it (a plain sRGB copy with a_sharpen 0), and a_grade, when there is one, {a share
+    // The eye's picture into a_dst, sRGB encoded and sharpened by a_sharpen ([Stereo] fSharpen, 0 for a plain copy), and a_grade, when there is one, {a share
     // of the way to its grey from 0 to 1, a brightness to times it by}: [Camera] fDeathGreySeconds.
     // a_antialias: PSAntialias ([Stereo] bEdgeAntialias), edges smoothed and the rest sharpened by a_sharpen.
     bool DrawEye(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_sharpen, const float* a_grade, bool a_antialias = false);

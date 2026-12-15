@@ -7,7 +7,6 @@
 // first, sCovers and the numbers the last); the patches' entries go first. A gun only listed (sSingleWeapons) can't be taken off a
 // patch's list from the INI: [Patches] sIgnore leaves that patch out. A patch's value for a weapon in NGVR-Weapons.ini's form is used
 // only where the user's file has none for that weapon and key, and is never written into that file.
-#include <algorithm>
 #include <array>
 #include <cctype>
 #include <cstdint>
@@ -84,15 +83,6 @@ namespace ngvr::api
     // "section.key" in lower case, as the INI reader's sections and keys are matched.
     inline std::string SettingName(std::string_view a_section, std::string_view a_key) { return Lower(Trim(a_section)) + "." + Lower(Trim(a_key)); }
 
-    // The list a patch may add to, by name (case aside), or null.
-    inline const ListKey* FindListKey(std::string_view a_section, std::string_view a_key)
-    {
-        const auto name = SettingName(a_section, a_key);
-        for (const auto& k : kListKeys)
-            if (SettingName(k.section, k.key) == name) return &k;
-        return nullptr;
-    }
-
     // The list a patch may add to by its SettingName, or null.
     inline const ListKey* ListKeyNamed(std::string_view a_setting)
     {
@@ -100,6 +90,9 @@ namespace ngvr::api
             if (SettingName(k.section, k.key) == a_setting) return &k;
         return nullptr;
     }
+
+    // The list a patch may add to, by name (case aside), or null.
+    inline const ListKey* FindListKey(std::string_view a_section, std::string_view a_key) { return ListKeyNamed(SettingName(a_section, a_key)); }
 
     // A list's entries, split at a_separator (a comma, or a list's own), trimmed, the empty ones left out.
     inline std::vector<std::string> Entries(std::string_view a_list, char a_separator = ',')

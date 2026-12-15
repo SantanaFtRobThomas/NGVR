@@ -1405,9 +1405,8 @@ namespace ngvr::submitq
 #undef NGVR_SQ
     }
 
-    void Install(ID3D11Device* a_device, ID3D11DeviceContext* a_context)
+    void Install(ID3D11DeviceContext* a_context)
     {
-        (void)a_device;
         const auto& s = GetSettings();
         const int stage = std::clamp(s.submitThread, 0, 3);
         if (!stage || !a_context || g_stage) return;
@@ -1466,8 +1465,6 @@ namespace ngvr::submitq
         REX::INFO("submitq: stage {} ([Game] iSubmitThread) on {} of the immediate context's {} calls; {}", stage, hooked, kSlots,
             stage == 1 ? "counting only" : stage == 2 ? "queued, replayed on the render thread" : "queued for NGVR's thread");
     }
-
-    bool Queuing() { return g_stage >= 2; }
 
     void OnPresent()
     {

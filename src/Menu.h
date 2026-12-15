@@ -27,8 +27,7 @@ namespace ngvr::menu
     // or closes it if it's open; any thread. It won't open over the settings or a game menu.
     void ToggleQuick(int a_hand);
     bool QuickOpen();   // any thread
-    // The quick menu opened ahead of a_hand if nothing of NGVR's is open, as its stick click would; and closed if it's the quick menu
-    // that's open. Any thread.
+    // the stick click's open when nothing of NGVR's is open, but never its close; any thread
     void OpenQuick(int a_hand);
     // The same over a game menu, which keeps it open while quick::Assigning() ([Quick] bFavouriteWheel).
     void OpenQuickOver(int a_hand);

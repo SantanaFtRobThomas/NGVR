@@ -48,6 +48,7 @@ namespace ngvr::playersize
             const std::uint8_t* compound = nullptr;
             RE::hknpShape*      original = nullptr;   // the game's, set aside: its compound's reference to it is ours
             RE::hknpShape*      ours = nullptr;       // the one we put in, the compound's
+            RE::hknpShape*      failed = nullptr;     // a body that couldn't be narrowed, so it isn't retried every frame
         };
 
         RE::bhkCharacterController* g_controller = nullptr;
@@ -184,16 +185,19 @@ namespace ngvr::playersize
                     REX::INFO("physics: the player's controller's shape {} isn't a compound with a body ([Physics] fPlayerRadiusUnits)", i);
                     continue;
                 }
-                if (*field != slot.ours) {   // the game's: set it aside, its compound's reference to it ours now
-                    if (slot.original && slot.original != *field) g_release.emplace_back(slot.original, a_now + kReleaseAfter);
-                    slot.original = *field;
-                    slot.ours = nullptr;
-                }
+                if (*field != slot.ours) slot.ours = nullptr;
+                RE::hknpShape* const source = slot.ours ? slot.original : *field;
                 std::string how;
-                RE::hknpShape* const made = Narrower(slot.original, a_reach, how);
+                RE::hknpShape* const made = Narrower(source, a_reach, how);
                 if (!made) {
-                    REX::INFO("physics: the player's controller's body {} is a shape this can't narrow (vtable {:#x}) ([Physics] fPlayerRadiusUnits)", i, VtableOf(slot.original));
+                    slot.failed = source;
+                    REX::INFO("physics: the player's controller's body {} is a shape this can't narrow (vtable {:#x}) ([Physics] fPlayerRadiusUnits)", i, VtableOf(source));
                     continue;
+                }
+                slot.failed = nullptr;
+                if (source != slot.original) {   // set aside only once our copy goes in: the compound's reference is ours from then, not before
+                    if (slot.original) g_release.emplace_back(slot.original, a_now + kReleaseAfter);
+                    slot.original = source;
                 }
                 Put(i, made, a_now);
                 slot.ours = made;
@@ -240,7 +244,7 @@ namespace ngvr::playersize
         for (int i = 0; i < 2 && !again; ++i) {
             const auto* const compound = reinterpret_cast<const std::uint8_t*>(c->shapes[i].get());
             auto** const field = BodyField(compound);
-            if (compound != g_slots[i].compound || (field && *field != g_slots[i].ours)) again = true;
+            if (compound != g_slots[i].compound || (field && *field != g_slots[i].ours && *field != g_slots[i].failed)) again = true;
         }
         if (!again || now - g_failedAt < 5) return;
         Apply(c, reach, units, armor, now);

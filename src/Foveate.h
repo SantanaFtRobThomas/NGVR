@@ -14,7 +14,6 @@ namespace ngvr::foveate
 
     // Once, with the game's device and context: looks for the interface. False and a line in the log if it's not there.
     bool Init(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx);
-    bool Ready();
 
     // Around one of the game's world stages for an eye (0 or 1), the main depth giving the size it renders at.
     void Enter(int a_eye, Stage a_stage, ID3D11Texture2D* a_mainDepth);

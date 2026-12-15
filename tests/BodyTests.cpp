@@ -27,12 +27,6 @@ int main()
     // The short way round, across south.
     CHECK(Near(StepHeading(170 * deg, -170 * deg, 5 * deg, 0, 0.1f), -175 * deg));
 
-    // Heading east: y of the body runs along +x; the root is behind the head, on the floor.
-    const auto root = RootUnderHead({ 100, 200, 500 }, 400, 90 * deg, 8, 1, 0.9f);
-    CHECK(Near(root.t, { 92, 200, 401 }));
-    CHECK(Near(math::Mul(root.r, math::Vec3{ 0, 1, 0 }), { 1, 0, 0 }));
-    CHECK(Near(root.s, 0.9f));
-
     // Sized to the head, within limits.
     CHECK(Near(ScaleToHead(112, 120, 0.8f, 1.2f), 112.0f / 120));
     CHECK(Near(ScaleToHead(50, 120, 0.8f, 1.2f), 0.8f));

@@ -94,7 +94,7 @@ namespace ngvr::menu
         bool          g_drawn = false;   // the picture has this opening's frame in it
         ui::PanelHit  g_hit;
         math::Vec3    g_laserFrom, g_laserTo;
-        bool          g_laserShows = false;
+        std::atomic<bool> g_laserShows{ false };
         Buttons       g_buttons;
         ui::Cursor    g_cursor;
         bool          g_haveCursor = false;
@@ -798,10 +798,8 @@ namespace ngvr::menu
                     ImGui::TableSetColumnIndex(3);
                     if (!SameValue(key->type, key->valueText, key->defaultText) || !SameValue(swaps->type, swaps->valueText, swaps->defaultText)) {
                         if (ImGui::SmallButton("Default")) {
-                            const std::string keyDefault = key->defaultText, swapsDefault = swaps->defaultText;
-                            const config::Record keyRecord = *key, swapsRecord = *swaps;   // Set replaces the records these point into
-                            Set(keyRecord, keyDefault);
-                            Set(swapsRecord, swapsDefault);
+                            Set(*key, key->defaultText);
+                            Set(*swaps, swaps->defaultText);
                         }
                         Hovered(keyName + " default", keyHelp);
                     }
@@ -1235,6 +1233,12 @@ namespace ngvr::menu
             g_meterRect = a_rect;
         }
 
+        ImU32 Tinted(const float* a_rgb, float a_alpha)
+        {
+            const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+            return IM_COL32(byte(a_rgb[0]), byte(a_rgb[1]), byte(a_rgb[2]), byte(a_alpha));
+        }
+
         // [PerfMeter]: CPU and GPU, each its milliseconds and a bar of the headset's period (a tick at the period's end), then the frame
         // rate and the refreshes reprojected, then DLSS and the wait, in the game's font and the HUD's colour on dark glass, in the band
         // under the menu's part of the picture. Its box.
@@ -1246,8 +1250,7 @@ namespace ngvr::menu
             const int rows = 4 + (a_m.wait.empty() ? 0 : 1) + (a_m.atMenus > 0 ? 1 : 0);
             const float size = std::min(s.menuFontSize * 0.75f, h / (static_cast<float>(rows) * 1.12f + 0.8f)), pad = size * 0.4f, row = size * 1.12f;
             const float* hud = panel::HudShows();
-            const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
-            const ImU32 text = IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), 255), dim = IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), 170);
+            const ImU32 text = Tinted(hud, 1.0f), dim = Tinted(hud, 170 / 255.0f);
             ImDrawList* dl = ImGui::GetBackgroundDrawList();
             dl->AddRectFilled({ x0, y0 }, { x0 + w, y0 + h }, IM_COL32(8, 12, 10, 205), size * 0.35f);
             float y = y0 + pad;
@@ -1293,10 +1296,6 @@ namespace ngvr::menu
             ImFont* font = QuickFont();
             const float size = s.menuFontSize, under = size * 0.85f, pad = size * 0.4f, glyph = size * 1.1f, gap = size * 0.3f;
             const float* hud = a_line.warned ? a_line.tint : panel::HudShows();   // [Activate] bCardWarnColour: the HUD's red where it shows it
-            const auto in = [&](float a_alpha) {
-                const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
-                return IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), byte(a_alpha));
-            };
             const auto measure = [&](float a_size, const std::string& a_text) { return font->CalcTextSizeA(a_size, FLT_MAX, 0, a_text.c_str()).x; };
             // A button's row: its glyph (its name where the glyphs aren't there; nothing for none) and the word.
             struct Row
@@ -1327,7 +1326,7 @@ namespace ngvr::menu
             dl->AddRectFilled(ImVec2(0, top), ImVec2(w, top + h), IM_COL32(0, 0, 0, static_cast<int>(s.subtitlesBackdrop * 255.0f + 0.5f)), size * 0.35f);
             float y = top + pad;
             if (!a_line.name.empty()) {
-                dl->AddText(font, size, ImVec2((w - nameW) / 2, y), in(1.0f), a_line.name.c_str());
+                dl->AddText(font, size, ImVec2((w - nameW) / 2, y), Tinted(hud, 1.0f), a_line.name.c_str());
                 y += size + size * 0.2f;
             }
             for (const auto& r : rows) {
@@ -1338,12 +1337,12 @@ namespace ngvr::menu
                     glyphs::Cell(r.g, cx, cy);
                     const float u0 = cx / static_cast<float>(glyphs::kWidth), v0 = cy / static_cast<float>(glyphs::kHeight);
                     const float u1 = u0 + glyphs::kPixels / static_cast<float>(glyphs::kWidth), v1 = v0 + glyphs::kPixels / static_cast<float>(glyphs::kHeight);
-                    dl->AddImage(reinterpret_cast<ImTextureID>(g_glyphs), ImVec2(x, y), ImVec2(x + glyph, y + glyph), ImVec2(u0, v0), ImVec2(u1, v1), in(1.0f));
+                    dl->AddImage(reinterpret_cast<ImTextureID>(g_glyphs), ImVec2(x, y), ImVec2(x + glyph, y + glyph), ImVec2(u0, v0), ImVec2(u1, v1), Tinted(hud, 1.0f));
                 } else if (!r.mark.empty()) {
-                    dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), in(1.0f), r.mark.c_str());
+                    dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), Tinted(hud, 1.0f), r.mark.c_str());
                 }
                 if (r.markW > 0) x += r.markW + gap;
-                dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), in(0.9f), r.word->c_str());
+                dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), Tinted(hud, 0.9f), r.word->c_str());
                 y += glyph + size * 0.2f;
             }
             return ui::Rect{ 0, top, w, h };
@@ -1367,10 +1366,6 @@ namespace ngvr::menu
                 size *= k; under *= k; widest *= k;
             }
             const float* hud = panel::HudShows();
-            const auto in = [&](float a_alpha) {
-                const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
-                return IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), byte(a_alpha));
-            };
             const bool two = !a_label.distance.empty() && !a_label.name.empty();
             const float w = std::min(widest + 2 * pad, strip);
             const float h = pad + (a_label.name.empty() ? 0 : size) + (two ? size * 0.15f : 0) + (a_label.distance.empty() ? 0 : under) + pad;
@@ -1379,10 +1374,10 @@ namespace ngvr::menu
             dl->AddRectFilled(ImVec2(left, 0), ImVec2(left + w, h), IM_COL32(0, 0, 0, static_cast<int>(s.subtitlesBackdrop * 255.0f + 0.5f)), size * 0.35f);
             float y = pad;
             if (!a_label.name.empty()) {
-                dl->AddText(font, size, ImVec2(left + (w - measure(size, a_label.name)) / 2, y), in(1.0f), a_label.name.c_str());
+                dl->AddText(font, size, ImVec2(left + (w - measure(size, a_label.name)) / 2, y), Tinted(hud, 1.0f), a_label.name.c_str());
                 y += size + (two ? size * 0.15f : 0);
             }
-            if (!a_label.distance.empty()) dl->AddText(font, under, ImVec2(left + (w - measure(under, a_label.distance)) / 2, y), in(0.85f), a_label.distance.c_str());
+            if (!a_label.distance.empty()) dl->AddText(font, under, ImVec2(left + (w - measure(under, a_label.distance)) / 2, y), Tinted(hud, 0.85f), a_label.distance.c_str());
             // The panel's height in lines of the name at the menu's own size, so a name made smaller for the strip stays smaller in the world.
             a_lines = h / s.menuFontSize;
             return ui::Rect{ left, 0, w, h };
@@ -1399,17 +1394,13 @@ namespace ngvr::menu
             float size = s.menuFontSize * 0.75f, pad = size * 0.4f;
             const auto measure = [&](float a_size, const std::string& a_text) { return a_text.empty() ? 0.0f : font->CalcTextSizeA(a_size, FLT_MAX, 0, a_text.c_str()).x; };
             const float* hud = panel::HudShows();
-            const auto in = [&](float a_alpha) {
-                const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
-                return IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), byte(a_alpha));
-            };
             const float room = strip - 2 * pad;
             // [WeaponTest] bWrapLines: a line wider than the panel goes on in rows under it, broken between words, at the text's size. Shrunk
             // to fit instead, a long NOK note under "last" made every line too small to read (the user's F10 of 2026-11-22 23:19).
             std::vector<std::pair<std::string, ImU32>> rows;
             for (std::size_t i = 0; i < a_lines.size(); ++i) {
                 const auto& line = a_lines[i];
-                const ImU32 colour = line.starts_with("BUILD DIFFERS") ? IM_COL32(255, 150, 60, 255) : in(i == 0 ? 1.0f : i + 1 == a_lines.size() ? 0.7f : 0.92f);
+                const ImU32 colour = line.starts_with("BUILD DIFFERS") ? IM_COL32(255, 150, 60, 255) : Tinted(hud, i == 0 ? 1.0f : i + 1 == a_lines.size() ? 0.7f : 0.92f);
                 if (!s.weaponTestWrapLines || measure(size, line) <= room) { rows.emplace_back(line, colour); continue; }
                 std::string row;
                 std::size_t at = 0;
@@ -1457,10 +1448,6 @@ namespace ngvr::menu
             ImFont* font = QuickFont();
             const float size = s.menuFontSize, under = size * 0.8f, pad = size * 0.45f, wrap = static_cast<float>(g_w) - 2 * pad;
             const float* hud = panel::HudShows();
-            const auto in = [&](float a_alpha) {
-                const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
-                return IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), byte(a_alpha));
-            };
             const auto measure = [&](float a_size, const char* a_from, const char* a_to) { return font->CalcTextSizeA(a_size, FLT_MAX, 0, a_from, a_to).x; };
             // The line broken where it wraps and where it says.
             std::vector<std::pair<const char*, const char*>> lines;
@@ -1493,11 +1480,11 @@ namespace ngvr::menu
             dl->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), IM_COL32(0, 0, 0, static_cast<int>(s.subtitlesBackdrop * 255.0f + 0.5f)), size * 0.35f);
             float y = pad;
             if (speaker) {
-                dl->AddText(font, under, ImVec2((w - measure(under, a_line.speaker.c_str(), nullptr)) / 2, y), in(0.75f), a_line.speaker.c_str());
+                dl->AddText(font, under, ImVec2((w - measure(under, a_line.speaker.c_str(), nullptr)) / 2, y), Tinted(hud, 0.75f), a_line.speaker.c_str());
                 y += under + size * 0.15f;
             }
             for (const auto& [a, b] : lines) {
-                dl->AddText(font, size, ImVec2((w - measure(size, a, b)) / 2, y), in(1.0f), a, b);
+                dl->AddText(font, size, ImVec2((w - measure(size, a, b)) / 2, y), Tinted(hud, 1.0f), a, b);
                 y += size;
             }
             if (skip) {
@@ -1508,13 +1495,13 @@ namespace ngvr::menu
                     glyphs::Cell(a_line.mark.glyph, cx, cy);
                     const float u0 = cx / static_cast<float>(glyphs::kWidth), v0 = cy / static_cast<float>(glyphs::kHeight);
                     const float u1 = u0 + glyphs::kPixels / static_cast<float>(glyphs::kWidth), v1 = v0 + glyphs::kPixels / static_cast<float>(glyphs::kHeight);
-                    dl->AddImage(reinterpret_cast<ImTextureID>(g_glyphs), ImVec2(x, y), ImVec2(x + glyph, y + glyph), ImVec2(u0, v0), ImVec2(u1, v1), in(1.0f));
-                    if (!after.empty()) dl->AddText(font, under, ImVec2(x + glyph + gap * 0.5f, y + (glyph - under) / 2), in(1.0f), after.c_str());
+                    dl->AddImage(reinterpret_cast<ImTextureID>(g_glyphs), ImVec2(x, y), ImVec2(x + glyph, y + glyph), ImVec2(u0, v0), ImVec2(u1, v1), Tinted(hud, 1.0f));
+                    if (!after.empty()) dl->AddText(font, under, ImVec2(x + glyph + gap * 0.5f, y + (glyph - under) / 2), Tinted(hud, 1.0f), after.c_str());
                 } else {
-                    dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), in(1.0f), mark.c_str());
+                    dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), Tinted(hud, 1.0f), mark.c_str());
                 }
                 x += markW + gap;
-                dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), in(0.9f), a_line.skipLabel.c_str());
+                dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), Tinted(hud, 0.9f), a_line.skipLabel.c_str());
             }
             return ui::Rect{ 0, 0, w, h };
         }
@@ -1596,8 +1583,9 @@ namespace ngvr::menu
                     const std::string label = std::string(keyboard::Face(k, t)) + "##" + keyboard::KeyLabel(r, c);
                     const float w = unit * k.width + (k.width - 1) * style.ItemSpacing.x;
                     if (ImGui::Button(label.c_str(), ImVec2(w, keyH)) && answer == 0) {
+                        const std::string_view face = keyboard::Face(k, t);
                         answer = keyboard::Press(t, k);
-                        REX::INFO("menu: keyboard key '{}' ({}): '{}'", keyboard::Face(k, g_typing), keyboard::KeyLabel(r, c), t.text);
+                        REX::INFO("menu: keyboard key '{}' ({}): '{}'", face, keyboard::KeyLabel(r, c), t.text);
                     }
                     if (lit) ImGui::PopStyleColor();
                     Hovered(keyboard::KeyLabel(r, c));
@@ -1821,7 +1809,7 @@ namespace ngvr::menu
                 g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.menuDepth, s.menuLift, s.menuWidth, static_cast<float>(g_w) / static_cast<float>(g_h));
             }
             g_placed = true;
-            REX::INFO("menu: open, {:.2f} m wide at ({:.2f} {:.2f} {:.2f})", quick ? s.quickWidth : s.menuWidth, g_pose.centre.x, g_pose.centre.y, g_pose.centre.z);
+            REX::INFO("menu: open, {:.2f} m wide at ({:.2f} {:.2f} {:.2f})", g_pose.width, g_pose.centre.x, g_pose.centre.y, g_pose.centre.z);
         }
         if (!g_placed) return;
         // [Menu] fWidth takes effect at once, about the middle; fDepth and fLift at the next opening, so it doesn't move away as it's used.
@@ -1952,7 +1940,7 @@ namespace ngvr::menu
             blit::DrawQuad(a_ctx, g_tex, a_eye, clip, false, false, menu);
         }
         if (!g_laserShows) return;
-        const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
+        const auto eyePos = EyeAt(a_frame.head, e);
         ui::BeamCorners(g_laserFrom, g_laserTo, eyePos, s.laserBeamWidth * 0.5f, corners);
         panel::EyeClip(corners, headPos, headRot, e, clip);
         blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
@@ -1963,6 +1951,19 @@ namespace ngvr::menu
             ui::PanelCorners(dot, corners);
             panel::EyeClip(corners, headPos, headRot, e, clip);
             blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
+        }
+    }
+
+    namespace
+    {
+        void DrawStrip(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, const Frame& a_frame, const EyeInfo& a_e, const ui::PanelPose& a_pose, const ui::Rect& a_rect, float a_alpha)
+        {
+            math::Vec3 corners[4];
+            float clip[4][4];
+            ui::PanelCorners(a_pose, corners);
+            panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), a_e, clip);
+            const float src[4]{ a_rect.x, a_rect.y, a_rect.w, a_rect.h };
+            blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, a_alpha, false, nullptr, true);
         }
     }
 
@@ -1983,13 +1984,7 @@ namespace ngvr::menu
         const float width = s.subtitlesWidth * rect.w / static_cast<float>(g_w);
         ui::PanelPose pose;
         if (!subtitles::Pose(a_frame, a_eyeIndex, width, width * rect.h / rect.w, pose)) return;
-        const auto& e = hs->Eye(a_eyeIndex);
-        math::Vec3 corners[4];
-        float clip[4][4];
-        ui::PanelCorners(pose, corners);
-        panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), e, clip);
-        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
-        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, alpha, false, nullptr, true);
+        DrawStrip(a_ctx, a_eye, a_frame, hs->Eye(a_eyeIndex), pose, rect, alpha);
     }
 
     void DrawOffPrompt(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
@@ -2011,13 +2006,7 @@ namespace ngvr::menu
             const float width = s.pickBothWidth * rect.w / static_cast<float>(g_w);
             ui::PanelPose pose;
             if (!offprompt::Pose(a_frame, width, width * rect.h / rect.w, pose, which)) continue;
-            const auto& e = hs->Eye(a_eyeIndex);
-            math::Vec3 corners[4];
-            float clip[4][4];
-            ui::PanelCorners(pose, corners);
-            panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), e, clip);
-            const float src[4]{ rect.x, rect.y, rect.w, rect.h };
-            blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
+            DrawStrip(a_ctx, a_eye, a_frame, hs->Eye(a_eyeIndex), pose, rect, 1.0f);
         }
     }
 
@@ -2036,12 +2025,7 @@ namespace ngvr::menu
         if (!(rect.w > 0 && rect.h > 0 && lines > 0)) return;
         ui::PanelPose pose;
         if (!questmarkers::LabelPose(a_frame, rect.w / rect.h, lines, pose)) return;
-        math::Vec3 corners[4];
-        float clip[4][4];
-        ui::PanelCorners(pose, corners);
-        panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), hs->Eye(a_eyeIndex), clip);
-        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
-        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, GetSettings().questMarkerAlpha, false, nullptr, true);
+        DrawStrip(a_ctx, a_eye, a_frame, hs->Eye(a_eyeIndex), pose, rect, GetSettings().questMarkerAlpha);
         static bool s_said = false;
         if (!s_said && a_eyeIndex == 0) {
             s_said = true;
@@ -2064,12 +2048,7 @@ namespace ngvr::menu
         const float width = GetSettings().weaponTestWidth * rect.w / static_cast<float>(kPaletteStrip);
         ui::PanelPose pose;
         if (!weapontest::Pose(a_frame, a_eyeIndex, width, width * rect.h / rect.w, pose)) return;
-        math::Vec3 corners[4];
-        float clip[4][4];
-        ui::PanelCorners(pose, corners);
-        panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), hs->Eye(a_eyeIndex), clip);
-        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
-        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
+        DrawStrip(a_ctx, a_eye, a_frame, hs->Eye(a_eyeIndex), pose, rect, 1.0f);
         static bool s_said = false;
         if (!s_said && a_eyeIndex == 0) {
             s_said = true;
@@ -2091,12 +2070,7 @@ namespace ngvr::menu
         const float width = GetSettings().perfMeterWidth;
         ui::PanelPose pose;
         if (!perfmeter::PoseOf(a_frame, width, width * rect.h / rect.w, pose)) return;
-        math::Vec3 corners[4];
-        float clip[4][4];
-        ui::PanelCorners(pose, corners);
-        panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), hs->Eye(a_eyeIndex), clip);
-        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
-        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
+        DrawStrip(a_ctx, a_eye, a_frame, hs->Eye(a_eyeIndex), pose, rect, 1.0f);
     }
 
     void DrawNudgeBox(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
@@ -2111,12 +2085,7 @@ namespace ngvr::menu
         }
         ui::PanelPose pose;
         if (!(rect.w > 0 && rect.h > 0) || !nudgebox::PoseOf(a_frame, pose)) return;
-        math::Vec3 corners[4];
-        float clip[4][4];
-        ui::PanelCorners(pose, corners);
-        panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), hs->Eye(a_eyeIndex), clip);
-        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
-        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
+        DrawStrip(a_ctx, a_eye, a_frame, hs->Eye(a_eyeIndex), pose, rect, 1.0f);
     }
 
     void DrawPalette(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
@@ -2140,18 +2109,15 @@ namespace ngvr::menu
         const auto one = [&](const ui::Rect& a_rect, bool (*a_poseOf)(const Frame&, ui::PanelPose&), bool (*a_tipShown)(const Frame&, math::Vec3&)) {
             ui::PanelPose pose;
             if (!(a_rect.w > 0 && a_rect.h > 0) || !a_poseOf(a_frame, pose)) return;
-            math::Vec3 corners[4];
-            float clip[4][4];
-            ui::PanelCorners(pose, corners);
-            panel::EyeClip(corners, headPos, headRot, e, clip);
-            const float src[4]{ a_rect.x, a_rect.y, a_rect.w, a_rect.h };
-            blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
+            DrawStrip(a_ctx, a_eye, a_frame, e, pose, a_rect, 1.0f);
             // The fingertip as a dot while it's near, so you can see where a poke will land.
             math::Vec3 tip;
             if (!(s.workshopPaletteTipDot > 0) || !a_tipShown(a_frame, tip)) return;
             ui::PanelPose dot = pose;
             dot.centre = tip;
             dot.width = dot.height = s.workshopPaletteTipDot;
+            math::Vec3 corners[4];
+            float clip[4][4];
             ui::PanelCorners(dot, corners);
             panel::EyeClip(corners, headPos, headRot, e, clip);
             blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);

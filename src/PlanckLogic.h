@@ -181,8 +181,6 @@ namespace ngvr::planck
     {
         float yaw = 0;
         Vec   offset{};         // x and y
-        Vec   restCentroid{};
-        Vec   physCentroid{};
         bool  fitted = false;   // NGVR's: whether there was anything to fit
     };
 
@@ -214,8 +212,6 @@ namespace ngvr::planck
         const float c = std::cos(theta), s = std::sin(theta);
         out.yaw = theta;
         out.offset = { cq.x - (c * cp.x - s * cp.y), cq.y - (s * cp.x + c * cp.y), 0 };
-        out.restCentroid = cp;
-        out.physCentroid = cq;
         out.fitted = true;
         return out;
     }

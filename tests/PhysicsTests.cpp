@@ -26,7 +26,7 @@ int main()
         // A quarter turn about z in a second.
         v = DriveTo({ 0, 0, 0 }, same, { 0, 0, 0 }, m::RotZ(m::Rad(90)), 1, 100);
         CHECK(Near(m::Length(v.angular), m::Rad(90)));
-        CHECK(Near(m::Normalized(v.angular), m::Normalized(m::Vec3{ m::Column(m::RotZ(m::Rad(90)), 0).x * 0, 0, v.angular.z })));
+        CHECK(Near(m::Normalized(v.angular), m::Vec3{ 0, 0, 1 }));
         // Applying what it says takes the body there: a small turn in small time, from an arbitrary start.
         const m::Mat3 from = m::Mul(m::RotZ(m::Rad(40)), m::RotX(m::Rad(25)));
         const m::Mat3 to = m::Mul(m::RotZ(m::Rad(5)), from);

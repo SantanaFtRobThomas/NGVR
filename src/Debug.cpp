@@ -1155,7 +1155,7 @@ namespace ngvr
                     const auto bar = rest.find('|');
                     const std::string_view change = rest.substr(colon + 1, bar == std::string_view::npos ? std::string_view::npos : bar - colon - 1);
                     s_settingAt = bar == std::string_view::npos ? s.timedSettings.size() : s_settingAt + bar + 1;
-                    const auto dot = change.find('.'), eq = change.find('=');
+                    const auto eq = change.find('='), dot = change.substr(0, eq).rfind('.');   // a section may hold dots (HandHud.Health)
                     REX::INFO("debug: at {} s, the setting {}", when, change);
                     if (dot != std::string_view::npos && eq != std::string_view::npos && dot < eq)
                         ApplySetting(change.substr(0, dot), change.substr(dot + 1, eq - dot - 1), change.substr(eq + 1));

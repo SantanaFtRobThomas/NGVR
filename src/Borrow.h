@@ -73,8 +73,6 @@ namespace ngvr::borrow
     ID3D11Texture2D* BorrowedDepth();
     // A view of it, if a mask was drawn this eye; else null. For [Stereo] bAoDepthView, between MaskRight and FinishRight.
     ID3D11ShaderResourceView* BorrowedView();
-    // Whether a mask was drawn this eye.
-    bool MaskedThisEye();
     // The first person's zone in the last mask: what was added to the left eye's first person's leftmost and rightmost columns, and how
     // many rows either side it was widened by; and the rows bBorrowEdgeParts kept the strip past the edge in, the first after the last for none.
     struct ZoneInfo

@@ -60,7 +60,6 @@ int main()
         CHECK(Near(GrabHapticStrength(0, 0.25f, 0.06f, 0.6f), 0.25f));
         CHECK(GrabHapticStrength(1000, 0.25f, 0.06f, 0.6f) == 1);
     }
-    std::printf("HiggsTests: all passed\n");
     {   // HIGGS's bands: under 5 kg silent, under 10 normal, under 50 loud, and very loud from there.
         CHECK(SoundLevelByMass(1, 5, 10, 50) == 0);
         CHECK(SoundLevelByMass(5, 5, 10, 50) == 50);
@@ -83,5 +82,6 @@ int main()
         CHECK(!DamagesWhatItHits(1, 45));
         CHECK(!DamagesWhatItHits(45, 1e9f));   // a static, as MassOf reads one
     }
+    std::printf("HiggsTests: all passed\n");
     return 0;
 }

@@ -1,6 +1,7 @@
 #pragma once
 // KeyboardLogic.h - [Input] bKeyboard's pure parts: the controllers held from the game while the keyboard is up, and [Debug]
 // sFakeKeyboard's answer. Keyboard.cpp has the hook and the runtime; tests/KeyboardTests.cpp these.
+#include "Headset.h"
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -27,18 +28,17 @@ namespace ngvr::keyboard
         bool          stick[2]{};      // the stick held back till it's near the middle
         bool          trigger[2]{}, grip[2]{};
     };
-    inline constexpr std::uint32_t kHeldBits = (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) | (1u << 4) | (1u << 5);   // the press bits
     inline constexpr float kStickRest = 0.3f, kAnalogRest = 0.1f;
 
     inline void Filter(Hold& a_hold, Pad& a_pad, int a_hand, bool a_up)
     {
         const bool stickOut = std::fabs(a_pad.stickX) > kStickRest || std::fabs(a_pad.stickY) > kStickRest;
         if (a_up) {
-            a_hold.latched[a_hand] |= a_pad.buttons & kHeldBits;
+            a_hold.latched[a_hand] |= a_pad.buttons & kPressBits;
             a_hold.stick[a_hand] = a_hold.stick[a_hand] || stickOut;
             a_hold.trigger[a_hand] = a_hold.trigger[a_hand] || a_pad.trigger > kAnalogRest;
             a_hold.grip[a_hand] = a_hold.grip[a_hand] || a_pad.grip > kAnalogRest;
-            a_pad.buttons &= ~kHeldBits;
+            a_pad.buttons &= ~kPressBits;
             a_pad.trigger = a_pad.grip = a_pad.stickX = a_pad.stickY = 0;
             return;
         }

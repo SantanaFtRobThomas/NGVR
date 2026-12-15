@@ -58,6 +58,7 @@ namespace ngvr::shaderswap
         unsigned startInstance = 0;
     };
     bool SideWanted();   // a test frame's G-buffer is drawing
+    void DrawAgain(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals);
     // After each of the game's draws on a test frame. Modes 1 to 4: the doubled shader's indexed draws drawn again, its other calls
     // counted. Mode 5: every draw replayed, the right eye's half with the game's own shader and the right eye's block at buffer 12.
     void SideAfter(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals);

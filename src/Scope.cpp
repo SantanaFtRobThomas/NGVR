@@ -179,18 +179,6 @@ namespace ngvr::scope
             if (!box.Empty()) a_boxes.push_back({ box.lo, box.hi, NameHasPart(name, a_lens), !a_screen.empty() && NameHasPart(name, a_screen) });
         }
 
-        struct Equipped
-        {
-            RE::TESObjectWEAP*               form = nullptr;
-            RE::TESObjectWEAP::InstanceData* instance = nullptr;
-        };
-
-        Equipped EquippedGun(RE::PlayerCharacter* a_player)
-        {
-            const auto w = equipped::First(a_player);
-            return { w.form, w.instance };
-        }
-
         // The mods on a_gun's equipped stack, each as plugin|id.
         std::vector<std::string> EquippedModKeys(RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun)
         {
@@ -212,7 +200,7 @@ namespace ngvr::scope
         }
 
         // The gun's magnification as the instance has it, and as each mod attached to the equipped stack sets it.
-        void LogMagnification(RE::PlayerCharacter* a_player, const Equipped& a_gun)
+        void LogMagnification(RE::PlayerCharacter* a_player, const equipped::Weapon& a_gun)
         {
             if (a_gun.instance) {
                 const bool hasScope = a_gun.instance->flags.all(RE::WEAPON_FLAGS::kHasScope);
@@ -276,7 +264,7 @@ namespace ngvr::scope
             REX::INFO("scope: '{}' has '{}' at ({:.2f} {:.2f} {:.2f}) on the gun", a_held->name.c_str(), which, onGun.t.x, onGun.t.y, onGun.t.z);
             int budget = 60;
             LogShapes(scope, a_weaponNode, s.scopeLensShapes, budget);
-            LogMagnification(player, EquippedGun(player));
+            LogMagnification(player, equipped::First(player));
         }
 
         // The drawn gun's eyepiece on its frame and its magnification, worked out once a model.
@@ -381,7 +369,7 @@ namespace ngvr::scope
             if (!node && ++g_hidden.emptyFrames < 30) return;
             g_hidden.done = true;
             auto* const player = RE::PlayerCharacter::GetSingleton();
-            HideListed(node ? scope : a_weaponNode, player, player ? EquippedGun(player).form : nullptr);
+            HideListed(node ? scope : a_weaponNode, player, equipped::First(player).form);
         }
 
         void Find(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)
@@ -392,7 +380,7 @@ namespace ngvr::scope
             RE::NiAVObject* scope = FindScopeNode(a_held, s.scopeNode);
             RE::NiNode* node = scope ? scope->IsNode() : nullptr;
             auto* const player = RE::PlayerCharacter::GetSingleton();
-            const Equipped gun = player ? EquippedGun(player) : Equipped{};
+            const equipped::Weapon gun = equipped::First(player);
             if (node && node->children.empty()) return;   // still being put together
             // With no sScopeNode at all, sEyepieces may still give the eyepiece for one of the gun's mods: Weaponsmith Extended 2's M82a3
             // AMR has its scope in its receiver's own model and its scope mods none, so the game makes no P-Scope (m8t1) and no picture was

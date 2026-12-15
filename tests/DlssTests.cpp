@@ -10,11 +10,6 @@ static bool Near(float a, float b, float eps = 1e-5f) { return std::fabs(a - b) 
 int main()
 {
     using namespace ngvr::dlss;
-    CHECK(Near(HalfToFloat(0x0000), 0.0f));
-    CHECK(Near(HalfToFloat(0x3C00), 1.0f));
-    CHECK(Near(HalfToFloat(0xC000), -2.0f));
-    CHECK(Near(HalfToFloat(0x3800), 0.5f));
-    CHECK(Near(HalfToFloat(0x0001) * 16777216.0f, 1.0f));   // the smallest value, below the normal range
     CHECK(Near(Halton(1, 2), 0.5f));
     CHECK(Near(Halton(2, 2), 0.25f));
     CHECK(Near(Halton(3, 2), 0.75f));

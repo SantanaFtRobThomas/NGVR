@@ -86,14 +86,6 @@ namespace ngvr::dlss
         return std::log2(a_fraction) - 1.0f;
     }
 
-    // A 16-bit float as the GPU stores it, for reading a target's pixels back in a trace.
-    inline float HalfToFloat(std::uint16_t a_half)
-    {
-        const int e = (a_half >> 10) & 0x1f, f = a_half & 0x3ff;
-        const float v = e == 0 ? std::ldexp(static_cast<float>(f), -24) : e == 31 ? 1e9f : std::ldexp(static_cast<float>(f | 0x400), e - 25);
-        return (a_half & 0x8000) ? -v : v;
-    }
-
     struct Jitter
     {
         float pixelX = 0, pixelY = 0;   // where the sample sits in its pixel, -0.5 to 0.5, x right and y down: what DLSS is told

@@ -13,6 +13,16 @@ namespace ngvr
     {
         float g_lastDays = -1;
         std::chrono::steady_clock::time_point g_lastReal{};
+
+        bool WriteCode(std::uintptr_t a_at, const std::uint8_t* a_bytes, std::size_t a_n)
+        {
+            std::uint32_t old = 0;
+            if (!REX::W32::VirtualProtect(reinterpret_cast<void*>(a_at), a_n, 0x40, &old)) return false;
+            std::memcpy(reinterpret_cast<void*>(a_at), a_bytes, a_n);
+            REX::W32::VirtualProtect(reinterpret_cast<void*>(a_at), a_n, old, &old);
+            REX::W32::FlushInstructionCache(REX::W32::GetCurrentProcess(), reinterpret_cast<void*>(a_at), a_n);
+            return true;
+        }
     }
 
     bool InstallGameSpeedPatches()
@@ -28,13 +38,11 @@ namespace ngvr
             REX::WARN("gamespeed: the frame timer's minimum-delta instruction isn't where expected ({:#x}); not patched", site);
             return false;
         }
-        std::uint32_t old = 0;
-        if (!REX::W32::VirtualProtect(reinterpret_cast<void*>(site + 2), 1, 0x40 /*PAGE_EXECUTE_READWRITE*/, &old)) {
+        const std::uint8_t zero = 0;
+        if (!WriteCode(site + 2, &zero, 1)) {
             REX::WARN("gamespeed: VirtualProtect failed at {:#x}", site + 2);
             return false;
         }
-        *reinterpret_cast<std::uint8_t*>(site + 2) = 0;
-        REX::W32::VirtualProtect(reinterpret_cast<void*>(site + 2), 1, old, &old);
         REX::INFO("gamespeed: frame delta minimum 8 ms -> 0 ms at {:#x}", site);
         return true;
     }
@@ -52,13 +60,10 @@ namespace ngvr
         StepPatch g_stepPatch[3];
         bool      g_stepPatched = false;   // NGVR's bytes are in; the main thread only after the install
 
-        bool WriteCode(std::uintptr_t a_at, const std::uint8_t* a_bytes, std::size_t a_n)
+        bool PatchAt(std::uintptr_t a_at, const std::uint8_t* a_new, std::size_t a_n, const char* a_what)
         {
-            std::uint32_t old = 0;
-            if (!REX::W32::VirtualProtect(reinterpret_cast<void*>(a_at), a_n, 0x40, &old)) return false;
-            std::memcpy(reinterpret_cast<void*>(a_at), a_bytes, a_n);
-            REX::W32::VirtualProtect(reinterpret_cast<void*>(a_at), a_n, old, &old);
-            REX::W32::FlushInstructionCache(REX::W32::GetCurrentProcess(), reinterpret_cast<void*>(a_at), a_n);
+            if (!WriteCode(a_at, a_new, a_n)) return false;
+            REX::INFO("gamespeed: {} patched at {:#x}", a_what, a_at);
             return true;
         }
 
@@ -68,12 +73,7 @@ namespace ngvr
                 REX::WARN("gamespeed: {} at {:#x}: bytes not as expected; not patched", a_what, a_at);
                 return false;
             }
-            std::uint32_t old = 0;
-            if (!REX::W32::VirtualProtect(reinterpret_cast<void*>(a_at), a_n, 0x40, &old)) return false;
-            std::memcpy(reinterpret_cast<void*>(a_at), a_new, a_n);
-            REX::W32::VirtualProtect(reinterpret_cast<void*>(a_at), a_n, old, &old);
-            REX::INFO("gamespeed: {} patched at {:#x}", a_what, a_at);
-            return true;
+            return PatchAt(a_at, a_new, a_n, a_what);
         }
     }
 
@@ -103,18 +103,16 @@ namespace ngvr
             std::memcpy(k.game, reinterpret_cast<const void*>(a_at), a_n);
             std::memcpy(k.ngvr, a_new, a_n);
         };
-        if (std::memcmp(reinterpret_cast<const void*>(f1 + 0x122), minss, 4) == 0) keep(0, f1 + 0x122, movssNop, 8);
-        keep(1, f1 + 0x169, one, 5);
-        if (std::memcmp(reinterpret_cast<const void*>(f2 + 0x19B), store, 4) == 0) keep(2, f2 + 0x19B, nop8, 8);
         // the first four bytes identify the instruction; the whole 8 are replaced
         if (std::memcmp(reinterpret_cast<const void*>(f1 + 0x122), minss, 4) == 0) {
-            std::uint8_t cur[8]; std::memcpy(cur, reinterpret_cast<const void*>(f1 + 0x122), 8);
-            ok &= PatchBytes(f1 + 0x122, cur, movssNop, 8, "Havok step = frame time");
+            keep(0, f1 + 0x122, movssNop, 8);
+            ok &= PatchAt(f1 + 0x122, movssNop, 8, "Havok step = frame time");
         } else { REX::WARN("gamespeed: Havok step clamp not found at {:#x}", f1 + 0x122); ok = false; }
+        keep(1, f1 + 0x169, one, 5);
         ok &= PatchBytes(f1 + 0x169, cvt, one, 5, "Havok one substep");
         if (std::memcmp(reinterpret_cast<const void*>(f2 + 0x19B), store, 4) == 0) {
-            std::uint8_t cur[8]; std::memcpy(cur, reinterpret_cast<const void*>(f2 + 0x19B), 8);
-            ok &= PatchBytes(f2 + 0x19B, cur, nop8, 8, "Havok no remainder");
+            keep(2, f2 + 0x19B, nop8, 8);
+            ok &= PatchAt(f2 + 0x19B, nop8, 8, "Havok no remainder");
         } else { REX::WARN("gamespeed: Havok remainder store not found at {:#x}", f2 + 0x19B); ok = false; }
         g_stepPatched = ok;
         if (!ok) for (auto& k : g_stepPatch) k = {};

@@ -51,7 +51,7 @@ int main()
     // Across the back, the short way round.
     lag = Lag{ 179 * kDeg, 0, false, true };
     for (int i = 0; i < 400 && (lag.moving || i == 0); ++i) StepLag(lag, -175 * kDeg, mn, mx, acc, top, 0.02f);
-    CHECK(Near(WrapPi(lag.yaw - (-175 * kDeg)), 0, 1e-3f));
+    CHECK(Near(ngvr::math::WrapPi(lag.yaw - (-175 * kDeg)), 0, 1e-3f));
 
     // Skipping: a conversation, a line, and the choices not up.
     CHECK(Skippable(true, true, 0));

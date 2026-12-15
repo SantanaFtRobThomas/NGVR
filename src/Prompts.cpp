@@ -437,6 +437,18 @@ namespace ngvr::prompts
             if (s_said.insert(line).second) REX::INFO("prompts: audit {}", line);
         }
 
+        Mark WantedOf(const Shown& a_shown, const Settings& a_s, const Marks& a_marks, Control* a_meant = nullptr)
+        {
+            bool moved[12];
+            std::string map[12];
+            for (int i = 0; i < 12; ++i) {
+                moved[i] = a_s.controlHand[i] != hands::kControlHand[i];   // left-handed, a control that swaps
+                // a control set to an action shows the pad button the game's gameplay map puts that action on
+                map[i] = actions::PromptPad(i) == 0 && input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
+            }
+            return WantedMark(a_shown, map, a_s.laserKeys, a_marks, a_s.laserHandAt, moved, nullptr, a_meant);
+        }
+
         // One icon of a hint: the glyph its key or pad button should show, and the label moved up to it.
         void FixIcon(GV& a_hint, const char* a_holder, const std::string& a_key, MenuHints& a_menu, const Settings& a_s, bool a_pipboy,
             const std::string& a_menuName)
@@ -462,18 +474,12 @@ namespace ngvr::prompts
             const std::string before = ours ? mine->second.drawn : now;
             if (!ours && mine != a_menu.written.end()) { a_menu.written.erase(mine); mine = a_menu.written.end(); }
             const Shown shown = ReadShown(before);
-            bool moved[12];
-            for (int i = 0; i < 12; ++i) moved[i] = a_s.controlHand[i] != hands::kControlHand[i];   // left-handed, a control that swaps
-            // A control set to an action is the pad button the game's gameplay map has it on, the glyph the game draws for it.
-            std::string map[12];
-            for (int i = 0; i < 12; ++i)
-                map[i] = actions::PromptPad(i) == 0 && input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
             const Marks& marks = CurrentMarks(a_s);
             const bool honest = a_s.promptsTrueHints;
             Control meant = Control::None;
             int slot = -1;
             // By the route Input.cpp presses by; bTrueHints=0: [Input]'s map as it's set, nothing hidden.
-            Mark mark = honest ? RoutedMark(shown, g_route, g_keyRoute, marks, &meant, &slot) : WantedMark(shown, map, a_s.laserKeys, marks, a_s.laserHandAt, moved, nullptr, &meant);
+            Mark mark = honest ? RoutedMark(shown, g_route, g_keyRoute, marks, &meant, &slot) : WantedOf(shown, a_s, marks, &meant);
             // [Prompts] bFavouriteStickClick: the Pip-Boy's Favorite is the quick menu's click there ([Quick] bFavouriteWheel), not RB.
             bool favourite = false;
             if (a_pipboy && a_s.promptsFavouriteStickClick && a_s.quickEnabled && a_s.quickFavouriteWheel)
@@ -513,10 +519,7 @@ namespace ngvr::prompts
             }
             const glyphs::Glyph image = g_images ? ImageOf(mark) : glyphs::Glyph::None;
             const glyphs::Glyph image2 = g_images && mark.Pair() ? ImageOf(SecondOf(mark)) : glyphs::Glyph::None;
-            if (mark.None() && !ours) {
-                if (mine != a_menu.written.end()) a_menu.written.erase(mine);
-                return;
-            }
+            if (mark.None() && !ours) return;
             double was[4]{}, nowAt[4]{};
             const bool measured = Bounds(holder, a_hint, was);
             // [Prompts] fFallUiGlyphSize: a FallUI key field is as tall as its key's text, so a bigger image is cut off at its edge (the
@@ -580,13 +583,7 @@ namespace ngvr::prompts
             shown.text = std::string(1, a_pad);
             if (a_route) return RoutedMark(shown, *a_route, input::Route(true), a_marks);
             if (a_s.promptsTrueHints) return RoutedMark(shown, input::Route(false), input::Route(true), a_marks);
-            bool moved[12];
-            std::string map[12];
-            for (int i = 0; i < 12; ++i) {
-                moved[i] = a_s.controlHand[i] != hands::kControlHand[i];
-                map[i] = actions::PromptPad(i) == 0 && input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
-            }
-            return WantedMark(shown, map, a_s.laserKeys, a_marks, a_s.laserHandAt, moved);
+            return WantedOf(shown, a_s, a_marks);
         }
 
         // [Prompts] bTutorialGlyphs: a tutorial's glyph as the controls press it. The pad's View is the off hand's upper button with

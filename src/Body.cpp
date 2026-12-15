@@ -77,10 +77,10 @@ namespace ngvr::body
             s.weapon = hands::FindBone(a_tree, "Weapon");
             for (int i = 0; i < holsters::kBones; ++i) s.anchor[i] = hands::FindBone(a_tree, std::string(holsters::kBoneNames[i]).c_str());
             s.spine1 = hands::FindBone(a_tree, "SPINE1"); s.spine2 = hands::FindBone(a_tree, "SPINE2"); s.neck = hands::FindBone(a_tree, "Neck"); s.head = hands::FindBone(a_tree, "Head");
+            if (s.head >= 0) s.headRest = hands::LocalOf(a_tree, s.head);
             if (s.spine1 >= 0 && s.spine2 >= 0 && s.neck >= 0) {
                 s.spine1Rest = hands::LocalOf(a_tree, s.spine1);
                 s.spine2Rest = hands::LocalOf(a_tree, s.spine2);
-                if (s.head >= 0) s.headRest = hands::LocalOf(a_tree, s.head);
                 s.neckOnRoot = hands::Apply(hands::Inverse(hands::ToXform(a_third->world)), hands::WorldOf(a_tree, s.neck).t);
                 s.spineToNeck = m::Sub(s.neckOnRoot, hands::Apply(hands::Inverse(hands::ToXform(a_third->world)), hands::WorldOf(a_tree, s.spine1).t));
             }
@@ -413,17 +413,17 @@ namespace ngvr::body
         RE::NiUpdateData data;
         float postureDrop = 0, posturePitch = 0;   // [Body] bFrikPosture, for bDumpBody
         posture::Hips postureHips;
+        if (bones.spine1 >= 0 && bones.spine2 >= 0 && bones.neck >= 0) {
+            hands::PutLocal(tree, bones.spine1, bones.spine1Rest);
+            hands::PutLocal(tree, bones.spine2, bones.spine2Rest);
+        }
+        if (bones.head >= 0) hands::PutLocal(tree, bones.head, bones.headRest);   // or the turn to the gaze below adds up, frame on frame
         if (bones.legs) {
             hands::PutLocal(tree, bones.com, bones.comRest);
             for (int i = 0; i < 2; ++i) {
                 hands::PutLocal(tree, bones.thigh[i], bones.thighRest[i]);
                 hands::PutLocal(tree, bones.calf[i], bones.calfRest[i]);
                 hands::PutLocal(tree, bones.foot[i], bones.footRest[i]);
-            }
-            if (bones.spine1 >= 0 && bones.spine2 >= 0) {
-                hands::PutLocal(tree, bones.spine1, bones.spine1Rest);
-                hands::PutLocal(tree, bones.spine2, bones.spine2Rest);
-                if (bones.head >= 0) hands::PutLocal(tree, bones.head, bones.headRest);   // or the turn to the gaze below adds up, frame on frame
             }
             // The hips drop for a head below the model's eyes.
             static float s_hipDrop = 0;

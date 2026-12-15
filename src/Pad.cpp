@@ -65,14 +65,14 @@ namespace ngvr::pad
     bool On()
     {
         const auto& s = GetSettings();
-        const auto set = s.padRegions;
-        if (prompts::SameWord(prompts::Trim(set), "auto")) {
+        const auto set = Trim(s.padRegions);
+        if (SameWord(set, "auto")) {
             const auto kind = prompts::KindOfSetting(s.promptsController);
             if (kind) return *kind == prompts::Kind::Vive;
             const auto* const headset = GetHeadset();
             return headset && prompts::KindOfRuntime(headset->ControllerType()) == prompts::Kind::Vive;
         }
-        return prompts::SameWord(prompts::Trim(set), "1") || prompts::SameWord(prompts::Trim(set), "on") || prompts::SameWord(prompts::Trim(set), "true");
+        return SameWord(set, "1") || SameWord(set, "on") || SameWord(set, "true");
     }
 
     void Apply(Frame& a_frame)

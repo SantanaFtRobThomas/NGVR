@@ -55,13 +55,7 @@ namespace ngvr::physics
 
 
 
-        struct Body
-        {
-            std::uint32_t   id = 0x7FFFFFFF;
-            RE::hknpShape*  shape = nullptr;   // our own reference, so its address can't come back as another shape's
-            std::uint32_t   filter = 0;
-            bool Valid() const { return id != 0x7FFFFFFF; }
-        };
+        using Body = Anchor;
 
         // Whether that slot of the world's body array still holds what we made. A body id is only a slot: anything that emptied the world behind
         // our back would leave ours empty or someone else's, and driving it would throw a teddy bear about, or worse.
@@ -77,7 +71,7 @@ namespace ngvr::physics
             static const std::uintptr_t s_at = [] {
                 const auto call = REL::Relocation<std::uintptr_t>{ REL::ID{ 2255985 } }.address() + 0xBD;
                 if (*reinterpret_cast<const std::uint8_t*>(call) != 0xE8) { REX::WARN("physics: no call where destroyBodies should be called"); return std::uintptr_t{}; }
-                return call + 5 + static_cast<std::intptr_t>(*reinterpret_cast<const std::int32_t*>(call + 1));
+                return callsite::Target(call);
             }();
             if (!s_at) return false;
             using Destroy_t = void (*)(RE::hknpWorld*, const std::uint32_t*, std::int32_t, std::int32_t);
@@ -137,7 +131,9 @@ namespace ngvr::physics
         {
             auto* const shape = RE::hknpCapsuleShape::CreateCapsuleShape(ToHk(m::Scale(a_from, kHavokPerUnit)), ToHk(m::Scale(a_to, kHavokPerUnit)), a_radius * kHavokPerUnit);
             if (!shape) { REX::WARN("physics: no capsule shape"); return {}; }
-            return CreateKeyframed(a_world, a_at, shape, a_filter);
+            const Body made = CreateKeyframed(a_world, a_at, shape, a_filter);
+            if (!made.Valid()) { shape->RemoveReference(); return {}; }
+            return made;
         }
 
         // [Physics] bWeaponShape: a convex hull round some points (units, on the body's frame), by the game's own Havok builder: 2257122
@@ -728,28 +724,22 @@ namespace ngvr::physics
     Anchor MakeAnchor(RE::hknpBSWorld* a_world, const hands::Xform& a_at)
     {
         const auto& s = GetSettings();
-        const Body made = CreateCapsule(a_world, a_at, { 0, 0, 0 }, { 0.5f, 0, 0 }, 1.0f, (1u << 14) | static_cast<std::uint32_t>(s.physicsLayer));
-        Anchor out;
-        out.id = made.id;
-        out.shape = made.shape;
-        out.filter = made.filter;
-        return out;
+        return CreateCapsule(a_world, a_at, { 0, 0, 0 }, { 0.5f, 0, 0 }, 1.0f, (1u << 14) | static_cast<std::uint32_t>(s.physicsLayer));
     }
 
     bool AnchorStillOurs(RE::hknpWorld* a_world, const Anchor& a_anchor)
     {
-        return a_anchor.Valid() && StillOurs(a_world, Body{ a_anchor.id, a_anchor.shape, a_anchor.filter });
+        return a_anchor.Valid() && StillOurs(a_world, a_anchor);
     }
 
     void DriveAnchor(RE::hknpBSWorld* a_world, const Anchor& a_anchor, const hands::Xform& a_to, float a_dt)
     {
-        if (AnchorStillOurs(a_world, a_anchor)) Drive(a_world, Body{ a_anchor.id, a_anchor.shape, a_anchor.filter }, a_to, a_dt);
+        if (AnchorStillOurs(a_world, a_anchor)) Drive(a_world, a_anchor, a_to, a_dt);
     }
 
     void DropAnchor(RE::hknpWorld* a_world, Anchor& a_anchor)
     {
-        Body body{ a_anchor.id, a_anchor.shape, a_anchor.filter };
-        ForgetBody(a_world, body);
+        ForgetBody(a_world, a_anchor);
         a_anchor = {};
     }
 

@@ -140,25 +140,6 @@ namespace ngvr::hands
         return math::Add(a_shoulder, math::Add(math::Scale(along, a), math::Scale(side, h)));
     }
 
-    // a_current turned the least that lays its +x along a_direction. The bones of an arm run along +x, so this is "aim the bone at the next joint".
-    inline Mat3 AimX(const Mat3& a_current, const Vec3& a_direction)
-    {
-        const Vec3 x = math::Normalized(a_direction);
-        const Vec3 from = math::Column(a_current, 0);
-        const Vec3 axis = math::Cross(from, x);
-        const float c = math::Dot(from, x);
-        const float s = math::Length(axis);
-        if (s < 1e-5f) {
-            if (c > 0) return a_current;
-            return math::FromColumns(x, math::Scale(math::Column(a_current, 1), -1), math::Column(a_current, 2));
-        }
-        const Vec3 u = math::Scale(axis, 1.0f / s);
-        const auto turn = [&](const Vec3& v) {   // Rodrigues
-            return math::Add(math::Add(math::Scale(v, c), math::Scale(math::Cross(u, v), s)), math::Scale(u, math::Dot(u, v) * (1 - c)));
-        };
-        return math::FromColumns(turn(from), turn(math::Column(a_current, 1)), turn(math::Column(a_current, 2)));
-    }
-
     // a_rot turned about its own +x by a_radians.
     inline Mat3 RollX(const Mat3& a_rot, float a_radians)
     {
@@ -486,15 +467,10 @@ namespace ngvr::hands
     // [Hands] bTwoHandMelee: two hands on something swung (HIGGS row 7). Its line, a_a to a_b on its frame (a handle, a sledgehammer's from
     // below the hand to past its head), is what the off hand takes hold of, anywhere along it at least a_least from the frame's origin, the
     // main hand, so the turn is well defined. The weapon then turns about the main hand as a gun does (HeldByTwo).
-    struct LinePoint { float away; Vec3 on; };   // how far from the line, and the nearest place on it, on the frame
+    using LinePoint = PlacePoint;
     inline LinePoint OnLine(const Xform& a_frame, const Vec3& a_a, const Vec3& a_b, const Vec3& a_point)
     {
-        const Vec3 local = Mul(Transpose(a_frame.r), Sub(a_point, a_frame.t));
-        const Vec3 ab = Sub(a_b, a_a);
-        const float length2 = Dot(ab, ab);
-        const float t = length2 > 1e-6f ? std::clamp(Dot(Sub(local, a_a), ab) / length2, 0.0f, 1.0f) : 0.0f;
-        const Vec3 on = Add(a_a, Scale(ab, t));
-        return { Length(Sub(local, on)), on };
+        return OnPlace(GripPlace{ a_a, a_b }, Mul(Transpose(a_frame.r), Sub(a_point, a_frame.t)));
     }
     inline void StepTwoHandOnLine(TwoHand& a_two, bool a_grip, const Xform& a_frame, const Vec3& a_a, const Vec3& a_b, const Vec3& a_palm, float a_least, float a_dt,
         const TwoHandSettings& a_s)

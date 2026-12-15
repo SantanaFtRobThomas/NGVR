@@ -1279,7 +1279,7 @@ namespace ngvr::handhud
     // overlay at each reading, and the user saw it for a moment as power armor's tutorial showed (the play test of 27 November), when the
     // HUD moved between readings. So its picture, CrosshairBase_mc, is faded out: the game fades and shows HUDCrosshair_mc itself, by its
     // alpha and visible, and not the child. Logged once each time the game shows the element, with the menus open then.
-    void HideCrosshairElement()
+    static void HideCrosshairElement()
     {
         const auto& s = GetSettings();
         const bool want = s.hideCrosshair && s.hideCrosshairElement;
@@ -1356,16 +1356,11 @@ namespace ngvr::handhud
         return wrote;
     }
 
-    void HideListedElements()
-    {
-        Movies movies;
-        HideListedIn(movies.Of("HUDMenu").movie);
-    }
-
-    void HideElements()
+    static void HideElements()
     {
         HideCrosshairElement();
-        HideListedElements();
+        Movies movies;
+        HideListedIn(movies.Of("HUDMenu").movie);
     }
 
     bool ElementShowing(const std::string& a_menu, const std::string& a_element)
@@ -1538,7 +1533,7 @@ namespace ngvr::handhud
         a_layer->GetDesc(&ld);
         if (g_piecesTex) {
             g_piecesTex->GetDesc(&pd);
-            if (pd.Width != ld.Width || pd.Height != ld.Height || pd.Format != ld.Format) { g_piecesTex->Release(); g_piecesTex = nullptr; }
+            if (pd.Width != ld.Width || pd.Height != ld.Height || pd.Format != ld.Format) { g_piecesTex->Release(); g_piecesTex = nullptr; g_piecesShown = nullptr; g_cut = false; }
         }
         if (!g_piecesTex) {
             auto d = ld;
@@ -1970,7 +1965,7 @@ namespace ngvr::handhud
             REX::INFO("{}: root type {}, numChildren type {} value {}", tag, static_cast<int>(root.GetType()), static_cast<int>(rootCount.GetType()), Num(rootCount));
             REX::INFO("{}: viewport buffer {}x{} at ({} {}) size {}x{}; visible frame ({:.0f} {:.0f}) to ({:.0f} {:.0f})", tag, vp.bufferWidth, vp.bufferHeight, vp.left, vp.top, vp.width, vp.height, vis.x1, vis.y1, vis.x2, vis.y2);
             if (hud) for (const char* path : { "root.LeftMeters_mc.HPMeter_mc.MeterBar_mc", "root.RightMeters_mc.ActionPointMeter_mc.MeterBar_mc" }) {
-                GV bar, percent, last, inner;
+                GV bar, percent, last;
                 if (!movie->GetVariable(&bar, path)) continue;
                 bar.GetMember("Percent", &percent);
                 bar.GetMember("LastPercent", &last);

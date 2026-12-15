@@ -56,13 +56,18 @@ namespace ngvr::terminal
         auto           g_lastUpdate = std::chrono::steady_clock::now();
 
 
-        // The path of a shape's diffuse texture, or empty.
-        std::string DiffuseOf(RE::BSTriShape* a_shape)
+        RE::NiTexture* DiffuseTextureOf(RE::BSGeometry* a_shape)
         {
             auto* const property = a_shape->properties[1].get();
             auto* const lighting = property ? netimmerse_cast<RE::BSLightingShaderProperty*>(property) : nullptr;
             auto* const material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
-            auto* const texture = material ? material->diffuseTexture.get() : nullptr;
+            return material ? material->diffuseTexture.get() : nullptr;
+        }
+
+        // The path of a shape's diffuse texture, or empty.
+        std::string DiffuseOf(RE::BSTriShape* a_shape)
+        {
+            auto* const texture = DiffuseTextureOf(a_shape);
             return texture && texture->name.c_str() ? std::string(texture->name.c_str()) : std::string{};
         }
 
@@ -174,10 +179,7 @@ namespace ngvr::terminal
             if (byTexture) {
                 // What the glass's material samples (the user's play test of 2026-11-16, item 52: the text a little blurry): its diffuse
                 // texture's size and mip levels, and whether it's the Pip-Boy screen's target. ted1: not the target, a texture of its own.
-                auto* const property = byTexture->properties[1].get();
-                auto* const lighting = property ? netimmerse_cast<RE::BSLightingShaderProperty*>(property) : nullptr;
-                auto* const material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
-                auto* const texture = material ? material->diffuseTexture.get() : nullptr;
+                auto* const texture = DiffuseTextureOf(byTexture);
                 auto* const renderer = texture ? texture->rendererTexture : nullptr;
                 auto* const rd = RE::BSGraphics::GetRendererData();
                 const int slot = GetSettings().pipboyTarget;

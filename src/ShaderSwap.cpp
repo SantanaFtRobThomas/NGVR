@@ -15,7 +15,6 @@
 #include <d3d11_1.h>
 #undef ERROR
 
-#include <cstdio>
 #include <format>
 #include <fstream>
 #include <array>
@@ -137,7 +136,6 @@ namespace ngvr::shaderswap
             ID3D11Buffer* pixelFrameBuffer = nullptr;
             ID3D11Buffer* objects = nullptr;       // staging, kObjectMax blocks
             std::vector<UINT> objectBytes;
-            std::vector<ID3D11VertexShader*> objectShader;
         };
         EyeSnoop g_snoop[2];
         int g_snoopState = 0;   // 0 counting frames, 1 the left eye's G-buffer, 2 between, 3 the right eye's, 4 done
@@ -1042,31 +1040,31 @@ namespace ngvr::shaderswap
 
     bool SideWanted() { return g_spFrame && g_gbufferEye >= 0; }
 
+    // The same draw again through the context's own calls.
+    void DrawAgain(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals)
+    {
+        switch (a_args.kind) {
+        case DrawKind::Indexed:
+            if (a_originals.drawIndexed) reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT)>(a_originals.drawIndexed)(a_ctx, a_args.count, a_args.start, a_args.base);
+            break;
+        case DrawKind::Plain:
+            if (a_originals.draw) reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT)>(a_originals.draw)(a_ctx, a_args.count, a_args.start);
+            break;
+        case DrawKind::IndexedInstanced:
+            if (a_originals.drawIndexedInstanced)
+                reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT)>(a_originals.drawIndexedInstanced)(a_ctx, a_args.count,
+                    a_args.instances, a_args.start, a_args.base, a_args.startInstance);
+            break;
+        case DrawKind::Instanced:
+            if (a_originals.drawInstanced)
+                reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT)>(a_originals.drawInstanced)(a_ctx, a_args.count, a_args.instances,
+                    a_args.start, a_args.startInstance);
+            break;
+        }
+    }
+
     namespace
     {
-        // The same draw again through the context's own calls.
-        void DrawAgain(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals)
-        {
-            switch (a_args.kind) {
-            case DrawKind::Indexed:
-                if (a_originals.drawIndexed) reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT)>(a_originals.drawIndexed)(a_ctx, a_args.count, a_args.start, a_args.base);
-                break;
-            case DrawKind::Plain:
-                if (a_originals.draw) reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT)>(a_originals.draw)(a_ctx, a_args.count, a_args.start);
-                break;
-            case DrawKind::IndexedInstanced:
-                if (a_originals.drawIndexedInstanced)
-                    reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT)>(a_originals.drawIndexedInstanced)(a_ctx, a_args.count,
-                        a_args.instances, a_args.start, a_args.base, a_args.startInstance);
-                break;
-            case DrawKind::Instanced:
-                if (a_originals.drawInstanced)
-                    reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT)>(a_originals.drawInstanced)(a_ctx, a_args.count, a_args.instances,
-                        a_args.start, a_args.startInstance);
-                break;
-            }
-        }
-
         // A bound target described for the census: its slot in the side set (G0 to G5) or its format and size.
         std::string Describe(ID3D11View* a_view)
         {
@@ -1396,26 +1394,7 @@ namespace ngvr::shaderswap
         ID3D11Buffer* game = static_cast<ID3D11Buffer*>(g_cb12);   // a buffer: SnoopDraw took it from VSGetConstantBuffers
         a_ctx->VSSetConstantBuffers(12, 1, &right);
         a_ctx->RSSetViewports(1, &g_replayVp);
-        if (GetSettings().singlePassReplay == 1) {
-            switch (a_args.kind) {
-            case DrawKind::Indexed:
-                if (a_originals.drawIndexed) reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT)>(a_originals.drawIndexed)(a_ctx, a_args.count, a_args.start, a_args.base);
-                break;
-            case DrawKind::Plain:
-                if (a_originals.draw) reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT)>(a_originals.draw)(a_ctx, a_args.count, a_args.start);
-                break;
-            case DrawKind::IndexedInstanced:
-                if (a_originals.drawIndexedInstanced)
-                    reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT)>(a_originals.drawIndexedInstanced)(a_ctx, a_args.count,
-                        a_args.instances, a_args.start, a_args.base, a_args.startInstance);
-                break;
-            case DrawKind::Instanced:
-                if (a_originals.drawInstanced)
-                    reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT)>(a_originals.drawInstanced)(a_ctx, a_args.count, a_args.instances,
-                        a_args.start, a_args.startInstance);
-                break;
-            }
-        }
+        if (GetSettings().singlePassReplay == 1) DrawAgain(a_ctx, a_args, a_originals);
         a_ctx->VSSetConstantBuffers(12, 1, &game);
         a_ctx->RSSetViewports(1, &g_replayVp);
         ++g_replayDraws;

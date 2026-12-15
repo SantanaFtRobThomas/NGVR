@@ -15,14 +15,12 @@
 #include <type_traits>
 #include <utility>
 
-struct ID3D11Device;
 struct ID3D11DeviceContext;
 
 namespace ngvr::submitq
 {
     // Before any other hook on a_context's vtable. Refuses (a warning) when a slot already points outside DXVK's d3d11.dll.
-    void Install(ID3D11Device* a_device, ID3D11DeviceContext* a_context);
-    bool Queuing();   // iSubmitThread 2 or 3, installed
+    void Install(ID3D11DeviceContext* a_context);
     // From HookedPresent's start: the render thread, the one the queue serves, is the one that presents. Every 600 frames, the log.
     void OnPresent();
 

@@ -138,7 +138,11 @@ namespace ngvr::foveate
         // In the context's order with [Game] iSubmitThread: the call is DXVK's extension's, past the context's calls.
         void Set(ID3D11Texture2D* a_tex, UINT a_w, UINT a_h)
         {
-            submitq::Run([ext = g_ext, a_tex, a_w, a_h] { ext->SetShadingRateImage(a_tex, a_w, a_h); });
+            if (a_tex) a_tex->AddRef();   // held till the queued call runs: the image cache may let the texture go first
+            submitq::Run([ext = g_ext, a_tex, a_w, a_h] {
+                ext->SetShadingRateImage(a_tex, a_w, a_h);
+                if (a_tex) a_tex->Release();
+            });
         }
     }
 
@@ -156,8 +160,6 @@ namespace ngvr::foveate
             GetSettings().foveatedInner, GetSettings().foveatedOuter, GetSettings().foveatedStages, GetSettings().foveatedForward ? "foveated" : "full rate (bFoveatedForward=0)");
         return true;
     }
-
-    bool Ready() { return g_ext != nullptr; }
 
     namespace
     {

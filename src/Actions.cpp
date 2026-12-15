@@ -14,7 +14,6 @@
 #include <atomic>
 #include <bit>
 #include <chrono>
-#include <cstring>
 #include <format>
 #include <intrin.h>
 #include <mutex>
@@ -776,6 +775,7 @@ namespace ngvr::actions
         void LogTaken(const char* a_who, const RE::InputEvent* a_head, const RE::InputEvent* a_theirs)
         {
             for (auto* e = a_head; e && e != a_theirs && g_logged < kMaxLogged; e = e->next) {
+                if (e->eventType.get() != RE::INPUT_EVENT_TYPE::kButton) continue;
                 const auto* b = static_cast<const RE::ButtonEvent*>(e);
                 if (b->value != 0.0f && b->heldDownSecs != 0.0f) continue;
                 ++g_logged;

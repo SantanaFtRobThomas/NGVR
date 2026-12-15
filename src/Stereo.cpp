@@ -1071,7 +1071,7 @@ namespace ngvr
             // [Stereo] bEdgeAntialias: only while nothing else antialiases the eye (DLSS off or given up).
             const bool edgeAa = g_stereoFrame && GetSettings().edgeAntialias && !dlss::Ready();
             if (const float sharpen = GetSettings().sharpen; a_dst && blit::Init(g_device))
-                a_valid = grey > 0.0f || edgeAa ? blit::DrawEye(g_context, src, a_dst, sharpen, grade, edgeAa) : sharpen > 0.0f ? blit::DrawSharpened(g_context, src, a_dst, sharpen) : blit::Draw(g_context, src, a_dst, true);
+                a_valid = blit::DrawEye(g_context, src, a_dst, sharpen, grey > 0.0f ? grade : nullptr, edgeAa);
             else a_valid = false;
             if (a_valid && g_stereoFrame) DrawScopeOnEye(a_dst, a_eyeIndex);
             if (a_valid && g_stereoFrame) DrawNoteOnEye(a_dst, a_eyeIndex);   // [Book] bNoteText
@@ -1089,7 +1089,6 @@ namespace ngvr
 
         // The eye's depth as the game left it after this eye's world, which is still in the main depth target here, for the laser
         // sight ([Sight] bDepthTest): its view and the world projection's two terms that give the distance.
-        ID3D11Texture2D* MainDepthTexture();
         sight::EyeDepth EyeDepthNow(int a_eyeIndex)
         {
             sight::EyeDepth out;
@@ -4560,7 +4559,7 @@ namespace ngvr
                     }
                     const auto dir = DumpDir();
                     if (auto* rd = RE::BSGraphics::GetRendererData()) {
-                        if (auto* pip = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[ds.pipboyTarget].texture)) DumpBmp(pip, dir / std::format("flip{:02}-pip.bmp", s_flip));
+                        if (auto* pip = GameTarget(rd, ds.pipboyTarget)) DumpBmp(pip, dir / std::format("flip{:02}-pip.bmp", s_flip));
                     }
                     if (g_eyeValid[0]) DumpBmp(Shown(0), dir / std::format("flip{:02}-left.bmp", s_flip));
                     if (g_eyeValid[1]) DumpBmp(Shown(1), dir / std::format("flip{:02}-right.bmp", s_flip));
@@ -6548,7 +6547,7 @@ namespace ngvr
         }
         g_device = reinterpret_cast<ID3D11Device*>(rd->device);
         g_context = reinterpret_cast<ID3D11DeviceContext*>(rd->context);
-        submitq::Install(g_device, g_context);   // [Game] iSubmitThread: before any other hook on the context, which go on top of its
+        submitq::Install(g_context);   // [Game] iSubmitThread: before any other hook on the context, which go on top of its
         auto* sc = reinterpret_cast<IDXGISwapChain*>(rd->renderWindow[0].swapChain);
         // IDXGISwapChain's virtual table: IUnknown 0-2, IDXGIObject 3-6, IDXGIDeviceSubObject 7, Present 8.
         auto** vtable = *reinterpret_cast<void***>(sc);

@@ -39,7 +39,6 @@ namespace ngvr::holotape
         namespace m = math;
 
         bool  g_hidden = false;   // this hid the tape and hasn't shown it again
-        float g_nearest = 0;      // while hidden, the nearest it came to the deck, units, for the log
         float g_heldUnits = -1;   // the held tape's middle from the deck, units, this frame; -1 with none held
 
         // [Pipboy] bTapeDeckOpens: the deck's lid ('TapeDeckLid') and its flap ('TapeDeck02', both under 'TapeDeck01') as the game's load
@@ -462,6 +461,7 @@ namespace ngvr::holotape
             const int side = 1 - DeckHand();   // the hand without the Pip-Boy
             const Frame frame = GetLatestFrame();
             const bool pressed = (input::PlayButtons(side, frame.hand[side].buttons) & kGrip) != 0;
+            g_heldUnits = -1;
             if (!s.pipboyTapeInHand || g_gameLoading) {
                 if (g_held.ref) LetGo("let go: a load, or bTapeInHand off");
                 g_ready.reset();
@@ -473,7 +473,6 @@ namespace ngvr::holotape
             const auto now = std::chrono::steady_clock::now();
             m::Vec3 palm{};
             const bool palmOk = frame.hand[side].tracked && Palm(side, palm);
-            g_heldUnits = -1;
 
             // Held: the copy against the deck; a let-go anywhere else puts it back.
             if (g_held.ref) {
@@ -903,10 +902,8 @@ namespace ngvr::holotape
         if (hide) {
             if (!g_hidden) {
                 g_hidden = true;
-                g_nearest = off;
                 REX::INFO("holotape: the tape hidden, {:.1f} units from the Pip-Boy's deck ([Pipboy] bHideFlyingTape, fTapeShowCm {:.1f})", off, s.pipboyTapeShowCm);
             }
-            g_nearest = std::min(g_nearest, off);
             tape->SetAppCulled(true);   // each frame: the game's own showing of it at the start isn't kept
         } else if (g_hidden) {
             g_hidden = false;

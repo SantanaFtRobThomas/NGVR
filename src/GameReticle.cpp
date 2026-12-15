@@ -19,6 +19,9 @@ namespace ngvr::gamereticle
         int              g_idle = 0;             // Wants in a row with none wanted
         std::chrono::steady_clock::time_point g_cycleStart{};
 
+        // a fixed iGameReticleFrame wins, so the dump cycles only without one
+        bool Cycling() { return GetSettings().dumpGameReticles && GetSettings().scopeGameReticleFrame < 0; }
+
         int CycleFrame()
         {
             const auto now = std::chrono::steady_clock::now();
@@ -152,6 +155,4 @@ namespace ngvr::gamereticle
     }
 
     int Shown() { return g_shown.load(); }
-
-    bool Cycling() { return GetSettings().dumpGameReticles && GetSettings().scopeGameReticleFrame < 0; }
 }
