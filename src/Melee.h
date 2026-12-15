@@ -1,22 +1,19 @@
-// Melee.h - a swing that lands where it touches, not where the game's animation says.
 #pragma once
 
 namespace ngvr::melee
 {
-    // Each frame, on the game's update thread.
+    // each frame, on the game's update thread
     void Update();
 
-    // [Melee] bShove: a hand has let go of a_actor, so it isn't shoved for fShoveCooldownSeconds (PLANCK stamps the let-go as a shove).
-    // The game's update thread, as Update.
+    // the game's update thread; no shove for fShoveCooldownSeconds after a let-go, which PLANCK stamps as a shove
     void LetGoOf(RE::Actor* a_actor);
 
-    // Stops the game's own melee hit, whose reach and cone have nothing to do with where your hand went. Call when the game's data is ready.
+    // the game's melee reach and cone ignore where the hand went; call once the game's data is ready
     void InstallHooks();
 
-    // [Melee] sTriggerWeapons: the drawn melee weapon's trigger still goes to the game (the Ripper's rev). Any thread.
+    // any thread; sTriggerWeapons' trigger still goes to the game, for the Ripper's rev
     bool TriggerWeaponOut();
 
-    // [Melee] bPainGrunts: a_actor says its race's Hit topic (sPainTopics), once each fPainGruntCooldownSeconds; a_why for the log. Any
-    // thread the game's own say can run on: the update thread, as a shove, a take or a bump.
+    // any thread the game's own say can run on: the update thread, as a shove, take or bump
     void PainGrunt(RE::Actor* a_actor, const char* a_why);
 }

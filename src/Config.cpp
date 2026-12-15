@@ -19,21 +19,19 @@ namespace ngvr
 {
     namespace
     {
-        // Every set of settings published, kept for the life of the process: a reader takes the newest and may hold it through a frame
-        // while a newer one comes in. Each is a few kilobytes, and a new one comes only when a setting is changed.
+        // published sets are never freed: a reader may hold one through a frame while a newer one comes in
         std::mutex                                   g_settingsMutex;   // held by whoever makes a new set: a load, a change, a save
         const Settings                               g_defaults{};
         std::vector<std::unique_ptr<const Settings>> g_published;
         std::atomic<const Settings*>                 g_current{ &g_defaults };
-        config::Values                               g_values;          // the file as read, with the changes since
+        config::Values                               g_values;
         std::vector<config::Record>                  g_records;
-        std::vector<std::string>                     g_changed;         // "Section.key" as the code spells it, changed since the file was read
-        config::Values                               g_fileValues;      // [General] bWatchFile: the file as NGVR last read or wrote it
-        std::filesystem::file_time_type              g_fileTime{};      // and its time then
-        std::atomic<bool>                            g_gameDataReady{ false };   // NoteGameDataReady: before it, a change applies nothing
+        std::vector<std::string>                     g_changed;
+        config::Values                               g_fileValues;
+        std::filesystem::file_time_type              g_fileTime{};
+        std::atomic<bool>                            g_gameDataReady{ false };   // until NoteGameDataReady, a change applies nothing
 
-        // Settings read only as the game starts: hooks put in or not, render targets made at their size, game settings set once. A change to
-        // one is kept and saved, but takes a restart. From where each is read (Install*, Init, OnGameData, the render targets' creation).
+        // read only at startup (hooks, render target sizes, game settings): a change is saved but takes a restart
         constexpr std::string_view kAtLoad[] = {
             "Activate.sHand", "Camera.bRecentreOnLoad", "Camera.fNearUnits", "DLSS.bEnable", "DLSS.bMipBias", "DLSS.fMipBias", "DLSS.fRenderFractionMax",
             "DLSS.iLogLevel", "DLSS.sFolder", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bLogExplosions", "Debug.bLogInputEvents", "Debug.bLogListener", "Debug.bLogTextInput", "Debug.bMaskDepthBounds", "Debug.bPlantDrawListFault",
@@ -52,7 +50,7 @@ namespace ngvr
             return config::lower(a_rec.section) == config::lower(a_section) && config::lower(a_rec.key) == config::lower(a_key);
         }
 
-        // Under g_settingsMutex.
+        // caller holds g_settingsMutex
         void Publish(Settings a_settings, std::vector<config::Record> a_records)
         {
             for (auto& rec : a_records) {
@@ -72,7 +70,6 @@ namespace ngvr
             return std::filesystem::path(buf).replace_extension(L".ini");
         }
 
-        // "right" for "left" and back, keeping the case of the first letter; anything else as it is.
         std::string OtherSide(const std::string& a_text)
         {
             const std::string lower = config::lower(a_text);
@@ -86,7 +83,6 @@ namespace ngvr
             return a_text;
         }
 
-        // Where each thing is with [Hands] bLeftHanded and each one's switch (SideLogic.h).
         void Placed(Settings& s)
         {
             const bool lh = s.leftHanded;
@@ -135,7 +131,7 @@ namespace ngvr
                     float v = 0; if (config::parseFloat(part, v)) a_out[i] = v;
                 }
             };
-            // [Patches] first: the lists of guns read below take what compatibility patches gave them (Api.cpp), before the INI's own.
+            // read [Patches] first: the gun lists below take what compatibility patches gave them (Api.cpp), before the INI's own
             s.patchesEnabled = r.getBool("Patches", "bEnabled", s.patchesEnabled);
             s.patchesIgnore = r.getString("Patches", "sIgnore", s.patchesIgnore);
             r.listWith = [enabled = s.patchesEnabled, ignored = api::IgnoredOf(s.patchesIgnore)](std::string_view a_section, std::string_view a_key, std::string_view a_value) {
@@ -385,7 +381,6 @@ namespace ngvr
             s.physicsHands = r.getBool("Physics", "bHands", s.physicsHands);
             s.handsAtView = r.getBool("Physics", "bHandsAtView", s.handsAtView);
             s.physicsLayer = std::clamp(r.getInt("Physics", "iLayer", s.physicsLayer), 0, 63);
-            // A list of layers, or what it was if the setting isn't there.
             const auto layers = [&](const char* a_key, std::vector<int>& a_out) {
                 std::string fallback;
                 for (const int layer : a_out) fallback += (fallback.empty() ? "" : ",") + std::to_string(layer);
@@ -1156,7 +1151,6 @@ namespace ngvr
             s.handHudGlanceLeave = r.getFloat("HandHud", "fGlanceLeaveDegrees", s.handHudGlanceLeave);
             s.handHudLook = r.getFloat("HandHud", "fLookDegrees", s.handHudLook);
             s.handHudFade = r.getFloat("HandHud", "fFadeSeconds", s.handHudFade);
-            // Each piece's defaults; [HandHud.<name>] overrides them, and a name of your own in sPieces starts from nothing.
             s.handHudTargetMove = r.getFloat("HandHud", "fTargetMoveMetres", s.handHudTargetMove);
             s.handHudTargetTilt = r.getBool("HandHud", "bTargetFacesEyes", s.handHudTargetTilt);
             s.handHudCovering = stringList(r.getString("HandHud", "sCoveringMenus", "WorkshopMenu"));
@@ -1172,9 +1166,7 @@ namespace ngvr
             s.handHudTargetReach = r.getFloat("HandHud", "fTargetReachUnits", s.handHudTargetReach);
             s.handHudTargetOnPickLine = r.getBool("HandHud", "bTargetOnPickLine", s.handHudTargetOnPickLine);
             struct PieceDefault { const char* name; const char* elements; const char* on; const char* mount; float unit; const char* shownBy; float width; const char* menu = "HUDMenu"; const char* withMenu = ""; };
-            // The workshop's parts, cut from its own movie, and its hints from the button bar's while the workshop is open. Not in sPieces by
-            // default. Left: the settlement's figures and the item row with its path, as FO4VR's left wand. Right: the item and what it needs,
-            // and the hints, as its right. The units halve the HUD's, as the workshop's parts are wide. Mounts untried on a headset.
+            // the workshop pieces' units halve the HUD's as its parts are wide; their mounts are untried on a headset
             static constexpr const char* kWorkshopStats = "WorkshopBase_mc.HappyBarBackground1_mc,WorkshopBase_mc.HappyBarBackground2_mc,WorkshopBase_mc.HappyBarBackground3_mc,"
                 "WorkshopBase_mc.HappyBarBackground4_mc,WorkshopBase_mc.HappyBarBackground5_mc,WorkshopBase_mc.HappyBarBackground6_mc,WorkshopBase_mc.HappyBarBackground7_mc,"
                 "WorkshopBase_mc.HappyBarBackground8_mc,WorkshopBase_mc.HappinessPeopleBase_mc,WorkshopBase_mc.HappinessFoodBase_mc,WorkshopBase_mc.HappinessWaterBase_mc,"
@@ -1187,8 +1179,7 @@ namespace ngvr
                 { "Ammo", "RightMeters_mc.AmmoCount_mc", "right", "0,0.091,0.039,-70,0,0", 0, "", 0 },
                 { "Loot", "CenterGroup_mc.QuickContainerWidget_mc,CenterGroup_mc.RolloverWidget_mc", "target", "0.25,0.1,0.5,0,0,0", 0, "CenterGroup_mc.QuickContainerWidget_mc", 0.4f },
                 { "Info", "CenterGroup_mc.RolloverWidget_mc", "right", "0,0.104,-0.06,-70,0,0", 0, "!CenterGroup_mc.QuickContainerWidget_mc", 0 },
-                // The hit marks round the crosshair (HitIndicator_mc) go with it, hidden: on the overlay they were marks fixed to the headset
-                // (the user, 2026-12-01, playtest 30c Q1: "It should be completely suppressed").
+                // hit marks go with the crosshair, hidden: left on the overlay they were fixed to the headset
                 { "Crosshair", "CenterGroup_mc.HUDCrosshair_mc,CenterGroup_mc.HitIndicator_mc", "hide", "0,0,0,0,0,0", 0, "", 0 },
                 { "FusionCore", "RightMeters_mc.NGVRFusionCore_mc", "right", "0,0.08,0.095,-70,0,0", 0, "RightMeters_mc.NGVRFusionCore_mc", 0 },
                 { "WorkshopStats", kWorkshopStats, "left", "0,0.089,0.047,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
@@ -1196,26 +1187,18 @@ namespace ngvr
                     "left", "0,0.08,0.07,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
                 { "WorkshopItem", "WorkshopBase_mc.ItemNameBase_mc,WorkshopBase_mc.RequirementsBase_mc,WorkshopBase_mc.IconCardBase_mc,WorkshopBase_mc.PerkPanel0_mc,WorkshopBase_mc.PerkPanel1_mc",
                     "right", "0,0.08,0.07,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
-                // The game's hints only while its bar shows: FallUI hides it and keeps its own in the workshop's movie, the next piece. Before,
-                // the empty bar's box framed a slice of FallUI's, ") EX" on the wrist (the user's play test, 2026-11-19, item 8; wfu3, wfu2).
+                // only while the game's bar shows: FallUI hides it, and its empty box framed a slice of FallUI's hints
                 { "WorkshopHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "ButtonBarHolder_mc.ButtonHintBar_mc", 0, "ButtonBarMenu", "WorkshopMenu" },
                 { "WorkshopHintsFallUI", "WorkshopBase_mc.BetterButtonBar", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "WorkshopBase_mc.BetterButtonBar", 0, "WorkshopMenu" },
-                // The hint while you sit (WAIT), with SitWaitMenu among [UI] sWorldMenus (the user's play test of 3 December, F10 12:31:57). Twice
-                // the workshop hints' size: the bar is 94 units across, 2.4 cm at theirs, "too small" (the user's play test of 4 December), 4.7
-                // cm now (sitw0); 0.0005 is the user's own choice for [HandHud.WorkshopHints].
+                // twice the workshop hints' unit: their 2.4 cm bar was too small; the user set 0.0005 for WorkshopHints
                 { "SitWaitHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.0005f, "ButtonBarHolder_mc.ButtonHintBar_mc", 0, "ButtonBarMenu", "SitWaitMenu" },
-                // LAND, while a vertibird flies you, in the same place: FO4VR has it on the gun hand too, on its touchpad.
+                // same place as the other hints: FO4VR also puts LAND on the gun hand's touchpad
                 { "VertibirdHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.0005f, "ButtonBarHolder_mc.ButtonHintBar_mc", 0, "ButtonBarMenu", "VertibirdMenu" },
-                // [VATS] bFloatChance's: the part box VATS has selected, hung above the target. Added to sPieces by that setting.
                 { "VatsChance", "MenuInstance.PartInfos[GraphicInstance.TintedContainer.AnimationInstance.Name]", "vats", "0,0,0,0,0,0", 0.004f, "", 0, "VATSMenu" },
-                // The enemy's name and health bar, hung above that enemy (sOn=enemy), as FO4VR's world_enemyBar. Not in sPieces by default.
                 { "EnemyBar", "TopCenterGroup_mc.EnemyHealthMeter_mc", "enemy", "0,0,0,0,0,0", 0.004f, "TopCenterGroup_mc.EnemyHealthMeter_mc", 0 },
-                // The level-up notice ("You've reached level 2. Hold (B) to open Perk chart"), PromptMenu's panel, whole ahead of the body. Left
-                // on the overlay, the HUD's pieces whose boxes it crossed took parts of it away: it showed in three bits (the user's F10 of
-                // 2026-11-22 23:30:01, lvx1). Not in sPieces by default.
+                // level-up notice on the body: on the overlay, HUD pieces whose boxes it crossed took parts of it away
                 { "Prompt", "PromptMenuPanel_mc", "body", "0,0.2,-2,0,0,0", 0.002f, "", 0, "PromptMenu" },
-                // Everything else of the HUD (sElements=*), ahead of the body: each element that shows where the overlay had it, 2 m ahead
-                // at the overlay's size (fHudScale 0.6 on a Quest 2, 0.002 m a unit), turning with the body. Not in sPieces by default.
+                // the overlay's place and size: 2 m ahead, 0.002 m a unit (fHudScale 0.6 on a Quest 2)
                 { "Rest", "*", "body", "0,0,-2,0,0,0", 0.002f, "", 0 },
             };
             s.handHudEnemyName = r.getString("HandHud", "sEnemyNameElement", s.handHudEnemyName.c_str());
@@ -1251,21 +1234,13 @@ namespace ngvr
                 piece.hideWith = stringList(r.getString(section, "sHideWith", ""));
                 piece.shownChildrenOnly = r.getBool(section, "bShownChildrenOnly", name == "WorkshopHintsFallUI");
                 piece.rest = piece.elements.size() == 1 && piece.elements[0] == "*";
-                // The HUD's floating quest markers and grenade warnings are placed over their targets as the overlay shows them, and the
-                // damage and hit marks round its middle: those stay on the overlay. The Crosshair piece takes the hit marks (hidden) by
-                // default; an INI whose Crosshair names only the crosshair leaves them here, on the overlay as before, not on the body.
+                // quest markers, grenade warnings and hit marks are placed as the overlay shows them, so they stay on it
                 piece.leaveOnOverlay = stringList(r.getString(section, "sLeaveOnOverlay", piece.rest ?
                     "FloatingQuestMarkerBase,CenterGroup_mc.ExplosiveIndicatorBase_mc,CenterGroup_mc.DirectionalHitIndicatorBase_mc,CenterGroup_mc.HitIndicator_mc" : ""));
                 piece.cutsWhenCovered = r.getBool(section, "bCutsWhenCovered", name == "Notifications" || piece.rest);
-                // The level-up prompt's panel sits inside the notifications' box: a long notice ran under it, its end cut with the prompt
-                // (the user's play test of 26 November, item 1; lvR1). Moved down the stage, below that box and above the subtitles.
-                // The feed's first line sits at the top of the stage, under the workshop's stats bar (0 to 73): its piece and the bar's
-                // each left the other's boxes out, and a line in workshop mode came out as a strip of letters (the user's play test of 29
-                // November, F10 15:14:28; wsx1: the feed's box (69 36 442 53)). 48 units down clears the bar.
+                // prompt moved out of the notices' box, where it cut long notices; 48 units down clears the workshop's stats bar
                 floatsInto(r.getString(section, "sStageMove", name == "Prompt" ? "0,400" : name == "Notifications" ? "0,48" : "0,0"), piece.stageMove, 2);
-                // FallUI draws the prompt's text a second time, as its shadow, in a sprite of its own beside the panel. It stayed where
-                // the panel had been when sStageMove moved it, on the overlay, fixed to the headset (the play test of 27 November; lvG1);
-                // moved with the panel, its sprite went but what it draws didn't (lvG2). So it's hidden while the panel's moved.
+                // the prompt text's FallUI shadow stays on the overlay when the panel moves, and moving its sprite didn't move it
                 piece.stageHide = stringList(r.getString(section, "sStageHide", name == "Prompt" ? "FallUIShadow_textField" : ""));
                 s.hudPieces.push_back(std::move(piece));
             }
@@ -1275,7 +1250,6 @@ namespace ngvr
             s.worldTargetOnlyMenus = stringList(r.getString("Stereo", "sWorldTargetOnlyMenus", "ContainerMenu,BarterMenu,PipboyMenu,ExamineMenu"));
             s.modelLayer = r.getInt("UI", "iModelLayer", s.modelLayer);
             floatsInto(r.getString("UI", "sModelLayerRegion", "0.167,0.765,0.665,0.101"), s.modelLayerRegion, 4);
-            // "Menu:target" gives that menu a render target of its own; a bare name uses iInspectLayer.
             s.inspectLayerMenus.clear();
             s.inspectLayerOf.clear();
             for (auto& entry : stringList(r.getString("UI", "sInspectLayerMenus", ""))) {
@@ -1720,7 +1694,7 @@ namespace ngvr
             s.pipboyFrameCorner = std::clamp(r.getFloat("Pipboy", "fFrameCorner", s.pipboyFrameCorner), 0.0f, 0.5f);
             s.pipboyFrameBorder = std::clamp(r.getFloat("Pipboy", "fFrameBorder", s.pipboyFrameBorder), 0.0f, 0.1f);
             s.pipboyScreenBackdrop = std::clamp(r.getFloat("Pipboy", "fScreenBackdrop", s.pipboyScreenBackdrop), 0.0f, 1.0f);
-            {   // [Pipboy] sPowerArmorCrop: four fractions, u0 v0 u1 v1, each pair in order; anything else, the whole texture
+            {
                 float c[4]{ 0, 0, 1, 1 };
                 const std::string text = r.getString("Pipboy", "sPowerArmorCrop", "");
                 const bool read = !text.empty() && std::sscanf(text.c_str(), " %f , %f , %f , %f", &c[0], &c[1], &c[2], &c[3]) == 4;
@@ -1929,7 +1903,7 @@ namespace ngvr
             s.snapTurnThreshold = r.getFloat("Input", "fSnapTurnThreshold", s.snapTurnThreshold);
             s.smoothTurn = r.getBool("Input", "bSmoothTurn", s.smoothTurn);
             s.smoothTurnSpeed = std::clamp(r.getFloat("Input", "fSmoothTurnSpeed", s.smoothTurnSpeed), 1.0f, 720.0f);
-            // VR control -> gamepad button. The order matches Input.cpp's kControls.
+            // order must match Input.cpp's kControls
             static const char* controls[12]{ "sRightTrigger", "sLeftTrigger", "sRightGrip", "sLeftGrip", "sRightA", "sRightB", "sLeftA", "sLeftB", "sRightStickClick", "sLeftStickClick", "sRightMenu", "sLeftMenu" };
             static const char* defaults[12]{ "RT", "LT", "RB", "None", "A", "B", "X", "Y", "RS", "LS", "None", "Start" };
             for (int i = 0; i < 12; ++i) s.map[i] = config::lower(r.getString("Input", controls[i], defaults[i]));
@@ -2212,8 +2186,7 @@ namespace ngvr
             s.weaponTestWidth = std::clamp(r.getFloat("WeaponTest", "fWidth", s.weaponTestWidth), 0.1f, 2.0f);
             floatsInto(r.getString("WeaponTest", "sMount", "0,0.2,-0.7,15,0,0"), s.weaponTestMount, 6);
             if (s.singlePass) {
-                // One pass draws the right eye's G-buffer from the left eye's, with no G-buffer stage of its own: what works in that stage
-                // can't run with it.
+                // one pass gives the right eye no G-buffer stage, so anything working in that stage can't run
                 if (s.zPrePass) { REX::WARN("config: [Stereo] bSinglePass needs bZPrePass=0 (the G-buffer writing depth): off"); s.singlePass = false; }
                 else {
                     if (s.borrowRightEye) { REX::WARN("config: [Stereo] bSinglePass: bBorrowRightEye is off with it (the borrowing marks the right eye's depth as its G-buffer starts)"); s.borrowRightEye = false; }
@@ -2271,7 +2244,6 @@ namespace ngvr
             if (std::none_of(records.begin(), records.end(), [&](const config::Record& r) { return Named(r, name.substr(0, dot), name.substr(dot + 1)); }))
                 REX::WARN("config: {} is listed as read at load, but there's no such setting", name);
         }
-        // A key under the wrong section, or misspelt, is read by nothing: said, with where it belongs if it's anywhere.
         std::string unusedPieces;
         for (const auto& u : config::UnreadKeys(values, records)) {
             const auto dot = u.name.rfind('.');
@@ -2334,7 +2306,7 @@ namespace ngvr
             REX::WARN("config: [{}] {} = '{}' isn't a {}; left at {}", known->section, known->key, a_value, known->type, was);
             return false;
         }
-        // Copied out: Publish replaces g_records, which known points into.
+        // copied out: Publish replaces g_records, which known points into
         const std::string section = rec->section, key = rec->key, now = rec->valueText;
         const std::string name = section + "." + key;
         if (std::find(g_changed.begin(), g_changed.end(), name) == g_changed.end()) g_changed.push_back(name);
@@ -2403,8 +2375,7 @@ namespace ngvr
         g_fileTime = time;
         const auto changed = config::ChangedEntries(g_fileValues, now);
         if (changed.empty()) { g_fileValues = std::move(now); return; }
-        // A launcher's file put back as the game starts (quickload.sh, ~1.5 s after the load: on 3 Dec its run's start and settings were
-        // undone 5 s in, 254 of them): the file's state from here, so a later save applies only what was changed in it.
+        // a launcher's file put back at startup is the new baseline, so a later save applies only its changes
         if (!g_gameDataReady.load(std::memory_order_acquire)) {
             REX::INFO("config: NGVR.ini changed in {} entries before the game's data was ready: taken as the file as it is now, nothing applied, so this "
                 "run keeps the settings it started with (a launcher putting its file back) ([General] bWatchFile)", changed.size());
@@ -2446,7 +2417,6 @@ namespace ngvr
         config::Reader reader(values);
         Settings settings = Read(reader);
         auto records = reader.records();
-        // A value that doesn't read as its type keeps the one before, as ApplySetting refuses it.
         bool refused = false;
         for (const auto& c : applied) {
             const auto rec = std::find_if(records.begin(), records.end(), [&](const config::Record& r) { return Named(r, c.section, c.key); });

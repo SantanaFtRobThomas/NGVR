@@ -1,20 +1,4 @@
-// UiSize.cpp - the size the game works at, apart from the size of its window.
-//
-// The swap chain, every window-sized render target and each Scaleform movie's viewport all take their size from the numbers
-// handed to the renderer's start (re/text.asm 0x140c30c5d -> 0x141816080, read from iSize W and iSize H:Display), so handing it
-// bigger numbers gives a bigger UI with no change to how the game draws one. That's the size flat players pick every day. The window
-// is a separate matter, and three things tie them together, each handled here:
-//   - CreateWindowExA makes a window that size. Here it makes one the size the prefs asked for.
-//   - Every frame the game takes its screen size from GetClientRect (0x1418184ba -> 0x142f4d750, which its projection and targets read).
-//     For the game's window that now answers with the game's size.
-//   - WM_WINDOWPOSCHANGED with a new size makes the game resize the swap chain to the window (0x1418174f0, then 0x1418179c0). Here the game
-//     isn't told. A resized window just shows the same picture stretched.
-// The UI can't be wider or taller than the eye's targets. Its layers use the world's main depth target, which has to stay at the eye's
-// size. On a 1600-wide eye a 1600x900 UI is clean, and a 2560x1440 UI puts black rectangles over the main menu's widgets. Keeping depth
-// target 1 at 2560x1440 takes them away, and none of the other depth or colour targets does, nor all the colour targets at once.
-// Going past the eye's size would take a depth target for the UI alone.
-// The mouse crosses the same gap, so a real mouse's position is scaled up on its way in and the game's cursor placement scaled down
-// on its way out. NGVR's laser posts positions in the game's pixels, marked so they aren't scaled.
+// the swap chain, window-sized targets and Scaleform viewports all take the size handed to the renderer's start (0x141816080)
 #include "UiSize.h"
 #include "CallSite.h"
 #include "Config.h"
@@ -31,8 +15,8 @@ namespace ngvr::uisize
     namespace
     {
         bool g_on = false;
-        int  g_gameW = 0, g_gameH = 0;     // what the game works at
-        int  g_winW = 0, g_winH = 0;       // the client area the prefs asked for
+        int  g_gameW = 0, g_gameH = 0;
+        int  g_winW = 0, g_winH = 0;
         int  g_outerW = 0, g_outerH = 0;   // the outer window the game thinks it has, which it compares a real window's with
         HWND g_window = nullptr;
         WNDPROC g_gameProc = nullptr;
@@ -50,7 +34,7 @@ namespace ngvr::uisize
         HWND WINAPI HookedCreateWindowExA(DWORD a_ex, LPCSTR a_class, LPCSTR a_name, DWORD a_style, int a_x, int a_y, int a_w, int a_h, HWND a_parent, HMENU a_menu, HINSTANCE a_inst, LPVOID a_param)
         {
             if (g_on && !g_window && !a_parent) {
-                // The game's own sum for its main window. With bMaximizeWindow it asks for the desktop instead, and gets it.
+                // matches the game's own sum for its main window; with bMaximizeWindow it asks for the desktop and gets it
                 RECT big{ 0, 0, g_gameW, g_gameH };
                 AdjustWindowRect(&big, a_style, FALSE);
                 if (a_w == big.right - big.left && a_h == big.bottom - big.top) {
@@ -85,7 +69,7 @@ namespace ngvr::uisize
             return TRUE;
         }
 
-        // Where the game puts the cursor back, in its own pixels (the message pump, 0x140c33781).
+        // the message pump (0x140c33781) puts the cursor back in the game's own pixels
         BOOL WINAPI HookedClientToScreen(HWND a_window, LPPOINT a_point)
         {
             RECT client{};
@@ -96,8 +80,7 @@ namespace ngvr::uisize
             return g_clientToScreen(a_window, a_point);
         }
 
-        // The message pump holds the cursor to the middle of what GetWindowRect told it, while it pumps. Only that call is scaled: its second
-        // puts back whatever GetClipCursor gave it, which is the desktop's, and has to stay that.
+        // only the pump's first call is scaled: its second restores GetClipCursor's rect, the desktop's, which must stay unscaled
         BOOL WINAPI HookedClipCursor(const RECT* a_rect)
         {
             static const auto pumpsFirstCall = REL::ID{ 2228915 }.address() + 0x220;   // 0x140c338d0
@@ -131,15 +114,11 @@ namespace ngvr::uisize
             return g_gameProc(a_window, a_message, a_wparam, a_lparam);
         }
 
-        // 0x141816080(renderer, window setup, screen setup, out). The window setup's +0x10 is the window procedure; the screen setup's +0 and
-        // +4 are the size, +0x14 bFull Screen.
+        // 0x141816080: window setup +0x10 is the window procedure; screen setup +0, +4 the size, +0x14 bFull Screen
         using RendererStartFn = void(void*, std::uintptr_t*, int*, void*);
         REL::THook<RendererStartFn>* g_startHook = nullptr;
 
-        // [Pipboy] fScreenScale. The game sizes the Pip-Boy's screen targets from uPipboyTargetWidth and uPipboyTargetHeight:Display
-        // (BSShaderRenderTargets::Create, Address Library 2318909 and CommonLibF4, reads them at 0x142234998), and the renderer's start
-        // runs that through the pointer stored at 0x140c30b9b. So here, after the prefs are read and before any target exists, is the
-        // last moment to change them. The movie's viewport follows the target, and the laser reads the viewport.
+        // last moment to change uPipboyTarget*: BSShaderRenderTargets::Create (id 2318909) reads them at 0x142234998, run from the renderer's start
         void ScalePipboyScreen()
         {
             const float scale = GetSettings().pipboyScreenScale;
@@ -148,7 +127,7 @@ namespace ngvr::uisize
             auto* h = RE::GetINISetting("uPipboyTargetHeight:Display");
             if (!w || !h) { REX::WARN("pipboy: uPipboyTargetWidth or uPipboyTargetHeight:Display not found; [Pipboy] fScreenScale is ignored"); return; }
             const auto w0 = w->GetUInt(), h0 = h->GetUInt();
-            // The compiled-in defaults (read from the exe's settings). Anything else is a size someone chose, or one NGVR leaked into the prefs.
+            // 876x700 are the exe's defaults; anything else was chosen, or leaked into the prefs by NGVR
             if (w0 != 876 || h0 != 700) REX::WARN("pipboy: the prefs give its screen as {}x{}, not the game's 876x700, and fScreenScale multiplies that", w0, h0);
             const auto w1 = static_cast<std::uint32_t>(static_cast<float>(w0) * scale + 0.5f), h1 = static_cast<std::uint32_t>(static_cast<float>(h0) * scale + 0.5f);
             hands::KeepOutOfPrefs(w);
@@ -200,11 +179,11 @@ namespace ngvr::uisize
 
     bool Install()
     {
-        // The renderer's start also carries [Pipboy] fScreenScale, so it's hooked if either needs it.
+        // the renderer's start hook also serves [Pipboy] fScreenScale, so either setting needs it
         const bool uiSize = GetSettings().uiWidth > 0;
         if (!uiSize) REX::INFO("ui size: [UI] iUiWidth=0, the game works at the window's size");
         if (!uiSize && GetSettings().pipboyScreenScale == 1.0f) return false;
-        // The only call of the renderer's start. A byte's worth of proof that it still is, before anything's changed.
+        // the renderer start's only call site, checked to still be so before anything changes
         const auto site = REL::ID{ 2228907 }.address() + 0xC6D;
         const auto start = REL::ID{ 2276814 }.address();
         if (!callsite::Is(site, start)) { REX::ERROR("ui size: the renderer's start isn't where it was expected; [UI] iUiWidth and [Pipboy] fScreenScale are ignored"); return false; }

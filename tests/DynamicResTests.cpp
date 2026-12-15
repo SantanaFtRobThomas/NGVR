@@ -1,5 +1,3 @@
-// DynamicResTests.cpp - [DLSS] bDynamic's controller: down when the GPU holds the frame, back up with headroom, a step down undone
-// when the frame isn't the GPU's, kept at the knee where the render thread takes over, hitches dropped, a hold ended by a heavier scene.
 #include "DynamicResLogic.h"
 #include <cmath>
 #include <cstdio>
@@ -15,12 +13,10 @@ namespace
     constexpr float kPeriod = 1000.0f / 90.0f;
     bool Near(float a_a, float a_b) { return a_a > a_b - 1e-3f && a_a < a_b + 1e-3f; }
 
-    // A headset paced at 90 Hz: a frame whose GPU work or CPU work runs past the period is shown a period later.
     float FrameMs(float a_gpu, float a_cpu) { const float need = std::max(a_gpu, a_cpu); return need <= kPeriod ? kPeriod : 2 * kPeriod; }
 
     void GpuBound()
     {
-        // GPU work: 4 ms that doesn't go with the pixels, 10 that does, at the whole target: 14 ms, late every frame at 1.0.
         Controller c;
         int late = 0;
         for (int i = 0; i < 4000; ++i) {
@@ -29,7 +25,7 @@ namespace
             if (i >= 3000 && f > kPeriod) ++late;
             c.Add(f, gpu, kPeriod);
         }
-        // It settles where the GPU fits (4 + 10 r^2 <= 11.1: r <= 0.84), not at the floor.
+        // it settles where the GPU fits: 4 + 10 r^2 <= 11.1 gives r <= 0.84, not the floor
         std::printf("gpu-bound: ratio %.2f, late %d of the last 1000\n", c.ratio, late);
         CHECK(c.ratio <= 0.85f && c.ratio >= 0.6f);
         CHECK(late < 60);
@@ -37,7 +33,6 @@ namespace
 
     void CpuBound()
     {
-        // The render thread takes 13 ms whatever the ratio; the GPU's span 10.5 (it waits on the CPU). Steps down are tried and undone.
         Controller c;
         int atWhole = 0;
         for (int i = 0; i < 6000; ++i) {
@@ -45,14 +40,13 @@ namespace
             c.Add(FrameMs(gpu, 13.0f), gpu, kPeriod);
             if (i >= 3000 && c.ratio == 1.0f) ++atWhole;
         }
-        // A try now and then, longer apart each time: at the whole target nearly always once the holds have grown.
+        // a try now and then, longer apart each time: nearly always at the whole target once the holds have grown
         std::printf("cpu-bound: ratio %.2f, at the whole target %d of the last 3000 frames\n", c.ratio, atWhole);
         CHECK(atWhole > 2850);
     }
 
     void Headroom()
     {
-        // Started low with a light scene: back up to the whole target.
         Controller c;
         c.ratio = 0.5f;
         for (int i = 0; i < 2000; ++i) {
@@ -64,8 +58,7 @@ namespace
 
     void Floor()
     {
-        // Never under the floor, however late. A GPU too slow at any ratio, its frames shown a period late each, gains nothing there:
-        // it goes back to the whole size.
+        // a GPU too slow at any ratio gains nothing at the floor, so it goes back to the whole size
         Controller c;
         c.t.floor = 0.7f;
         float least = 1.0f;
@@ -76,7 +69,6 @@ namespace
         }
         CHECK(std::fabs(least - 0.7f) < 1e-4f);
         CHECK(c.ratio == 1.0f);
-        // Frames that shorten all the way down: it keeps the floor, never under.
         Controller d;
         d.t.floor = 0.7f;
         least = 1.0f;
@@ -92,16 +84,14 @@ namespace
         CHECK(atFloor > 2500);
     }
 
-    // The paced rig as batch-1205 found it: the frame the longer of the render thread's 12 ms and the GPU's span plus 0.8, the span
-    // 5 ms that doesn't go with the pixels and 8.8 that does. Steps past where the render thread holds the frame buy nothing: it keeps
-    // the ratio whose frames were shortest, not the whole size, and not the floor.
+    // the paced rig as batch-1205 found it; steps past where the render thread holds the frame buy nothing
     float RigFrame(float a_gpu, float a_cpu) { return std::max({ kPeriod, a_cpu, a_gpu + 0.8f }); }
     void RigHeld()
     {
         Controller c;
         double sum = 0;
         for (int i = 0; i < 6000; ++i) {
-            const float gpu = 5.0f + 8.8f * c.ratio * c.ratio;   // 13.8 at the whole size: frames 14.6
+            const float gpu = 5.0f + 8.8f * c.ratio * c.ratio;
             const float f = RigFrame(gpu, 12.0f);
             if (i >= 5000) sum += f;
             c.Add(f, gpu, kPeriod);
@@ -113,8 +103,7 @@ namespace
 
     void BackUp()
     {
-        // Held low as RigHeld, then the scene lightens: the GPU's span 3 + 4 r^2, the render thread still 12 ms, so frames stay late
-        // whatever the ratio. Probes walk it back to the whole size.
+        // the 12 ms render thread keeps frames late whatever the ratio; probes walk it back to the whole size
         Controller c;
         for (int i = 0; i < 3000; ++i) { const float gpu = 5.0f + 8.8f * c.ratio * c.ratio; c.Add(RigFrame(gpu, 12.0f), gpu, kPeriod); }
         CHECK(c.ratio < 0.95f);
@@ -125,8 +114,7 @@ namespace
 
     void Hitch()
     {
-        // A load's frame of 600 ms in the first window, and one every 2000 frames: the windows with them are dropped, so the first
-        // descent isn't measured from a 25 ms mean and kept after one step.
+        // hitch windows are dropped, so the first descent isn't measured from a 25 ms mean and kept after one step
         Controller c;
         for (int i = 0; i < 6000; ++i) {
             const float gpu = 5.0f + 8.8f * c.ratio * c.ratio;
@@ -139,7 +127,7 @@ namespace
 
     void Heavier()
     {
-        // Held at the rig's knee, then the GPU's work grows 20%, in a hold or not: it steps down within 5 s.
+        // steps down within 5 s of the GPU's work growing 20%, in a hold or not
         Controller c;
         for (int i = 0; i < 3000; ++i) { const float gpu = 5.0f + 8.8f * c.ratio * c.ratio; c.Add(RigFrame(gpu, 12.0f), gpu, kPeriod); }
         const float held = c.ratio;
@@ -148,10 +136,7 @@ namespace
         CHECK(c.ratio < held - 0.01f);
     }
 
-    // The rig with its noise: each frame jittered (sd 0.15 ms), each 2 s window of the scene drifting (sd 0.5%), and one frame in a
-    // thousand 20 to 40 ms long. a: as batches 1205 to 1207 found it, the GPU's work 9.95 + 2.75 r^2 ms, its span never under 10.75,
-    // the render thread 11.65, the frame the longer of that and the GPU's work plus 0.85: the knee at 0.56, and the floor no shorter.
-    // b: RigHeld's, the knee at 0.84. Over 60000 frames it stays about the knee: not the floor for nothing, not long frames.
+    // model a is the rig as batches 1205 to 1207 found it (knee 0.56); b is RigHeld's (knee 0.84)
     void Noisy(char a_model, unsigned a_seed)
     {
         Controller c;
@@ -184,7 +169,6 @@ namespace
 
     void NoGpuTimes()
     {
-        // Without the GPU's span no step is taken.
         Controller c;
         for (int i = 0; i < 1000; ++i) c.Add(2 * kPeriod, -1.0f, kPeriod);
         CHECK(c.ratio == 1.0f);
@@ -193,8 +177,6 @@ namespace
 
 namespace
 {
-    // [DLSS] bDynamicUltra: a GPU too slow at the floor (half a side) goes on to UltraPerformance's third and stays there while the GPU is
-    // heavy; a lighter scene brings it back up through the floor.
     void Ultra()
     {
         Controller c;
@@ -203,7 +185,7 @@ namespace
         int late = 0, atUltra = 0;
         float least = 1.0f;
         for (int i = 0; i < 8000; ++i) {
-            const float gpu = 4.0f + 40.0f * c.ratio * c.ratio;   // 14 ms at the floor, 8.4 at a third
+            const float gpu = 4.0f + 40.0f * c.ratio * c.ratio;
             const float f = FrameMs(gpu, 8.0f);
             if (i >= 6000) { late += f > kPeriod; atUltra += c.AtUltra(); }
             c.Add(f, gpu, kPeriod);
@@ -212,19 +194,18 @@ namespace
         std::printf("ultra: ratio %.2f, least %.2f, at the ultra rung %d and late %d of the last 2000\n", c.ratio, least, atUltra, late);
         CHECK(std::fabs(least - 1.0f / 3.0f) < 1e-4f);
         CHECK(atUltra > 1900 && late < 100);
-        // Lighter: 2 + 12 r^2 fits at 0.87 a side. A step up to the floor to see, then the usual steps up.
+        // 2 + 12 r^2 fits at 0.87 a side: a step up to the floor to see, then usual steps
         for (int i = 0; i < 20000; ++i) {
             const float gpu = 2.0f + 12.0f * c.ratio * c.ratio;
             c.Add(FrameMs(gpu, 8.0f), gpu, kPeriod);
         }
         std::printf("ultra, then lighter: ratio %.2f\n", c.ratio);
         CHECK(!c.AtUltra() && c.ratio >= 0.75f);
-        // No rung under a floor already at a third or less, and none at 0.
         Controller d;
         d.t.floor = 0.3f;
         d.t.ultra = 1.0f / 3.0f;
         CHECK(!d.HasUltra());
-        // The render thread's frames: the ultra rung gains nothing, so it's undone as any step is.
+        // with the render thread holding the frame the ultra rung gains nothing, so it's undone as any step is
         Controller e;
         e.t.ultra = 1.0f / 3.0f;
         int atWhole = 0;
@@ -240,8 +221,6 @@ namespace
 
 namespace
 {
-    // No ultra rung under a floor above about half the eye (sMode=DLAA's whole size, a high fDynamicMin): a third would be a cliff from it,
-    // and back up from a third to the whole eye a jump no span can be judged for.
     void UltraOnlyFromHalf()
     {
         for (const float fl : { 1.0f, 0.8f }) {
@@ -252,16 +231,14 @@ namespace
             std::printf("ultra from a floor of %.2f: ratio %.2f, rung %d\n", fl, h.ratio, h.Rung());
             CHECK(h.Rung() == 0 && h.ratio >= fl - 1e-4f);
         }
-        // A floor a little over half (DLSS's least input rounds up a pixel: 1169 of 2337) keeps it.
+        // a floor a little over half keeps it: DLSS's least input rounds up a pixel, 1169 of 2337
         Controller h;
         h.t.floor = 1169.0f / 2337.0f;
         h.t.ultra = 1.0f / 3.0f;
         CHECK(h.HasUltra());
     }
 
-    // The rung above dearer at any ratio (the play test of 3 December: Default, M in Performance, made at the whole input, 15.3 ms at
-    // 0.70 as at 1.0; M's rung made at half 8.5 at 0.65): the descent ends in the lower rung, and the way back up is a try once a hold,
-    // the holds doubling, not a crossing every judgement (it switched every 1.5 to 3 s). A lighter scene later: back in the top rung.
+    // rungs are tried once a hold, holds doubling: the 3 December play test switched every 1.5 to 3 s
     void LadderDearerAbove()
     {
         Controller c;
@@ -288,8 +265,7 @@ namespace
         CHECK(back >= 0);
     }
 
-    // [DLSS] fDynamicModelBelow: a model under 0.667 that costs 4 ms more than the one above (M against K, lad1). K at 0.70 is late, M late
-    // to the floor, the ultra rung fits. It goes on down to the ultra rung, not back and forth across 0.667 (lad1: every 15 s).
+    // 4 ms is M's extra over K; it ends at the ultra rung, not crossing 0.667 back and forth
     void Ladder()
     {
         Controller c;
@@ -306,7 +282,7 @@ namespace
         }
         std::printf("ladder: ratio %.2f, rung %d, %d rung switches and %d late in the last 6000 frames\n", c.ratio, c.Rung(), switches, late);
         CHECK(c.Rung() == 2 && switches <= 2 && late < 300);
-        // At the ultra rung a frame in 15 late (over the late share), the GPU too heavy for the floor: no tries up (lad3 tried every hold).
+        // a frame in 15 late is over the late share and the floor too heavy: no tries up
         int tries = 0;
         for (int i = 0; i < 12000; ++i) {
             const float gpu = 6.0f + 12.0f * c.ratio * c.ratio + (c.Rung() == 1 ? 4.0f : 0.0f);
@@ -316,8 +292,7 @@ namespace
         }
         std::printf("ladder, a third a little late: rung %d, %d switches\n", c.Rung(), tries);
         CHECK(c.Rung() == 2 && tries == 0);
-        // Then lighter: K fits at 0.75 (2 + 6.75 ms), M at 0.5 (9 ms) but no higher (0.55: 9.6, over the step up's 85%). Out of the ultra
-        // rung to M's floor, then up into K over M's extra, not stuck at M's 0.5 (the step up's estimate grows M's 4 ms with the pixels).
+        // the step up's estimate grows M's 4 ms with the pixels, which must not leave it stuck at M's 0.5
         int lateLight = 0, switchesLight = 0;
         for (int i = 0; i < 12000; ++i) {
             const float gpu = 2.0f + 12.0f * c.ratio * c.ratio + (c.Rung() == 1 ? 4.0f : 0.0f);
@@ -328,8 +303,7 @@ namespace
         }
         std::printf("ladder, lighter: ratio %.2f, rung %d, %d rung switches and %d late in the last 6000 frames\n", c.ratio, c.Rung(), switchesLight, lateLight);
         CHECK(c.Rung() == 0 && c.ratio >= 0.7f - 1e-4f && switchesLight == 0 && lateLight < 300);
-        // Down to the ultra rung, then a load where K fits at 0.70 (4.2 + 5.9 ms) but M's least ratio doesn't (4.2 + 3 + 4 = 11.2, late):
-        // straight from the ultra rung into K, not tries at M every hold (lad4: M at 0.50 16.3 ms, K at 0.70 13.5).
+        // here K fits at 0.70 and M is late at 0.5: straight from the ultra rung into K
         Controller e;
         e.t = c.t;
         int eRung = e.Rung();
@@ -345,7 +319,7 @@ namespace
         }
         std::printf("ladder, K fits but not M: ratio %.2f, rung %d, %d rung switches and %d late in the last 6000 frames\n", e.ratio, e.Rung(), switchesBand, lateBand);
         CHECK(e.Rung() == 0 && e.ratio >= 0.7f - 1e-4f && switchesBand == 0 && lateBand < 300);
-        // A new ask live at the ultra rung (fRenderFraction 1 to 0.67): the ratio is a share of the ask, so the third moves with it.
+        // the ratio is a share of the ask, so the third moves with it
         Controller u;
         u.t = c.t;
         for (int i = 0; i < 6000; ++i) { const float g = 6.0f + 12.0f * u.ratio * u.ratio + (u.Rung() == 1 ? 4.0f : 0.0f); u.Add(FrameMs(g, 6.0f), g, kPeriod); }
@@ -359,20 +333,18 @@ namespace
         u.Fit();
         std::printf("ladder, a new ask at the ultra rung: %.3f of the eye drawn, rung %d\n", u.ratio * asked, u.Rung());
         CHECK(Near(u.ratio * asked, 1.0f / 3.0f) && u.Rung() == 2 && u.crossGpu < 0 && u.modelCost < 0);
-        // And back to 1 asked: the third again.
         const bool wasUltra2 = u.AtUltra();
         u.t = c.t;
         u.NewAsk(wasUltra2);
         u.Fit();
         CHECK(Near(u.ratio, 1.0f / 3.0f) && u.Rung() == 2);
-        // sMode Quality to DLAA live at the ultra rung, the same share asked: DLAA's floor is the whole eye, so no ultra rung, and the whole.
+        // floor 1 stands for sMode switched live from Quality to DLAA, whose floor is the whole eye
         const bool wasUltra3 = u.AtUltra();
         u.t.floor = 1.0f;
         u.NewAsk(wasUltra3);
         u.Fit();
         std::printf("ladder, DLAA asked at the ultra rung: ratio %.2f, rung %d\n", u.ratio, u.Rung());
         CHECK(wasUltra3 && Near(u.ratio, 1.0f) && u.Rung() == 0);
-        // Away from it: a ratio under the new floor goes up to the floor, not down to the third (half the eye drawn: M's rung).
         Controller v;
         v.t = c.t;
         v.SetRatio(0.6f);
@@ -384,7 +356,7 @@ namespace
         v.Fit();
         std::printf("ladder, a new ask at 0.60: ratio %.3f, rung %d\n", v.ratio, v.Rung());
         CHECK(Near(v.ratio, 0.5f / asked) && v.Rung() == 1);
-        // Without the dearer model's rung the cheaper one goes to the floor (6 + 3 = 9 ms fits): no ultra rung needed.
+        // 6 + 3 = 9 ms fits at the floor, so no ultra rung without the dearer model
         Controller d;
         d.t.floor = 0.5f;
         d.t.ultra = 1.0f / 3.0f;

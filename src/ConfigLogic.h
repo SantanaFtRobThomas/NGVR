@@ -1,9 +1,4 @@
 #pragma once
-// ConfigLogic.h - the INI reader, pure: no Windows, no game. Tested in tests/ConfigTests.cpp.
-//
-// Format: [Section] headers, key=value lines, ';' or '#' comments (whole-line, or trailing after whitespace), whitespace trimmed,
-// keys matched without case. A key not in the file (or unparsable) keeps its code default, and every key the code
-// asks for is remembered with its default and type, so the whole schema can be written out as a documented INI.
 #include <algorithm>
 #include <cctype>
 #include <charconv>
@@ -37,11 +32,10 @@ namespace ngvr::config
         return a_line.size();
     }
 
-    // Parsed file: "section.key" (lower case) -> raw value text.
     struct Values
     {
         std::map<std::string, std::string> entries;
-        std::vector<std::string>           problems;  // lines that were neither a header, a pair, nor empty
+        std::vector<std::string>           problems;
 
         void parse(std::string_view text)
         {
@@ -53,7 +47,7 @@ namespace ngvr::config
                 std::string_view line = text.substr(0, nl);
                 text.remove_prefix(nl == std::string_view::npos ? text.size() : nl + 1);
                 if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
-                // A comment starts at ';' or '#' at the line's start or after whitespace, so "a; b" is a value.
+                // a comment needs ';' or '#' at the line's start or after whitespace, so "a; b" stays a value
                 line = trim(line.substr(0, CommentStart(line)));
                 if (line.empty()) continue;
                 if (line.front() == '[') {
@@ -77,8 +71,6 @@ namespace ngvr::config
         void set(std::string_view section, std::string_view key, std::string value) { entries[lower(section) + "." + lower(key)] = std::move(value); }
     };
 
-    // [General] bWatchFile: the entries two readings of the file differ in, "section.key" as Values keeps them (lower case): a value
-    // changed, a key added, or a key taken out. In the order of a_now's entries, then those taken out.
     inline std::vector<std::string> ChangedEntries(const Values& a_was, const Values& a_now)
     {
         std::vector<std::string> out;
@@ -89,10 +81,7 @@ namespace ngvr::config
         return out;
     }
 
-    // The text of an INI file with one setting's value changed and everything else as it was: each line's spacing, its comment, the
-    // comment lines and the line endings. Every line that sets it is changed, since the last one read is the one that counts. A setting
-    // the file doesn't have goes after the last setting of its section, or in a new section at the end. Nothing if the value wouldn't
-    // read back as written: a line break in it, space at either end, or a ';' or '#' after a space.
+    // every line setting the key changes, since the last one read is the one that counts
     inline std::optional<std::string> WithValue(std::string_view a_text, std::string_view a_section, std::string_view a_key, std::string_view a_value)
     {
         if (a_value.find_first_of("\r\n") != std::string_view::npos || trim(a_value) != a_value) return std::nullopt;
@@ -159,10 +148,6 @@ namespace ngvr::config
         return out;
     }
 
-    // The comment over each setting in an INI's text, by "section.key" in lower case, its lines joined by spaces. It's the run of comment
-    // lines just above the setting, which every setting straight under that run shares: "; width and depth\nfWidth=1\nfDepth=1" gives
-    // both. A blank line or a header ends a run's reach, and a comment line under a setting starts a new run. A comment at the end of a
-    // setting's own line is added to its text.
     inline std::map<std::string, std::string> Comments(std::string_view a_text)
     {
         std::map<std::string, std::string> out;
@@ -219,7 +204,7 @@ namespace ngvr::config
     {
         v = trim(v);
         if (v.empty()) return false;
-        // from_chars for float isn't universal across standard libraries; strtof is, and we check the whole string was used.
+        // from_chars for float isn't in every standard library; strtof is
         std::string s(v);
         char* end = nullptr;
         const float f = std::strtof(s.c_str(), &end);
@@ -228,7 +213,6 @@ namespace ngvr::config
         return true;
     }
 
-    // One setting the code asked for: its place, default and what was read, for logging and for writing the schema.
     struct Record
     {
         std::string section, key, type, defaultText, valueText;
@@ -271,8 +255,7 @@ namespace ngvr::config
             return out;
         }
 
-        // A string setting's value as it's used, from the file's (or the default): what compatibility patches gave a list of guns
-        // joined before it (Api.cpp). The record keeps the file's own text, so the menu shows and saves only the player's. Or none.
+        // compatibility patches' gun lists (Api.cpp) join in here; records keep the file's text so the menu saves only the player's
         std::function<std::string(std::string_view a_section, std::string_view a_key, std::string_view a_value)> listWith;
 
         const std::vector<Record>& records() const { return m_records; }
@@ -294,8 +277,7 @@ namespace ngvr::config
         std::vector<Record> m_records;
     };
 
-    // A line in the file that no setting read: "section.key" as the file has it (lower case), and where a setting of that name is, as
-    // "[Section] key", when only one section has it; empty when none does or several do (bLog, bEnabled). The 28 November play: bTargetingLock=1 put under [Melee] did nothing, said nowhere.
+    // a key under the wrong section otherwise does nothing, said nowhere
     struct Unread
     {
         std::string name, elsewhere;

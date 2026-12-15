@@ -11,12 +11,12 @@ namespace ngvr::gamereticle
 {
     namespace
     {
-        constexpr int kFrames = 21;              // ScopeMenu.swf's ScopeMenu clip (sprite 136): 21 frames
+        constexpr int kFrames = 21;              // frames of ScopeMenu.swf's ScopeMenu clip (sprite 136)
         std::atomic<int> g_want{ -1 };           // the frame the drawn scope wants, -1 none: Want, on the game's thread
         std::atomic<int> g_shown{ -1 };          // the frame the movie shows: the menu's advance
         bool             g_registered = false;
-        bool             g_asked = false;        // the menu asked open, and not yet asked closed
-        int              g_idle = 0;             // Wants in a row with none wanted
+        bool             g_asked = false;
+        int              g_idle = 0;
         std::chrono::steady_clock::time_point g_cycleStart{};
 
         // a fixed iGameReticleFrame wins, so the dump cycles only without one
@@ -26,7 +26,7 @@ namespace ngvr::gamereticle
         {
             const auto now = std::chrono::steady_clock::now();
             if (g_cycleStart == std::chrono::steady_clock::time_point{}) g_cycleStart = now;
-            return static_cast<int>(std::chrono::duration<float>(now - g_cycleStart).count()) % kFrames;   // a second each
+            return static_cast<int>(std::chrono::duration<float>(now - g_cycleStart).count()) % kFrames;
         }
 
         class Menu final : public RE::IMenu
@@ -35,17 +35,12 @@ namespace ngvr::gamereticle
             Menu()
             {
                 menuName = menus::kNgvrReticleMenu.data();
-                // The game draws a menu only with kCustomRendering and the name of a renderer it draws (IMenu's
-                // PassesRenderConditionText, 0x141b198e0, reason 4, as a renderer's draw of its menus asks, 0x141a81f20). In play that's
-                // the HUD's, HUDScreenModel: FlatScreenModel, the flat menus', is off then (gov4's renderer lines). Stereo.cpp keeps what
-                // this menu draws and puts the HUD's target back as it was.
+                // the game draws a menu only with kCustomRendering and a renderer it draws (PassesRenderConditionText, 0x141b198e0): HUDScreenModel in play
                 menuFlags.set(RE::UI_MENU_FLAGS::kAllowSaving, RE::UI_MENU_FLAGS::kCustomRendering);
                 customRendererName = "HUDScreenModel";
                 depthPriority = RE::UI_DEPTH_PRIORITY::kScope;
                 inputEventHandlingEnabled = false;
-                // As the game's ScopeMenu loads it (0x140afc190): BSScaleformManager's LoadMovie (ID 2287422, 0x141b1b1d0), the movie's
-                // code object at _root.ScopeMenuInstance, NoBorder (3). Its eighth argument, which CommonLibF4's LoadMovie leaves out, is
-                // the game's "narrower than ultrawide" (it loads ScopeMenuUW with ShowAll otherwise).
+                // as ScopeMenu loads it (0x140afc190): LoadMovie id 2287422 at 0x141b1b1d0, plus the narrower-than-ultrawide eighth argument CommonLibF4 leaves out
                 using Load_t = bool(RE::BSScaleformManager*, RE::IMenu&, Scaleform::Ptr<Scaleform::GFx::Movie>&, const char*, const char*,
                     std::uint32_t, float, bool);
                 static REL::Relocation<Load_t*> load{ RE::ID::BSScaleformManager::LoadMovie };
@@ -62,13 +57,13 @@ namespace ngvr::gamereticle
             }
 
         private:
-            // The frame wanted, through the movie's own SetOverlay, as ScopeMenu does at its open (0x140afc6c0); the Hold Breath hint off.
+            // through the movie's own SetOverlay, as ScopeMenu does at its open (0x140afc6c0)
             void Apply()
             {
                 if (!m_loaded || !menuObj.IsObject()) return;
                 if (!m_hintHidden && m_hintTries < 600) {   // the movie's members exist only after its first advances
                     ++m_hintTries;
-                    // The Hold Breath hint: its bar hidden, and its buttons too, as ScopeMenu.SetIsVita turns them (ButtonVisible).
+                    // buttons hidden through ButtonVisible, the way ScopeMenu.SetIsVita turns them
                     Scaleform::GFx::Value hint, button, vita;
                     const bool bar = menuObj.GetMember("ButtonHintInstance", &hint) && hint.IsObject();
                     if (bar) {
@@ -82,14 +77,12 @@ namespace ngvr::gamereticle
                         REX::INFO("scope: [Scope] bGameReticle: the Hold Breath hint {} (after {} tries; its buttons {} {})", bar ? "hidden" : "NOT found", m_hintTries,
                             button.IsObject(), vita.IsObject());
                 }
-                if (m_said == 1 && !m_toldState) {   // once: how the game sees it, for a menu it never draws
+                if (m_said == 1 && !m_toldState) {
                     m_toldState = true;
                     REX::INFO("scope: [Scope] bGameReticle: the menu's flags {:#x}, renderer '{}', advanced {}, can be visible {}, top menu test {}, "
                         "quads {}", menuFlags.underlying(), customRendererName.c_str(), hasDoneFirstAdvanceMovie, menuCanBeVisible, passesTopMenuTest,
                         hasQuadsForCumstomRenderer);
                 }
-                // [Debug] bDumpGameReticles: the game's count of this menu's advances without a draw (IMenu +0x5C), each 20 s: once
-                // settled NGVR stops drawing it (Stereo.cpp's ReticleMenuRender).
                 if (GetSettings().dumpGameReticles && ++m_advances % 1800 == 1)
                     REX::INFO("scope: [Scope] bGameReticle: advance {}, the game's count of advances without a draw {}", m_advances,
                         static_cast<std::uint32_t>(*reinterpret_cast<const volatile std::uint32_t*>(&advanceWithoutRenderCount)));

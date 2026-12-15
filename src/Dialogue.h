@@ -1,5 +1,4 @@
 #pragma once
-// Dialogue.h - [UI] bDialogueChoicesStay: a conversation's choices stay up while you look away from the one speaking.
 
 namespace ngvr::dialogue
 {

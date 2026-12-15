@@ -1,6 +1,4 @@
 #pragma once
-// MenuLogic.h - NGVR's own menu in the headset ([Menu]): the hold that opens it, which presses count while it's open, where the laser
-// is on its picture, and what the Quick page lists. No game and no ImGui here: tests/MenuTests.cpp.
 #include "ConfigLogic.h"
 #include <algorithm>
 #include <cmath>
@@ -13,7 +11,6 @@
 
 namespace ngvr::menu
 {
-    // A control held a_seconds: true once per hold, on the frame it gets there; let go, it can fire again. a_seconds <= 0: never.
     struct Hold
     {
         bool  down = false, fired = false;
@@ -29,21 +26,19 @@ namespace ngvr::menu
         return true;
     }
 
-    // The buttons while the menu is open, a bit each as Headset.h has them. One already down as the menu opens (the stick clicks that
-    // opened it, a trigger still held) counts for nothing until it's let go: the menu mustn't take the hand that opened it as a click.
+    // a button down as the menu opens counts for nothing till let go, so the opening hand isn't a click
     struct Buttons
     {
         std::uint32_t was[2]{}, live[2]{};
     };
-    // As the menu opens, with what's held then.
     inline void Arm(Buttons& a_b, const std::uint32_t a_now[2])
     {
         for (int h = 0; h < 2; ++h) { a_b.was[h] = a_now[h]; a_b.live[h] = ~a_now[h]; }
     }
     struct Step
     {
-        std::uint32_t pressed[2]{};   // down this frame, and not last
-        std::uint32_t held[2]{};      // down, and pressed since the menu opened
+        std::uint32_t pressed[2]{};
+        std::uint32_t held[2]{};
     };
     inline Step StepButtons(Buttons& a_b, const std::uint32_t a_now[2])
     {
@@ -57,30 +52,26 @@ namespace ngvr::menu
         return s;
     }
 
-    // Where the laser's hit is in the menu's picture, in its pixels: u from the left, v from the top, both 0..1 on it.
     struct Pixel { float x = 0, y = 0; };
     inline Pixel ToPixels(float a_u, float a_v, int a_width, int a_height)
     {
         return { std::clamp(a_u, 0.0f, 1.0f) * static_cast<float>(a_width), std::clamp(a_v, 0.0f, 1.0f) * static_cast<float>(a_height) };
     }
 
-    // The right stick's y as the mouse wheel, in notches this frame: up scrolls up. Inside a_deadzone, nothing. A long frame counts as
-    // a tenth of a second, so a stall doesn't throw the page.
+    // a long frame counts as a tenth of a second, so a stall doesn't throw the page
     inline float WheelNotches(float a_stickY, float a_deadzone, float a_notchesPerSecond, float a_dt)
     {
         if (std::abs(a_stickY) <= a_deadzone) return 0.0f;
         return a_stickY * a_notchesPerSecond * std::clamp(a_dt, 0.0f, 0.1f);
     }
 
-    // A setting's text as a switch: 1, true, yes and on are on, as config::Reader reads a bool.
+    // must match how config::Reader reads a bool
     inline bool IsOn(std::string_view a_text)
     {
         bool on = false;
         return config::parseBool(a_text, on) && on;
     }
 
-    // ---- The page of every setting -------------------------------------------------------------------------------------------
-    // Decimal places for a float setting, shown and saved: as many as its default has, at least 2 and at most 5.
     inline int DecimalsOf(std::string_view a_default)
     {
         const auto dot = a_default.find('.');
@@ -91,7 +82,6 @@ namespace ngvr::menu
         return std::clamp(n, 2, 5);
     }
 
-    // A float as a setting's text: rounded to a_decimals places, trailing zeros dropped. 0.600 is 0.6, 2.000 is 2, -0.0001 at 2 is 0.
     inline std::string FloatText(double a_value, int a_decimals)
     {
         char buf[64];
@@ -105,15 +95,13 @@ namespace ngvr::menu
         return s;
     }
 
-    // How far one pixel of a drag moves a number: 0.4% of its default's size, and at least one unit of its last decimal place. An
-    // int moves at least a twentieth of a unit, so it takes 20 pixels a step.
+    // ints move at least a twentieth of a unit a pixel, so one step takes 20 pixels
     inline float DragSpeed(float a_default, int a_decimals)
     {
         const float least = a_decimals > 0 ? std::pow(10.0f, -static_cast<float>(a_decimals)) : 0.05f;
         return std::max(std::abs(a_default) * 0.004f, least);
     }
 
-    // The same value, as its type reads it: 0.60 is 0.6, and On is 1. Text that doesn't read as the type is compared as text.
     inline bool SameValue(std::string_view a_type, std::string_view a_a, std::string_view a_b)
     {
         if (a_type == "bool") { bool x = false, y = false; if (config::parseBool(a_a, x) && config::parseBool(a_b, y)) return x == y; }
@@ -125,19 +113,17 @@ namespace ngvr::menu
         return config::trim(a_a) == config::trim(a_b);
     }
 
-    // A setting the page shows and won't change: [Menu] bEnabled, which off would shut the menu that changed it, with no way back.
+    // [Menu] bEnabled off would shut the menu that changed it, with no way back
     inline bool Locked(std::string_view a_section, std::string_view a_key)
     {
         return config::lower(a_section) == "menu" && config::lower(a_key) == "benabled";
     }
 
-    // The settings by section, sections in the order the code first reads them and Debug last, each setting once, by its first record.
     struct Section
     {
         std::string              name;
-        std::vector<std::size_t> rows;   // indices into the records
+        std::vector<std::size_t> rows;
     };
-    // a_dev: whether developers' settings (ConfigDev.h) are listed too.
     inline std::vector<Section> BySection(const std::vector<config::Record>& a_records, bool a_dev = true)
     {
         std::vector<Section> out;
@@ -156,23 +142,20 @@ namespace ngvr::menu
         return out;
     }
 
-    // ---- How settings bear on each other ----------------------------------------------------------------------------------------
-    // Features that would otherwise fight, or settings that do nothing in some state, stated once here and shown together on the menu.
-    // Each is from the code that reads them; a relation that only holds in part (the elbow hints against FRIK's arms: the folded
-    // first-person arm still takes the hints) isn't listed.
+    // a relation that only holds in part, such as elbow hints against FRIK's arms, isn't listed
     enum class Tie
     {
-        Tunes,     // the other setting does nothing while the switch is off
-        Needs,     // the switch does nothing while the other is off
-        Instead,   // the other setting does nothing while the switch is on
-        With,      // the other works alongside, both always in use: shown together, never dimmed
+        Tunes,
+        Needs,
+        Instead,
+        With,
     };
     struct Relation
     {
-        std::string_view section, key;   // the switch
+        std::string_view section, key;
         Tie              tie;
         std::string_view otherSection, otherKey;
-        std::string_view note;           // for With: how the two bear on each other
+        std::string_view note;
     };
     inline constexpr Relation kRelations[]{
         { "Hands", "bFrikArms", Tie::Tunes, "Hands", "fArmShoulderReach", {} },
@@ -223,8 +206,6 @@ namespace ngvr::menu
         return config::lower(a_section) == config::lower(a_otherSection) && config::lower(a_key) == config::lower(a_otherKey);
     }
 
-    // Why a setting does nothing as things are set now, or empty if it does: it tunes a switch that's off, a switch that's on replaces
-    // it, or it's a switch that needs one that's off. a_isOn(section, key) says whether a switch is on now.
     template <class IsOn>
     std::string IdleBecause(std::string_view a_section, std::string_view a_key, IsOn&& a_isOn)
     {
@@ -240,15 +221,12 @@ namespace ngvr::menu
         return {};
     }
 
-    // ---- Calibration ---------------------------------------------------------------------------------------------------------------
-    // [Camera] fHeightOffset for playing seated: what lifts the eyes from where they are seated to where they were standing, to the
-    // centimetre, never below 0 or above 1.5 m.
     inline float SeatedOffset(float a_standingEyes, float a_seatedEyes)
     {
         return std::clamp(std::round((a_standingEyes - a_seatedEyes) * 100.0f) / 100.0f, 0.0f, 1.5f);
     }
 
-    // The settings the Calibrate page measures, steps or needs, by name: tested to be in NGVR.ini, as the Quick page's are.
+    // tests check each of these is in NGVR.ini, as the Quick page's are
     struct Named
     {
         std::string_view section, key;
@@ -257,13 +235,13 @@ namespace ngvr::menu
         { "Camera", "bHeightFromHeadset" }, { "Hands", "fArmScale" }, { "Camera", "fWorldScale" }, { "Hands", "fSwungTurnPitchDegrees" },
         { "Hands", "fSwungTurnYawDegrees" }, { "Hands", "fSwungTurnRollDegrees" } };
 
-    // A step of a calibration button, kept within a_least and a_most and to the thousandth, so steps of 0.02 don't drift.
+    // rounded to the thousandth so steps of 0.02 don't drift
     inline float Stepped(float a_value, float a_step, float a_least, float a_most)
     {
         return std::clamp(std::round((a_value + a_step) * 1000.0f) / 1000.0f, a_least, a_most);
     }
 
-    // The Quick page: the switches that change most how the game plays, each a [Section] key in NGVR.ini that can change while the game runs.
+    // each must be an NGVR.ini key that can change while the game runs
     struct Switch
     {
         std::string_view section, key, label, help;
@@ -278,15 +256,12 @@ namespace ngvr::menu
         { "Hands", "bLeftHanded", "Left-handed", "The gun in the left hand. Which controls change hands with it is on the Controls page." },
     };
 
-    // ---- The Controls page -----------------------------------------------------------------------------------------------------
-    // A setting offered as a list instead of as text: its values as NGVR.ini spells them, comma-separated. byIndex: an int setting, the
-    // value being the place in the list (iHand: 0 left, 1 right).
     struct Choices
     {
         std::string_view section, key, values;
         bool             byIndex = false;
     };
-    // A control or a flick: None, the game's actions in play (ActionsLogic.h kGameplayActions, in its order), then the pad's buttons.
+    // after None, the game's actions in ActionsLogic.h kGameplayActions' order, then the pad's buttons
     inline constexpr std::string_view kControlValues =
         "None,Activate,Jump,Sneak,Sprint,ReadyWeapon,PrimaryAttack,SecondaryAttack,Melee,VATS,Pipboy,Pause,TogglePOV,QuickkeyUp,QuickkeyDown,"
         "QuickkeyLeft,QuickkeyRight,Run,ToggleAlwaysRun,AutoMove,Quickkeys,QuickInventory,QuickData,QuickStats,QuickMap,QuickRadio,Quickkey1,"
@@ -306,8 +281,6 @@ namespace ngvr::menu
         { "DLSS", "sMode", "DLAA,Quality,Balanced,Performance,UltraPerformance" },
     };
 
-    // ---- The Performance page ---------------------------------------------------------------------------------------------------
-    // The settings that change the frame's cost most, by what they spend: a heading, then each with a line on what it trades.
     struct PerfRow
     {
         std::string_view section, key, note;
@@ -364,7 +337,6 @@ namespace ngvr::menu
         return nullptr;
     }
 
-    // The list's items, in order.
     inline std::vector<std::string_view> ItemsOf(std::string_view a_values)
     {
         std::vector<std::string_view> out;
@@ -376,7 +348,6 @@ namespace ngvr::menu
         return out;
     }
 
-    // Which item a setting's text is, either case; -1 for none of them. byIndex: the number itself.
     inline int ChosenOf(const Choices& a_c, std::string_view a_text)
     {
         const auto items = ItemsOf(a_c.values);
@@ -389,7 +360,6 @@ namespace ngvr::menu
         return -1;
     }
 
-    // What choosing item a_i writes.
     inline std::string ChoiceText(const Choices& a_c, int a_i)
     {
         const auto items = ItemsOf(a_c.values);
@@ -397,8 +367,7 @@ namespace ngvr::menu
         return a_c.byIndex ? std::to_string(a_i) : std::string(items[a_i]);
     }
 
-    // The Controls page's buttons: each VR control by name, with its key and its switch for changing hands left-handed, in
-    // Settings::map's order.
+    // rows go in Settings::map's order
     struct ControlRow
     {
         std::string_view label, key, swaps;
@@ -411,7 +380,6 @@ namespace ngvr::menu
         { "Left stick click", "sLeftStickClick", "bLeftStickClickSwaps" }, { "Right menu", "sRightMenu", "bRightMenuSwaps" },
         { "Left menu", "sLeftMenu", "bLeftMenuSwaps" },
     };
-    // The page's other settings, by group, each a [Section] key.
     inline constexpr Named kStickRows[]{ { "Input", "sLeftStick" }, { "Input", "sRightStick" }, { "Input", "bSticksSwap" }, { "Input", "sTurnStickUp" },
         { "Input", "sTurnStickDown" }, { "Input", "bFlickSkipsLine" }, { "Input", "fFlickThreshold" }, { "Input", "sMoveRelativeTo" }, { "Input", "bSmoothTurn" },
         { "Input", "iSnapTurnDegrees" } };

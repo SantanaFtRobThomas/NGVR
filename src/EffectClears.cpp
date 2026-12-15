@@ -1,15 +1,4 @@
-// EffectClears.cpp - see EffectClears.h.
-//
-// BSEffectShader::SetupGeometry (ID 2318786, 0x1422261b0 in 1.11.240) fills twelve arrays of four 4-byte values for the lights that
-// touch a draw. With fewer than four lights (ecx, 0 to 3) it clears what's left of each array, from 0x142226b89:
-//   mov edx,ecx; mov r8d,4; sub r8d,ecx; shl r8,2
-//   twelve times: mov rax,[the array's pointer on the stack]; mov rcx,r8; shr rcx,2; lea rdi,[rax+rdx*4]; xor eax,eax; rep stos dword
-//   (the eleventh stores 0x3a83126f, 0.001, not 0; r8 is shifted back before it), then jmp 0x142226c8c
-// A rep stos of one to four values pays its microcode's start each time: the four 64-byte blocks of those clears were 2.4% of the
-// render thread's samples at the user's settings in Diamond City (prh1). Here the same values go in with plain stores: one branch
-// on the count, then each array's last 4 - count values. The registers are left as the game's code leaves them (rdx the count,
-// r8 4 - count, rcx and eax 0, rdi 16 past the last array), and rbx and the flags aren't touched or are dead (set again at 0x142226c9f).
-// The block is entered at 0x142226b89 from two places (the fall-through and 0x1422267d2), so the jump goes there.
+// rep stos of one to four values pays its microcode start each time: 2.4% of render-thread samples, so plain stores
 #include "EffectClears.h"
 #include "Config.h"
 
@@ -21,7 +10,7 @@ namespace ngvr::effectclears
     namespace
     {
         constexpr std::ptrdiff_t kAt = 0x9d9, kBack = 0xadc;      // 0x142226b89 and 0x142226c8c from the function's start
-        constexpr std::uint64_t kBlockHash = 0xc22b544ddcd7c487;  // FNV-1a of the 0x103 bytes from kAt to kBack as 1.11.240 has them
+        constexpr std::uint64_t kBlockHash = 0xc22b544ddcd7c487;  // hash (FNV-1a) of the 0x103 bytes from kAt to kBack as 1.11.240 has them
 
         struct Array { bool rbp; std::int8_t disp; std::uint32_t fill; };
         constexpr Array kArrays_[12]{
@@ -45,14 +34,14 @@ namespace ngvr::effectclears
             void Patch32(std::size_t a_at, std::int32_t a_v) { std::memcpy(b.data() + a_at, &a_v, 4); }
         };
 
-        // The array's pointer into rax: mov rax,[rsp+d8] or mov rax,[rbp+d8].
+        // mov rax,[rsp+d8] or mov rax,[rbp+d8]
         void LoadPointer(Code& c, const Array& a)
         {
             if (a.rbp) c.Put({ 0x48, 0x8B, 0x45, static_cast<std::uint8_t>(a.disp) });
             else c.Put({ 0x48, 0x8B, 0x44, 0x24, static_cast<std::uint8_t>(a.disp) });
         }
 
-        // The cave, laid out to run at a_base and go back to a_back.
+        // leaves registers as the game's block does: rdx count, r8 4-count, rcx and eax 0, rdi past the last array
         std::vector<std::uint8_t> Make(std::uintptr_t a_base, std::uintptr_t a_back)
         {
             Code c;
@@ -90,10 +79,7 @@ namespace ngvr::effectclears
             return c.b;
         }
 
-        // Before the patch goes in, the game's own block (copied from its code as it is in memory, from kAt up to its closing jump) and
-        // the cave run side by side on the same arrays and counts, outside the game's draw: a thunk points rbp and rsp at a buffer that
-        // stands in for the function's frame, puts the count in ecx, jumps to the code under test, and records rdx, r8, rcx, rax and
-        // rdi where it comes back. The whole buffer, arrays and frame, must come out the same, and the five registers too.
+        // before patching, the game's block and the cave run on one fake frame; buffer and five registers must match
         constexpr std::size_t kOriginalLength = 0xfa;   // to the jmp at 0x142226c83 (eb 07), which the copy replaces with its own
         constexpr std::size_t kBuffer = 0x10000, kFakeRsp = 0x8000, kFakeRbp = 0x9000, kArrays = 0xA000, kSaved = 0xC000, kCount = 0xC008, kRegs = 0xC010;
 
@@ -149,7 +135,6 @@ namespace ngvr::effectclears
             for (int trial = 0; same && trial < 32; ++trial) {
                 const std::uint32_t count = static_cast<std::uint32_t>(trial % 4);
                 for (std::size_t i = 0; i < kBuffer; i += 8) { const auto v = next(); std::memcpy(pattern.data() + i, &v, 8); }
-                // the twelve pointers where the function's frame keeps them, each to a 16-byte array in the buffer
                 for (int k = 0; k < 12; ++k) {
                     const auto p = reinterpret_cast<std::uint64_t>(buf + kArrays + 16 * k);
                     const std::size_t slot = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(kArrays_[k].rbp ? kFakeRbp : kFakeRsp) + kArrays_[k].disp);
@@ -191,8 +176,7 @@ namespace ngvr::effectclears
             return;
         }
         const auto size = Make(0, back).size();
-        // Its own space near the game's code, never freed (the game may still draw while NGVR unloads): the cave is about 1 KB, an
-        // eighth of the shared trampoline the call-site hooks use.
+        // never freed, the game may draw while NGVR unloads; the 1 KB cave is an eighth of the shared trampoline
         auto* own = new REL::Trampoline("NGVR effect clears");
         own->create(size);
         auto* mem = static_cast<std::uint8_t*>(own->allocate(size));

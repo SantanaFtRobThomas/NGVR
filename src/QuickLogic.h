@@ -16,14 +16,12 @@
 
 namespace ngvr::quick
 {
-    // The wheel's rings as fractions of the picture's side: Cancel within kCancel of the middle; the sections from kSectionsInner to
-    // kSectionsOuter; the items from kItemsInner to kItemsOuter.
+    // the wheel's rings, as fractions of the picture's side
     constexpr float kCancel = 0.12f, kSectionsInner = 0.14f, kSectionsOuter = 0.29f, kItemsInner = 0.31f, kItemsOuter = 0.49f;
     constexpr int   kSlots = 8;          // items round the wheel at once, as PALM has
     constexpr float kGap = 0.025f;       // a sector's edges, as a share of it, belong to neither side (PALM's 0.025)
 
-    // Which of a_count equal sectors of a ring the point (a_x, a_y) from the wheel's middle is on, with y down as on the picture:
-    // sector 0 is centred at twelve o'clock and they go clockwise. -1 off the ring, or within a_gap of a sector's edge.
+    // y down as on the picture; sector 0 centred at twelve o'clock, going clockwise
     inline int HitSector(float a_x, float a_y, float a_inner, float a_outer, int a_count, float a_gap = kGap)
     {
         if (a_count <= 0) return -1;
@@ -40,7 +38,6 @@ namespace ngvr::quick
         return out < a_count ? out : -1;
     }
 
-    // The middle of sector a_index of a_count at a_radius, from the wheel's middle, y down: where its label goes.
     inline math::Vec3 SectorMiddle(int a_index, int a_count, float a_radius)
     {
         if (a_count <= 0) return {};
@@ -48,7 +45,6 @@ namespace ngvr::quick
         return { std::cos(angle) * a_radius, std::sin(angle) * a_radius, 0 };
     }
 
-    // What the point is on: Cancel, a section, an item slot, or nothing. Fractions of the picture's side from its middle.
     struct Hit
     {
         bool cancel = false;
@@ -63,8 +59,6 @@ namespace ngvr::quick
         return h;
     }
 
-    // a_total items on a wheel of a_slots: all of them if they fit; else a_slots - 1 a page and the last slot is "More", which turns
-    // to the next page, the last wrapping to the first.
     struct Page
     {
         int  first = 0, count = 0;
@@ -88,13 +82,11 @@ namespace ngvr::quick
         return p;
     }
 
-    // A form named as plugin|id ("Loads.esm|A5A"), as NGVR-Weapons.ini names guns: the plugin and the id within it, hex.
     struct FormKey
     {
         std::string   plugin;
         std::uint32_t id = 0;
     };
-    // The forms of a comma-separated list of them; ones that don't parse are left out.
     inline std::vector<FormKey> FormKeysOf(std::string_view a_list)
     {
         std::vector<FormKey> out;
@@ -124,10 +116,7 @@ namespace ngvr::quick
         return out;
     }
 
-    // The Favourites section: the game's twelve quick keys round the wheel, a sector each, where the flat game's cross has them. The
-    // up arm at eleven, twelve and one o'clock, the right at two to four, the down at five to seven, the left at eight to ten, each arm's
-    // first nearest the one before it going clockwise. kFavouriteAt[sector] is the quick key's index (the game's FAVORITE_SLOT: left 3, 2,
-    // 1, right 1, 2, 3, up 3, 2, 1, down 1, 2, 3); sector 0 is centred at twelve o'clock, as HitSector has them.
+    // the flat game's cross round the wheel; indices in FAVORITE_SLOT order: left 3,2,1, right 1,2,3, up 3,2,1, down 1,2,3
     constexpr int kFavourites = 12;
     constexpr int kFavouriteAt[kFavourites]{ 7, 6, 3, 4, 5, 9, 10, 11, 2, 1, 0, 8 };
     inline int FavouriteSector(int a_index)
@@ -135,7 +124,6 @@ namespace ngvr::quick
         for (int s = 0; s < kFavourites; ++s) if (kFavouriteAt[s] == a_index) return s;
         return -1;
     }
-    // A quick key's name, as the cross's arms read: "Up 1" for index 8.
     inline std::string FavouriteName(int a_index)
     {
         if (a_index < 0 || a_index >= kFavourites) return {};
@@ -145,7 +133,6 @@ namespace ngvr::quick
         return std::string(kArms[arm]) + " " + std::to_string(number);
     }
 
-    // [Quick] sSections: the sections named, in the order given, each once, as a_known spells them; names it doesn't know are left out.
     inline std::vector<std::string> SectionsOf(std::string_view a_list, std::span<const std::string_view> a_known)
     {
         const auto same = [](std::string_view a, std::string_view b) {

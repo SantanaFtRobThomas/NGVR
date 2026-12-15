@@ -1,5 +1,3 @@
-// WeaponTestTests.cpp - [WeaponTest]'s keys by name, the options' labels and cycling, the results file written and read back, the
-// queue read with its problems named, what's next in it, and the panel's lines.
 #include "WeaponTestLogic.h"
 #include <cstdio>
 #include <cstdlib>
@@ -10,7 +8,7 @@ using namespace ngvr::weapontest::logic;
 
 int main()
 {
-    {   // Keys by name.
+    {
         CHECK(VirtualKeyOf("Insert") == 0x2D);
         CHECK(VirtualKeyOf("Pause") == 0x13);   // [WeaponTest] sKeyClose's default
         CHECK(VirtualKeyOf(" page up ") == 0x21);
@@ -38,7 +36,7 @@ int main()
         CHECK(!PressEdge(false, was));
         CHECK(PressEdge(true, was));
     }
-    {   // Labels: the name, the editor ID beside a name another option shares, "none" for the empty one; cycling round.
+    {
         const std::vector<Option> scopes{ { "Fallout4.esm|0a", "Short Scope", "mod_10mm_Scope_Short", 10 },
             { "Fallout4.esm|0b", "Reflex Sight", "mod_10mm_Scope_ReflexA", 11 },
             { "Fallout4.esm|0c", "Reflex Sight", "mod_10mm_Scope_ReflexB", 12 }, { "Fallout4.esm|0d", "", "mod_Unnamed", 13 } };
@@ -61,7 +59,7 @@ int main()
         g.magazines.clear();
         CHECK(Combinations(g) == 4);
     }
-    {   // Keys as NGVR writes them.
+    {
         CHECK(NormalKey("Fallout4.esm|004822") == "fallout4.esm|004822");
         CHECK(NormalKey(" DLCNukaWorld.esm | 0x0A2B ") == "dlcnukaworld.esm|000a2b");
         CHECK(NormalKey("fallout4.esm|4822") == "fallout4.esm|004822");
@@ -69,11 +67,11 @@ int main()
         CHECK(NormalKey("") == "");
         CHECK(NormalKey("nobar") == "nobar");
     }
-    {   // Escaping.
+    {
         CHECK(Escape("a\"b\\c\nd") == "a\\\"b\\\\c\\nd");
         CHECK(Escape(std::string(1, '\x01')) == "\\u0001");
     }
-    {   // The results file round trip, the note and the queue id kept; an unreadable entry skipped and counted.
+    {
         Result r;
         r.id = "r1";
         r.time = "2026-11-22 16:00:00";
@@ -120,7 +118,6 @@ int main()
         CHECK(otherBack.size() == 1 && otherBack[0].asked == other.asked && otherBack[0].mods == r.mods);
         const auto done = DoneIds(back);
         CHECK(done.size() == 1 && done.contains("q1"));
-        // A verdict: by queue id for a queued config, by parts for any other.
         CHECK(HasVerdict(back, back[0].weapon, back[0].scope, back[0].magazine, ""));
         CHECK(HasVerdict(back, "other", "", "", "q1"));
         CHECK(!HasVerdict(back, back[0].weapon, back[0].scope, back[0].magazine, "q9"));
@@ -131,7 +128,7 @@ int main()
         why.clear();
         CHECK(ParseResults("{\"id\": 1}", why, skipped).empty() && !why.empty());
     }
-    {   // The queue: problems named, the rest kept; a bare list as good as "configs".
+    {
         std::string why;
         std::vector<std::string> problems;
         const auto q = ParseQueue(R"({"configs": [
@@ -159,7 +156,6 @@ int main()
         problems.clear();
         CHECK(ParseQueue(R"([{"id": "a", "weapon": "w"}])", why, problems).size() == 1);
         CHECK(ParseQueue(R"({"other": 1})", why, problems).empty() && why == "the queue file has no \"configs\" list");
-        // What's next: the first not done after the one given, wrapping round; -1 when all are done.
         std::set<std::string> doneIds{ "q1" };
         CHECK(NextPending(q, doneIds, "") == 1);
         CHECK(NextPending(q, doneIds, "q2") == 2);
@@ -169,20 +165,19 @@ int main()
         CHECK(NextPending(q, doneIds, "") == -1);
         CHECK(PendingCount(q, doneIds) == 0);
     }
-    {   // Where a new session's next-gun key starts: after the last verdict given by name, the first gun with none.
+    {
         std::vector<Gun> guns(6);
         for (int i = 0; i < 6; ++i) guns[i].key = "g" + std::to_string(i);
         const auto result = [](const char* a_weapon, const char* a_queue) { Result r; r.weapon = a_weapon; r.queue = a_queue; return r; };
         CHECK(ResumeGun(guns, {}) == -1);
         CHECK(ResumeGun(guns, { result("g3", "q1") }) == -1);                                     // from the queue only
         CHECK(ResumeGun(guns, { result("g1", ""), result("g2", "") }) == 3);
-        CHECK(ResumeGun(guns, { result("g1", ""), result("g2", ""), result("g3", "q1") }) == 4);   // g3 judged from the queue: passed
+        CHECK(ResumeGun(guns, { result("g1", ""), result("g2", ""), result("g3", "q1") }) == 4);   // judged from the queue, so g3 is passed over
         CHECK(ResumeGun(guns, { result("g2", ""), result("g1", "") }) == 3);                      // the last given, not the furthest
         CHECK(ResumeGun(guns, { result("g0", ""), result("g4", ""), result("g5", "") }) == 1);    // round to the start
         CHECK(ResumeGun(guns, { result("g9", ""), result("g4", "") }) == 5);
         CHECK(ResumeGun(guns, { result("g4", ""), result("g9", "") }) == 5);                      // a gun gone from the catalog: the one before
         CHECK(ResumeGun(guns, { result("g0", ""), result("g1", ""), result("g2", ""), result("g3", ""), result("g4", ""), result("g5", "") }) == -1);
-        // Melee weapons and explosives are passed over by the key's walk and its resume.
         guns[3].kind = "melee";
         guns[4].kind = "explosive";
         CHECK(ResumeGun(guns, { result("g1", ""), result("g2", "") }) == 5);
@@ -192,7 +187,7 @@ int main()
         guns[0].kind = "melee";
         CHECK(NextGunByName(guns, -1) == 1);
     }
-    {   // The panel's lines.
+    {
         Shown s;
         s.gunName = "10mm Pistol";
         s.gunAt = 3;
@@ -223,15 +218,14 @@ int main()
         lines = StatusLines(s);
         CHECK(lines[3] == "Also: Suppressor, Long Barrel" && lines[4] == "Queue q1: eyepiece");
     }
-    // The desktop tool's files: tests/data holds a command as tools/wtdesk writes it and a status as the game writes it; the tool's own
-    // test (tools/wtdesk/test_wtdesk.py) writes the first and reads the second, so the two sides are held to the same text.
+    // tests/data is shared with tools/wtdesk/test_wtdesk.py, holding the game and the tool to the same file text
     const auto readData = [](const char* a_name) {
         std::ifstream in(std::string(NGVR_SOURCE_DIR "/tests/data/") + a_name, std::ios::binary);
         std::ostringstream ss;
         ss << in.rdbuf();
         return ss.str();
     };
-    {   // The command file read.
+    {
         std::string why;
         const auto c = ParseCommand(readData("wtdesk-command.json"), why);
         CHECK(c && why.empty());
@@ -240,32 +234,27 @@ int main()
         CHECK(c->verdict == "NOK");
         CHECK(c->note == "the magazine sits \"inside\" the grip\nsecond line, \xC3\xBC");
         CHECK(c->ammo == 50);
-        // Done once, and only when asked after the game started.
         CHECK(CommandIsNew(*c, 1795919000000.0, 0));
         CHECK(!CommandIsNew(*c, 1795919000000.0, c->serial));
         CHECK(!CommandIsNew(*c, 1795920000124.0, 0));   // left from before the game started
         auto ping = *c;
         ping.verb.clear();
         CHECK(!CommandIsNew(ping, 0, 0));                // a ping alone does nothing
-        // The tool's there for 6 s after its last ping, and not on a ping from before the game started.
         CHECK(ToolPresent(c->ping, c->ping + 5999, 1795919000000.0));
         CHECK(!ToolPresent(c->ping, c->ping + 6001, 1795919000000.0));
         CHECK(!ToolPresent(c->ping, c->ping + 10, c->ping + 1));
-        // Keys made as NGVR's; ammo out of range or missing left at the INI's.
         const auto k = ParseCommand(R"({"do": "build", "weapon": "Fallout4.esm|4822", "ammo": -3})", why);
         CHECK(k && k->weapon == "fallout4.esm|004822" && k->ammo == -1 && k->serial == 0);
-        // An explosive's count apart from the rounds, 1 to 100; out of range left at 10's -1.
         const auto x = ParseCommand(R"({"do": "next", "ammo": 100, "count": 10})", why);
         CHECK(x && x->ammo == 100 && x->count == 10);
         CHECK(ParseCommand(R"({"do": "again", "count": 0})", why)->count == -1);
         CHECK(ParseCommand(R"({"do": "again", "count": 101})", why)->count == -1);
-        // Another kind of ammo to give, as the status offers it; none, the gun's own.
         CHECK(ParseCommand(R"({"do": "ammo", "ammo": 50, "ammoForm": "LoadsOfAmmo.esm|B61"})", why)->ammoForm == "loadsofammo.esm|000b61");
         CHECK(ParseCommand(R"({"do": "ammo", "ammo": 50})", why)->ammoForm.empty());
         CHECK(!ParseCommand("[1]", why) && why == "the command file isn't an object");
         CHECK(!ParseCommand("{\"do\": ", why) && !why.empty());
     }
-    {   // The status file written.
+    {
         DeskStatus s;
         s.time = 1795920001000.0;
         s.started = 1795919000000.0;
@@ -296,7 +285,7 @@ int main()
         std::string why;
         CHECK(ngvr::mcm::ParseJson(text, why) && why.empty());
     }
-    {   // Results another wrote put together with the game's: the file's order, the game's own version of an entry, then the game's new.
+    {
         Result a, b, c, b2;
         a.id = "a";
         b.id = "b";
@@ -314,7 +303,7 @@ int main()
         CHECK(merged[1].note == "the game's note");
         CHECK(MergeResults({ a }, {}, added).size() == 1 && added == 0);
         CHECK(MergeResults({}, { a, a }, added).size() == 1 && added == 1);   // an id twice in the file kept once
-        // A verdict the tool wrote with the game shut, as test_wtdesk.py writes it: read, and kept when the game saves its own.
+        // wtdesk-results.json is as test_wtdesk.py writes it with the game shut
         std::string why;
         int skipped = 0;
         const auto tool = ParseResults(readData("wtdesk-results.json"), why, skipped);

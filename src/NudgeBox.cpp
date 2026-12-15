@@ -21,16 +21,14 @@ namespace ngvr::nudgebox
     {
         std::atomic<bool> g_shown{ false };
 
-        // The pointing hand (sPointer), or the gun hand when workshop mode points with the head.
+        // the gun hand when workshop mode points with the head
         int HandOf(const Settings& a_s) { return a_s.workshopPointerHand >= 0 ? a_s.workshopPointerHand : std::clamp(a_s.gunHand, 0, 1); }
     }
 
     void Update(bool a_hidden)
     {
         const auto& s = GetSettings();
-        // Nudge mode is the setting (the quick menu's Workshop section switches it); workshop::Nudging() is it with something held to
-        // nudge. Not while a new thing from the build menu is held that nudge mode leaves to the pointer ([Workshop] bNudgeNew off):
-        // the trigger builds it, so "Squeeze to select" would be wrong.
+        // a new build-menu item held is the pointer's: the trigger builds it, so "Squeeze to select" would be wrong
         const bool building = workshop::Taken() && !workshop::Nudging();
         const bool up = s.workshopNudgeBox && s.workshopNudge && !a_hidden && workshop::InMode() && !panel::Up() && !building;
         if (up != g_shown.exchange(up) && s.workshopLog)
@@ -62,7 +60,6 @@ namespace ngvr::nudgebox
         const float lines = taken ? 1.0f : 2.0f;
         float size = std::min(ImGui::GetFontSize(), (hi.y - lo.y) * 0.78f / lines);
         const auto width = [&](std::string_view t, float sz) { return font->CalcTextSizeA(sz, FLT_MAX, 0, t.data(), t.data() + t.size()).x; };
-        // The second line: "Squeeze", the pointing hand's trigger as its glyph, "to select an item". The glyph is a square a line high.
         constexpr std::string_view kBefore = "Squeeze ", kAfter = " to select an item";
         const auto glyph = glyphs::TriggerOf(HandOf(s));
         const std::string glyphWords = a_glyphs ? std::string() : std::format("[{}]", glyphs::Name(glyph));

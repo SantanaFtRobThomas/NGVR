@@ -1,25 +1,3 @@
-// Subtitles.cpp - the game's subtitles in VR.
-//
-// [Subtitles] iDialogue and iGeneral: the game's own switches, Settings > Interface > Dialogue Subtitles and General Subtitles, are the
-// prefs bDialogueSubtitles:Interface and bGeneralSubtitles:Interface (their names in Fallout4.exe's strings). -1 leaves each as the game
-// has it; 0 or 1 sets it at load, kept out of Fallout4Prefs.ini (hands::KeepOutOfPrefs), so the flat game keeps the player's own. With
-// Dialogue Subtitles off the game hands the HUD no line and keeps none in its own list (SubtitleManager stayed empty, skp3; it held
-// each line with it on, skp4).
-//
-// [Subtitles] bOwn: FO4VR hangs its subtitles low in front of you, on a panel that turns with the head but lags behind it (its
-// world_HMD_info's subtitle strip, 24 to 50 degrees below the eyes, on UprightHmdLagNode). Flat, the line is in the HUD with the rest,
-// and in a conversation it sits where XDI's choices do: in the HUD's layer the two overlap (the line 364 534 552 53 in stage units, the
-// choices 277 483 721 175) and cross-fade for 0.4 s (skp1, skp2), so it can't be cut out on its own as the hand HUD's pieces are. So NGVR
-// draws it itself (Menu.cpp's picture, the game's own font, the HUD's colour), with the speaker's name over it and, while the line can be
-// skipped, SKIP with the glyph of the control that presses the pad's A (Prompts' route, NVVR's glyphs) under it. The game's line is read
-// from the HUD as each of its advances ends (its text, speaker and fade, as FallUI's HUD has them too), then kept out of the HUD's
-// picture: hidden and the movie captured again, and shown again before the next advance, so the HUD's own code always sees it as it
-// left it.
-//
-// [Subtitles] bLog: as each changes, a conversation's state as MenuTopicManager has it (CommonLibF4's names: menuOpen +0x4C, canSkip
-// +0x4E, allowInput +0x55, buttonShowTimer +0x38, the speaker's handle +0x14; the singleton is Address Library 4796064, 0x1430e6e50,
-// whose +0x4C and +0x4E the game reads together at 0x1404ff05a), DialogueMenu's choices (XDI's List_mc, the game's Menu_mc), the HUD's
-// line (BottomCenterGroup_mc.SubtitleText_mc), the game's list of lines being said, and NGVR's panel.
 #include "Subtitles.h"
 
 #include "Config.h"
@@ -53,7 +31,7 @@ namespace ngvr::subtitles
         std::mutex        g_lineMutex;
         Line              g_line;
         bool              g_lineUp = false;
-        Clock::time_point g_lineAt{};   // as the HUD last advanced: a line it hasn't advanced over for kStale isn't shown
+        Clock::time_point g_lineAt{};
         constexpr auto    kStale = std::chrono::milliseconds(500);
 
         bool g_hidden = false;   // the HUD's line hidden by bOwn after an advance, to be shown again before the next (the UI thread's)
@@ -89,7 +67,6 @@ namespace ngvr::subtitles
             return a_s;
         }
 
-        // An element's showing (visible, alpha) and bounds in its root's stage units, or "-" if the movie hasn't it.
         std::string Shape(Scaleform::GFx::Movie* a_movie, const char* a_path)
         {
             GV v, root, vis, alpha, rect, x, y, w, h;
@@ -97,7 +74,7 @@ namespace ngvr::subtitles
             a_movie->GetVariable(&root, "root");
             v.GetMember("visible", &vis);
             v.GetMember("alpha", &alpha);
-            // Shown is visible and not faded right out: the log changes as it comes and goes, not at each step of a fade.
+            // the log changes as it comes and goes, not at each step of a fade
             std::string out = vis.IsBoolean() && vis.GetBoolean() && Num(alpha, 1) > 0 ? "shown" : "hidden";
             if (root.IsObject() && v.Invoke("getBounds", &rect, &root, 1) && rect.IsObject()) {
                 rect.GetMember("x", &x); rect.GetMember("y", &y); rect.GetMember("width", &w); rect.GetMember("height", &h);
@@ -112,7 +89,6 @@ namespace ngvr::subtitles
             return a_hold ? a_hold->uiMovie.get() : nullptr;
         }
 
-        // sSkipLabel: a $ name is looked up in the game's translations ($SKIP is the game's own, "SKIP" in English), else shown as it is.
         std::string Translated(const std::string& a_label)
         {
             if (a_label.size() < 2 || a_label[0] != '$') return a_label;
@@ -139,7 +115,7 @@ namespace ngvr::subtitles
             return got;
         }
 
-        // The conversation: open (+0x4C), and the choices' flag (+0x4E, 0 while a line plays).
+        // +0x4C menuOpen, +0x4E canSkip (0 while a line plays), +0x55 allowInput, CommonLibF4's names; 0x1404ff05a reads 0x4C and 0x4E
         bool Conversation(std::uint8_t& a_choices)
         {
             const auto* topics = RE::MenuTopicManager::GetSingleton();
@@ -149,7 +125,6 @@ namespace ngvr::subtitles
             return raw[0x4C] != 0;
         }
 
-        // As HUDMenu's advance ends: the line it shows, for NGVR's panel; then the HUD's own kept out of its picture.
         void AfterHudAdvance(RE::IMenu* a_menu)
         {
             const auto& s = GetSettings();
@@ -175,7 +150,7 @@ namespace ngvr::subtitles
             now.skip = s.subtitlesSkipPrompt && Skippable(talking, now.alpha > 0, choices);
             if (now.skip) {
                 if (s.flickSkipsLine) {
-                    // [Input] bFlickSkipsLine: the flick down of the turning stick skips, and no control is the pad's A: its glyph, and DOWN.
+                    // with flick skip no control is the pad's A, so the mark is the turning stick's glyph and DOWN
                     now.mark = {};
                     now.mark.glyph = s.stickRoleAt[1] == 2 || s.stickRoleAt[0] != 2 ? glyphs::Glyph::RS : glyphs::Glyph::LS;
                     now.mark.word = "DOWN";
@@ -201,7 +176,7 @@ namespace ngvr::subtitles
             }
         }
 
-        // Before HUDMenu's advance: the line shown again where bOwn hid it, so the HUD's code sees what it left.
+        // the line is shown again so the HUD's own code sees it as it left it
         void BeforeHudAdvance(RE::IMenu* a_menu)
         {
             g_hidden = false;
@@ -250,8 +225,7 @@ namespace ngvr::subtitles
                 state += std::format("; the HUD's line {} '{}' by '{}', field {}", Shape(hud, kLinePath), Logged(Text(line)), Logged(Text(speaker)),
                     Shape(hud, "root.BottomCenterGroup_mc.SubtitleText_mc.SubtitleText_tf"));
             }
-            // The game's own list of lines being said (SubtitleManager, Address Library 4796374; its lock 2701704, 0x143313598, which
-            // the manager's functions take, as 0x14107e1b0 does at +0x2f): each line's speaker, text, priority and topic.
+            // manager id 4796374; its lock id 2701704 at 0x143313598, which its functions take, as 0x14107e1b0 does at +0x2f
             if (auto* lines = RE::SubtitleManager::GetSingleton()) {
                 static REL::Relocation<RE::BSReadWriteLock*> lock{ REL::ID{ 2701704 } };
                 RE::BSAutoReadLock l{ *lock };
@@ -329,7 +303,7 @@ namespace ngvr::subtitles
         const auto f = math::Mul(headRot, math::Vec3{ 0, 0, -1 });
         if (a_eyeIndex == 0 || !g_lag.set) {
             const auto now = Clock::now();
-            // A panel that's been away a while starts where you look.
+            // a panel that's been away a while starts where you look
             if (g_lag.set && now - g_lagAt > std::chrono::seconds(1)) g_lag.set = false;
             const float dt = g_lag.set ? std::chrono::duration<float>(now - g_lagAt).count() : 0.0f;
             g_lagAt = now;
@@ -339,9 +313,9 @@ namespace ngvr::subtitles
         }
         const float c = std::cos(g_lag.yaw), sn = std::sin(g_lag.yaw);
         math::Mat3 frameRot{};
-        frameRot.m[0][0] = c;   frameRot.m[2][0] = sn;   // right
-        frameRot.m[1][1] = 1;                            // up
-        frameRot.m[0][2] = -sn; frameRot.m[2][2] = c;    // back
+        frameRot.m[0][0] = c;   frameRot.m[2][0] = sn;
+        frameRot.m[1][1] = 1;
+        frameRot.m[0][2] = -sn; frameRot.m[2][2] = c;
         const auto& m = s.subtitlesMount;
         a_out = handhud::PieceOn(headPos, frameRot, handhud::Mount{ m[0], m[1], m[2], m[3], m[4], m[5] }, a_width, a_height);
         return true;

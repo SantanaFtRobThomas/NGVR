@@ -31,12 +31,11 @@ namespace ngvr::gunpalette
         constexpr float kGap = 0.12f;     // of a row, between two buttons: a poke there presses neither
         constexpr float kHover = 0.05f;   // metres in front of it where the fingertip lights the button it's over
         constexpr auto  kFlash = std::chrono::milliseconds(150);
-        constexpr auto  kWatchEvery = std::chrono::milliseconds(200);   // how often the game's side looks again at what's carried
+        constexpr auto  kWatchEvery = std::chrono::milliseconds(200);
 
-        // A point on the palette in metres from its middle: across, up and in front.
+        // from the palette's middle: across, up and in front
         struct OnPanelMetres { float x = 0, y = 0, z = 0; };
-        constexpr auto kSpeedOver = std::chrono::milliseconds(40);   // the fingertip's speed is its move over this long: a pose repeated
-                                                                    // between updates reads no slower, the tracking's jitter no faster
+        constexpr auto kSpeedOver = std::chrono::milliseconds(40);   // speed over this long: a pose repeated between updates reads no slower, the tracking's jitter no faster
         constexpr std::size_t kSpeedSamples = 32;
 
         struct ButtonNow
@@ -47,8 +46,8 @@ namespace ngvr::gunpalette
         };
 
         std::mutex          g_mutex;
-        std::vector<ButtonNow>  g_buttons;   // the game's side's latest: those that show for the gun drawn now
-        std::chrono::steady_clock::time_point g_watchedAt{};   // when the game's side last looked: older than kStale, none show
+        std::vector<ButtonNow>  g_buttons;
+        std::chrono::steady_clock::time_point g_watchedAt{};
         constexpr auto kStale = std::chrono::milliseconds(500);
         bool                g_shown = false;
         palette::Poke       g_poke;
@@ -57,29 +56,27 @@ namespace ngvr::gunpalette
         std::chrono::steady_clock::time_point g_flashUntil{};
         math::Vec3          g_tip{ 0, -0.02f, -0.07f };   // the fingertip in the poking controller's axes, this frame
         int                 g_tipFrom = -1;               // 1 the drawn forefinger, 0 [Workshop] sPaletteTip's offset; for the log
-        // The fingertip on the palette at its last updates, oldest first, for its speed; cleared when it's off the palette or it's down.
         struct TipSample { OnPanelMetres at; std::chrono::steady_clock::time_point when; };
         std::deque<TipSample> g_samples;
 
-        // ---- [GunPalette] bStickMenu's state: under g_mutex but the sources and the ready flag ----
+        // [GunPalette] bStickMenu state: under g_mutex except the sources and the ready flag
         std::mutex                g_sourcesMutex;
         std::vector<ActionSource> g_sources;            // under g_sourcesMutex
-        GunActions                g_actions;            // the gun drawn now's, each side from its g_actionsFrom
+        GunActions                g_actions;
         std::array<std::string, 4> g_actionsFrom;
         std::uint32_t             g_actionsGun = 0;
         std::atomic<bool>         g_stickReady{ false };
-        bool                      g_stickOpen = false;  // the grip held past the hold
-        bool                      g_stickShown = false; // up as the stick menu, not the buttons
+        bool                      g_stickOpen = false;
+        bool                      g_stickShown = false;
         StickPick                 g_pick;
         int                       g_lean = -1, g_pickFlash = -1;
         std::chrono::steady_clock::time_point g_pickFlashUntil{};
         constexpr const char*     kSides[4]{ "up", "right", "down", "left" };
 
-        // The gun's hand has it; the other pokes.
         int GunHand() { return std::clamp(GetSettings().gunHand, 0, 1); }
         int PokingHand() { return 1 - GunHand(); }
 
-        // On the gun hand by sMount, as [HandHud]'s sMount has it, given for the right hand and mirrored on the left.
+        // sMount is given for the right hand and mirrored on the left, as [HandHud]'s is
         bool PoseFrom(const Frame& a_frame, int a_count, ui::PanelPose& a_pose)
         {
             const auto& s = GetSettings();
@@ -92,8 +89,7 @@ namespace ngvr::gunpalette
             return true;
         }
 
-        // The stick menu: a square fStickMenuMetres across at sStickMenuMount, left of the gun hand as the buttons' column is, but out
-        // past the hand (in lps1 sMount's place had the hand over its right side).
+        // own mount out past the hand: at sMount's place the hand covered its right side
         bool StickPoseFrom(const Frame& a_frame, ui::PanelPose& a_pose)
         {
             const auto& s = GetSettings();
@@ -121,9 +117,8 @@ namespace ngvr::gunpalette
             });
         }
 
-        // ---- The game's side ----
 
-        std::string         g_listOf;    // the sButtons g_list was read from
+        std::string         g_listOf;
         std::vector<Button> g_list;
         const std::vector<Button>& ListNow()
         {
@@ -163,8 +158,7 @@ namespace ngvr::gunpalette
             REX::INFO("gun palette: buttons {}{}", names.empty() ? std::string("none") : names, a_why);
         }
 
-        // The item used, on the game's thread, as the Pip-Boy uses an aid item: the mod's own script then does the rest (Loads of Ammo's
-        // zoom puts its next zoom's mod on the gun and gives the item back).
+        // game's thread; used as the Pip-Boy uses an aid item, so the mod's own script does the rest
         void Use(std::uint32_t a_item, std::string a_label)
         {
             auto* player = RE::PlayerCharacter::GetSingleton();
@@ -176,7 +170,7 @@ namespace ngvr::gunpalette
                 return;
             }
             const RE::BGSObjectInstance instance(item, nullptr);
-            // Not applied at once, so its answer isn't whether it was used (Quick.cpp's Use: a Stimpak answered false and was used).
+            // applied later, so its answer isn't whether it was used: a Stimpak answered false and was used
             const bool answered = manager->EquipObject(player, instance, 0, 1, nullptr, false, false, true, false, false);
             REX::INFO("gun palette: poked '{}': used {:08X} '{}' (answered {})", a_label, a_item, RE::TESFullName::GetFullName(*item, false), answered);
         }
@@ -184,8 +178,7 @@ namespace ngvr::gunpalette
 
     namespace
     {
-        // The gun's actions, on the game's thread: each side from the first source, in the order they came, that has one there. Kept
-        // while the stick menu's open, as the gun's equipped again after an action (its 3D rebuilt) and isn't drawn for a moment.
+        // game's thread; kept while the stick menu's open, as the gun re-equips after an action and briefly isn't drawn
         void AskActions(std::uint32_t a_gun)
         {
             const auto& s = GetSettings();
@@ -340,14 +333,12 @@ namespace ngvr::gunpalette
     {
         const auto& s = GetSettings();
         std::scoped_lock l(g_mutex);
-        // None while the game's side hasn't looked lately: hands aren't being posed (a load, the main menu).
+        // none shown when the game's side hasn't looked lately, as hands aren't posed then (a load, the main menu)
         const int count = std::chrono::steady_clock::now() - g_watchedAt < kStale ? static_cast<int>(g_buttons.size()) : 0;
         float down = 0;
-        // [GunPalette] bHideOnTwoHands: not while both hands hold the gun, when the off hand's moves are the gun's (and [Reload] bWorkPump's
-        // stroke).
+        // hidden with both hands on the gun: the off hand's moves are the gun's, and bWorkPump's stroke
         const bool twoHands = s.gunPaletteHideOnTwoHands && hands::WristOnTwoHands(down);
         ui::PanelPose pose;
-        // [GunPalette] bStickMenu: while it's open it's up at sStickMenuMount in the buttons' stead, and nothing's poked.
         const bool stick = g_stickOpen && !a_hidden && !panel::Up() && !workshop::InMode() && StickPoseFrom(a_frame, pose);
         const bool up = stick || (s.gunPalette && count > 0 && !a_hidden && !twoHands && !panel::Up() && !workshop::InMode() && PoseFrom(a_frame, count, pose));
         if (stick != g_stickShown) {
@@ -379,13 +370,13 @@ namespace ngvr::gunpalette
             return;
         }
         const auto at = palette::ToPanel(tip, pose);
-        // The fingertip's speed against the palette, which moves with the gun: a hand sweeping past isn't a poke.
+        // speed against the palette, which moves with the gun, so a hand sweeping past isn't a poke
         const auto nowAt = std::chrono::steady_clock::now();
         const OnPanelMetres here{ (at.u - 0.5f) * pose.width, (0.5f - at.v) * pose.height, at.depth };
         if (s.gunPaletteLog && !g_samples.empty() && (here.z <= 0) != (g_samples.back().at.z <= 0))
             REX::INFO("gun palette: the fingertip {} the palette's plane, {:.3f} to {:.3f} m", here.z <= 0 ? "through" : "back out of", g_samples.back().at.z, here.z);
         g_samples.push_back({ here, nowAt });
-        // The oldest sample still within kSpeedOver, or the newest before it when none is: the move from there to here.
+        // leaves the oldest sample within kSpeedOver, or the newest before it when none is
         while (g_samples.size() > kSpeedSamples || (g_samples.size() > 2 && nowAt - g_samples[1].when >= kSpeedOver)) g_samples.pop_front();
         float speed = 0;
         if (g_samples.size() > 1) {
@@ -399,10 +390,7 @@ namespace ngvr::gunpalette
         g_over = step.over;
         if (step.pressed < 0) return;
         const ButtonNow pressed = g_buttons[static_cast<std::size_t>(step.pressed)];
-        // Not a press while that hand is about something else: its grip held (taking the gun in both hands, a grab, a slide), or a
-        // magazine or round in it (bringing one up past the gun); nor one faster than fPokeMostMetresPerSecond. Not reload::OwnsOffHand,
-        // which is also a hand just at a slide or the pouch, so a poke near the receiver could be lost. The poke is spent as a press
-        // would be: the fingertip goes back out before it can press.
+        // avoids reload::OwnsOffHand, also set by a hand at a slide or pouch, which could lose pokes near the receiver
         const bool gripped = (a_frame.hand[PokingHand()].buttons & kGrip) != 0;
         const bool reloading = reload::HoldingMagazine() || reload::HoldingRound();
         const bool fast = s.gunPalettePokeMostSpeed > 0 && speed > s.gunPalettePokeMostSpeed;
@@ -428,7 +416,6 @@ namespace ngvr::gunpalette
 
     namespace
     {
-        // The stick menu: a cross of its four sides round the middle, the one the stick leans to lit.
         ui::Rect BuildStick(float a_x, float a_y, float a_w, float a_h)
         {
             GunActions actions;
@@ -459,7 +446,6 @@ namespace ngvr::gunpalette
                 dl->AddRect(lo, hi, look.edge, round, 0, 1.5f);
                 quick::DrawLabel(dl, (lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (hi.x - lo.x) * 0.92f, size, a.label, lit && s.quickHudStyle ? look.textHover : look.text);
             }
-            // The middle: a ring, with a dot towards the side the stick leans to.
             const ImVec2 mid{ a_x + side * 0.5f, a_y + side * 0.5f };
             dl->AddCircle(mid, cell * 0.3f, look.edge, 24, 1.5f);
             if (lean >= 0) dl->AddCircleFilled({ mid.x + (kAt[lean][0] - 1) * cell * 0.3f, mid.y + (kAt[lean][1] - 1) * cell * 0.3f }, cell * 0.08f, look.edge, 12);
@@ -486,7 +472,7 @@ namespace ngvr::gunpalette
         const auto& s = GetSettings();
         const int count = static_cast<int>(labels.size());
         if (count <= 0 || !(s.gunPaletteWidth > 0) || !(s.gunPaletteRowMetres > 0)) return {};
-        // Its shape is the panel's: a row a button, fRowMetres high, fWidth wide.
+        // matches the panel's shape: a row a button, fRowMetres high, fWidth wide
         const float aspect = s.gunPaletteRowMetres * static_cast<float>(count) / s.gunPaletteWidth;
         float w = a_w, h = a_w * aspect;
         if (h > a_h) { h = a_h; w = h / aspect; }
@@ -495,7 +481,7 @@ namespace ngvr::gunpalette
         const float size = std::min(ImGui::GetFontSize(), row * 0.42f);
         const auto look = quick::Look();
         ImDrawList* dl = ImGui::GetBackgroundDrawList();
-        if (look.glass) dl->AddRectFilled({ a_x, a_y }, { a_x + w, a_y + h }, look.glass, round + pad);   // [Quick] bHudStyleOneGlass
+        if (look.glass) dl->AddRectFilled({ a_x, a_y }, { a_x + w, a_y + h }, look.glass, round + pad);
         for (int i = 0; i < count; ++i) {
             const ImVec2 lo{ a_x + pad, a_y + row * static_cast<float>(i) + pad }, hi{ a_x + w - pad, a_y + row * static_cast<float>(i + 1) - pad };
             const bool lit = i == flash || i == over;

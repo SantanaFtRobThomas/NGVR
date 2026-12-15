@@ -1,4 +1,3 @@
-// main.cpp - NGVR plugin entry: version data for F4SE, initialisation, and the F4SE message listener.
 #include "BenchExit.h"
 #include <intrin.h>
 #include "Minigames.h"
@@ -73,7 +72,6 @@ F4SE_PLUGIN_VERSION = []() noexcept {
 
 namespace
 {
-    // [Game] sGameSettings: the game's own INI settings, as name:Section=value separated by commas. Its first letter says its type.
     void ApplyGameSettings()
     {
         std::string_view rest = ngvr::GetSettings().gameSettings;
@@ -98,15 +96,7 @@ namespace
             if (ok) REX::INFO("game setting {} = {}", name, value);
             else REX::WARN("game setting {}: can't set it to '{}'", name, value);
         }
-        // fSunUpdateThreshold:Display is read once, as the sun's shadow light is first made, into the cosine its turn is compared with
-        // (ID 4784981, -1 till then; the constructor at ID 2319332 sets it from the setting, clamped to 0..90 degrees). That's before
-        // GameDataReady, so the threshold set here never counted: the sun's shadows still stepped each half degree, and with
-        // fSunShadowUpdateTime 0 each step was a jump (the user's play test of 4 December, "they lurch every few seconds": at the
-        // game's timescale 20 the sun turns half a degree in 6 s). The cosine follows the setting.
-        // A threshold of 0 is every frame: a cosine of 2, not 1. The game turns the shadow only when the turn's cosine (a float dot of the two
-        // ways) is below it (0x142250c08: jae past the turn), and that dot rounds to 1 till the sun has turned about 0.015 degrees, so
-        // at 1 the shadows still stepped, a few times a second at timescale 20 (the user's play test of 6 December). Above 1 the turn
-        // takes the branch for a big one, both ways set to the new and no blend: the sun's own way every frame.
+        // cosine id 4784981 is cached before GameDataReady, so write it; 0 gives 2 as the float dot rounds to 1
         if (auto* threshold = RE::GetINISetting("fSunUpdateThreshold:Display")) {
             static REL::Relocation<float*> s_cos{ REL::ID{ 4784981 } };
             const float was = *s_cos;
@@ -122,8 +112,7 @@ namespace
         }
     }
 
-    // [Pipboy] bScreenEffects. bPipboyDisableFX:Pipboy is read as the screen is drawn (re/text.asm 0x140a3dab8): set, the game renders
-    // image-space effect 72 instead of 66, EFFECT_PIPBOY_SCREEN (ImageSpaceManager::RenderEffect, 2316595). What 72 draws is unidentified.
+    // read as the screen draws (0x140a3dab8): set, image-space effect 72 replaces 66, EFFECT_PIPBOY_SCREEN (RenderEffect, id 2316595)
     void ApplyPipboyEffects()
     {
         if (ngvr::GetSettings().pipboyScreenEffects) return;
@@ -134,11 +123,7 @@ namespace
         REX::INFO("pipboy: its screen effect is off ([Pipboy] bScreenEffects=0)");
     }
 
-    // [Game] bAlwaysActive. The game's main loop asks GetActiveWindow() each pass (0x140c3152e); when its window isn't the active one and
-    // bAlwaysActive:General (0x142f321b8) is 0, it sleeps 50 ms and goes round again (0x140c3158f), drawing nothing. In VR that leaves
-    // the compositor without frames for as long as the player is tabbed out, and SteamVR's compositor then aborted on its transfer-ring
-    // assert (2026-11-16, 22:42 and 22:53, a backtrace of the stuck game). It's a plain INI setting, not a pref, so the prefs file
-    // doesn't read it and the game never writes it back.
+    // with bAlwaysActive:General 0 an unfocused game's main loop draws nothing (0x140c3158f) and SteamVR aborted; not a pref, never written back
     void ApplyAlwaysActive()
     {
         if (!ngvr::GetSettings().alwaysActive) return;
@@ -149,12 +134,7 @@ namespace
         REX::INFO("always active: the game keeps running when its window isn't the active one ([Game] bAlwaysActive; it was {})", was ? 1 : 0);
     }
 
-    // [Game] fAutoAimScreenPercent. The auto-aim's pick (0x140da2dd0, ID 2233942) takes the actor nearest the view's middle inside
-    // fAutoAimScreenPercentage (the game setting whose value is at 0x142f19410; its Override, at 0x142f19428, when the pick is asked
-    // for one). The value's only read is in the pick (0x140da2efb; the setting's other references are its registration). The pick has
-    // six callers (IDs 2227564, 2237187 twice, 2237188 twice, and one at 0x140c34f88), not traced. The game's auto-aim actor is the
-    // enemy bar's choice (PlayerAutoAimActorEvent, HandHud's rank 1). Flat 6 or 7; FO4VR's own pick (1.2.72, 0x140f7a870) reads
-    // fAutoAimScreenPercentageVR:VRUI, 25.
+    // only read in the auto-aim pick (id 2233942, 0x140da2efb); flat is 6 or 7, FO4VR 1.2.72's pick (0x140f7a870) uses 25
     void ApplyAutoAimWindow()
     {
         const float want = ngvr::GetSettings().autoAimScreenPercent;
@@ -170,16 +150,7 @@ namespace
         REX::INFO("auto-aim: its window is {} percent of the view ([Game] fAutoAimScreenPercent; the game's was {})", want, was);
     }
 
-    // [Game] bFixQuitMusicCrash. The game's own exit crashed outdoors: Main::Shutdown deletes the player's region state (the global
-    // 0x1430eb310, ID 4796421) before TES::~TES unloads the loaded cells, and an exterior cell's destructor (through 0x140d4d330, ID
-    // 4484649) asks TESObjectCELL::GetMusicType (0x1404cb1c0, ID 2200270), which reads that global's +0x50 without a check
-    // (0x1404cb273). It crashed with NGVR's harness alone (bHarnessOnly), so it's the game's. Its code there:
-    //   +0xac  48 8B 05 rel32   mov rax,[global]
-    //   +0xb3  48 8B 78 50      mov rdi,[rax+0x50]     the region state's music type
-    //   +0xb7  48 85 FF         test rdi,rdi
-    //   +0xba  75 14            jne +0xd0              found: use it
-    //   +0xbc                                          not found: the cell's own (worldspace) music
-    // The patch jumps from +0xac to code that does the same but takes "not found" when the global is null.
+    // the exit deletes region state id 4796421 before cells unload, and GetMusicType (id 2200270, 0x1404cb273) reads its +0x50 unchecked
     void InstallQuitMusicFix()
     {
         if (!ngvr::GetSettings().fixQuitMusicCrash) return;
@@ -226,14 +197,7 @@ namespace
         REX::INFO("quit music fix: TESObjectCELL::GetMusicType no longer reads the player's region state once the exit has deleted it");
     }
 
-    // [Game] bFixQuitVatsCrash. The next fault in the same exit (batch-650, Boston Common, with bFixQuitMusicCrash on): Main::Shutdown
-    // deletes VATS (its singleton 0x1430f9fd0 goes null) before TES::~TES unloads the cells. Unloading a chair's 3D frees its markers,
-    // the NPC sitting in it stops interacting (Actor::StopInteractingQuick) and its animation graph updates at once, and
-    // Actor::UpdateActor3DPosition (call at 0x140cabe47) passes that null singleton to VATS::GetUpdateMult (0x140e5bb10, ID 2237204),
-    // which reads this+0xa0 (0x140e5bb41) or this+0x40. The function's first six bytes, three pushes, move into a cave that returns
-    // 1.0, the function's own answer outside VATS with time at its normal rate, when this is null:
-    //   +0x00  40 55 41 54 41 56   push rbp; push r12; push r14
-    //   +0x06  48 83 EC 50         sub rsp,0x50 ...   where the cave jumps back
+    // the exit nulls VATS (0x1430f9fd0) before cells unload, a sitter's update calls GetUpdateMult on it; 1.0 is its normal-rate answer
     void InstallQuitVatsFix()
     {
         if (!ngvr::GetSettings().fixQuitVatsCrash) return;
@@ -265,13 +229,7 @@ namespace
         REX::INFO("quit VATS fix: VATS::GetUpdateMult answers 1 once the exit has deleted VATS");
     }
 
-    // [Game] bFixEarlyPluginLookup. Three of the user's starts crashed at the main menu, 10 to 13 s in (13, 15 and 26 November), in
-    // the game's look-up of a loaded plugin by name (0x1402e6910, ID 4476758), which reads its data handler's file list (+0xfb0)
-    // without checking the handler: its global (0x1430e7100, ID 4796135) was still null. Two online answers ask before the game has
-    // made it: Bethesda.net's mod list (the caller at 0x140a87da5, which takes null as not loaded) and the main menu's check of the
-    // owned DLC (MainMenu's Call, 0x141070050 ID 2249302, the call at +0x450), which asks "$ChangedDLC_ConfirmReset" for an owned DLC
-    // whose plugin isn't loaded. With the fix, a look-up with no handler answers not loaded, except the main menu's DLC check, which
-    // is answered loaded: with no handler yet the game can't know, and the reset prompt would be wrong for everyone with the DLC.
+    // data handler id 4796135 starts null; the menu's DLC check says loaded, else every DLC owner sees a reset prompt
     namespace earlylookup
     {
         using Lookup = const void* (*)(const void*, const char*);
@@ -308,7 +266,7 @@ namespace
         }
         earlylookup::g_menuCheckReturn = menuSame ? menuCall + 5 : 0;
 
-        // The original: its first instruction (mov [rsp+8],rbx), then on at +5.
+        // the original's first instruction (mov [rsp+8],rbx), then on at +5
         std::uint8_t cave[]{ 0x48, 0x89, 0x5C, 0x24, 0x08, 0xE9, 0, 0, 0, 0,
             0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };   // and the jump to the detour, which may be far
         auto* mem = static_cast<std::uint8_t*>(REL::GetTrampoline().allocate(sizeof cave));
@@ -328,9 +286,7 @@ namespace
             menuSame ? "" : " (the main menu's DLC check wasn't found, so it's answered not loaded too)");
     }
 
-    // [UI] bHideCrosshair. The game's own switch, the Display menu's Crosshair: a pref named plain "bCrosshairEnabled", with no section
-    // (found by listing INIPrefSettingCollection at load). Off, the HUD draws no crosshair and still shows the loot list and prompts.
-    // Cutting the crosshair's rectangle from the overlay ([HandHud]) missed it whenever it moved out of the rectangle read last.
+    // a pref with no section, found listing INIPrefSettingCollection; cutting the crosshair from the overlay missed it whenever it moved
     void ApplyCrosshair()
     {
         if (!ngvr::GetSettings().hideCrosshair) return;
@@ -341,10 +297,7 @@ namespace
         REX::INFO("crosshair: off ([UI] bHideCrosshair)");
     }
 
-    // [Game] bNoScreenBlood: the game's screen blood splatter, drawn over the whole picture when the player is hurt; the same in both eyes,
-    // it sits at infinity. bBloodSplatterEnabled:ScreenSplatter is read once, by the splatter's init as the renderer starts (re/text.asm
-    // 0x140376500, ID 2194784), into a byte (ID 4796957) that adding a splatter (0x140376340, 2194782) checks first. That init runs
-    // before GameDataReady, so the setting is too late alone: the byte is cleared too.
+    // read once at renderer start (id 2194784, before GameDataReady) into byte id 4796957, so the byte is cleared too
     void ApplyScreenBlood()
     {
         if (!ngvr::GetSettings().noScreenBlood) return;
@@ -358,12 +311,7 @@ namespace
         REX::INFO("screen blood: off, the game's splatter {} ([Game] bNoScreenBlood)", was ? "was on" : "already off");
     }
 
-    // [UI] bSkipFeaturedItems: the screen a legendary item opens when it's first picked up (the inspect screen, the item turning beside
-    // Vault Boy, the game paused) comes from the default object FeaturedItem_DO, a keyword "to indicate a reference is a featured item,
-    // triggering the inspect menu the first time the player activates it" (its description in Fallout4.exe). Its BGSDefaultObject is
-    // made at 0x140085f30 by the constructor CommonLibF4 names (BGSDefaultObject::ctor, 2197003, 0x14041d860), and the game's seven
-    // readers (re/text.asm, e.g. the pick-up at 0x140d63298) all take its form (+0x20, 0x1431ee278) and ask a reference whether it has
-    // that keyword. Pointed at a new keyword that nothing carries, nothing is ever featured; the item is picked up as any other.
+    // all seven readers (e.g. pick-up 0x140d63298) test the default object's keyword, so a keyword nothing carries features nothing
     void ApplyFeaturedItems()
     {
         if (!ngvr::GetSettings().skipFeaturedItems) { REX::INFO("featured items: [UI] bSkipFeaturedItems=0, a legendary item's first pick-up shows its screen"); return; }
@@ -375,10 +323,7 @@ namespace
         auto* none = factory ? factory->DoCreate() : nullptr;
         if (!none || none->GetFormType() != RE::ENUM_FORM_ID::kKYWD) { REX::WARN("featured items: couldn't make a keyword; [UI] bSkipFeaturedItems is ignored"); return; }
         const auto* was = featured->form;
-        // [UI] sFeaturedKeep: base forms of these types that carry the keyword themselves are given the new one too, so they keep their
-        // screen. A legendary item has it only from its legendary mod, never its base form (73 OMODs carry it), so it's still skipped.
-        // Fallout4.esm's own: BOOK 127 (the perk magazines, whose screen is where their perk's text shows: the user's 2101 F10 had the
-        // comic in BookMenu with no text), MISC 55 (the bobbleheads, quest items), WEAP 10 (the Deliverer, the Cryolator), ARMO 8, ALCH 3.
+        // legendaries get the keyword only from their mod (73 OMODs), never the base form, so they're still skipped
         std::string kept;
         if (auto* const handler = RE::TESDataHandler::GetSingleton(); handler && was) {
             const auto* const keyword = static_cast<const RE::BGSKeyword*>(was);
@@ -406,11 +351,6 @@ namespace
             static_cast<const void*>(featured), was ? was->GetFormID() : 0u, kept.empty() ? "none" : kept);
     }
 
-    // [Game] sWeaponKeywords: keywords given to or taken from weapons once the game's data is ready, "weapon+keyword" or "weapon-keyword",
-    // each plugin|id. The main quest's Institute rifle (05a665) carries s_40_RifleLaser, which no sound keyword map in any plugin names, so
-    // it fired with no sound (the user's weapon test, 2026-11-22; run sndi26 against the other Institute rifle's sndi27); s_40_LaserInstitute
-    // is its twin's. The Animatronic Alien Blaster's s_40_DLC04_AnimatronicTurret maps only the turret's NPC fire, a loop that went on
-    // after the shot (sndaa); it takes the Alien Blaster's s_40_PistolAlienBlaster instead.
     void ApplyWeaponKeywords()
     {
         const std::string& list = ngvr::GetSettings().weaponKeywords;
@@ -421,7 +361,6 @@ namespace
             const auto comma = rest.find(',');
             const std::string_view pair = rest.substr(0, comma);
             rest.remove_prefix(comma == std::string_view::npos ? rest.size() : comma + 1);
-            // The weapon's id ends at the first character after its '|' that isn't a hex digit or a space: '+' gives, '-' takes away.
             std::size_t at = pair.find('|');
             if (at != std::string_view::npos)
                 for (++at; at < pair.size() && (std::isxdigit(static_cast<unsigned char>(pair[at])) || pair[at] == ' '); ++at) {}
@@ -450,10 +389,10 @@ namespace
             REX::INFO("message: PostLoad (all plugins loaded)");
             break;
         case F4SE::MessagingInterface::kPostPostLoad:
-            ngvr::api::OnPostPostLoad();   // what compatibility patches gave at their PostLoad, into the settings (Api.cpp)
+            ngvr::api::OnPostPostLoad();
             break;
         case F4SE::MessagingInterface::kGameDataReady: {
-            // First use of Address Library IDs: proves the database loaded and the singletons resolve.
+            // first Address Library use: the log proves the database loaded and the singletons resolve
             const auto* main = RE::Main::GetSingleton();
             const auto* cam = RE::PlayerCamera::GetSingleton();
             const auto* rd = RE::BSGraphics::GetRendererData();
@@ -463,7 +402,7 @@ namespace
             if (rd) ngvr::dlss::OnDevice(reinterpret_cast<ID3D11Device*>(rd->device), reinterpret_cast<void**>(const_cast<decltype(rd->renderWindow[0].swapChain)*>(&rd->renderWindow[0].swapChain)));
             ApplyGameSettings();
             ApplyAlwaysActive();
-            ngvr::NoteGameDataReady();   // [General] bWatchFile: a change to NGVR.ini from here applies
+            ngvr::NoteGameDataReady();
             ApplyAutoAimWindow();
             ApplyPipboyEffects();
             ApplyCrosshair();
@@ -477,7 +416,7 @@ namespace
             ngvr::physics::InstallHooks();
             ngvr::grab::InstallHooks();
             ngvr::workshop::OnGameData();
-            ngvr::gamereticle::Register();   // [Scope] bGameReticle's menu
+            ngvr::gamereticle::Register();
             ngvr::aimlog::OnGameData();
             if (ngvr::GetHeadset()) {
                 ngvr::InstallPresentHook();
@@ -538,9 +477,10 @@ namespace
 
 F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
 {
-    // [Debug] iLogHistory: the earlier logs kept as NGVR.1.log and on, rotated as the log opens, so read before it is.
+    // read before F4SE::Init, which rotates the old logs as it opens the new one
     const int logHistory = ngvr::PeekLogHistory();
-    F4SE::Init(a_f4se, { .logName = "NGVR", .logRotate = static_cast<std::size_t>(logHistory), .trampoline = true, .trampolineSize = 8192 });  // call-site hooks need trampoline space; 14 bytes each, ~80 of them
+    // call-site hooks need trampoline space; 14 bytes each, ~80 of them
+    F4SE::Init(a_f4se, { .logName = "NGVR", .logRotate = static_cast<std::size_t>(logHistory), .trampoline = true, .trampolineSize = 8192 });
     if (logHistory > 0) REX::INFO("log: the last {} logs kept, NGVR.1.log the newest ([Debug] iLogHistory)", logHistory);
     REX::INFO("NGVR {} loading; game {} runtime index {}", NGVR_VERSION_STRING,
         REX::FModule::GetExecutingModule().GetFileVersion(), static_cast<int>(REX::FModule::GetRuntimeIndex()));
@@ -559,11 +499,11 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
         return true;
     }
     F4SE::GetMessagingInterface()->RegisterListener(OnMessage);
-    ngvr::WatchSettingsFile();   // [General] bWatchFile: NGVR.ini saved while the game runs is read again
+    ngvr::WatchSettingsFile();
     ngvr::dxvkconfig::Apply();   // [Game] sDxvkCachedResources; before anything that may make a DXGI factory
-    // The headset is opened now, before the renderer exists, so its eye size is known when the render targets are made.
+    // before the renderer exists, so the eye size is known when the render targets are made
     ngvr::InitHeadset();
-    ngvr::dlss::Init();   // Streamline asks to start before the game's D3D calls
+    ngvr::dlss::Init();   // before the game's D3D calls, as Streamline asks
     ngvr::shaderpatch::Install();
     ngvr::hands::InstallPrefsGuard();   // before anything changes a game setting
     ngvr::uisize::Install();
@@ -591,19 +531,19 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     InstallQuitMusicFix();
     InstallQuitVatsFix();
     InstallEarlyPluginLookupFix();
-    ngvr::occluderfill::Install();   // [Game] bFastOccluderFill
-    ngvr::visquery::Install();       // [Debug] bTraceVisQuery
-    ngvr::fpcull::Install();         // [Game] bGuardFirstPersonCull, [Debug] bLogFirstPersonCull
-    ngvr::effectclears::Install();   // [Game] bFastEffectClears
+    ngvr::occluderfill::Install();
+    ngvr::visquery::Install();
+    ngvr::fpcull::Install();
+    ngvr::effectclears::Install();
     ngvr::forever::AtLoad(ngvr::GetSettings().fixQuitHang);
     REX::INFO("quit hang fix: {}", ngvr::GetSettings().fixQuitHang ? "what NGVR holds of the game is never let go" : "off, so what NGVR holds of the game is let go at the unload");
     ngvr::InstallConsoleLog();
     ngvr::InstallListenerLog();
-    ngvr::keyboard::Install();   // [Input] bKeyboard, and [Debug] bLogTextInput's log
-    ngvr::benchexit::Install();   // [UI] bBenchQuickExit
-    ngvr::minigames::Install();   // [Lockpick] bSkip, [Terminal] bSkipHacking
-    ngvr::book::Install();        // [Book] bWorld
-    ngvr::prompts::Install();     // [Prompts] bFixAfterAdvance
+    ngvr::keyboard::Install();
+    ngvr::benchexit::Install();
+    ngvr::minigames::Install();
+    ngvr::book::Install();
+    ngvr::prompts::Install();
     ngvr::subtitles::Install();   // [Subtitles] bOwn: after Prompts', so its own hook on HUDMenu's advance runs inside this one
     if (s.scopeSightedForScripts) {
         const auto* papyrus = F4SE::GetPapyrusInterface();

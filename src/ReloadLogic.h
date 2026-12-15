@@ -1,8 +1,5 @@
 #pragma once
-// ReloadLogic.h - the rules of a manual reload, with no game in them. Tested in tests/ReloadTests.cpp.
-//
-// Ported from VRReload (the same author's FO4VR mod, ../fo4-vr-plus/mods/VRReload/src/ReloadLogic.h), which ported them from the FNV mod's MagazineLogic.h.
-// The same phases, chamber rules and slide. FO4 keeps the count at 0 until the slide is racked, so an unracked gun can't fire without touching the trigger.
+// ported from VRReload's ReloadLogic.h (the same author's FO4VR mod), itself from the FNV mod's MagazineLogic.h
 #include "MathLogic.h"
 #include <algorithm>
 #include <charconv>
@@ -18,7 +15,6 @@
 
 namespace ngvr::reload {
 
-// [Reload] bPullOut=0: right A's eject, a press with nothing to activate, let go within maxSeconds.
 struct Tap { bool down = false, armed = false; float held = 0; };
 inline bool Eject(Tap& t, bool down, bool target, float dt, float maxSeconds) {
     bool fire = false;
@@ -30,15 +26,12 @@ inline bool Eject(Tap& t, bool down, bool target, float dt, float maxSeconds) {
     return fire;
 }
 
-// A fresh magazine holds a full load, or what's left.
 inline int Fill(int capacity, int carried) {
     if (capacity < 0) capacity = 0;
     if (carried < 0) carried = 0;
     return carried < capacity ? carried : capacity;
 }
 
-// [Reload] bPullOut=1: the eject button pressed with nothing to activate frees the magazine at once (Press), and it stays free while that
-// press is held (Held).
 struct Hold { bool down = false, armed = false; };
 struct HoldStep { bool press = false, held = false; };
 inline HoldStep EjectHold(Hold& h, bool down, bool target) {
@@ -50,80 +43,73 @@ inline HoldStep EjectHold(Hold& h, bool down, bool target) {
     return out;
 }
 
-// Where the magazine is. Out covers both the falling magazine and the empty well. Loose: freed by the eject button and still in the
-// well, for the other hand to pull out while the button's held.
+// both the falling magazine and the empty well are Out; Loose is freed but still in the well
 enum class Phase : std::uint8_t { In, Out, Held, Loose };
 
 struct Gun {
     Phase phase = Phase::In;
-    std::uint64_t weapon = 0;  // The weapon's generation, so that a re-attached or redrawn gun starts clean.
+    std::uint64_t weapon = 0;  // a generation, so a re-attached or redrawn gun starts clean
     bool gripWas = false;
-    bool chambered = false;    // A round is in the chamber. It is part of the game's count.
-    bool locked = false;       // The slide is held back: the last round was fired, or the gun was drawn empty.
-    int waiting = -1;          // Rounds in a seated magazine that the slide has yet to bring up, or -1 for none.
-    int last = 0;              // The game's count on the last frame.
-    int magazine = 0;          // Rounds in the magazine out of the gun, loose or in the hand.
-    int taken = 0;             // How many of those were taken out of the inventory as it left the gun or the shoulder ([Reload] bLoseDropped):
-                               // they go back if it's seated, stowed or the gun's put away, and are lost if it drops.
-    bool single = false;       // [Reload] bSingleRounds: loaded a round at a time through its gate. Held is then a round in the hand,
-                               // magazine 1, and nothing leaves the gun.
-    bool cell = false;         // [Reload] sCellWeapons: a cell, core or drum with no chamber: all its rounds leave with it, it fires as
-                               // soon as it's seated, and nothing's ever chambered, locked back or waiting for a slide.
-    bool whole = false;        // [Reload] sAmmoModelWeapons' "all": with single, the round in the hand is as many as there's room for.
+    bool chambered = false;    // part of the game's count
+    bool locked = false;
+    int waiting = -1;          // rounds the slide has yet to bring up, or -1 for none
+    int last = 0;
+    int magazine = 0;
+    int taken = 0;
+    bool single = false;       // while set, Held is a round in the hand and nothing leaves the gun
+    bool cell = false;         // no chamber: all its rounds leave with it, and nothing's ever chambered, locked back or waiting for a slide
+    bool whole = false;
 };
 
 struct Frame {
-    std::uint64_t weapon = 0;  // 0 for no gun drawn.
-    bool manual = false;       // This gun's parts are known, so it takes manual reloads.
-    bool eject = false;        // Eject() above.
-    bool grip = false;         // The left grip.
-    bool atShoulder = false;   // The left hand is where a fresh magazine is taken.
-    bool atWell = false;       // The held magazine is at its place in the gun.
-    bool ejectHeld = false;    // bPullOut: the press that freed the magazine is still held.
-    bool atMagazine = false;   // bPullOut: the left hand is where it would hold the magazine as it sits in the gun.
-    bool pullOut = false;      // [Reload] bPullOut: eject is a press that frees the magazine for the hand, and it drops when let go.
-    bool loseDropped = false;  // [Reload] bLoseDropped: a magazine's rounds leave the inventory with it, so a dropped one's are lost.
-    bool single = false;       // [Reload] bSingleRounds: this gun takes single rounds through its gate; atWell is the held round at the gate.
-    bool cocking = false;      // [Reload] bWorkLever on a single-round gun, bWorkBolt on a bolt action: each shot leaves the chamber empty until it's worked.
-    bool emptyCounts = false;  // [Reload] bEmptyTubeCounts: with cocking, a round fed into an empty gun is in the count at once, still to be chambered.
-    bool cell = false;         // [Reload] sCellWeapons: Gun::cell.
-    bool whole = false;        // Gun::whole.
-    int count = 0;             // The game's count.
-    int carried = 0;           // Rounds carried, which include the loaded ones.
+    std::uint64_t weapon = 0;  // 0 for no gun drawn
+    bool manual = false;
+    bool eject = false;
+    bool grip = false;
+    bool atShoulder = false;
+    bool atWell = false;
+    bool ejectHeld = false;
+    bool atMagazine = false;
+    bool pullOut = false;
+    bool loseDropped = false;
+    bool single = false;       // while set, atWell is the held round at the gate
+    bool cocking = false;
+    bool emptyCounts = false;
+    bool cell = false;
+    bool whole = false;
+    int count = 0;
+    int carried = 0;           // includes the loaded ones
     int capacity = 0;
-    bool extraInChamber = true;  // A chambered round doesn't take a place in the magazine, so capacity + 1 fits.
+    bool extraInChamber = true;  // a chambered round takes no place in the magazine, so capacity + 1 fits
 };
 
-// Single rounds: how many more the gun takes. With one chambered the game's count holds them all, the chamber's extra with
-// extraInChamber. With none chambered after a shot (bWorkLever) the count is all in the tube. Fired dry, they wait in the tube for the lever.
+// chambered, the count holds them all; fired dry, they wait in the tube for the lever
 inline int RoundRoom(const Gun& g, int count, int capacity, bool extraInChamber) {
     if (g.cell) return std::max(0, capacity - count);   // no chamber: the count is all there is
     if (g.chambered) return std::max(0, capacity + (extraInChamber ? 1 : 0) - count);
     if (count > 0) return std::max(0, capacity - count);
     return std::max(0, capacity - std::max(g.waiting, 0));
 }
-// Rounds carried and not in the gun: what's loaded, and what waits in the tube, are among those carried.
+// what's loaded and what waits in the tube are among those carried
 inline int SpareRounds(const Gun& g, int count, int carried) { return carried - std::max(count, 0) - std::max(g.waiting, 0); }
 
 struct Step {
     bool eject = false, take = false, insert = false, drop = false, restore = false, gameReload = false;
-    bool loose = false;     // freed, still in the well
-    bool pull = false;      // the left hand took the loose magazine
-    bool stow = false;      // let go of over the shoulder: put away with what's in it
-    int setCount = -1;      // What the game's count should become, or -1 to leave it.
-    int removeRounds = 0;   // Rounds to take out of the inventory now (bLoseDropped).
-    int addRounds = 0;      // Rounds to put back into it now.
+    bool loose = false;
+    bool pull = false;
+    bool stow = false;
+    int setCount = -1;      // the game's count to set, or -1 to leave it
+    int removeRounds = 0;
+    int addRounds = 0;
 };
 
-// One frame. Writes to the game's count go through setCount, and are remembered as our own, so that only changes
-// made elsewhere are read as shots or as the game's own reload.
+// count writes go through setCount and are remembered, so only outside changes read as shots or the game's reload
 inline Step Update(Gun& g, const Frame& in) {
     Step out;
     const bool gripPressed = in.grip && !g.gripWas;
     g.gripWas = in.grip;
 
     if (in.weapon != g.weapon || !in.manual) {
-        // A gun put away or changed with its magazine out: whatever's in it is put away, as if stowed.
         out.restore = g.phase != Phase::In;
         out.addRounds = g.phase == Phase::Loose || g.phase == Phase::Held ? g.taken : 0;
         g = Gun{};
@@ -139,11 +125,9 @@ inline Step Update(Gun& g, const Frame& in) {
     }
 
     if (in.count < g.last) {
-        // A shot. The next round comes up by itself, and the last one leaves the slide back.
         if (in.count <= 0) { g.chambered = false; g.locked = !g.cell; }
         else if (in.cocking) g.chambered = false;   // bWorkLever, bWorkBolt: the next round waits for the lever or the bolt
     } else if (in.count > g.last) {
-        // The game's own reload, or the console: the gun is simply loaded.
         out.gameReload = true;
         out.restore = g.phase != Phase::In;
         out.addRounds = g.phase == Phase::Loose || g.phase == Phase::Held ? g.taken : 0;
@@ -160,11 +144,9 @@ inline Step Update(Gun& g, const Frame& in) {
     switch (g.phase) {
     case Phase::In:
         if (g.single) {
-            // A round from the shoulder, if there's room for it and one to spare. The eject button does nothing here.
             if (gripPressed && in.atShoulder && RoundRoom(g, in.count, in.capacity, in.extraInChamber) > 0 && SpareRounds(g, in.count, in.carried) > 0) {
                 g.phase = Phase::Held;
                 out.take = true;
-                // Gun::whole: as many as there's room for and to spare, in at once.
                 g.magazine = g.whole ? std::min(RoundRoom(g, in.count, in.capacity, in.extraInChamber), SpareRounds(g, in.count, in.carried)) : 1;
                 g.taken = in.loseDropped ? g.magazine : 0;
                 out.removeRounds = g.taken;
@@ -172,8 +154,7 @@ inline Step Update(Gun& g, const Frame& in) {
             break;
         }
         if (in.eject) {
-            // What's in the magazine leaves with it; the chambered round stays. Seated in an emptied gun and not yet racked, its rounds
-            // are the ones waiting for the slide, not in the count.
+            // the chambered round stays; seated but unracked, the magazine's rounds are waiting for the slide, not in the count
             const int rounds = std::max(0, in.count - (g.chambered ? 1 : 0)) + std::max(g.waiting, 0);
             g.waiting = -1;
             out.setCount = g.chambered ? 1 : 0;
@@ -184,7 +165,6 @@ inline Step Update(Gun& g, const Frame& in) {
                 g.phase = Phase::Loose;
                 out.loose = true;
             } else {
-                // Empty, or bPullOut off: it drops at once, and anything in it is lost.
                 g.phase = Phase::Out;
                 out.eject = true;
                 g.magazine = g.taken = 0;
@@ -213,16 +193,15 @@ inline Step Update(Gun& g, const Frame& in) {
     case Phase::Held:
         if (g.single) {
             if (in.atWell) {
-                // Through the gate: into the count behind a chambered round, or into the tube to wait for the lever.
                 g.phase = Phase::In;
                 out.insert = true;
                 out.addRounds = g.taken;
                 if (g.cell) out.setCount = std::min(in.count + g.magazine, in.capacity);   // sAmmoModelWeapons: no lever or bolt, ready at once
                 else if (g.chambered) out.setCount = std::min(in.count + 1, in.capacity + (in.extraInChamber ? 1 : 0));
-                else if (in.count > 0 || (in.emptyCounts && in.cocking)) out.setCount = std::min(in.count + 1, in.capacity);   // the lever still to work: into the tube, in the count
+                // the lever still to work: into the tube, in the count
+                else if (in.count > 0 || (in.emptyCounts && in.cocking)) out.setCount = std::min(in.count + 1, in.capacity);
                 else g.waiting = std::min(std::max(g.waiting, 0) + 1, in.capacity);
             } else if (!in.grip) {
-                // Let go of over the shoulder it's put back; anywhere else it drops, and with bLoseDropped it's lost.
                 g.phase = Phase::In;
                 if (in.atShoulder) { out.stow = true; out.addRounds = g.taken; }
                 else out.drop = true;
@@ -231,7 +210,7 @@ inline Step Update(Gun& g, const Frame& in) {
             break;
         }
         if (in.atWell) {
-            // It goes in with what it holds: a fresh one as full as the rounds carried let it be, one pulled out as it was.
+            // with neither cell nor chamber, the rounds wait for the slide outside the count, so an unracked gun can't fire
             g.phase = Phase::In;
             out.insert = true;
             out.addRounds = g.taken;
@@ -260,8 +239,7 @@ inline Step Update(Gun& g, const Frame& in) {
     return out;
 }
 
-// What a gun holds while it's put away, because the game refills a gun whenever it's drawn. A magazine in the left
-// hand is lost with the gun, so that gun comes back with its well empty; a single round in it, and the gun's as it was.
+// the game refills a gun whenever it's drawn, so what it held is kept while it's put away
 struct Kept {
     Phase phase = Phase::In;
     bool chambered = false, locked = false;
@@ -276,7 +254,7 @@ inline Kept Keep(const Gun& g) {
     k.count = g.last;
     return k;
 }
-// Puts a redrawn gun back as it was, and returns the count to set. Ammo may have gone, and the gun may hold fewer now.
+// ammo may have gone, and the gun may hold fewer now
 inline int Restore(Gun& g, const Kept& k, int capacity, int carried) {
     int count = Fill(k.count, carried);
     if (count > capacity + 1) count = capacity + 1;
@@ -288,18 +266,12 @@ inline int Restore(Gun& g, const Kept& k, int capacity, int carried) {
     return count;
 }
 
-// A weapon mod queued for the gun's load (NGVR's API, QueueGunMod; Loads of Ammo's ammo kinds): when it's made. A gun the game reloads
-// itself, at once; a gun loaded a round at a time (a gate, a breech, a crank, a bolt fed by hand), once it's empty, so the rounds left
-// in it fire as the kind they were; a magazine gun, once its magazine is out of it and in neither hand (stowed or dropped), so the next
-// magazine drawn is of the new kind.
+// a queued mod waits so loaded rounds fire as the old kind and the next magazine drawn is the new
 enum class ModWaits : std::uint8_t { Now, Empty, MagazineOut };
 inline ModWaits ModWaitsFor(bool a_byHand, bool a_oneAtATime) {
     return !a_byHand ? ModWaits::Now : a_oneAtATime ? ModWaits::Empty : ModWaits::MagazineOut;
 }
-// Whether the gun's as its queued mod waits for: a_phase the magazine's (a single-round gun's Held: a round in the hand), a_falling a
-// dropped magazine still sliding out of the well (once it's clear of the gun it may fall on), a_count the game's count of the gun.
-// An empty gun with a round in the hand waits for it: that round left the inventory as the old kind, and the change would give it
-// back as the new one.
+// a held round left the inventory as the old kind; the change would give it back as the new
 inline bool QueuedModCanBeMade(ModWaits a_waits, Phase a_phase, bool a_falling, int a_count) {
     switch (a_waits) {
     case ModWaits::Now: return true;
@@ -309,7 +281,6 @@ inline bool QueuedModCanBeMade(ModWaits a_waits, Phase a_phase, bool a_falling, 
     return false;
 }
 
-// The slide let go after being drawn back. Brings up the waiting magazine's first round, if there is one.
 inline int Racked(Gun& g) {
     g.locked = false;
     if (g.waiting > 0) {
@@ -323,12 +294,8 @@ inline int Racked(Gun& g) {
     return -1;
 }
 
-// Is there any reason to work the slide?
 inline bool SlideWanted(const Gun& g) { return !g.cell && (g.locked || g.waiting >= 0); }
 
-// [Reload] bWorkLever, the user's NVVR design: a single-round gun's lever is worked after every shot by the gun hand's wrist, turned down
-// and back up while both hands hold the gun. a_share is how far through the stroke the wrist is (0 at rest, 1 all of it). Worked once
-// it went nearly all the way (a_full) and came back near rest (a_home), or the hands let go after the full stroke.
 struct Lever { bool back = false; float share = 0; };
 struct LeverStep { bool reachedBack = false, worked = false; };
 inline LeverStep StepLever(Lever& a, bool a_held, float a_share, float a_full = 0.9f, float a_home = 0.15f) {
@@ -345,11 +312,8 @@ inline LeverStep StepLever(Lever& a, bool a_held, float a_share, float a_full = 
     if (a.back && a_share <= a_home) { a.back = false; out.worked = true; }
     return out;
 }
-// [Reload] bWorkPump: a pump gun's stroke is the lever's, its share how far the off hand has come back towards the gun hand since both
-// took hold, of the forend's travel. Pushed past where it took hold is home (StepLever clamps it to 0).
+// pushed past where it took hold is home: StepLever clamps it to 0
 inline float PumpShare(float a_backUnits, float a_travelUnits) { return a_travelUnits > 0 ? a_backUnits / a_travelUnits : 0.0f; }
-// The lever worked: rounds fed into an empty gun come up; after a shot the next round is chambered; with a round already chambered, that
-// round is thrown out and the next fed (with bLoseDropped it's lost from the inventory). Writes the count through setCount.
 struct Cocking { int setCount = -1, removeRounds = 0; bool chambered = false, thrown = false; };
 inline Cocking Cocked(Gun& g, int a_count, bool a_loseDropped) {
     Cocking out;
@@ -371,16 +335,10 @@ inline Cocking Cocked(Gun& g, int a_count, bool a_loseDropped) {
     }
     return out;
 }
-// The trigger is kept from the game: bWorkLever or bWorkBolt, a round to come up and none chambered. An empty gun is the game's own to click.
+// an empty gun is the game's own to click
 inline bool TriggerWithheld(const Gun& g, int a_count, bool a_cocking) { return a_cocking && !g.chambered && a_count > 0; }
 
-// [Reload] bWorkBolt, the user's NVVR design: a bolt action's bolt in the left hand is turned up about the barrel's line (a_liftMax degrees),
-// drawn back along it (a_travel units), pushed home and turned down. It turns only while home and comes back only once turned up, and stays
-// where it's let go. a_angle is the hand's angle about the bolt's line, up positive; a_along how far back along the barrel it is; both
-// count from where the hand took hold, so a bolt left open is taken up again where it is. Worked once drawn back (a_share of the travel),
-// then home and turned down.
-// [Reload] bBoltGrabAtHandle: the handle's knob is the bolt's point farthest from the line it turns about, its own y through its origin
-// (BoltDrawn turns it so). Fed every point of the bolt's shapes in its axes.
+// the knob is the point farthest from the turning line, its own y through its origin (BoltDrawn turns it so)
 struct BoltHandle {
     math::Vec3 at{};
     float      r2 = -1;
@@ -396,8 +354,6 @@ struct BoltHandle {
 struct Bolt { bool held = false, back = false; float lift = 0, pull = 0, angleAt = 0, alongAt = 0; };
 struct BoltStep { bool grabbed = false, back = false, worked = false, letGo = false, dropped = false; };
 inline bool BoltClosed(const Bolt& b, float a_liftMax, float a_travel) { return b.pull <= 0.05f * a_travel && b.lift <= 0.1f * a_liftMax; }
-// a_drop ([Reload] fBoltDropShare): let go home and turned up no more than this share of the lift, it drops shut, and if it had been back
-// it's worked. 0: it stays where it's let go.
 inline BoltStep StepBolt(Bolt& b, bool a_take, bool a_grip, float a_angle, float a_along, float a_liftMax, float a_travel, float a_share = 0.9f, float a_drop = 0) {
     BoltStep out;
     if (!b.held) {
@@ -418,8 +374,7 @@ inline BoltStep StepBolt(Bolt& b, bool a_take, bool a_grip, float a_angle, float
         return out;
     }
     if (!(a_liftMax > 0) || !(a_travel > 0) || !std::isfinite(a_angle) || !std::isfinite(a_along)) return out;
-    // Back along the barrel it stays turned up; home it turns. Each measure follows the hand from where it took hold, and a hand past a
-    // stop takes the stop with it, so coming back moves the bolt at once.
+    // a hand past a stop takes the stop with it, so coming back moves the bolt at once
     b.lift = b.pull > 0.05f * a_travel ? a_liftMax : std::clamp(a_angle - b.angleAt, 0.0f, a_liftMax);
     b.angleAt = a_angle - b.lift;
     b.pull = b.lift >= a_share * a_liftMax ? std::clamp(a_along - b.alongAt, 0.0f, a_travel) : 0.0f;
@@ -429,8 +384,6 @@ inline BoltStep StepBolt(Bolt& b, bool a_take, bool a_grip, float a_angle, float
     return out;
 }
 
-// The slide in the left hand: gripped near it, it follows the hand back along its travel. Let go after nearly all
-// of it, it's racked. pull is how far back it sits: the hand's while held, all of it while locked, none otherwise.
 struct Slide { bool held = false, back = false; float pull = 0; };
 struct SlideStep { bool grabbed = false, reachedBack = false, racked = false, letGo = false; };
 inline SlideStep StepSlide(Slide& s, bool gripPressed, bool grip, bool atSlide, bool wanted, float along, float travel,
@@ -456,18 +409,16 @@ inline SlideStep StepSlide(Slide& s, bool gripPressed, bool grip, bool atSlide, 
     return out;
 }
 
-// A magazine let go of. Out of the gun ([Reload] fEjectSpeed): it slides out along the well's line at a speed, with the gun while it's in
-// it, so it can't pass through the gun, and from the mouth falls free with that speed. From the hand, or at speed 0, it falls from where
-// it is. Until the floor; no bounce yet. Positions are its origin's, in the world.
+// positions are its origin's, in the world; in the well it moves with the gun so it can't pass through
 struct Fall {
     bool active = false, free = false;
     float age = 0;
-    float out = 0, speed = 0;    // in the well: how far it is from seated, and how fast it's going out
-    math::Vec3 at, velocity;     // free
-    bool landed = false;         // [Reload] bDropLands: on the floor under it, settling over landedAge
+    float out = 0, speed = 0;
+    math::Vec3 at, velocity;
+    bool landed = false;
     float landedAge = 0;
 };
-// Out of the well from a_out along its line at a_speed (units a second); at 0, free where it sits.
+// speed in units a second; 0 frees it where it sits
 inline Fall EjectFall(float a_out, float a_speed) {
     Fall f;
     f.active = true;
@@ -481,8 +432,7 @@ inline Fall DropFall(const math::Vec3& a_at) {
     f.at = a_at;
     return f;
 }
-// One frame. a_seated and a_down: where the magazine sits in the gun and the well's line out of it (unit), in the world, this frame;
-// a_length: how far it goes from seated until it's clear of the mouth. Returns true the frame it leaves the well.
+// in the world, this frame: a_seated where it sits in the gun, a_down the well's line out (unit)
 inline bool StepFall(Fall& f, float dt, const math::Vec3& a_seated, const math::Vec3& a_down, float a_length, float floorZ, float gravity) {
     if (!f.active || !std::isfinite(dt) || dt <= 0) return false;
     f.age += dt;
@@ -503,10 +453,7 @@ inline bool StepFall(Fall& f, float dt, const math::Vec3& a_seated, const math::
     return left;
 }
 
-// [Reload] bDropLands: a dropped magazine on what's under it, lying on its flattest side. a_lo and a_hi: its box in its own axes, about its
-// origin. LyingTurn: a_turn (its turn in the world as it lands) turned the least way that puts the box's thinnest axis upright, up or
-// down, whichever is nearer. Corner: the lowest (a_highest false) or highest of the box's corners, turned and scaled, as a height
-// from its origin. So a magazine at rest has its origin Corner(turn, ..., false) above the floor, negated.
+// box in its own axes about its origin; at rest the origin sits -Corner(turn, ..., false) above the floor
 inline math::Mat3 LyingTurn(const math::Mat3& a_turn, const math::Vec3& a_lo, const math::Vec3& a_hi) {
     const math::Vec3 size = math::Sub(a_hi, a_lo);
     const int thin = size.x <= size.y && size.x <= size.z ? 0 : size.y <= size.z ? 1 : 2;
@@ -524,20 +471,18 @@ inline float Corner(const math::Mat3& a_turn, const math::Vec3& a_lo, const math
     return out;
 }
 
-// Ticks in the left hand from rangeCm out, quicker as the held magazine nears the well. The seconds until the next,
-// or 0 for none. From the FNV mod, where a player couldn't otherwise find the well on one gun.
+// from the FNV mod, where a player couldn't otherwise find the well on one gun
 inline float GuideInterval(float distanceCm, float rangeCm) {
     if (!std::isfinite(distanceCm) || distanceCm < 0 || !(rangeCm > 0) || distanceCm > rangeCm) return 0;
     return 0.06f + 0.44f * (distanceCm / rangeCm);
 }
 
-// Where a fresh magazine is taken from: the hand no further forward than this, no further below the head, no further to either side. Centimetres from the head.
+// centimetres from the head
 struct Shoulder { float forward = 10, below = 35, side = 60; };
 inline bool AtShoulder(float right, float forward, float up, const Shoulder& limits) {
     return forward <= limits.forward && up >= -limits.below && std::fabs(right) <= limits.side;
 }
 
-// A form id in hex, or 0 if it isn't one. Letters either way, with or without 0x.
 inline std::uint32_t FormOf(std::string_view text) {
     while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
     while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) text.remove_suffix(1);
@@ -555,8 +500,6 @@ inline std::string_view Trim(std::string_view a) {
 }
 }
 
-// Is this weapon, as plugin|id (NGVR-Weapons.ini's names), on a comma-separated list of them? Case and spaces don't matter, nor
-// leading zeros in the id.
 inline bool OnKeys(std::string_view list, std::string_view key) {
     const auto split = [&](std::string_view s, std::string_view& plugin, std::uint32_t& id) {
         s = detail::Trim(s);
@@ -589,9 +532,7 @@ inline bool OnKeys(std::string_view list, std::string_view key) {
     return false;
 }
 
-// Is this gun on a comma-separated list of [Reload] sWeapons' kind? Each entry is * for any gun, a form id in hex as the game has it
-// while running, or plugin|id as NGVR-Weapons.ini names it (a_key, Reload.cpp's KeyOf). Hex can only name a gun the same way in every load
-// order when it's from Fallout4.esm: a DLC's or a light plugin's id depends on where the plugin loads. plugin|id doesn't.
+// hex names a gun stably only from Fallout4.esm, as a DLC or light plugin's id depends on load order
 inline bool Listed(std::string_view list, std::uint32_t form, std::string_view key) {
     while (!list.empty()) {
         const auto comma = list.find(',');
@@ -604,21 +545,17 @@ inline bool Listed(std::string_view list, std::uint32_t form, std::string_view k
     return false;
 }
 
-// Which gun is taken by the rules of [Reload] sWeapons and sSkipWeapons.
 inline bool Manual(std::string_view weapons, std::string_view skip, std::uint32_t form, std::string_view key = {}) {
     return !Listed(skip, form, key) && Listed(weapons, form, key);
 }
 
-// The four sounds of a gun, as sound descriptor forms. 0 is silence, and kUnset takes the default.
+// sound descriptor forms: 0 is silence, and kUnset takes the default
 inline constexpr std::uint32_t kUnset = 0xFFFFFFFF;
 struct Sounds { std::uint32_t magOut = kUnset, magIn = kUnset, boltOpen = kUnset, boltClose = kUnset; };
 
-// A sound named plugin|id, as the form the game has for it now, or 0 when it hasn't one: Reload.cpp asks the data handler, the tests
-// a table. A place in hex is the game's form id already and isn't asked about.
+// looked up by the data handler in Reload.cpp and by a table in the tests
 using SoundLookup = std::uint32_t (*)(std::string_view a_plugin, std::uint32_t a_id, void* a_context);
 
-// A gun's own sounds on the default's: "out,in,open,close", where a place left blank comes from the default and 0 is silence. Each place
-// is a form id in hex, or plugin|id ("dlccoast.esm|05d430"), which a_lookup turns into the game's form; one it can't find keeps the default.
 inline Sounds SoundsFrom(std::string_view text, const Sounds& fallback, SoundLookup a_lookup = nullptr, void* a_context = nullptr) {
     Sounds out = fallback;
     std::uint32_t* const places[]{ &out.magOut, &out.magIn, &out.boltOpen, &out.boltClose };
@@ -647,8 +584,7 @@ inline Sounds SoundsFrom(std::string_view text, const Sounds& fallback, SoundLoo
     return out;
 }
 
-// Where one gun's sounds in sGunSounds end: at the '|' that starts the next gun. A '|' after a '.' in the same place belongs to that
-// place, a sound named plugin|id: a hex id has no '.', and a plugin's name has its extension. Tested in ReloadTests.
+// a '|' after a '.' belongs to a plugin|id sound: hex ids have no '.', plugin names an extension
 inline std::size_t SoundsEnd(std::string_view text) {
     bool dot = false, bar = false;
     for (std::size_t i = 0; i < text.size(); ++i) {
@@ -663,9 +599,6 @@ inline std::size_t SoundsEnd(std::string_view text) {
     return std::string_view::npos;
 }
 
-// A gun's own sounds from [Reload] sGunSounds, "gun:out,in,open,close|gun:...", each on the default's, or nothing if the gun isn't there.
-// An entry's gun runs to its ':': its form in hex, or plugin|id as NGVR-Weapons.ini names it (OnKeys). The last entry for a gun counts.
-// The sounds are as SoundsFrom takes them.
 inline std::optional<Sounds> GunSoundsFor(std::string_view text, const Sounds& fallback, std::uint32_t form, std::string_view key, SoundLookup a_lookup = nullptr,
     void* a_context = nullptr) {
     std::optional<Sounds> out;
@@ -682,7 +615,7 @@ inline std::optional<Sounds> GunSoundsFor(std::string_view text, const Sounds& f
     return out;
 }
 
-// The button that ejects, by name, as a hand and one of Headset.h's bits. False for a name that isn't one.
+// the hand and bit are Headset.h's
 struct Button { int hand = 1; std::uint32_t bit = 1; };
 inline bool ButtonFrom(std::string_view name, Button& out) {
     const struct { std::string_view name; int hand; std::uint32_t bit; } known[]{
@@ -695,7 +628,6 @@ inline bool ButtonFrom(std::string_view name, Button& out) {
     return false;
 }
 
-// Two of those, "RightA,LeftA": pressed together, as [Reload] sLearnReset has them. False unless both are buttons.
 inline bool ButtonPairFrom(std::string_view names, Button& a, Button& b) {
     const auto comma = names.find(',');
     if (comma == std::string_view::npos) return false;
@@ -711,24 +643,19 @@ inline bool ButtonPairFrom(std::string_view names, Button& a, Button& b) {
     return true;
 }
 
-// Who has the left grip. While the reload wants it, or took it, it isn't anyone else's until it's let go: a magazine seats with the grip still down,
-// and without this the same press would then become the two-handed grip.
+// held until let go, or a magazine seated with the grip down passes that press to the two-handed grip
 inline bool OwnsGrip(bool wants, bool grip, bool& latched) {
     if (!grip) latched = false;
     else if (wants) latched = true;
     return wants || latched;
 }
 
-// ---- Revolvers and break-actions: opened, loaded, closed ([Reload] bBreeches) ----
-// The user's NVVR design (nvvr-hands/src/MagazineLogic.h, StepBreech and StepFlick, the user's own code after the fork): the eject button's
-// tap opens it, and the trigger then only clicks; the left grip over a shoulder takes a load (a moon clip, a speedloader, shells), and pushed
-// into the chambers it loads what the gun holds; a flick of the gun upwards, or the tap again, closes it.
 enum class BreechPhase : std::uint8_t { Closed, Open, Held };
 struct Breech {
     BreechPhase phase = BreechPhase::Closed;
     bool gripWas = false;
 };
-// loaded: the gun's count; carried: all the gun's ammo the player has, the loaded rounds among it, as the game counts it.
+// the carried count includes the loaded rounds, as the game counts it
 struct BreechIn {
     bool tap = false, grip = false, atShoulder = false, seated = false, flick = false;
     int loaded = 0, capacity = 0, carried = 0;
@@ -756,7 +683,7 @@ inline BreechStep StepBreech(Breech& b, const BreechIn& in) {
     return out;
 }
 
-// A flick upwards: the gun's elevation (degrees) risen by a_rise within a_window seconds.
+// elevation in degrees, a_window in seconds
 struct Flick {
     float when[16]{}, angle[16]{};
     unsigned count = 0, next = 0;
@@ -776,9 +703,6 @@ inline bool StepFlick(Flick& f, float dt, float elevation, float a_window = 0.15
     return false;
 }
 
-// A way out of the gun in a magazine's own axes, as sCellWeapons and sMagazineWays give it: an axis (x, -x, y, -y, z or -z, any case, an
-// optional +), or three numbers apart by spaces or '/' (the Baseball Launcher's can, "0.71 0 0.71": up and right at 45 degrees, as the
-// Gatling Laser's reload it plays has it), made a unit. False, and a_down left, for anything else or a zero vector.
 inline bool ParseWay(std::string_view way, math::Vec3& a_down) {
     while (!way.empty() && (way.front() == ' ' || way.front() == '\t')) way.remove_prefix(1);
     while (!way.empty() && (way.back() == ' ' || way.back() == '\t')) way.remove_suffix(1);
@@ -809,9 +733,6 @@ inline bool ParseWay(std::string_view way, math::Vec3& a_down) {
     return true;
 }
 
-// [Reload] sCellWeapons: a gun whose cell, core or drum is a shape of its own under WeaponMagazine, "plugin|id:shape" or
-// "plugin|id:shape:way", comma-separated. The shape is the start of its name, any case; the way (ParseWay) is how it runs out of the gun in
-// its own axes, or, left out, the face of its box farthest from its origin. False for a gun that isn't there.
 struct CellEntry {
     std::string shape;
     bool        way = false;
@@ -840,9 +761,6 @@ inline bool CellOf(std::string_view list, std::string_view key, CellEntry& out) 
     }
     return false;
 }
-// [Reload] sMagazineWays: a gun whose magazine, WeaponMagazine itself, goes into the gun another way than up its own -z: "plugin|id:way",
-// comma-separated, the way (ParseWay) it comes out of the gun in its own axes. False, and a_down left, for a gun not listed or a way that
-// isn't one.
 inline bool MagazineWayOf(std::string_view list, std::string_view key, math::Vec3& a_down) {
     while (!list.empty()) {
         const auto comma = list.find(',');
@@ -855,9 +773,6 @@ inline bool MagazineWayOf(std::string_view list, std::string_view key, math::Vec
     }
     return false;
 }
-// A place on a weapon, "plugin|id:x y z" or "plugin|id:x y z x y z", comma-separated, in units on its node's frame ([Hands]
-// sTwoHandGrips): a point, or a stretch between two (a_b is a_a for a point). False, both left, for a weapon not listed or a place
-// that isn't three or six numbers.
 inline bool PlaceOf(std::string_view list, std::string_view key, math::Vec3& a_a, math::Vec3& a_b) {
     while (!list.empty()) {
         const auto comma = list.find(',');
@@ -890,10 +805,7 @@ inline bool PlaceOf(std::string_view list, std::string_view key, math::Vec3& a_a
     }
     return false;
 }
-// [Reload] sGraphEvents: a gun whose own animation graph is told of a reload done by hand, "plugin|id:event/event...", comma-separated,
-// the events sent in that order. The Acid Soaker's jar empties a step at each shot and fills on its graph's weaponFireEffect (any state to
-// full), which the game's reload animation sends at 1.37 s and a reload by hand didn't. False,
-// a_events left, for a gun not listed or with no events.
+// the Acid Soaker's jar fills on weaponFireEffect, sent by the game's reload at 1.37 s but not by hand
 inline bool GraphEventsOf(std::string_view list, std::string_view key, std::vector<std::string>& a_events) {
     while (!list.empty()) {
         const auto comma = list.find(',');
@@ -916,8 +828,6 @@ inline bool GraphEventsOf(std::string_view list, std::string_view key, std::vect
     }
     return false;
 }
-// [Reload] sGateShifts: where a round goes in, moved from its gate on the gun, "plugin|id:x/y/z" in units on the gun's own axes,
-// comma-separated. False, a_shift left, for a gun that isn't there or an entry without three numbers.
 inline bool GateShiftOf(std::string_view list, std::string_view key, math::Vec3& a_shift) {
     while (!list.empty()) {
         const auto comma = list.find(',');
@@ -945,15 +855,6 @@ inline bool GateShiftOf(std::string_view list, std::string_view key, math::Vec3&
     }
     return false;
 }
-// [Reload] sAmmoModelWeapons: a gun loaded a round at a time with its ammo's own model, "plugin|id", "plugin|id:gate" or
-// "plugin|id:gate:flag", comma-separated, with one or more flags after the gate, each after a ':'. The gate is the node the round goes in
-// at, WeaponMagazine if it isn't given. "all": the one in the hand is as many as the gun has room for and there are to spare, all in at
-// once (a_whole). "gun": the one in the hand is a copy of what the gate holds in the gun's own model rather than the ammo's model (a_gun),
-// for a mod that changes what's loaded but not the ammo: the Fat Man's Experimental MIRV, a pack of nukes on the mini nuke's ammo. False
-// for a gun that isn't there.
-// A per-gun number, "plugin|id:number", comma-separated: the gun's, 0 if it isn't listed or the number isn't one above 0. The last
-// entry for a gun counts. [Reload] sWellMouths (how far down its well's line a gun's magazine or cell is taken in from, in place of
-// its whole length or bWellMouthAtParts's) and sCapacities.
 inline float PerGunNumber(std::string_view list, std::string_view key) {
     float out = 0;
     while (!list.empty()) {
@@ -976,10 +877,7 @@ inline float PerGunNumber(std::string_view list, std::string_view key) {
     return out;
 }
 inline float WellMouthOf(std::string_view list, std::string_view key) { return PerGunNumber(list, key); }
-// [Reload] sCovers: a cover on the gun opened while its magazine's out, "plugin|id:node:degrees:way", comma-separated: the cover's node by
-// name, and how far it turns about an axis of its own (ParseWay's), as the game's reload turns it (CrankTurn's sense). The degrees and the
-// way are the last two fields, so a shape's name with its own colon ("RailwayRifleLid:0") is a node. The last entry for a gun counts.
-// False for a gun not listed, or an entry without a node, a number of degrees from -360 to 360, or a way.
+// degrees in CrankTurn's sense; they and the way come last, so a node name may hold a colon
 struct CoverEntry {
     std::string node;
     float       degrees = 0;
@@ -1013,15 +911,12 @@ inline bool CoverOf(std::string_view list, std::string_view key, CoverEntry& out
     if (found) out = last;
     return found;
 }
-// [Reload] sCapacities: how many a gun holds, in place of the game's: the Flare Gun's is 0, a flare at a time. 0 = the game's.
 inline int CapacityOf(std::string_view list, std::string_view key) {
     const float n = PerGunNumber(list, key);
     return n >= 1 && n <= 10000 ? static_cast<int>(n) : 0;
 }
 
-// What the gun holds with a_listed from sCapacities (0: none listed), where the game's instance says a_game and the gun's own record
-// a_base: the listed number, unless a mod made the game's 0 where the record's isn't, as the legendary Never Ending does (its gun never
-// reloads, so NGVR leaves it alone). The Flare Gun's record says 0 too, so its entry of 1 still counts.
+// a mod's 0 over a nonzero record (legendary Never Ending) never reloads; the Flare Gun's record is 0 too
 inline int CapacityWith(int a_listed, int a_game, int a_base) {
     if (a_listed <= 0) return a_game;
     return a_game <= 0 && a_base > 0 ? a_game : a_listed;
@@ -1061,7 +956,7 @@ inline bool AmmoModelOf(std::string_view list, std::string_view key, std::string
     return false;
 }
 
-// Whether a node's name starts with a_start, any case: sCellWeapons' shape among the gun's, whose names may end ":0".
+// a prefix, as the gun's shape names may end ":0"
 inline bool NameStarts(std::string_view a_name, std::string_view a_start) {
     if (a_start.empty() || a_name.size() < a_start.size()) return false;
     for (std::size_t i = 0; i < a_start.size(); ++i) {
@@ -1072,12 +967,10 @@ inline bool NameStarts(std::string_view a_name, std::string_view a_start) {
     return true;
 }
 
-// How a gun's breech opens, from [Reload] sBreechWeapons: plugin|id:axis:degrees, comma-separated. The opener (the crane, the barrels)
-// turns this far about this axis of its own (x, y or z). False if the gun isn't on the list, or its entry doesn't read.
 struct Opening {
     int axis = 1;
     float degrees = 0;
-    math::Vec3 about{ 0, 1, 0 };   // the axis as a vector: the letter's, or a learned sBreech's (AxisTurn)
+    math::Vec3 about{ 0, 1, 0 };
     math::Vec3 shift{};            // how far the opener's origin has moved when it's open, in its own axes
 };
 inline bool OpeningOf(std::string_view list, std::string_view key, Opening& out) {
@@ -1113,7 +1006,6 @@ inline bool OpeningOf(std::string_view list, std::string_view key, Opening& out)
     return false;
 }
 
-// A node's name has one of a comma-separated list of parts in it, any case: [Reload] sBreechLoadShapes.
 inline bool NameHasAny(std::string_view a_name, std::string_view a_parts) {
     const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
     while (!a_parts.empty()) {
@@ -1134,17 +1026,14 @@ inline bool NameHasAny(std::string_view a_name, std::string_view a_parts) {
     return false;
 }
 
-// A share (0 shut .. 1 open) moved toward its target, all the way in a_seconds.
 inline float Toward(float a_share, float a_target, float dt, float a_seconds) {
     if (!(a_seconds > 0)) return a_target;
     const float step = dt / a_seconds;
     return a_share < a_target ? std::min(a_target, a_share + step) : std::max(a_target, a_share - step);
 }
 
-// ---- A breech learned from the game's own reload ([Reload] bLearnBreeches) ----
 
-// A turn of a_degrees about a_axis, read the way sBreechWeapons reads "y:100": as the node log's rows, so the right-handed turn the
-// other way. AxisTurn({0,1,0}, d) is TurnOf's y turn.
+// the other way from right-handed, as the node log's rows read; AxisTurn({0,1,0}, d) is TurnOf's y turn
 inline math::Mat3 AxisTurn(math::Vec3 a_axis, float a_degrees) {
     a_axis = math::Normalized(a_axis);
     if (math::Length(a_axis) < 0.5f) return {};
@@ -1152,7 +1041,7 @@ inline math::Mat3 AxisTurn(math::Vec3 a_axis, float a_degrees) {
     return math::MatOf(math::Quat{ std::cos(half), a_axis.x * s, a_axis.y * s, a_axis.z * s });
 }
 
-// The other way: a turn as AxisTurn's axis and its degrees, 0 to 180. A turn of nothing has the y axis.
+// the inverse of AxisTurn, in its sense, 0 to 180 degrees
 inline float AxisOfTurn(const math::Mat3& a_turn, math::Vec3& a_axis) {
     math::Quat q = math::QuatOf(a_turn);
     const float n = std::sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z);
@@ -1164,11 +1053,6 @@ inline float AxisOfTurn(const math::Mat3& a_turn, math::Vec3& a_axis) {
     return math::Deg(2 * std::acos(w));
 }
 
-// One NGVR-Weapons.ini sBreech, as the learning writes it and a person can edit it, fields split by '|':
-//   opener WeaponMagazine|turn 0 1 0 100|shift 0 0.85 0|load MoonClip:0,BulletCase:0,Bullets:0|ejector Child2|push 0 -1 0
-// opener: the node that turns; turn: AxisTurn's axis in the opener's own axes, then degrees; shift: how far its origin moves by then
-// (the pivot's drift), in its own axes; load: the names of the shapes that come out and go in; ejector and push: a node under the
-// opener that pushes the load out, and how far, in the opener's axes. opener, turn and load are needed.
 struct BreechRecord {
     std::string opener;
     math::Vec3 axis{ 0, 1, 0 };
@@ -1180,7 +1064,6 @@ struct BreechRecord {
 };
 
 namespace detail {
-// a_count numbers split by spaces, and nothing after them.
 inline bool Numbers(std::string_view a, float* a_out, int a_count) {
     for (int i = 0; i < a_count; ++i) {
         a = Trim(a);
@@ -1190,7 +1073,7 @@ inline bool Numbers(std::string_view a, float* a_out, int a_count) {
     }
     return Trim(a).empty();
 }
-}  // namespace detail
+}
 
 inline bool ParseBreech(std::string_view a_text, BreechRecord& a_out) {
     BreechRecord r;
@@ -1237,11 +1120,11 @@ inline std::string BreechText(const BreechRecord& a_r) {
     return out;
 }
 
-// What the learning saw of one node under the gun while the game's reload played, against where it was when the reload began.
+// against where the node was when the game's reload began
 struct Tracked {
-    int parent = -1;          // its parent's place in the list, -1 for none
-    int shapes = 0;           // shapes hanging straight off it
-    bool named = false;       // one of them is named in sBreechLoadShapes
+    int parent = -1;
+    int shapes = 0;           // the count hanging straight off it
+    bool named = false;
     float turned = 0;         // its widest turn, degrees
     float slid = 0;           // how far its origin had moved at that widest turn, in its own axes: a pivot's drift
     float travel = 0;         // the farthest its origin went, in its parent's axes
@@ -1249,29 +1132,24 @@ struct Tracked {
     float endTurn = 0;        // and turned, degrees
 };
 struct LearnLimits {
-    float turn = 20;          // fLearnTurnDegrees: the least an opener turns
-    float slide = 2;          // fLearnSlideUnits: the most its origin drifts as it turns
-    float travel = 5;         // fLearnTravelUnits: the least a load travels out and back
-    float pushMin = 0.3f, pushMax = 3;   // an ejector slides this far
+    float turn = 20;
+    float slide = 2;
+    float travel = 5;
+    float pushMin = 0.3f, pushMax = 3;
 };
 struct Learned {
     int opener = -1;
-    std::vector<int> load;    // the nodes that carry the load, the top one of each
+    std::vector<int> load;
     int ejector = -1;
-    bool byName = false;      // nothing travelled: the load is the shapes named in sBreechLoadShapes
-    const char* why = "";     // when nothing was learned
+    bool byName = false;
+    const char* why = "";
 };
 
-// The opener is the highest node that turns a_lim.turn degrees or more, drifting no more than a_lim.slide, comes back, and has under
-// it the load: nodes with shapes that travel a_lim.travel or more and come back, taking the top one where they nest. The node that has
-// every shape of the gun under it is the whole gun, not an opener. Where the most loads share an opener, that one. With no travelling
-// load, the shapes named in sBreechLoadShapes under a turning node are the load. The ejector: a node with shapes under the opener,
-// not the load or on it, that slides between a_lim.pushMin and pushMax and comes back; the one that slides furthest. It may turn: the
-// .44's spins with the cylinder as the crane closes (lx1, rm3).
+// a node over every shape is the whole gun, not an opener; an ejector may turn, as the .44's spins
 inline Learned LearnBreech(const std::vector<Tracked>& a_nodes, const LearnLimits& a_lim = {}) {
     Learned out;
     const int n = static_cast<int>(a_nodes.size());
-    const auto under = [&](int i, int a_above) {   // a_above is one of i's parents
+    const auto under = [&](int i, int a_above) {
         for (int p = a_nodes[i].parent, guard = 0; p >= 0 && guard < 256; p = a_nodes[p].parent, ++guard)
             if (p == a_above) return true;
         return false;
@@ -1292,7 +1170,7 @@ inline Learned LearnBreech(const std::vector<Tracked>& a_nodes, const LearnLimit
     bool anyTurned = false;
     for (int i = 0; i < n; ++i) anyTurned = anyTurned || turning(i);
     if (!anyTurned) { out.why = "nothing turned far enough and came back"; return out; }
-    const auto openerOf = [&](int i) {   // the highest turning node above i
+    const auto openerOf = [&](int i) {
         int found = -1;
         for (int p = a_nodes[i].parent, guard = 0; p >= 0 && guard < 256; p = a_nodes[p].parent, ++guard)
             if (turning(p)) found = p;
@@ -1338,10 +1216,7 @@ inline Learned LearnBreech(const std::vector<Tracked>& a_nodes, const LearnLimit
     return out;
 }
 
-// ---- What's in each chamber of an opening breech ([Reload] bBreeches) ----
 
-// Like NameHasAny, but a part starting with '!' rules a name out: "Bullets,!SpeedLoader" takes the .44's 44MagnumBullets:0 and not the Pipe
-// Revolver's RevolverSpeedLoaderBullets:0.
 inline bool NameMatches(std::string_view a_name, std::string_view a_parts) {
     bool any = false;
     while (!a_parts.empty()) {
@@ -1358,9 +1233,6 @@ inline bool NameMatches(std::string_view a_name, std::string_view a_parts) {
     return any;
 }
 
-// The load's shapes, by their boxes on the opener, put in chambers: shapes whose boxes touch, or come within a_gap, share one. The .44's
-// moon clip, cases and bullets are one load; the double-barrel's two shells are two chambers. Each shape's chamber, numbered in the order
-// they first come.
 struct LoadBox { math::Vec3 lo, hi; };
 inline std::vector<int> ChambersOf(const std::vector<LoadBox>& a_boxes, float a_gap) {
     const int n = static_cast<int>(a_boxes.size());
@@ -1383,21 +1255,15 @@ inline std::vector<int> ChambersOf(const std::vector<LoadBox>& a_boxes, float a_
     return out;
 }
 
-// After a push into an open breech, the rounds then loaded (NVVR's Loaded): a load of all the chambers at once (a moon clip, a
-// speedloader, a gun of one round) fills what it holds of what's carried; one of separate chambers (the double-barrel's shells) loads one.
 inline int BreechLoaded(bool a_perChamber, int a_loaded, int a_capacity, int a_carried) {
     if (!a_perChamber || a_capacity <= 1) return Fill(a_capacity, a_carried);
     const int next = a_loaded + 1;
     return next <= a_capacity && next <= a_carried ? next : a_loaded;
 }
 
-// [Reload] bBreechChambers, the user's NVVR design (SpentSince and the chamber order in nvvr-hands/src/MagazineLogic.h, the user's own code):
-// the cases fired since the gun was last closed with a_loadedAtClose in it.
 inline int SpentSince(int a_loadedAtClose, int a_count) { return a_loadedAtClose > a_count ? a_loadedAtClose - a_count : 0; }
 
-// What's in each chamber of a load of separate ones, as bits, chamber 0 the lowest. The game never says which barrel fired, so chambers 0
-// to a_count - 1 hold the live rounds and a_count to a_loadedAtClose - 1 the spent cases, which stay in the gun until it opens. next: the
-// chamber the next push fills, -1 when they're all loaded. Up to 8 chambers.
+// the game never says which barrel fired, so the low chambers hold the live rounds and the rest spent cases
 struct ChamberSets {
     std::uint8_t live = 0, spent = 0;
     int next = -1;
@@ -1412,11 +1278,6 @@ inline ChamberSets ChambersNow(int a_count, int a_loadedAtClose, int a_chambers)
     return out;
 }
 
-// ---- A single-action revolver's hammer ([Reload] bHammers) ----
-// The user's NVVR design (Hammer, StepHammer and HammerFell in nvvr-hands/src/MagazineLogic.h, the user's own code): a shot leaves the
-// hammer down and the trigger only clicks; the left grip takes it within reach and draws it a_pull back: cocked, ready to fire. share:
-// how far back it is, 0 down to 1 cocked, following the hand while it's held; let go short of cocked, it falls back down. a_along: how far
-// the hand's gone back or down since it took hold.
 struct Hammer {
     bool  cocked = true, held = false;
     float share = 1;
@@ -1447,16 +1308,12 @@ inline HammerStep StepHammer(Hammer& h, bool a_gripPressed, bool a_grip, bool a_
     }
     return out;
 }
-// [Reload] bHammerFlick: the gun hand's thumb cocks a down hammer at once; not one the other hand has hold of. True if it cocked it.
 inline bool ThumbHammer(Hammer& h) {
     if (h.cocked || h.held) return false;
     h.cocked = true;
     h.share = 1;
     return true;
 }
-// [Reload] bHammerThumbStroke: the gun hand's thumb as a flick cocks the hammer, a_t seconds after it. It turns to the hammer's spur over
-// a_reach (thumb 0 to 1, the hammer still drawn down), draws the hammer back over a_pull (hammer 0 down to 1 cocked, the thumb on it), and
-// goes back to the grip over a_back. on is false before and after.
 struct ThumbStroke {
     float thumb = 0, hammer = 1;
     bool  on = false;
@@ -1479,7 +1336,6 @@ inline ThumbStroke StrokeAt(float a_t, float a_reach, float a_pull, float a_back
     o.on = true;
     return o;
 }
-// The point of a part's shapes farthest from its origin, in its axes: a hammer's spur, where the thumb draws it.
 struct Farthest {
     math::Vec3 at{};
     float      r2 = -1;
@@ -1491,12 +1347,10 @@ struct Farthest {
     }
     bool Found() const { return r2 > 0; }
 };
-// A shot: the hammer falls.
 inline void HammerFell(Hammer& h) {
     h.cocked = false;
     h.share = 0;
 }
-// sHammerTurn: an axis and degrees, as sBreech's turn reads. False for anything else, or an axis of nothing.
 inline bool ParseHammerTurn(std::string_view a_text, math::Vec3& a_axis, float& a_degrees) {
     float v[4];
     if (!detail::Numbers(a_text, v, 4) || math::Length(math::Vec3{ v[0], v[1], v[2] }) < 0.5f) return false;
@@ -1504,16 +1358,13 @@ inline bool ParseHammerTurn(std::string_view a_text, math::Vec3& a_axis, float& 
     a_degrees = v[3];
     return true;
 }
-// How far the hand's drawn it since it took hold, from where it took hold, both in the gun's axes (+y to the muzzle, z up): back along
-// the barrel or down, whichever is more.
+// in the gun's axes, +y to the muzzle and z up
 inline float HammerAlong(const math::Vec3& a_handInGun, const math::Vec3& a_grabbedInGun) {
     const math::Vec3 d = math::Sub(a_handInGun, a_grabbedInGun);
     return std::max(-d.y, -d.z);
 }
 
-// [Reload] sCrankWeapons: a gun charged by a crank, as the Laser Musket is. The left grip takes the handle within reach and the hand going
-// round the crank's axis turns it. Each whole turn, either way round, charges one shot; a turn back undoes what's not yet a whole one, so
-// a hand that shakes on the handle charges nothing. total: the crank's own turn since it was taken, in degrees, for drawing it.
+// a turn back undoes what's not yet whole, so a hand shaking on the handle charges nothing
 struct Crank {
     bool  held = false;
     float last = 0, turned = 0, total = 0;
@@ -1544,14 +1395,13 @@ inline CrankStep StepCrank(Crank& c, bool a_gripPressed, bool a_grip, bool a_atC
     c.last = a_angleDegrees;
     c.turned += d;
     c.total += d;
-    while (std::fabs(c.turned) >= 359.5f) {   // a whole turn, give or take what adding up small steps loses (run cse4: -359.99)
+    while (std::fabs(c.turned) >= 359.5f) {   // a whole turn, give or take what adding up small steps loses (a run read -359.99)
         c.turned -= std::copysign(360.0f, c.turned);
         ++out.charges;
     }
     return out;
 }
-// Where the hand is round the crank's axis, in degrees: a_hand and a_pivot in the gun's axes, a_axis the crank's. False with the hand
-// within a_minRadius of the axis, where the angle means nothing.
+// hand and pivot in the gun's axes; false within a_minRadius of the axis, where the angle means nothing
 inline bool CrankAngle(const math::Vec3& a_hand, const math::Vec3& a_pivot, const math::Vec3& a_axis, float a_minRadius, float& a_degrees) {
     const math::Vec3 axis = math::Normalized(a_axis);
     if (math::Length(axis) < 0.5f) return false;
@@ -1564,12 +1414,10 @@ inline bool CrankAngle(const math::Vec3& a_hand, const math::Vec3& a_pivot, cons
     a_degrees = std::atan2(y, x) * 57.29578f;
     return true;
 }
-// The crank's turn in its own axes for a_degrees of the hand round a_axis as CrankAngle reads it, so the handle follows the hand.
-// AxisTurn turns the other way about its axis (the node log's rows), hence the minus.
+// negated because AxisTurn turns the other way (the node log's rows), so the handle follows the hand
 inline math::Mat3 CrankTurn(const math::Vec3& a_axis, float a_degrees) { return AxisTurn(a_axis, -a_degrees); }
-// How many charges a whole turn adds now: one, while the gun has room and there's a round carried for it.
 inline int Charged(int a_count, int a_capacity, int a_carried, int a_charges) {
     return std::max(0, std::min({ a_count + a_charges, a_capacity, a_carried }) - a_count);
 }
 
-}  // namespace ngvr::reload
+}

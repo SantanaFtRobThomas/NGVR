@@ -1,8 +1,4 @@
-// Particles.cpp - [Stereo] bUprightParticles. The game draws a particle system (NiParticles, geometry type 1) by building each sprite's four
-// corners on the CPU as it draws (2277107, called once, from the draw by geometry type 2318696 at +0xD5). The builder turns them by the
-// view's up and right from the renderer's state (the thread's context at TLS +0xB20, else the global 2704428; its shadow state's ViewData,
-// +0x2260 up and +0x2270 right). Those carry the head's roll, so smoke and fire tilt with the head. Around that one call the pair is swapped
-// for one without the roll and put back after. The particles' places are untouched; only each sprite's picture turns.
+// shadow state ViewData's up +0x2260 and right +0x2270, in the TLS +0xB20 context or global 2704428, carry the head's roll
 #include "Particles.h"
 #include "CallSite.h"
 #include "Config.h"
@@ -36,9 +32,6 @@ namespace ngvr::particles
         math::Vec3 Read(const std::byte* a_at) { const auto* f = reinterpret_cast<const float*>(a_at); return { f[0], f[1], f[2] }; }
         void Write(std::byte* a_at, const math::Vec3& a_v) { auto* f = reinterpret_cast<float*>(a_at); f[0] = a_v.x; f[1] = a_v.y; f[2] = a_v.z; }
 
-        // The consumer's side: each sprite's first edge as written (16-byte vertices, four a sprite, x y z as halves in the system's own
-        // space), turned to the world by the system's rotation (the builder's sum the other way) and measured as an angle in the level
-        // view's right and up. One system, the first of 10 or more sprites seen, its first three sprites, once a second of calls.
         const void* g_watched = nullptr;
         std::uint64_t g_lastCornerLog = 0;
         void LogCorners(std::uint32_t a_count, const void* a_geometry, const void* a_out, const math::Vec3& a_up, const math::Vec3& a_right)
@@ -98,8 +91,7 @@ namespace ngvr::particles
     {
         const auto& s = GetSettings();
         if (!s.uprightParticles && !s.logParticleAxes) return;
-        // E8 call at 0x14221f155 in 1.11.240: the draw's case for particles.
-        // The call and its target both: another call at this spot would be hooked with the builder's signature.
+        // the E8 call at 0x14221f155 in 1.11.240; its target checked too, or another call here would get the builder's signature
         const auto site = REL::ID{ 2318696 }.address() + 0xD5;
         if (!callsite::Is(site, REL::ID{ 2277107 }.address())) {
             REX::WARN("particles: the particle builder's call isn't as expected, so bUprightParticles does nothing");

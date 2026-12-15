@@ -1,4 +1,3 @@
-// ShaderPatch.cpp - see ShaderPatch.h.
 #include "ShaderPatch.h"
 
 #include "Config.h"

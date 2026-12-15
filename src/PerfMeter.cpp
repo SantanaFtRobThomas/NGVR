@@ -86,7 +86,7 @@ namespace ngvr::perfmeter
     bool PoseOf(const Frame& a_frame, float a_width, float a_height, ui::PanelPose& a_pose)
     {
         const auto& s = GetSettings();
-        const int off = 1 - std::clamp(s.laserHandAt, 0, 1);   // the laser's hand points; the meter's on the other, as the palette is
+        const int off = 1 - std::clamp(s.laserHandAt, 0, 1);
         const auto& hand = a_frame.hand[off];
         if (!hand.tracked || !hand.pose.valid) return false;
         const auto* m = s.perfMeterMount;

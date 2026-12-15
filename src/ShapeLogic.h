@@ -1,11 +1,5 @@
 #pragma once
-// ShapeLogic.h - a mesh's size from its vertices as the game keeps them on the CPU: the box round a tri shape's points in its own frame.
-// Tested in tests/ShapeTests.cpp.
-//
-// The layout is a BSGraphics::VertexDesc (CommonLibF4's BSGraphics.h): the stride is the low four bits times 4, an attribute's offset is
-// (desc >> (4 * attribute + 2)) & 0x3C with the position attribute 0, and the flags are desc >> 44, VF_VERTEX 0x1, VF_SKINNED 0x40 and
-// VF_FULLPREC 0x400. Without VF_FULLPREC a position is three half floats. The 10mm's shapes agree: flags 0x1b, stride 20, and each
-// vertex buffer's size is its vertex count times 20 (run shp4).
+// layout from CommonLibF4's BSGraphics.h VertexDesc, checked on the 10mm's shapes (flags 0x1b, stride 20)
 #include "MathLogic.h"
 #include <algorithm>
 #include <cmath>
@@ -18,13 +12,12 @@
 
 namespace ngvr::shape
 {
-    // An IEEE half float as a float.
     inline float HalfToFloat(std::uint16_t a_half)
     {
         const int exponent = (a_half >> 10) & 0x1F;
         const int mantissa = a_half & 0x3FF;
         float value;
-        if (exponent == 0) value = std::ldexp(static_cast<float>(mantissa), -24);   // subnormal
+        if (exponent == 0) value = std::ldexp(static_cast<float>(mantissa), -24);
         else if (exponent == 31) value = mantissa ? std::numeric_limits<float>::quiet_NaN() : std::numeric_limits<float>::infinity();
         else value = std::ldexp(static_cast<float>(mantissa | 0x400), exponent - 25);
         return (a_half & 0x8000) ? -value : value;
@@ -35,13 +28,12 @@ namespace ngvr::shape
     struct Layout
     {
         std::uint32_t stride = 0, position = 0, uv = 0, flags = 0;
-        bool          full = false;   // float positions, not half
-        bool          valid = false;  // has positions, and they fit in the stride
-        bool          hasUv = false;  // has texture coordinates, two half floats at uv, and they fit in the stride
+        bool          full = false;
+        bool          valid = false;
+        bool          hasUv = false;
     };
 
-    // The texture coordinates are attribute 1 (VF_UV 0x2): (desc >> 6) & 0x3C. A terminal's monitor, flags 0x3b, stride 24, has them at
-    // 8 (run trm4: 'Screen:0', desc 0x3b00005430206).
+    // uv is attribute 1 (VF_UV 0x2), checked on a terminal's monitor: desc 0x3b00005430206 has them at 8
     inline Layout LayoutOf(std::uint64_t a_desc)
     {
         Layout l;
@@ -55,7 +47,7 @@ namespace ngvr::shape
         return l;
     }
 
-    // Vertex a_index's texture coordinates. The caller has checked hasUv and that it's in the buffer.
+    // the caller has checked hasUv and that the vertex is in the buffer
     inline void UvAt(const std::uint8_t* a_data, const Layout& a_layout, std::uint32_t a_index, float& a_u, float& a_v)
     {
         std::uint16_t h[2];
@@ -64,7 +56,7 @@ namespace ngvr::shape
         a_v = HalfToFloat(h[1]);
     }
 
-    // Vertex a_index's position, from a_data laid out as a_layout. The caller has checked it's in the buffer.
+    // the caller has checked that the vertex is in the buffer
     inline math::Vec3 PositionAt(const std::uint8_t* a_data, const Layout& a_layout, std::uint32_t a_index)
     {
         const std::uint8_t* p = a_data + static_cast<std::size_t>(a_index) * a_layout.stride + a_layout.position;
@@ -78,7 +70,6 @@ namespace ngvr::shape
         return { HalfToFloat(h[0]), HalfToFloat(h[1]), HalfToFloat(h[2]) };
     }
 
-    // An axis-aligned box. Empty until it has a point.
     struct Box
     {
         math::Vec3 lo{ std::numeric_limits<float>::max(), std::numeric_limits<float>::max(), std::numeric_limits<float>::max() };
@@ -94,7 +85,6 @@ namespace ngvr::shape
         }
         [[nodiscard]] math::Vec3 Centre() const { return math::Scale(math::Add(lo, hi), 0.5f); }
         [[nodiscard]] math::Vec3 Half() const { return math::Scale(math::Sub(hi, lo), 0.5f); }
-        // a_other's points, as if each were added.
         void Merge(const Box& a_other)
         {
             if (a_other.Empty()) return;
@@ -103,7 +93,6 @@ namespace ngvr::shape
             Add(a_other.hi);
             points = total;
         }
-        // How far its nearest point is from the origin (0 inside it).
         [[nodiscard]] float Nearest() const
         {
             const auto gap = [](float a_lo, float a_hi) { return std::fmax(std::fmax(a_lo, -a_hi), 0.0f); };
@@ -112,8 +101,6 @@ namespace ngvr::shape
         }
     };
 
-    // Each of a_count vertices in a_size bytes at a_data, to a_each. None if the layout has no positions or the buffer is short; points that
-    // aren't finite, or are further than a_far from the origin, are left out. How many were given.
     template <class F>
     std::uint32_t EachPosition(const std::uint8_t* a_data, std::size_t a_size, std::uint32_t a_count, const Layout& a_layout, F&& a_each, float a_far = 1.0e5f)
     {
@@ -129,7 +116,6 @@ namespace ngvr::shape
         return given;
     }
 
-    // The box round them.
     inline Box BoundsOf(const std::uint8_t* a_data, std::size_t a_size, std::uint32_t a_count, const Layout& a_layout, float a_far = 1.0e5f)
     {
         Box box;
@@ -137,9 +123,7 @@ namespace ngvr::shape
         return box;
     }
 
-    // [Throw] sPinParts: a mesh's parts, each the triangles joined by a shared corner or by corners at the same place (a texture's seam
-    // splits a corner in two), and of those the parts whose every corner is inside one of the boxes. One flag a triangle, 1 for those.
-    // Several boxes, for a pin whose shank runs through the fuse head: one box round the ring and the shank would hold the head too.
+    // several boxes: a pin's shank runs through the fuse head, one box round ring and shank would hold the head
     inline std::vector<char> PartsInBoxes(const std::vector<math::Vec3>& a_points, const std::vector<std::uint16_t>& a_indices, const std::vector<Box>& a_boxes,
         float a_weld = 1e-3f)
     {
@@ -154,7 +138,7 @@ namespace ngvr::shape
             join(c[0], c[1]);
             join(c[1], c[2]);
         }
-        // Along x, so a corner is held against those beside it only: the incendiary grenade's 2586 each against each is 3.3 million pairs.
+        // along x so a corner meets its neighbours only: the incendiary grenade's 2586 each against each is 3.3 million pairs
         std::vector<std::uint32_t> byX(n);
         std::iota(byX.begin(), byX.end(), 0u);
         std::erase_if(byX, [&](std::uint32_t a_v) { return !std::isfinite(a_points[a_v].x); });

@@ -9,12 +9,7 @@
 #include <chrono>
 #include <format>
 
-// The player's blocking is its animation graph's IsBlocking, which Actor::GetBlocking asks for through the player's
-// IAnimationGraphManagerHolder (its base at +0x48), vtable slot 0x11, GetGraphVariableImpl(id, bool&), cache id 0xC (re/text.asm
-// 0x140ca6820, Address Library 2230405; 20 callers). FO4VR answers it from the controller's pose instead (its PlayerCharacter slot 291).
-// Here the slot of the player's own vtable for that base is replaced, read off the object, so other actors keep theirs, and the answer is
-// the graph's or NGVR's. Measured (bkr9 to bkr13, ngvr.blockfor): with the answer true, the game makes a raider's normal melee hits from
-// inside fCombatHitConeAngle (35 degrees) blocked ones (HitData flag 1) that do no damage; his power attacks (HitData +AC 3) still land.
+// the player's IsBlocking: IAnimationGraphManagerHolder +0x48, slot 0x11, cache id 0xC (id 2230405 at 0x140ca6820); other actors keep theirs
 namespace ngvr::block
 {
     namespace
@@ -24,7 +19,7 @@ namespace ngvr::block
         GraphBool_t*              g_graphBoolOld = nullptr;
         std::atomic<bool>         g_raised{ false };
         std::atomic<std::int64_t> g_forceUntil{ 0 };   // steady_clock ticks
-        std::atomic<float>        g_hitDamage{ 0 };    // an unblocked melee hit's damage since the last update; 0 none
+        std::atomic<float>        g_hitDamage{ 0 };
         State                     g_state;
 
         std::int64_t Ticks() { return std::chrono::steady_clock::now().time_since_epoch().count(); }
@@ -106,12 +101,12 @@ namespace ngvr::block
         }
         if (!Install()) return;
 
-        // A melee weapon out, not a gun, grenade or mine; bare fists have no blade to hold up.
+        // bare fists have no blade to hold up
         hands::Xform frame;
         hands::WeaponLine line;
         bool valid = me->GetWeaponMagicDrawn() && !hands::GunOut() && hands::WorldWeapon(frame, line) && line.any;
         if (valid) {
-            // Any equipped melee weapon: a grenade's equipped beside it, and may come first.
+            // any equipped melee weapon: a grenade is equipped beside it and may come first
             valid = static_cast<bool>(equipped::Find(me, [](const equipped::Weapon& a_w) {
                 const int type = static_cast<int>(equipped::TypeOf(a_w));
                 return type >= 1 && type <= 6;
@@ -119,9 +114,7 @@ namespace ngvr::block
         }
         hands::Xform head;
         if (valid && !hands::WorldHead(head)) valid = false;
-        // WorldHead's place is the game's camera root as the camera's update has it, before the headset places it; the eyes are drawn
-        // where the headset's root is, which ViewShift and DrawnShift between them add (one or the other has it, by [Physics] bHandsAtView).
-        // Without it the blade measured 28 cm above the eyes while the still had it below them (bkg3, bkg6).
+        // the head is the camera root before the headset places it; unshifted, the blade measured 28 cm above the eyes
         head.t = m::Add(head.t, m::Add(hands::ViewShift(), hands::DrawnShift()));
 
         Pose pose;
@@ -131,8 +124,7 @@ namespace ngvr::block
         if (valid) {
             m::Vec3 right, forward;
             HeadingFrame(m::Column(head.r, 2), m::Column(head.r, 1), right, forward);
-            // Where the blade's drawn, as the head is: without [Physics] bHandsAtView WorldWeapon's frame has the game's camera root in it
-            // (Melee.cpp's stab does the same).
+            // without [Physics] bHandsAtView the weapon's frame holds the game's camera root, so shift it as the head is
             const m::Vec3 shift = hands::DrawnShift();
             const m::Vec3 hilt = m::Add(hands::Apply(frame, line.a), shift), tip = m::Add(hands::Apply(frame, line.b), shift);
             pose = Measure(head.t, right, forward, hilt, tip, s.gunHand == 0, m::kUnitsPerMetre / 100.0f);
@@ -154,8 +146,7 @@ namespace ngvr::block
             s_haveMid = false;
         }
 
-        // A melee hit that does damage while raised breaks the guard, as FO4VR's does (its PlayerCharacter slot 271, 0x140ef8ec0, called
-        // from the hit's damage). Only a melee hit: poison, fire and bleeding don't, and gunfire, which the guard doesn't stop, doesn't either.
+        // a damaging melee hit while raised breaks the guard, as FO4VR's slot 271 (0x140ef8ec0) does; not poison, fire or gunfire
         const Params k = ParamsOf(s);
         if (const float hit = g_hitDamage.exchange(0); hit > 0 && Broken(g_state, now, k))
             REX::INFO("block: lowered by a hit ({:.1f} of health); no block for {:.1f} s", hit, k.cooldown);

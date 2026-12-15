@@ -36,62 +36,60 @@ namespace ngvr::menu
     namespace
     {
         std::atomic<bool> g_open{ false };
-        std::atomic<bool> g_opening{ false };   // set as it opens: the next Update places it ahead of the head and arms the buttons
-        std::atomic<bool> g_quick{ false };     // open as the quick menu's wheel ([Quick]) rather than the settings
-        std::atomic<int>  g_quickHand{ 1 };     // the hand the wheel opens ahead of: the one whose click opened it, or [Quick] bLeftHandedAtLaser's
-        // [Input] bOwnKeyboard: open as NGVR's keyboard (KeyboardLogic.h), over the game's menu that asked for text. Its answer: 0 none
-        // yet, 1 Done with g_keysText, 2 closed without.
+        std::atomic<bool> g_opening{ false };
+        std::atomic<bool> g_quick{ false };
+        std::atomic<int>  g_quickHand{ 1 };
+        // the keyboard's answer in g_keysResult: 0 none yet, 1 Done with g_keysText, 2 closed without
         std::atomic<bool> g_keys{ false };
         std::mutex        g_keysMutex;
-        keyboard::Typing  g_typing;              // Update's, and OpenKeys' before it opens
+        keyboard::Typing  g_typing;
         std::string       g_keysTitle, g_keysText;
         std::atomic<int>  g_keysResult{ 0 };
-        constexpr int     kKeysHigh = 470;       // the keyboard's part of the picture, from its top
+        constexpr int     kKeysHigh = 470;
 
-        // ImGui and the picture it draws into: made the first time the menu opens, kept for good.
         bool                    g_ready = false, g_failed = false;
         ID3D11Texture2D*        g_tex = nullptr;
         ID3D11RenderTargetView* g_rtv = nullptr;
-        int                     g_w = 0, g_h = 0;           // the menu's part of the picture, from its top left
-        constexpr int           kGunStrip = 240;            // [GunPalette]: a strip this wide right of the palette's
-        constexpr int           kPaletteStrip = 320;        // [Workshop] bPalette's part: a strip this wide to the right of the menu's
-        int                     g_texW = 0;                 // the picture's width, the two together
-        int                     g_texH = 0;                 // its height: the menu's, and [PerfMeter]'s band under it
-        constexpr int           kMeterBand = 190;           // [PerfMeter]: the band's height
-        constexpr int           kMeterWide = 380;           // and the meter's width in it
-        ImFont*                 g_quickFont = nullptr;   // [Quick] sFont, in the atlas after the menu's
+        int                     g_w = 0, g_h = 0;
+        constexpr int           kGunStrip = 240;
+        constexpr int           kPaletteStrip = 320;
+        int                     g_texW = 0;
+        int                     g_texH = 0;
+        constexpr int           kMeterBand = 190;
+        constexpr int           kMeterWide = 380;
+        ImFont*                 g_quickFont = nullptr;
         std::mutex              g_paletteMutex;
-        bool                    g_paletteDrawn = false;  // the picture has the palette in its strip, at g_paletteRect
+        bool                    g_paletteDrawn = false;
         ui::Rect                g_paletteRect;
-        bool                    g_nudgeDrawn = false;    // [Workshop] bNudgeBox: the picture has the box at the strip's foot, at g_nudgeRect
+        bool                    g_nudgeDrawn = false;
         ui::Rect                g_nudgeRect;
-        bool                    g_gunDrawn = false;      // [GunPalette]: the picture has it in its own strip, at g_gunRect
+        bool                    g_gunDrawn = false;
         ui::Rect                g_gunRect;
-        ID3D11ShaderResourceView* g_glyphs = nullptr;    // GlyphLogic.h's atlas, for ImGui's AddImage; null if it couldn't be made
-        bool                    g_subtitleDrawn = false;  // [Subtitles] bOwn: the picture has the line at g_subtitleRect, faded to g_subtitleAlpha
+        ID3D11ShaderResourceView* g_glyphs = nullptr;
+        bool                    g_subtitleDrawn = false;
         ui::Rect                g_subtitleRect;
         float                   g_subtitleAlpha = 0;
-        std::uint64_t           g_subtitleSerial = 0;     // the line's, as drawn: drawn again only when it changes, if alone
-        bool                    g_offDrawn = false;       // [Activate] bBothPrompts: the picture has the other hand's prompt at g_offRect
+        std::uint64_t           g_subtitleSerial = 0;
+        bool                    g_offDrawn = false;
         ui::Rect                g_offRect;
-        std::uint64_t           g_offSerial = 0;          // its line's, as drawn
-        bool                    g_gameDrawn = false;      // [Activate] bCardPrompt: the picture has the game's prompt's card at g_gameRect
+        std::uint64_t           g_offSerial = 0;
+        bool                    g_gameDrawn = false;
         ui::Rect                g_gameRect;
         std::uint64_t           g_gameSerial = 0;
-        bool                    g_labelDrawn = false;     // [QuestMarkers] bPlayerMarkerLabel: the picture has the label at g_labelRect, in the strip
+        bool                    g_labelDrawn = false;
         ui::Rect                g_labelRect;
-        float                   g_labelLines = 0;         // its height in lines of its name's text
+        float                   g_labelLines = 0;
         std::uint64_t           g_labelSerial = 0;
-        bool                    g_testDrawn = false;      // [WeaponTest]: the picture has its panel at g_testRect, at the strip's foot
+        bool                    g_testDrawn = false;
         ui::Rect                g_testRect;
         std::uint64_t           g_testSerial = 0;
-        bool                    g_meterDrawn = false;     // [PerfMeter]: the picture has the meter at g_meterRect, in the band under the menu's part
+        bool                    g_meterDrawn = false;
         ui::Rect                g_meterRect;
         std::uint64_t           g_meterSerial = 0;
 
         ui::PanelPose g_pose;
         bool          g_placed = false;
-        bool          g_drawn = false;   // the picture has this opening's frame in it
+        bool          g_drawn = false;
         ui::PanelHit  g_hit;
         math::Vec3    g_laserFrom, g_laserTo;
         std::atomic<bool> g_laserShows{ false };
@@ -100,10 +98,10 @@ namespace ngvr::menu
         bool          g_haveCursor = false;
         ui::ClickHold g_hold;
         std::chrono::steady_clock::time_point g_last{};
-        std::string   g_hovered, g_hoveredLogged;   // what the laser is on, for the logs of unattended runs; Update's thread only
-        std::atomic<bool> g_clearHovered{ false };  // Close, from any thread, has them cleared on Update's
+        std::string   g_hovered, g_hoveredLogged;   // for the logs of unattended runs; Update's thread only
+        std::atomic<bool> g_clearHovered{ false };  // lets Close, from any thread, have them cleared on Update's
         float         g_headY = -1;                 // the head's height above the floor this frame, in metres; -1 untracked
-        float         g_standingEyes = 0;           // measured standing by the calibration, this session; 0 before
+        float         g_standingEyes = 0;
 
 
         void Tell(std::string a_text)
@@ -117,21 +115,20 @@ namespace ngvr::menu
             if (!g_open.exchange(false)) return;
             if (g_keys.exchange(false)) {
                 int none = 0;
-                g_keysResult.compare_exchange_strong(none, 2);   // closed without Done
+                g_keysResult.compare_exchange_strong(none, 2);
             }
             g_laserShows = false;
-            g_clearHovered = true;   // Toggle and CloseQuick come from the input poll, the camera update and tasks, while Update uses them
+            g_clearHovered = true;   // deferred: Toggle and CloseQuick come from the input poll, camera update and tasks while Update uses them
             REX::INFO("menu: closed ({})", a_why);
         }
 
-        // The hand the wheel opens ahead of, by the one that opened it: left-handed, the laser's ([Quick] bLeftHandedAtLaser).
         int AheadOf(int a_opener)
         {
             const int at = GetSettings().quickAheadOf;
             return at >= 0 ? at : a_opener;
         }
 
-        // A font from the Windows fonts folder, read whole and handed to ImGui, which frees it with the atlas.
+        // the bytes are handed to ImGui, which frees them with the atlas
         bool AddFont(ImGuiIO& a_io, const std::filesystem::path& a_path, float a_size)
         {
             std::ifstream in(a_path, std::ios::binary);
@@ -147,8 +144,7 @@ namespace ngvr::menu
         {
             if (g_ready) return true;
             if (g_failed || !a_device || !a_ctx) return false;
-            // ImGui's renderer delay-loads d3dcompiler_47 (CMakeLists.txt) and calls it from its first NewFrame: a missing one there would
-            // be a crash. blit loads the same DLL by hand and says whether it's there.
+            // d3dcompiler_47 is delay-loaded (CMakeLists.txt): ImGui's first NewFrame would crash without it, so blit checks it loads
             if (!blit::Init(a_device)) {
                 g_failed = true;
                 REX::ERROR("menu: no shader compiler (d3dcompiler_47.dll), so no menu");
@@ -161,7 +157,7 @@ namespace ngvr::menu
             g_texH = g_h + kMeterBand;
             D3D11_TEXTURE2D_DESC d{};
             d.Width = static_cast<UINT>(g_texW); d.Height = static_cast<UINT>(g_texH); d.MipLevels = 1; d.ArraySize = 1;
-            d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;   // ImGui's colours are already gamma encoded, as the eyes' are
+            d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;   // colours from ImGui are already gamma encoded, as the eyes' are
             d.SampleDesc = { 1, 0 }; d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
             if (FAILED(a_device->CreateTexture2D(&d, nullptr, &g_tex)) || FAILED(a_device->CreateRenderTargetView(g_tex, nullptr, &g_rtv))) {
                 g_failed = true;
@@ -193,7 +189,7 @@ namespace ngvr::menu
                 cfg.SizePixels = s.menuFontSize;
                 io.Fonts->AddFontDefault(&cfg);
             }
-            // [Quick] sFont: the game's own, after the menu's, so the menu keeps its font.
+            // [Quick] sFont goes after the menu's, so the menu keeps its font
             if (!s.quickFont.empty()) {
                 if (auto ttf = gamefont::Load(s.quickFont); !ttf.empty()) {
                     void* data = IM_ALLOC(ttf.size());
@@ -215,7 +211,6 @@ namespace ngvr::menu
                 REX::ERROR("menu: ImGui's D3D11 renderer didn't start");
                 return false;
             }
-            // The controllers' glyphs (GlyphLogic.h, NVVR's), painted once.
             {
                 std::vector<std::uint8_t> rgba(glyphs::kWidth * glyphs::kHeight * 4);
                 glyphs::PaintAtlas(rgba.data());
@@ -236,8 +231,7 @@ namespace ngvr::menu
             return true;
         }
 
-        // The ImGui frame's draw lists into the picture. ImGui's renderer puts back most of the context it changes, but not the render
-        // targets, and it clears the hull, domain and compute shaders without putting them back.
+        // unlike the rest of the context, ImGui's renderer leaves render targets changed and hull, domain, compute shaders cleared
         void Render(ID3D11DeviceContext* a_ctx)
         {
             ID3D11RenderTargetView* rtvs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT]{};
@@ -266,34 +260,31 @@ namespace ngvr::menu
             if (compute) compute->Release();
         }
 
-        // Each item's place on the picture this frame, from its top left to its bottom right, 0..1: logged the first time it's seen,
-        // and what [Debug] sFakeInput's RM entries aim the fake hand at (PointOf).
         struct Place { float u0 = 0, v0 = 0, u1 = 0, v1 = 0; };
         std::mutex                   g_placesMutex;
         std::map<std::string, Place> g_places, g_placesBuilding;
         std::vector<std::string>     g_placesLogged;
-        std::string                  g_help;   // what the setting under the laser does, from NGVR.ini's comment, shown under the page
+        std::string                  g_help;
         std::string                  g_helpLogged;
 
-        // The records and comments the page shows: taken again when the settings change, or the file is saved or read again.
         const Settings*                    g_recordsOf = nullptr;
         std::vector<config::Record>        g_records;
         std::vector<Section>               g_sections;
-        std::map<std::string, std::size_t> g_index;     // "section.key" in lower case to its record
+        std::map<std::string, std::size_t> g_index;
         std::map<std::string, std::string> g_comments;
         bool                               g_commentsStale = true;
-        std::string                        g_editing;   // the number being dragged, "Section.key", and its value so far
+        std::string                        g_editing;
         double                             g_editValue = 0;
 
-        const ImVec4 kChanged{ 1.0f, 0.82f, 0.35f, 1.0f };   // a setting changed and not yet saved
+        const ImVec4 kChanged{ 1.0f, 0.82f, 0.35f, 1.0f };
 
         void Hovered(std::string_view a_what, std::string_view a_help = {})
         {
             if (ImGui::IsItemHovered()) g_hovered = a_what;
             if (!a_help.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) g_help = a_help;   // a greyed item says why
-            if (!ImGui::IsItemVisible()) return;   // scrolled out of its page
+            if (!ImGui::IsItemVisible()) return;
             const auto lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
-            const float w = static_cast<float>(g_w), h = static_cast<float>(g_keys ? kKeysHigh : g_h);   // the part of the picture shown
+            const float w = static_cast<float>(g_w), h = static_cast<float>(g_keys ? kKeysHigh : g_h);
             const Place p{ lo.x / w, lo.y / h, hi.x / w, hi.y / h };
             g_placesBuilding[std::string(a_what)] = p;
             if (std::find(g_placesLogged.begin(), g_placesLogged.end(), a_what) != g_placesLogged.end()) return;
@@ -338,7 +329,6 @@ namespace ngvr::menu
         }
         std::string IdleNow(std::string_view a_section, std::string_view a_key) { return IdleBecause(a_section, a_key, OnNow); }
 
-        // How a setting works alongside a Quick switch, when kRelations says so: on the page of every setting too.
         std::string_view NoteFor(std::string_view a_section, std::string_view a_key)
         {
             for (const auto& r : kRelations)
@@ -346,12 +336,11 @@ namespace ngvr::menu
             return {};
         }
 
-        // A setting that does nothing as things are set: drawn faint, and still works, so it can be set before what it waits on.
+        // still works while drawn faint, so a setting can be set before what it waits on
         void Faint() { ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.45f); }
         void Unfaint() { ImGui::PopStyleVar(); }
 
-        // What a setting does, for the line under the page: its name, then a_facts (its default, a restart), then NGVR.ini's comment, so
-        // the short facts aren't the part a long comment pushes out of sight.
+        // facts before NGVR.ini's comment, so a long comment can't push them out of sight
         std::string HelpFor(std::string_view a_section, std::string_view a_key, std::string_view a_facts = {})
         {
             const auto c = g_comments.find(config::lower(a_section) + "." + config::lower(a_key));
@@ -364,13 +353,12 @@ namespace ngvr::menu
             ApplySetting(a_r.section, a_r.key, a_value);
         }
 
-        // A list's setting as a drop-down, each item a place of its own for sFakeInput to point at, as "Input.sRightTrigger=RB".
         void ChoiceCombo(const config::Record& a_r, const Choices& a_c)
         {
             const auto items = ItemsOf(a_c.values);
             const int now = ChosenOf(a_c, a_r.valueText);
             const std::string shown = now >= 0 ? std::string(items[static_cast<std::size_t>(now)]) : a_r.valueText;
-            const bool control = a_c.values == kControlValues;   // None, the game's actions, the pad's buttons: a line between each
+            const bool control = a_c.values == kControlValues;
             if (!ImGui::BeginCombo("##v", shown.c_str(), control ? ImGuiComboFlags_HeightLarge : 0)) return;
             for (int i = 0; i < static_cast<int>(items.size()); ++i) {
                 const std::string item(items[static_cast<std::size_t>(i)]);
@@ -383,7 +371,6 @@ namespace ngvr::menu
             ImGui::EndCombo();
         }
 
-        // A setting's value, a box for a switch, a drop-down for a list and a drag for a number, set as the drag lets go.
         void ValueCell(const config::Record& a_r, const std::string& name, const std::string& help)
         {
             ImGui::SetNextItemWidth(-FLT_MIN);
@@ -430,8 +417,6 @@ namespace ngvr::menu
             Hovered(name, help);
         }
 
-        // One setting: its name, yellow while changed and not saved, "restart" if it's read only at the start; its value, a box for a
-        // switch and a drag for a number, set as the drag lets go; and a button back to the code's default when it's not there.
         void Row(const config::Record& a_r, const std::vector<std::string>& a_changed, std::string_view a_note = {})
         {
             const std::string name = a_r.section + "." + a_r.key;
@@ -466,7 +451,6 @@ namespace ngvr::menu
             ImGui::PopID();
         }
 
-        // The settings in a_rows as a page's table.
         template <class Rows>
         void Table(const char* a_id, const Rows& a_rows, const std::vector<std::string>& a_changed)
         {
@@ -478,7 +462,6 @@ namespace ngvr::menu
             ImGui::EndTable();
         }
 
-        // Every setting the code reads, by section, each section folded until opened.
         void AllPage(float a_height)
         {
             ImGui::BeginChild("all", ImVec2(0, a_height));
@@ -495,8 +478,6 @@ namespace ngvr::menu
             ImGui::EndChild();
         }
 
-        // Under a Quick switch: what it needs, with a button to turn that on; what it replaces; and, folded, the settings that tune it
-        // and those it works with (kRelations).
         void Ties(const Switch& a_t, const std::string& a_label, const std::vector<std::string>& a_changed)
         {
             std::vector<std::pair<const config::Record*, std::string_view>> rows;
@@ -535,8 +516,6 @@ namespace ngvr::menu
             ImGui::TreePop();
         }
 
-        // The switches that change most how the game plays, each with what it does and how it bears on others, then recentring and
-        // adjusting the grip.
         void QuickPage(float a_height)
         {
             ImGui::BeginChild("quick", ImVec2(0, a_height));
@@ -589,8 +568,7 @@ namespace ngvr::menu
             if (const auto* r = Find(a_section, a_key)) Set(*r, a_value);
         }
 
-        // Two buttons that step a number down (a_less) and up (a_more), and where it is: for steps where the hand that isn't pointing is busy, holding an
-        // arm out, and a drag would be awkward.
+        // buttons rather than a drag, for steps where the other hand is busy holding an arm out
         void Steppers(const char* a_less, const char* a_more, std::string_view a_section, std::string_view a_key, float a_step, float a_least, float a_most)
         {
             const auto* r = Find(a_section, a_key);
@@ -614,8 +592,6 @@ namespace ngvr::menu
             ImGui::PopID();
         }
 
-        // Guided calibration: each step says what to do, measures or steps a setting, and shows the result. As every change here,
-        // nothing is in NGVR.ini until Save.
         void CalibratePage(float a_height)
         {
             ImGui::BeginChild("calibrate", ImVec2(0, a_height));
@@ -627,7 +603,7 @@ namespace ngvr::menu
             if (ImGui::Button("Measure standing")) {
                 g_standingEyes = g_headY;
                 REX::INFO("menu: standing, the eyes {:.2f} m above the floor; recentring", g_standingEyes);
-                // Standing, nothing lifts the eyes: with a seated lift left on, the body would measure itself from your height plus it.
+                // standing, a seated lift left on would make the body measure itself from your height plus the lift
                 if (NumberNow("Camera", "fHeightOffset") != 0) SetNamed("Camera", "fHeightOffset", "0");
                 RequestRecentre();
             }
@@ -665,14 +641,11 @@ namespace ngvr::menu
                 Hovered("Measure seated", HelpFor("Camera", "fHeightOffset", ", which this sets to lift your eyes to where they were standing"));
                 ImGui::EndDisabled();
             }
-            // By eye, live: each step moves the view at once, so it can be set against something whose height is known. The user,
-            // 2026-11-07: "I had to just adjust the height offset manually to get the height right; an interactive calibration mode would be
-            // the best."
             if (OnNow("Camera", "bHeightFromHeadset")) {
                 ImGui::TextUnformatted("Or by eye: look at something whose height you know, such as a door handle, a counter or a doorway, and step "
                     "until it sits where it would. Each step moves your eyes 2 cm at once.");
                 Steppers("Lower eyes", "Higher eyes", "Camera", "fHeightOffset", 0.02f, -0.5f, 1.5f);
-                // On the steppers' row: below it, the page's fold hid it (ht1).
+                // on the steppers' row because below it the page's fold hid it
                 if (g_headY >= 0) { ImGui::SameLine(); ImGui::TextDisabled("eyes %.2f m up", g_headY + NumberNow("Camera", "fHeightOffset")); }
             }
             if (offset != 0) {
@@ -699,21 +672,16 @@ namespace ngvr::menu
             }
             Hovered("Adjust this weapon's grip");
 
-            // [Hands] fSwungTurn*Degrees: every melee weapon at once, where the grip above is one weapon's (and moves the hand with it).
             ImGui::SeparatorText("6. Melee weapons in the hand");
             ImGui::TextUnformatted("With a melee weapon drawn: turn every melee weapon in your fist at once. The hand stays where it is.");
             Steppers("Tip forward", "Tip back", "Hands", "fSwungTurnPitchDegrees", 5.0f, -90.0f, 90.0f);
-            Steppers("Swing out", "Swing in", "Hands", "fSwungTurnYawDegrees", 5.0f, -90.0f, 90.0f);   // in: across the body
+            Steppers("Swing out", "Swing in", "Hands", "fSwungTurnYawDegrees", 5.0f, -90.0f, 90.0f);
             Steppers("Lean out", "Lean in", "Hands", "fSwungTurnRollDegrees", 5.0f, -90.0f, 90.0f);
 
             ImGui::PopTextWrapPos();
             ImGui::EndChild();
         }
 
-        // The Controls page: left-handed, each button with what it presses on the pad and whether it changes hands left-handed, the
-        // sticks, and the settings that name a hand. The same settings as the INI's, so either changes the other.
-        // The settings that change the frame's cost most (MenuLogic.h kPerfGroups), each group under its heading; "restart" on those read
-        // only as the game starts.
         void PerformancePage(float a_height)
         {
             ImGui::BeginChild("performance", ImVec2(0, a_height));
@@ -815,19 +783,17 @@ namespace ngvr::menu
             ImGui::EndChild();
         }
 
-        // ---- The MCM tab ([Menu] bMcm): the mods' own MCM menus, read from their files (Mcm.h) ----------------------------------------
 
-        std::atomic<bool> g_mcmStale{ true };   // read the mods' files again as the tab next shows: set as the menu opens
-        std::string       g_mcmMod;             // the mod chosen, by its modName, and its page
+        std::atomic<bool> g_mcmStale{ true };
+        std::string       g_mcmMod;
         std::size_t       g_mcmPage = 0;
-        std::string       g_mcmNote;            // a change that wasn't written, and why to look in the log
-        std::map<std::string, bool> g_mcmFolds;  // switches with no setting (FallUI's "Unfold settings"): they only show what's under them
+        std::string       g_mcmNote;
+        std::map<std::string, bool> g_mcmFolds;
 
-        // A switch with no setting of its own only folds the controls its group shows, as in MCM's menu: kept here, never written.
+        // as in MCM's own menu, a switch with no setting only folds its group's controls and is never written
         bool McmIsFold(const mcm::Item& a_item) { return a_item.control == mcm::Control::Switcher && a_item.id.empty(); }
         std::string McmFoldKey(const mcm::Mod& a_mod, std::size_t a_page, std::size_t a_item) { return std::format("{}/{}/{}", a_mod.config.modName, a_page, a_item); }
 
-        // A control's value, written at once into the mod's Settings file.
         void McmSet(std::size_t a_mod, const mcm::Item& a_item, const std::string& a_value)
         {
             const auto& mod = mcm::Mods()[a_mod];
@@ -835,7 +801,6 @@ namespace ngvr::menu
             g_mcmNote = mcm::Set(a_mod, a_item, a_value) ? std::string{} : std::format("{} wasn't written to {}: NGVR.log says why", a_item.id, mod.settingsFile.empty() ? "its file" : mod.settingsFile);
         }
 
-        // Why a control is shown and not changed from here, or nothing if it can be.
         std::string McmFixedBecause(const mcm::Mod& a_mod, const mcm::Item& a_item)
         {
             using C = mcm::Control;
@@ -854,7 +819,6 @@ namespace ngvr::menu
             return {};
         }
 
-        // An option's or a stepper's choices, translated.
         std::vector<std::string> McmOptions(const mcm::Mod& a_mod, const mcm::Item& a_item)
         {
             std::vector<std::string> out;
@@ -862,7 +826,6 @@ namespace ngvr::menu
             return out;
         }
 
-        // One control's value cell: a box for a switch, a slider for a range, a drop-down for a list or a stepper, a drag for a number.
         void McmValue(std::size_t a_modIndex, const mcm::Item& a_item, const std::string& a_name, const std::string& a_help, const std::string& a_fixed,
             const std::string& a_foldKey)
         {
@@ -902,7 +865,7 @@ namespace ngvr::menu
                 }
             } else if (a_item.control == C::DropdownFiles) {
                 if (ImGui::BeginCombo("##v", value.empty() ? "none" : value.c_str(), ImGuiComboFlags_HeightLarge)) {
-                    const auto files = mcm::FilesFor(a_item);   // listed only while the list is open
+                    const auto files = mcm::FilesFor(a_item);
                     if (files.empty()) ImGui::TextDisabled("no files in %s", a_item.path.c_str());
                     for (const auto& f : files) {
                         const bool chosen = config::lower(f) == config::lower(value);
@@ -918,7 +881,7 @@ namespace ngvr::menu
                 config::parseFloat(value.empty() ? def : value, now);
                 double v = g_editing == a_name ? g_editValue : now;
                 int decimals = isInt ? 0 : std::max(mcm::DecimalsIn(def), a_item.step ? mcm::DecimalsOfStep(*a_item.step) : 0);
-                if (!isInt && decimals == 0 && !a_item.step) decimals = 2;   // a float with nothing saying how fine: two places
+                if (!isInt && decimals == 0 && !a_item.step) decimals = 2;
                 const auto format = std::format("%.{}f", decimals);
                 const bool ranged = a_item.control == C::Slider && a_item.min && a_item.max && *a_item.max > *a_item.min;
                 bool moved = false;
@@ -951,7 +914,6 @@ namespace ngvr::menu
             Hovered(a_name, a_help);
         }
 
-        // The mods down the left, each chosen one's pages under it; the page's controls on the right, hidden as its groups say.
         void McmPage(float a_height)
         {
             if (g_mcmStale.exchange(false)) { mcm::Load(); g_mcmNote.clear(); }
@@ -1042,8 +1004,7 @@ namespace ngvr::menu
                 const auto& it = page.items[n];
                 if (!mcm::Shown(it.condition, groups)) continue;
                 if (it.control == C::Image || it.control == C::HiddenSwitcher || it.control == C::Empty) continue;
-                // A table holds each run of controls; a heading, a gap or a text ends it. Begun and ended outside the control's ID, as a
-                // table keeps its own on ImGui's ID stack.
+                // begun and ended outside the control's ID, as a table keeps its own on ImGui's ID stack
                 const bool row = it.control != C::Section && it.control != C::Spacer && it.control != C::Text;
                 if (!row) endTable();
                 else if (!beginTable()) continue;
@@ -1088,7 +1049,6 @@ namespace ngvr::menu
             ImGui::EndChild();
         }
 
-        // The menu: its pages, then what the setting under the laser does, and saving.
         void Build()
         {
             const auto& style = ImGui::GetStyle();
@@ -1173,8 +1133,6 @@ namespace ngvr::menu
             g_gunRect = a_rect;
         }
 
-        // The strip beside the menu, inside an ImGui frame: [Workshop] bPalette from its top, [Workshop] bNudgeBox at its foot, the
-        // palette kept above the box.
         void BuildStrip(bool a_palette, bool a_box)
         {
             const float strip = static_cast<float>(kPaletteStrip), h = static_cast<float>(g_h);
@@ -1183,7 +1141,6 @@ namespace ngvr::menu
             const auto boxRect = a_box ? nudgebox::Build(static_cast<float>(g_w), h - boxH, strip, boxH, reinterpret_cast<std::uint64_t>(g_glyphs)) : ui::Rect{};
             PaletteDrawn(a_palette, paletteRect);
             NudgeDrawn(a_box && boxRect.w > 0, boxRect);
-            // [GunPalette] in its own strip, right of that one: it's up with the gun drawn, when the workshop's pieces aren't.
             const bool gun = gunpalette::Shown();
             const auto gunRect = gun ? gunpalette::Build(static_cast<float>(g_w + kPaletteStrip), 0, static_cast<float>(kGunStrip), h) : ui::Rect{};
             GunDrawn(gun && gunRect.w > 0, gunRect);
@@ -1239,9 +1196,6 @@ namespace ngvr::menu
             return IM_COL32(byte(a_rgb[0]), byte(a_rgb[1]), byte(a_rgb[2]), byte(a_alpha));
         }
 
-        // [PerfMeter]: CPU and GPU, each its milliseconds and a bar of the headset's period (a tick at the period's end), then the frame
-        // rate and the refreshes reprojected, then DLSS and the wait, in the game's font and the HUD's colour on dark glass, in the band
-        // under the menu's part of the picture. Its box.
         ui::Rect BuildMeter(const perfmeter::Shown& a_m)
         {
             const auto& s = GetSettings();
@@ -1275,7 +1229,7 @@ namespace ngvr::menu
             const auto rate = std::format("{:.0f} of {:.0f} fps, {} reprojected in {:.0f} s", fps, hz, a_m.reprojected, a_m.seconds);
             dl->AddText(font, size, { x0 + pad, y }, a_m.reprojected > 0 ? IM_COL32(240, 180, 50, 255) : text, rate.c_str());
             y += row;
-            if (a_m.atMenus > 0) {   // [PerfMeter] bMenusApart
+            if (a_m.atMenus > 0) {
                 const auto menus = std::format("{} more at menus and loads", a_m.atMenus);
                 dl->AddText(font, size, { x0 + pad, y }, dim, menus.c_str());
                 y += row;
@@ -1286,18 +1240,13 @@ namespace ngvr::menu
             return ui::Rect{ x0, y0, w, std::min(h, y - y0 + pad) };
         }
 
-        // [Activate] bBothPrompts: the other hand's prompt in the picture's lower left, as the game's own on the hand has it: what it is,
-        // and under it the other hand's lower button and the game's word for what it does, in the game's font and the HUD's colour,
-        // on dark glass. Its box. a_top: its top in the picture, as a share of its height. [Activate] bCardPrompt's card for the game's
-        // prompt is the same, lower down, with a second line for a second button.
         ui::Rect BuildOffPrompt(const offprompt::Line& a_line, float a_top = 0.55f)
         {
             const auto& s = GetSettings();
             ImFont* font = QuickFont();
             const float size = s.menuFontSize, under = size * 0.85f, pad = size * 0.4f, glyph = size * 1.1f, gap = size * 0.3f;
-            const float* hud = a_line.warned ? a_line.tint : panel::HudShows();   // [Activate] bCardWarnColour: the HUD's red where it shows it
+            const float* hud = a_line.warned ? a_line.tint : panel::HudShows();
             const auto measure = [&](float a_size, const std::string& a_text) { return font->CalcTextSizeA(a_size, FLT_MAX, 0, a_text.c_str()).x; };
-            // A button's row: its glyph (its name where the glyphs aren't there; nothing for none) and the word.
             struct Row
             {
                 glyphs::Glyph g;
@@ -1348,10 +1297,6 @@ namespace ngvr::menu
             return ui::Rect{ 0, top, w, h };
         }
 
-        // [QuestMarkers] bPlayerMarkerLabel: the marker's name and, under it, its distance, dimmer, each centred, in the game's font and
-        // the HUD's colour, on dark glass, at the top of the strip beside the menu's part (the subtitle and the cards can take the whole of
-        // that part; the strip is the workshop's, and the label isn't drawn while it's up). Text too wide for the strip is made smaller.
-        // Its box, and its height in lines of the name's text as first sized.
         ui::Rect BuildMarkerLabel(const questmarkers::Label& a_label, float& a_lines)
         {
             const auto& s = GetSettings();
@@ -1378,14 +1323,11 @@ namespace ngvr::menu
                 y += size + (two ? size * 0.15f : 0);
             }
             if (!a_label.distance.empty()) dl->AddText(font, under, ImVec2(left + (w - measure(under, a_label.distance)) / 2, y), Tinted(hud, 0.85f), a_label.distance.c_str());
-            // The panel's height in lines of the name at the menu's own size, so a name made smaller for the strip stays smaller in the world.
+            // in lines at the menu's own size, so a name shrunk for the strip stays smaller in the world
             a_lines = h / s.menuFontSize;
             return ui::Rect{ left, 0, w, h };
         }
 
-        // [WeaponTest]: its lines, left-aligned, in the game's font and the HUD's colour on dark glass, at the foot of the strip (the
-        // nudge box's place: not drawn while the workshop has the strip); a line saying the build differs in orange. Lines too wide for
-        // the strip are all made smaller together. Its box.
         ui::Rect BuildTestPanel(const std::vector<std::string>& a_lines)
         {
             const auto& s = GetSettings();
@@ -1395,8 +1337,7 @@ namespace ngvr::menu
             const auto measure = [&](float a_size, const std::string& a_text) { return a_text.empty() ? 0.0f : font->CalcTextSizeA(a_size, FLT_MAX, 0, a_text.c_str()).x; };
             const float* hud = panel::HudShows();
             const float room = strip - 2 * pad;
-            // [WeaponTest] bWrapLines: a line wider than the panel goes on in rows under it, broken between words, at the text's size. Shrunk
-            // to fit instead, a long NOK note under "last" made every line too small to read (the user's F10 of 2026-11-22 23:19).
+            // wrapped, not shrunk to fit: a long NOK note made every line too small to read
             std::vector<std::pair<std::string, ImU32>> rows;
             for (std::size_t i = 0; i < a_lines.size(); ++i) {
                 const auto& line = a_lines[i];
@@ -1421,7 +1362,7 @@ namespace ngvr::menu
             }
             float widest = 0;
             for (const auto& row : rows) widest = std::max(widest, measure(size, row.first));
-            if (widest > room && widest > 0) {   // a word wider than the panel, or bWrapLines off
+            if (widest > room && widest > 0) {
                 const float k = room / widest;
                 size *= k;
                 widest *= k;
@@ -1439,9 +1380,6 @@ namespace ngvr::menu
             return ui::Rect{ x0, top, w, h };
         }
 
-        // [Subtitles] bOwn: the line in the picture's top left, as the HUD has it: the speaker's name over it, dimmer, each line centred and
-        // wrapped to the picture's width, in the game's font ([Quick] sFont) and the HUD's colour, on dark glass; under it, while it can be
-        // skipped, the glyph of the control that skips it and SKIP. Its box.
         ui::Rect BuildSubtitle(const subtitles::Line& a_line)
         {
             const auto& s = GetSettings();
@@ -1449,7 +1387,6 @@ namespace ngvr::menu
             const float size = s.menuFontSize, under = size * 0.8f, pad = size * 0.45f, wrap = static_cast<float>(g_w) - 2 * pad;
             const float* hud = panel::HudShows();
             const auto measure = [&](float a_size, const char* a_from, const char* a_to) { return font->CalcTextSizeA(a_size, FLT_MAX, 0, a_from, a_to).x; };
-            // The line broken where it wraps and where it says.
             std::vector<std::pair<const char*, const char*>> lines;
             const char* p = a_line.text.c_str();
             const char* const end = p + a_line.text.size();
@@ -1467,7 +1404,6 @@ namespace ngvr::menu
             const bool skip = a_line.skip && !a_line.skipLabel.empty();
             const bool image = skip && a_line.mark.glyph != glyphs::Glyph::None && g_glyphs;
             const std::string mark = skip && !image ? (a_line.mark.word.empty() ? std::string(glyphs::Name(a_line.mark.glyph)) : a_line.mark.word) : std::string();
-            // A glyph with a word after it ([Input] bFlickSkipsLine's stick and DOWN).
             const std::string after = skip && image ? a_line.mark.word : std::string();
             const float glyph = size * 1.1f, gap = size * 0.3f;
             const float markW = image ? glyph + (after.empty() ? 0.0f : gap * 0.5f + measure(under, after.c_str(), nullptr)) : skip ? measure(under, mark.c_str(), nullptr) : 0;
@@ -1506,7 +1442,6 @@ namespace ngvr::menu
             return ui::Rect{ 0, 0, w, h };
         }
 
-        // [Workshop] bPalette or bNudgeBox, or [Subtitles] bOwn's line, with no menu open: a frame of its own, with them alone in it.
         void PaletteFrame(ID3D11DeviceContext* a_ctx, bool a_palette, bool a_box, const subtitles::Line* a_line = nullptr, const offprompt::Line* a_off = nullptr,
             const offprompt::Line* a_game = nullptr, const questmarkers::Label* a_label = nullptr, const weapontest::Status* a_test = nullptr,
             const perfmeter::Shown* a_meter = nullptr)
@@ -1546,8 +1481,6 @@ namespace ngvr::menu
 
     namespace
     {
-        // [Input] bOwnKeyboard: the keyboard in the picture's top kKeysHigh rows: what it's for, the text with a caret, and the keys, each
-        // an ImGui button the laser clicks (KeyboardLogic.h Press), Shift and Caps lit while on. Done or Cancel closes it with the answer.
         void BuildKeys()
         {
             const auto& style = ImGui::GetStyle();
@@ -1663,8 +1596,7 @@ namespace ngvr::menu
         }
         if (!GetSettings().quickEnabled) return;
         if (panel::Up()) {
-            // [Quick] bFavouriteWheel: in the Pip-Boy, the click favourites the item picked in the inventory, as RB would; the cross that
-            // shows opens the wheel (quick::WatchFavouriting). The click never reaches the game, so it can't press RB twice.
+            // [Quick] bFavouriteWheel: the click never reaches the game, so it can't press RB twice
             if (GetSettings().quickFavouriteWheel) quick::OpenFavouritesCross("the quick menu's click");   // it checks for the Pip-Boy, on the UI thread
             return;
         }
@@ -1718,30 +1650,26 @@ namespace ngvr::menu
     void Update(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx, const Frame& a_frame)
     {
         if (g_clearHovered.exchange(false)) { g_hovered.clear(); g_hoveredLogged.clear(); }
-        quick::WatchFavouriting();   // [Quick] bFavouriteWheel
-        // [Workshop] bPalette first: it's up with or without a menu, but not while the settings menu has the whole picture.
+        quick::WatchFavouriting();
         palette::Update(a_frame, g_open && !g_quick);
         nudgebox::Update(g_open && !g_quick);
-        gunpalette::Update(a_frame, g_open);   // [GunPalette]: not with NGVR's menu or the quick menu open
+        gunpalette::Update(a_frame, g_open);
         const bool paletteUp = palette::Shown(), boxUp = nudgebox::Shown(), gunUp = gunpalette::Shown();
         if (!g_open) {
             subtitles::Line line;
             const bool subtitle = subtitles::Current(line);
-            offprompt::Line offLine, gameLine;   // [Activate] bBothPrompts, bCardPrompt
+            offprompt::Line offLine, gameLine;
             const bool off = offprompt::Current(offLine);
             const bool game = offprompt::Current(gameLine, offprompt::Which::Game);
-            // [QuestMarkers] bPlayerMarkerLabel, in the strip: not while the workshop's palette or nudge box has it.
             questmarkers::Label labelLine;
             const bool label = !paletteUp && !boxUp && questmarkers::CurrentLabel(labelLine);
-            // [WeaponTest]'s panel, at the strip's foot: likewise.
             weapontest::Status testLines;
             const bool test = !paletteUp && !boxUp && weapontest::Current(testLines);
             // [PerfMeter]: beside the off hand, where the palette goes, so not while it's up, nor with a game menu up
             perfmeter::Shown meterNow;
             const bool meter = perfmeter::Current(meterNow, paletteUp || panel::Up());
-            bool others = false;   // the picture still has a palette or nudge box that's now gone: drawn again, without them
+            bool others = false;
             { std::scoped_lock l(g_paletteMutex); others = g_paletteDrawn || g_nudgeDrawn || g_gunDrawn; }
-            // Drawn already: each of the line and the prompt as it was drawn, or gone and not drawn.
             const bool lineSame = subtitle ? g_subtitleDrawn && line.serial == g_subtitleSerial : !g_subtitleDrawn;
             const bool offSame = off ? g_offDrawn && offLine.serial == g_offSerial : !g_offDrawn;
             const bool gameSame = game ? g_gameDrawn && gameLine.serial == g_gameSerial : !g_gameDrawn;
@@ -1786,22 +1714,17 @@ namespace ngvr::menu
             g_hold = {};
             Arm(g_buttons, buttons);
         }
-        // The quick menu's wheel is the picture's top left square, drawn over the world with its alpha.
         const int side = std::min(g_w, g_h);
         if (!g_placed && a_frame.head.valid) {
             const auto forward = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
             if (quick) {
-                // [Quick] fDepth ahead of the hand that opened it (left-handed the laser's, AheadOf) along the head's heading, fLift above it,
-                // facing the head, as PALM puts its wheel ahead of the opening hand.
                 const auto& hand = a_frame.hand[std::clamp(g_quickHand.load(), 0, 1)];
                 const auto from = hand.pose.valid ? PosOf(hand.pose) : PosOf(a_frame.head);
                 g_pose = ui::PlacePanel(from, forward, s.quickDepth, s.quickLift, s.quickWidth, 1.0f);
                 quick::Opened();
             } else if (keys) {
-                // [Input] bOwnKeyboard: where SteamVR's would be, fKeyboardDistance ahead along the heading and fKeyboardDrop below the eyes.
                 g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.keyboardDistance > 0 ? s.keyboardDistance : 0.6f, -s.keyboardDrop, s.keyboardOwnWidth,
                     static_cast<float>(g_w) / static_cast<float>(kKeysHigh));
-                // Tilted back to face the eyes, its top edge further away, as a keyboard on a desk is to you.
                 const auto toEyes = math::Normalized(math::Sub(PosOf(a_frame.head), g_pose.centre));
                 g_pose.up = math::Normalized(math::Cross(toEyes, g_pose.right));
                 if (g_pose.up.y < 0) g_pose.up = math::Scale(g_pose.up, -1.0f);
@@ -1812,14 +1735,12 @@ namespace ngvr::menu
             REX::INFO("menu: open, {:.2f} m wide at ({:.2f} {:.2f} {:.2f})", g_pose.width, g_pose.centre.x, g_pose.centre.y, g_pose.centre.z);
         }
         if (!g_placed) return;
-        // [Menu] fWidth takes effect at once, about the middle; fDepth and fLift at the next opening, so it doesn't move away as it's used.
+        // fDepth and fLift wait for the next opening, so the menu doesn't move away as it's used
         g_pose.width = quick ? s.quickWidth : keys ? s.keyboardOwnWidth : s.menuWidth;
         g_pose.height = quick ? s.quickWidth : keys ? s.keyboardOwnWidth * static_cast<float>(kKeysHigh) / static_cast<float>(g_w)
                                                     : s.menuWidth * static_cast<float>(g_h) / static_cast<float>(g_w);
         const Step step = StepButtons(g_buttons, buttons);
         if (step.pressed[1] & kB) {
-            // [Workshop] bNudgeBLeaves: in workshop mode with nudge mode on, the right B that shuts the quick menu switches nudge mode off
-            // too (Workshop.cpp then puts down what's held, bNudgeOffPlaces). The user's play test, 2026-11-19, item 7.
             if (quick && s.workshopNudgeBLeaves && workshop::Nudging() && workshop::InMode()) {
                 ApplySetting("Workshop", "bNudge", "0");
                 REX::INFO("menu: the quick menu's right B: nudge mode off ([Workshop] bNudgeBLeaves)");
@@ -1828,7 +1749,6 @@ namespace ngvr::menu
             return;
         }
 
-        // The laser, from [Laser] iHand, as the game's panel has it.
         const int hand = s.laserHandAt;
         const auto& c = a_frame.hand[hand];
         auto& io = ImGui::GetIO();
@@ -1842,7 +1762,6 @@ namespace ngvr::menu
         }
         const bool down = (step.held[hand] & kTrigger) != 0;
         if (quick) {
-            // The wheel takes the laser's point on it and the trigger's press itself: no ImGui window, only its draw list.
             if (g_hit.hit) {
                 const auto px = ToPixels(g_hit.u, g_hit.v, side, side);
                 g_cursor = ui::SmoothCursor(g_cursor, ui::Cursor{ px.x, px.y }, s.laserSmoothing, s.laserSnapPixels, g_haveCursor);
@@ -1881,7 +1800,6 @@ namespace ngvr::menu
             }
             return;
         }
-        // [Laser] fSmoothing, fSnapPixels and fClickSlopPixels, taken here as the menu picture's pixels.
         if (g_hit.hit) {
             const auto px = ToPixels(g_hit.u, g_hit.v, g_w, keys ? kKeysHigh : g_h);
             g_cursor = ui::SmoothCursor(g_cursor, ui::Cursor{ px.x, px.y }, s.laserSmoothing, s.laserSnapPixels, g_haveCursor);
@@ -1933,7 +1851,7 @@ namespace ngvr::menu
         if (g_quick) {
             const float side = static_cast<float>(std::min(g_w, g_h));
             const float square[4]{ 0, 0, side, side };
-            // ImGui draws over a target cleared to nothing (above), so the picture is premultiplied: blended as it is, its colours are ImGui's.
+            // premultiplied: ImGui drew over a target cleared to nothing, so blended as it is its colours are ImGui's
             blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, square, 1.0f, false, nullptr, true);
         } else {
             const float menu[4]{ 0, 0, static_cast<float>(g_w), static_cast<float>(g_keys ? kKeysHigh : g_h) };   // not the palette's strip
@@ -1947,7 +1865,8 @@ namespace ngvr::menu
         if (g_hit.hit) {
             ui::PanelPose dot = g_pose;
             dot.centre = g_laserTo;
-            dot.width = dot.height = s.laserDotSize * std::clamp(g_hit.distance / std::max(s.menuDepth, 0.1f), 0.05f, 2.0f);   // [Laser] fDotSize is its size at the menu's own depth
+            // [Laser] fDotSize is the dot's size at the menu's own depth
+            dot.width = dot.height = s.laserDotSize * std::clamp(g_hit.distance / std::max(s.menuDepth, 0.1f), 0.05f, 2.0f);
             ui::PanelCorners(dot, corners);
             panel::EyeClip(corners, headPos, headRot, e, clip);
             blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
@@ -1991,7 +1910,6 @@ namespace ngvr::menu
     {
         auto* hs = GetHeadset();
         if (!g_ready || !a_eye || !hs || !a_frame.head.valid) return;
-        // [Activate] bBothPrompts' card on the other hand, and bCardPrompt's for the game's prompt on the hand with the pick.
         for (const auto which : { offprompt::Which::Other, offprompt::Which::Game }) {
             ui::Rect rect;
             {
@@ -1999,8 +1917,7 @@ namespace ngvr::menu
                 if (!(which == offprompt::Which::Game ? g_gameDrawn : g_offDrawn)) continue;
                 rect = which == offprompt::Which::Game ? g_gameRect : g_offRect;
             }
-            // Shows, not Up: bBothPromptsSameCard's card on the other hand isn't up as its own, so it wasn't drawn (bcs1: with the right
-            // hand on the bench too, the left's card never showed; the user's play test of 2026-11-22c, item 9).
+            // uses Shows, not Up: bBothPromptsSameCard's card on the other hand isn't up as its own
             if (!(rect.w > 0 && rect.h > 0 && g_w > 0) || !offprompt::Shows(which)) continue;
             const auto& s = GetSettings();
             const float width = s.pickBothWidth * rect.w / static_cast<float>(g_w);
@@ -2105,12 +2022,10 @@ namespace ngvr::menu
         const auto& e = hs->Eye(a_eyeIndex);
         const auto headPos = PosOf(a_frame.head);
         const auto headRot = MatOf(a_frame.head);
-        // [Workshop] bPalette's on the off hand, [GunPalette]'s on the gun hand, each from its part of the picture.
         const auto one = [&](const ui::Rect& a_rect, bool (*a_poseOf)(const Frame&, ui::PanelPose&), bool (*a_tipShown)(const Frame&, math::Vec3&)) {
             ui::PanelPose pose;
             if (!(a_rect.w > 0 && a_rect.h > 0) || !a_poseOf(a_frame, pose)) return;
             DrawStrip(a_ctx, a_eye, a_frame, e, pose, a_rect, 1.0f);
-            // The fingertip as a dot while it's near, so you can see where a poke will land.
             math::Vec3 tip;
             if (!(s.workshopPaletteTipDot > 0) || !a_tipShown(a_frame, tip)) return;
             ui::PanelPose dot = pose;

@@ -31,8 +31,7 @@ namespace ngvr::physics
 
         constexpr float kHavokPerUnit = havok::kPerUnit;
 
-        // bhkCollisionFilter: 0x1430f83c0 (4797438) points at it, set by its constructor at 0x141887c10. Its layer rows are 64 masks at +0x1A0:
-        // the object's names follow at +0x3B0, and ROCK has the same offset on FO4VR.
+        // id 4797438 (0x1430f83c0) points at bhkCollisionFilter; 64 layer masks at +0x1A0, the same offset ROCK has on FO4VR
         std::uint64_t* LayerRows()
         {
             static REL::Relocation<std::byte**> filter{ REL::ID{ 4797438 } };
@@ -57,15 +56,14 @@ namespace ngvr::physics
 
         using Body = Anchor;
 
-        // Whether that slot of the world's body array still holds what we made. A body id is only a slot: anything that emptied the world behind
-        // our back would leave ours empty or someone else's, and driving it would throw a teddy bear about, or worse.
+        // a body id is only a slot: a world emptied behind our back leaves it empty or someone else's
         bool StillOurs(RE::hknpWorld* a_world, const Body& a_body)
         {
             const auto* const body = BodyOf(a_world, a_body.id);
             return body->m_id.m_value == a_body.id && body->m_shape == a_body.shape && body->m_collisionFilterInfo == a_body.filter;
         }
 
-        // hknpWorld::destroyBodies has no Address Library ID. hknpPhysicsSystem::RemoveFromWorld (2255985) calls it, with the same arguments, at +0xBD.
+        // no Address Library id for hknpWorld::destroyBodies; RemoveFromWorld (2255985) calls it with the same arguments at +0xBD
         bool DestroyBody(RE::hknpWorld* a_world, std::uint32_t a_id)
         {
             static const std::uintptr_t s_at = [] {
@@ -79,7 +77,7 @@ namespace ngvr::physics
             return true;
         }
 
-        // Moves a body at once: for a teleport, which a speed limit would otherwise leave it behind on. 2277668, which Havok's step can also call.
+        // for a teleport, which a speed limit would otherwise leave it behind on; id 2277668, also callable from Havok's step
         void TeleportBody(RE::hknpBSWorld* a_world, std::uint32_t a_id, const hands::Xform& a_to)
         {
             RE::hkTransformf to;
@@ -92,7 +90,7 @@ namespace ngvr::physics
             set(a_world, a_id, &to, 1);
         }
 
-        // A keyframed body of a shape we hold a reference to, which the body keeps.
+        // the body keeps our reference to the shape
         Body CreateKeyframed(RE::hknpBSWorld* a_world, const hands::Xform& a_at, RE::hknpShape* a_shape, std::uint32_t a_filter)
         {
             auto* const shape = a_shape;
@@ -108,7 +106,7 @@ namespace ngvr::physics
             RE::hknpMotionCinfo motion;
             motion.InitializeAsKeyFramed(&body, 1);
 
-            // The ones in CommonLib return a reference to their own local.
+            // not CommonLib's: those return a reference to their own local
             using CreateMotion_t = RE::hknpMotionId& (*)(RE::hknpWorld*, RE::hknpMotionId&, const RE::hknpMotionCinfo&);
             static REL::Relocation<CreateMotion_t> createMotion{ RE::ID::hknpWorld::CreateMotion };
             RE::hknpMotionId motionId;
@@ -126,7 +124,6 @@ namespace ngvr::physics
             return out;
         }
 
-        // A capsule along the hand from the wrist, keyframed.
         Body CreateCapsule(RE::hknpBSWorld* a_world, const hands::Xform& a_at, const m::Vec3& a_from, const m::Vec3& a_to, float a_radius, std::uint32_t a_filter)
         {
             auto* const shape = RE::hknpCapsuleShape::CreateCapsuleShape(ToHk(m::Scale(a_from, kHavokPerUnit)), ToHk(m::Scale(a_to, kHavokPerUnit)), a_radius * kHavokPerUnit);
@@ -136,11 +133,7 @@ namespace ngvr::physics
             return made;
         }
 
-        // [Physics] bWeaponShape: a convex hull round some points (units, on the body's frame), by the game's own Havok builder: 2257122
-        // (0x141335f20) takes a strided array of points, the hull's rounding and a build config, which 2257121 (0x141335e90) fills. ROCK found
-        // the pair on FO4VR (its HavokConvexShapeBuilder); here they're found by the config's bytes, the same on both (a tolerance of 0.01,
-        // shrinking on, at most 0xFC vertices), and InstallHooks checks them. The hull's vtable is checked on the first: hknpConvexPolytopeShape
-        // (657806, whose RTTI is that name).
+        // hull builder id 2257122 (0x141335f20), its config 2257121 (0x141335e90), the pair ROCK uses on FO4VR; polytope vtable id 657806
         bool g_hullCode = false;
         RE::hknpShape* BuildHull(const std::vector<m::Vec3>& a_points, float a_radius)
         {
@@ -151,10 +144,10 @@ namespace ngvr::physics
             static REL::Relocation<Init_t*> s_init{ REL::ID{ 2257121 } };
             static REL::Relocation<Build_t*> s_build{ REL::ID{ 2257122 } };
             static REL::Relocation<std::uintptr_t> s_polytope{ REL::ID{ 657806 } };
-            static int s_checked = 0;   // 1 the vtable's as expected, -1 not
+            static int s_checked = 0;
             if (!g_hullCode || s_checked < 0 || a_points.size() < 4) return nullptr;
             std::vector<Point> points;
-            const std::size_t step = a_points.size() / 20000 + 1;   // a mesh of more than 20000 points is read every so many
+            const std::size_t step = a_points.size() / 20000 + 1;
             for (std::size_t i = 0; i < a_points.size(); i += step)
                 points.push_back({ a_points[i].x * kHavokPerUnit, a_points[i].y * kHavokPerUnit, a_points[i].z * kHavokPerUnit, 0 });
             alignas(16) std::byte config[0x80]{};
@@ -179,16 +172,15 @@ namespace ngvr::physics
 
     namespace
     {
-        std::mutex g_mutex;     // Update can run on the load thread, as can the messages below
+        std::mutex g_mutex;     // the load thread can run Update too, and the messages below
         bool       g_loading = false;
 
-        // A world held by reference, so its bodies can be taken out of it after the player's left it. Interiors have their own.
+        // held by reference so its bodies can be taken out after the player's left it; interiors have their own
         RE::hkRefPtr<RE::hknpBSWorld>& g_world = Forever<RE::hkRefPtr<RE::hknpBSWorld>>();
         enum { kLeftHand, kRightHand, kWeapon, kBodies };
         Body                          g_body[kBodies];
-        std::uint32_t                 g_weaponSerial = 0;   // the measuring of what's in the hand that its body was made from
-        std::vector<Body>             g_weaponParts;        // [Physics] bWeaponShape: a hull's body for each of its parts, instead of g_body[kWeapon]
-        // [Physics] iWeaponPartsPerFrame: the parts still to build for the measuring g_weaponSerial, a few a frame, and the points they're from.
+        std::uint32_t                 g_weaponSerial = 0;
+        std::vector<Body>             g_weaponParts;
         std::vector<std::size_t>      g_buildQueue;
         std::size_t                   g_buildNext = 0;
         std::shared_ptr<const std::vector<std::vector<m::Vec3>>> g_buildParts;
@@ -202,12 +194,9 @@ namespace ngvr::physics
             a_body = {};
         }
 
-        // [Throw] fPastHandsSeconds: while a thrown thing leaves, the hands' and the weapon's bodies touch nothing (bit 14, as Anchor's).
-        // A throwable with a small model is launched from inside them: a grenade that goes off as it hits went off 0.01 to 0.04 s out (the
-        // user's weapon test of 12 December: the Baseball Grenade, launched 3 to 7 units from the hand bone, 4 tries of 4; Acidic Vapor's
-        // milk bottle, launched 14 off it, flew).
+        // bit 14, as Anchor's: small throwables launch inside hand bodies, so impact grenades went off 0.01 to 0.04 s out
         constexpr std::uint32_t kTouchesNothing = 1u << 14;
-        float g_pastLeft = 0;   // seconds of it left; above 0 the bodies are aside
+        float g_pastLeft = 0;
         int SetAside(RE::hknpWorld* a_world, bool a_aside)
         {
             int count = 0;
@@ -235,8 +224,7 @@ namespace ngvr::physics
             g_world = nullptr;
         }
 
-        // A body goes where it's wanted by velocity, or at once if that's too far to go. a_aboutCentre: Havok's velocity is its centre of mass's,
-        // so for a body whose centre is well off its origin (a hull round a rifle's stock) the linear one is the origin's plus the turn's at the centre.
+        // with a_aboutCentre: Havok's linear velocity is the centre of mass's, so the turn's at the centre is added
         void Drive(RE::hknpBSWorld* a_world, const Body& a_body, const hands::Xform& a_wanted, float a_dt, bool a_aboutCentre = false)
         {
             const auto& s = GetSettings();
@@ -268,30 +256,21 @@ namespace ngvr::physics
             }
         }
 
-        // [Physics] bHandsSetOffTraps: a hand in a trap's trigger sets it off, as the player walking into it would (HIGGS row 9). Havok raises no
-        // trigger event for a hand's keyframed body (HANDOFF, plate3), so NGVR looks for itself and calls the game's own trigger paths, enter
-        // 2208756 (0x1406b22c0) and leave 2208757 (0x1406b28a0), as the trigger event handler 2208739 does at +0xF8 and +0x132: the other body,
-        // then a pointer to the trigger's reference. Of the body they read three things (text.asm): its user data, +0x88 (2277918), whose +0x10
-        // is the scene object its reference is found by (FindReferenceFor3D, 2201082); its layer, +0x44 & 0x7F; and its id, +0x60, which
-        // ActiveTriggers (0x1431f19e0) lists for each trigger and reference, the leave event going out when the last is taken off. So a hand goes
-        // in as a body of NGVR's making: the hand body's own id, the character controller's layer (30: CommonLibF4's kCharController, and the
-        // compares at 0x1406b2352 and 0x1406b2a3a; an actor's body on any other layer counts only dead or knocked down), and user data whose scene
-        // object is the player's. hknpBody.h has the three offsets too. Only on the change: entering again re-sends the event after a while.
+        // keyframed hands raise no trigger event; stand-in body per text.asm: user data +0x88 (scene +0x10), layer +0x44, id +0x60
         using TriggerPath_t = void(const void*, RE::NiPointer<RE::TESObjectREFR>*);
         constexpr std::uint64_t kTriggerEnter = 2208756;
         constexpr std::uint64_t kTriggerLeave = 2208757;
         constexpr std::uint32_t kControllerLayer = 30;
-        constexpr float         kTrapScanUnits = 600;   // traps are looked for this far round the player, every kTrapScanFrames
+        constexpr float         kTrapScanUnits = 600;
         constexpr int           kTrapScanFrames = 10;
-        constexpr float         kTrapOutUnits = 1;      // and a hand is out a unit past fTrapReachUnits, so it doesn't flicker
-        bool                    g_trapsCode = false;    // the trigger code is as expected (InstallHooks)
+        constexpr float         kTrapOutUnits = 1;      // a hand is out a unit past fTrapReachUnits, so it doesn't flicker
+        bool                    g_trapsCode = false;
         struct StandIn { std::byte pad[0x10]{}; RE::NiAVObject* scene = nullptr; std::byte rest[0x8]{}; };
         StandIn                 g_standIn;
         struct TrapIn { RE::ObjectRefHandle trap; std::uint32_t form = 0; std::uint32_t body = 0x7FFFFFFF; };
-        std::vector<TrapIn>     g_trapsIn[2];           // what each hand is in, and the body id it went in as
+        std::vector<TrapIn>     g_trapsIn[2];
         std::vector<RE::ObjectRefHandle> g_trapsNear;
 
-        // The scene object FindReferenceFor3D turns into the player: the first-person 3D, which it has a case of its own for, or the third's.
         RE::NiAVObject* PlayersScene(RE::PlayerCharacter* a_me)
         {
             if (!a_me) return nullptr;
@@ -325,7 +304,6 @@ namespace ngvr::physics
             return true;
         }
 
-        // How far a hand's capsule is from a trap's model bounds, in units.
         float TrapGap(const hands::Xform& a_hand, RE::TESObjectREFR* a_trap)
         {
             const auto& s = GetSettings();
@@ -369,7 +347,7 @@ namespace ngvr::physics
             static int s_frame = 0;
             const bool say = s.physicsLog && s_frame % 45 == 0;
             if (s_frame++ % kTrapScanFrames == 0) {
-                // Under the cells' locks: nothing in here touches the world or the handles.
+                // under the cells' locks: nothing in here touches the world or the handles
                 std::vector<RE::NiPointer<RE::TESObjectREFR>> found;
                 if (auto* const tes = RE::TES::GetSingleton())
                     tes->ForEachReferenceInRange(a_me->data.location, kTrapScanUnits, [&](RE::TESObjectREFR* a_ref) {
@@ -505,7 +483,7 @@ namespace ngvr::physics
             auto* const rows = LayerRows();
             if (rows) {
                 REX::INFO("physics: rows: static {:#018x} clutter {:#018x} weapon {:#018x} char {:#018x} layer {} was {:#018x}", rows[1], rows[4], rows[5], rows[30], s.physicsLayer, rows[s.physicsLayer]);
-                // [Melee] bTouch: the hands and the weapon touch layer 33 too, BipedNoCC, where a body near them is put (SoftBody.cpp).
+                // a body near the hands is put on layer 33 by SoftBody.cpp, so they touch it too
                 constexpr int kBipedNoCC = 33;
                 const std::uint64_t touch = s.touch ? std::uint64_t{ 1 } << kBipedNoCC : 0;
                 SetLayerRow(rows, s.physicsLayer, LayerMask(s.physicsCollidesWith) | touch);
@@ -521,7 +499,6 @@ namespace ngvr::physics
             g_world = world;
         }
 
-        // A test's proof: where things of a form are in the player's cell, every two seconds.
         if (s.physicsLogForm != 0) {
             static auto s_next = now;
             if (now >= s_next) {
@@ -547,7 +524,7 @@ namespace ngvr::physics
                 if (s.throwLog) REX::INFO("physics: {} bodies of the hands and the weapon touch things again ([Throw] fPastHandsSeconds)", back);
             }
         }
-        // A body made meanwhile is made aside, and put back with the rest.
+        // a body made meanwhile is made aside, and put back with the rest
         const std::uint32_t group = (me->GetCollisionFilter().GetSystemGroup() << 16) | (g_pastLeft > 0 ? kTouchesNothing : 0u);
         const auto gone = [&](Body& a_body, const char* a_what) {
             if (!a_body.Valid() || StillOurs(world, a_body)) return;
@@ -568,7 +545,7 @@ namespace ngvr::physics
             }
         }
 
-        // What's in the hand. Another weapon is another shape, so another body.
+        // another weapon is another shape, so another body
         auto& weapon = g_body[kWeapon];
         hands::Xform frame;
         hands::WeaponLine line;
@@ -591,7 +568,7 @@ namespace ngvr::physics
         }
         const bool building = !g_buildQueue.empty();
         if (out) {
-            if ((weapon.Valid() || !g_weaponParts.empty()) && s.physicsLog) {   // where the body or parts are wanted: their frame, every 90th
+            if ((weapon.Valid() || !g_weaponParts.empty()) && s.physicsLog) {
                 static int s_said = 0;
                 if (++s_said % 90 == 0) {
                     const m::Vec3 x = m::Column(frame.r, 0), y = m::Column(frame.r, 1), z = m::Column(frame.r, 2);
@@ -609,7 +586,7 @@ namespace ngvr::physics
                 const std::uint32_t filter = group | static_cast<std::uint32_t>(s.physicsWeaponLayer);
                 for (const auto& part : g_weaponParts) Drive(world, part, frame, dt, true);   // those built on the frames before
                 if (s.physicsWeaponShape && (building ? g_buildParts != nullptr : line.parts != nullptr)) {
-                    // [Physics] iWeaponPartsPerFrame: a few hulls a frame. All in one, the 10mm's six took 12 ms (run drw3), a hitch as it's drawn.
+                    // a few hulls a frame: all at once, the 10mm's six took 12 ms, a hitch as it's drawn
                     if (!building) {
                         g_buildParts = line.parts;
                         g_buildQueue = BiggestParts(*g_buildParts, s.physicsWeaponShapeLeast, s.physicsWeaponShapeMost);
@@ -622,7 +599,6 @@ namespace ngvr::physics
                     for (; g_buildNext < end; ++g_buildNext) {
                         const std::size_t i = g_buildQueue[g_buildNext];
                         slowwork::Timed timed("physics: a weapon part's hull and body");
-                        // [Physics] iWeaponHullDirections: the points thinned to those on their hull's outside first (PhysicsLogic.h).
                         const auto thinned = ExtremePoints(parts[i], s.physicsWeaponHullDirections);
                         auto* const hull = BuildHull(thinned, s.physicsWeaponShapeRadius);
                         if (!hull) continue;
@@ -664,14 +640,7 @@ namespace ngvr::physics
 
 namespace ngvr::physics
 {
-    // [Hands] bCasingsPassShots. The game's own cases are made on the shell casing layer (25), which projectiles pass; Weaponsmith Extended
-    // 2's '308Casing', and others, on the projectile layer (6), which they strike. With the gun up at the eye, each shot struck the case
-    // its own shot threw from the ejection port, 0.77 m behind the muzzle, and went no further (mke1, mke2; the user's weapon test of
-    // 8 December: the MK14 17 of 24, the Personal 128 of 216, the Avenger 113 of 124). Launched with ignoreNearCollisions (mke2) or
-    // useOrigin (mke4) they struck it all the same. A case is a loose model with no reference whose name starts as the file its ammo gives
-    // for its spent case (TESAmmo::shellCasing) or has a part of sCasingNames: its body's user data's scene object (+0x10, as Physics.cpp's
-    // trigger code reads it). The name's needed: the shot's own bullet, 'Projectile308cal', is a loose layer-6 body too (mke5); and the
-    // file's no help for the case that started it: Weapons\HuntingRifle\Casing308.nif's node is '308Casing' (mke6 moved nothing).
+    // some mods' cases sit on the projectile layer (6), so shots struck their own case; ignoreNearCollisions and useOrigin didn't help
     void KeepCasingsFromShots()
     {
         const auto& s = GetSettings();
@@ -690,7 +659,7 @@ namespace ngvr::physics
         auto* const me = RE::PlayerCharacter::GetSingleton();
         auto* const world = me ? WorldOfPlayer() : nullptr;
         if (!world) return;
-        // The spent case's model name: the file's name without its folder or .nif.
+        // the name tells a case from the shot's own bullet, also a loose layer-6 body ('Projectile308cal')
         const auto gun = equipped::InHand(me);
         const RE::TESAmmo* const ammo = gun.instance ? gun.instance->ammo : nullptr;
         const char* const model = ammo ? ammo->shellCasing.model.c_str() : nullptr;
@@ -745,12 +714,7 @@ namespace ngvr::physics
 
     namespace
     {
-        // hknpWorld::createConstraint (2255691, 0x141269ae0) and destroyConstraints (2255692, 0x141269c80). Read in re/text.asm: the first takes
-        // (world, id out, const hknpConstraintCinfo&), gives the constraint a slot of 0x38 and fires the world's constraintCreated signal
-        // (world +0x4B0 +0xA0, CommonLibF4's hknpWorldSignals) at +0xB6; its assert names hknpworld.cpp, "Unsupported constraint type.
-        // Disabling the constraint.". The second takes (world, ids, count) and fires constraintDestroyed (+0x558) at +0x94. Each is checked
-        // here by those instructions' bytes before it's called.
-        // The cinfo, as the slot's set-up (0x1413ca4c0) reads it: the data at +0, body A at +8, body B at +0xC, flags at +0x10.
+        // createConstraint 2255691, destroyConstraints 2255692 (re/text.asm); cinfo per set-up 0x1413ca4c0: data +0, A +8, B +0xC, flags +0x10
         struct ConstraintCinfo
         {
             void*         data = nullptr;
@@ -771,16 +735,11 @@ namespace ngvr::physics
 
         using Create_t = std::uint32_t* (*)(RE::hknpWorld*, std::uint32_t*, const ConstraintCinfo*);
         using Destroy_t = void (*)(RE::hknpWorld*, const std::uint32_t*, std::int32_t);
-        // hkpBallAndSocketConstraintData's constructor (2261961, 0x1415044a0: the vtable from its RTTI, 4858075, at +0; the atoms local
-        // translations (3) at +0x20, stabilisation (0x17) at +0x50 and ball-socket (5) at +0x60; 0x70 bytes, as its destructor frees) and
-        // setInBodySpace (2261962, 0x141504540: the two pivots to +0x30 and +0x40).
+        // hkpBallAndSocketConstraintData ctor id 2261961 (0x1415044a0), 0x70 bytes as its destructor frees; setInBodySpace id 2261962 (0x141504540)
         using Construct_t = void* (*)(void*);
         using Pivots_t = void (*)(void*, const RE::hkVector4f*, const RE::hkVector4f*);
 
-        // The world's constraint slots: 0x38 bytes each from the pointer at world +0x128. destroyConstraints reads them there at +0x64 and writes
-        // 0x7FFFFFFF over body A at +0xB4; the slot's set-up (2258787, 0x1413ca4c0) writes the data at +8, body A at +0 and body B at +4 at +0x96.
-        // The id allocator (2258794) keeps the highest id it's handed out at world +0x148. destroyBodies leaves a body's constraints alone, and a
-        // destroyed id is handed out again later, so a slot is ours only while it still names our data and both our bodies.
+        // slots 0x38 each at world +0x128, highest id at +0x148; ids are reused, so match our data and both bodies
         struct ConstraintSlot
         {
             std::uint32_t bodyA;
@@ -838,7 +797,7 @@ namespace ngvr::physics
         if (!n.ok || !a_world) return 0x7FFFFFFF;
         std::memset(a_data.data, 0, sizeof a_data.data);
         n.construct(a_data.data);
-        // The atoms the constructor laid down, as read: if they're not there, it isn't the constructor it was taken for.
+        // if the constructor's atoms aren't there, it isn't the constructor it was taken for
         const auto u16 = [&](std::size_t a_at) { return *reinterpret_cast<const std::uint16_t*>(a_data.data + a_at); };
         if (u16(0x20) != 3 || u16(0x50) != 0x17 || u16(0x60) != 5) {
             REX::WARN("physics: the ball and socket's atoms read {} {} {}, not 3 23 5; no constraint", u16(0x20), u16(0x50), u16(0x60));
@@ -891,11 +850,7 @@ namespace ngvr::physics
 {
     namespace
     {
-        // [Physics] bLog: the trigger volumes' events. One goes to 2208739 (0x1406b11f0), subscribed to each trigger body's signal (0x14050e97a),
-        // which at +0x18 asks 2208693 for the trigger's own reference (bhkNPCollisionObject::Getbhk, 2277919, on the body's user data at +0x88,
-        // then TESObjectREFR::FindReferenceFor3D, 2201082, as CommonLibF4 names both), then calls the enter path (2208756) or the leave path
-        // (2208757) with the other body. [Physics] bHandsSetOffTraps calls those two itself: see Traps.
-        // With bLog, every trigger event and the trigger it's for: the call at 2208739 +0x18.
+        // trigger events go to 2208739 (0x1406b11f0), whose +0x18 asks 2208693 (Getbhk 2277919, FindReferenceFor3D 2201082) for the trigger's reference
         using RefOfBody_t = RE::TESObjectREFR*(RE::hknpWorld*, std::uint32_t);
         REL::THook<RefOfBody_t>* g_refHook = nullptr;
 
@@ -910,9 +865,7 @@ namespace ngvr::physics
             return ref;
         }
 
-        // With bLog, what the scripts are told: the Papyrus VM's sink for TESTriggerEnterEvent, slot 1 of GameScript::BasicEventHandler's
-        // vtable 51 (4826712, 0x1425da5c8; its RTTI says BasicEventHandler, and slot 1 is 0x141195ca0, which sends OnTriggerEnter). The event
-        // is the trigger's reference, then the one that entered.
+        // slot 1 of BasicEventHandler vtable 51 (id 4826712, 0x1425da5c8) sends OnTriggerEnter; event: the trigger's reference, then the enterer's
         using TriggerSink_t = std::int32_t(void*, const void*, void*);
         REL::THookVFT<TriggerSink_t>* g_sinkHook = nullptr;
 
@@ -932,7 +885,7 @@ namespace ngvr::physics
             return (*g_sinkHook)(a_sink, a_event, a_source);
         }
 
-        // And the leave: slot 1 of vtable 52 (4826713, 0x1425da5e0), whose 0x141195e20 sends OnTriggerLeave (the string at 0x1424c1d50).
+        // the leave sink: slot 1 of vtable 52 (id 4826713, 0x1425da5e0), whose 0x141195e20 sends OnTriggerLeave
         REL::THookVFT<TriggerSink_t>* g_leaveSinkHook = nullptr;
 
         std::int32_t HookedTriggerLeave(void* a_sink, const void* a_event, void* a_source)
@@ -955,9 +908,8 @@ namespace ngvr::physics
     void InstallHooks()
     {
         const auto& s = GetSettings();
-        // Each call as text.asm has it: an E8 to the function named.
         const auto calls = [](std::uint64_t a_id, std::size_t a_at, std::uint64_t a_to) { return callsite::CallsTo(a_id, static_cast<std::ptrdiff_t>(a_at), a_to); };
-        // [Physics] bHandsSetOffTraps: the trigger paths as the comment at Traps reads them. Checked whatever the setting, as it can change.
+        // checked whatever the setting, as the setting can change
         const auto bytes = [](std::uint64_t a_id, std::size_t a_at, std::initializer_list<std::uint8_t> a_want) {
             const auto* const at = reinterpret_cast<const std::uint8_t*>(REL::ID{ a_id }.address() + a_at);
             return std::equal(a_want.begin(), a_want.end(), at);
@@ -969,7 +921,6 @@ namespace ngvr::physics
                       bytes(kTriggerLeave, 0x194, { 0x8B, 0x48, 0x44, 0x83, 0xE1, 0x7F, 0x80, 0xF9, 0x1E }) &&
                       bytes(kTriggerLeave, 0x156, { 0x48, 0x83, 0xC2, 0x60 });
         if (!g_trapsCode) REX::WARN("physics: the trigger paths aren't as expected, so bHandsSetOffTraps does nothing");
-        // [Physics] bWeaponShape: the hull builder's config, as BuildHull reads it.
         g_hullCode = bytes(2257121, 0x2E, { 0xC7, 0x01, 0x0A, 0xD7, 0x23, 0x3C, 0xC6, 0x41, 0x04, 0x01 }) &&   // a tolerance of 0.01, shrinking on
                      bytes(2257121, 0x6F, { 0xC7, 0x41, 0x2C, 0xFC, 0x00, 0x00, 0x00 }) &&                     // at most 0xFC vertices
                      bytes(2257122, 0x00, { 0x4C, 0x8B, 0xDC, 0x49, 0x89, 0x5B, 0x10, 0x55 });

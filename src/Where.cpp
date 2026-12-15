@@ -1,6 +1,3 @@
-// Where.cpp - [Debug] bWhereOnF10. tools/f10shot.py takes the headset's picture on F10 from outside the game; this puts the moment in
-// NGVR.log beside it, so the picture can be made again in the harness: the cell, where the player stands and faces, the time and weather,
-// what's in hand, the menus, and the head and controllers as sFakeInput's own entries (WhereLogic.h turns the poses back into them).
 #include "Where.h"
 #include "MenuRef.h"
 #include "Camera.h"
@@ -55,7 +52,7 @@ namespace ngvr::where
         if (f.head.valid) {
             const auto h = HeadFrom(MatOf(f.head), playYaw);
             poses += std::format("head at ({:.2f} {:.2f} {:.2f}) m in the room, Hy{:.1f},{:.1f},{:.1f}", f.head.pos[0], f.head.pos[1], f.head.pos[2], h.yaw, h.up, h.roll);
-            // The fake head stands 1.6 m up at the room's middle; only the height is put back, the room's floor place isn't the harness's.
+            // the fake head stands 1.6 m up mid-room; only the height is put back, the floor place isn't the harness's
             input += std::format("1:Hp0,{:.2f},0 1:Hy{:.1f},{:.1f},{:.1f}", f.head.pos[1] - 1.6f, h.yaw, h.up, h.roll);
             for (int i = 0; i < 2; ++i) {
                 const auto& c = f.hand[i];
@@ -65,9 +62,7 @@ namespace ngvr::where
                 poses += std::format("; {} {} buttons {:#x} trigger {:.2f}", i ? "right" : "left", entry, c.buttons, c.trigger);
                 input += std::format(" 1:{}", entry);
             }
-            // The presses held, after both poses: a left grip held makes it a two-handed hold, which aims the gun from the right hand to
-            // the left. Without them a replay of the play test's F10 of 23:28:58 (psr2) aimed the plasma rifle 22 degrees left and 22 up of
-            // where the user's scope looked. A replay that draws the gun after these should press them again once it's out.
+            // after both poses: a held left grip makes a two-handed hold; without it a replay aimed 22 left, 22 up
             for (int i = 0; i < 2; ++i)
                 if (const auto pressed = f.hand[i].buttons & kPressBits; f.hand[i].tracked && pressed) input += std::format(" 1:{}{}", i ? 'R' : 'L', pressed);
         } else {
@@ -76,8 +71,7 @@ namespace ngvr::where
         REX::INFO("where ({}): {}; at ({:.1f} {:.1f} {:.1f}) heading {:.1f} deg, the play space's forward laid on {:.1f}; game hour {:.2f}, weather {:08X}; "
                   "weapon {}; power armor {}; menus: {}; {}",
             a_why, place, at.x, at.y, at.z, heading, math::Deg(PlayHeading()), hour, weather, Weapon(player), panel::InPowerArmor(), menus, poses);
-        // For a run: tools/testrun.sh's sStartupCommands (coc by the cell's editor ID, or by its form for an exterior's cell), then these
-        // as sLoadedCommands, and the fake input. The head's yaw is from the play space's forward, which the body's heading carries.
+        // the head's yaw is from the play space's forward, which the body's heading carries
         std::string go;
         if (auto* const world = cell->worldSpace) {
             const char* wid = world->GetFormEditorID();

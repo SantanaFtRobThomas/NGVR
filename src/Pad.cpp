@@ -1,4 +1,3 @@
-// Pad.cpp - [Input] sPadRegions: each frame's touchpads counted by region (PadLogic.h), before anything reads the frame.
 #include "Pad.h"
 #include "Config.h"
 #include "InputLogic.h"
@@ -24,7 +23,7 @@ namespace ngvr::pad
             }
         }
 
-        // The settings' maps, read again when they change (the frame's thread only).
+        // the frame's thread only; read again when the settings change
         struct Maps
         {
             std::string turnText, moveText;
@@ -95,7 +94,7 @@ namespace ngvr::pad
         const auto& s = GetSettings();
         const Maps& maps = MapsOf(s);
         const bool click[2]{ (a_frame.hand[0].buttons & kStickClick) != 0, (a_frame.hand[1].buttons & kStickClick) != 0 };
-        // A push waits for the other pad as the clicks do (Input.cpp's own StepSticks): both pressed is NGVR's hold, and turns nothing.
+        // a push waits for the other pad as clicks do: both pressed is NGVR's hold, and turns nothing
         const auto gate = input::StepSticks(s_gate, click[0], click[1], dt, s.stickClickWaitSeconds);
         for (int h = 0; h < 2; ++h) {
             auto& c = a_frame.hand[h];
@@ -108,8 +107,7 @@ namespace ngvr::pad
             c.stickX = o.x;
             c.stickY = o.y;
             c.clickAs = BitOf(o.click);
-            // A region that's the hand's A, B or menu button presses it once the click passes, so all that reads the frame has it (the
-            // activate routing, the workshop, grip adjust, the thumb's curl); the click's own bit stays for the two-pad hold.
+            // set on the frame so every reader sees the button; the stick click's own bit stays for the two-pad hold
             if (gate.pass[h]) c.buttons |= c.clickAs & ~kStickClick;
         }
     }

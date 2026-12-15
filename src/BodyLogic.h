@@ -3,8 +3,7 @@
 #include <string_view>
 #include <string>
 #include <cctype>
-// BodyLogic.h - where the body stands, given where the head is. Heading is clockwise from north in radians, as the player's, and a body with a
-// heading has the rotation RotZ(-heading), its y along that heading.
+// heading is clockwise from north in radians, as the player's; a body's rotation is RotZ(-heading), y along it
 #include "HandLogic.h"
 #include <algorithm>
 
@@ -13,8 +12,6 @@ namespace ngvr::body
     using hands::Xform;
     using math::Vec3;
 
-    // The body's heading after a_dt: it stays until the head is more than a_deadzone off it, then follows no faster than a_rate per second.
-    // A rate of 0 keeps up at once.
     inline float StepHeading(float a_body, float a_head, float a_deadzone, float a_rate, float a_dt)
     {
         const float off = math::WrapPi(a_head - a_body);
@@ -26,20 +23,17 @@ namespace ngvr::body
 
     inline Vec3 ForwardOf(float a_heading) { return { std::sin(a_heading), std::cos(a_heading), 0 }; }
 
-    // The model's size to have its eyes at the head's height, within limits. Below the lower one the body has to crouch for the rest.
     inline float ScaleToHead(float a_headHeight, float a_modelEyes, float a_least, float a_most)
     {
         if (a_modelEyes <= 0 || a_headHeight <= 0) return 1;
         return std::clamp(a_headHeight / a_modelEyes, a_least, a_most);
     }
 
-    // How far the hips drop for a head below the model's eyes, within what the legs can do.
     inline float CrouchOf(float a_headHeight, float a_eyes, float a_most)
     {
         return std::clamp(a_eyes - a_headHeight, 0.0f, std::max(a_most, 0.0f));
     }
 
-    // a_rot turned the least that takes a_from along a_to. Any bone, whichever of its axes runs along it.
     inline math::Mat3 TurnedBy(const math::Mat3& a_rot, const Vec3& a_from, const Vec3& a_to)
     {
         const Vec3 from = math::Normalized(a_from), to = math::Normalized(a_to);
@@ -51,15 +45,13 @@ namespace ngvr::body
         return math::FromColumns(turn(math::Column(a_rot, 0)), turn(math::Column(a_rot, 1)), turn(math::Column(a_rot, 2)));
     }
 
-    // How high a model's eyes are, on its root. The camera bone says, unless it's off on a camera move of the game's own (it was a metre
-    // and a half away after leaving power armor), when the head's the better guess.
+    // the camera bone, unless a game camera move has it off (1.5 m away leaving power armor); then the head
     inline float EyesOf(const Vec3& a_camera, const Vec3& a_head, float a_mostApart)
     {
         const float x = a_camera.x - a_head.x, y = a_camera.y - a_head.y;
         return x * x + y * y <= a_mostApart * a_mostApart ? a_camera.z : a_head.z;
     }
 
-    // Does a_name have one of a_words in it, whatever the case?
     inline bool NameHasAny(std::string_view a_name, const std::vector<std::string>& a_words)
     {
         const auto same = [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); };
@@ -76,11 +68,11 @@ namespace ngvr::body
     struct Walk { FootState foot[2]; int next = 0; bool started = false; };
     struct WalkSettings
     {
-        float threshold = 12;   // a foot steps when it's this far from where it would stand
-        float stride = 45;      // a step takes the time to cover this at the body's speed
+        float threshold = 12;
+        float stride = 45;
         float leastSeconds = 0.18f, mostSeconds = 0.4f;
-        float height = 7;       // how high it lifts
-        float snap = 200;       // further than this and it's a teleport: the foot is simply there
+        float height = 7;
+        float snap = 200;
     };
 
     inline float StepSeconds(float a_speed, const WalkSettings& a_s)
@@ -88,11 +80,9 @@ namespace ngvr::body
         return std::clamp(a_s.stride / std::max(a_speed, 1.0f), a_s.leastSeconds, a_s.mostSeconds);
     }
 
-    // Moves the feet on by a_dt. a_rest is where each foot would stand now, for a body going at a_velocity. Afterwards a_walk.foot[i].at is where it is.
     inline void StepFeet(Walk& a_walk, const Vec3 a_rest[2], const Vec3& a_velocity, float a_dt, const WalkSettings& a_s)
     {
         const float seconds = StepSeconds(math::Length(a_velocity), a_s);
-        // Where a step lands, ahead of the body by half a step's travel.
         Vec3 target[2];
         for (int i = 0; i < 2; ++i) target[i] = math::Add(a_rest[i], math::Scale(a_velocity, seconds * 0.5f));
         if (!a_walk.started) {
@@ -121,21 +111,19 @@ namespace ngvr::body
         }
     }
 
-    // How far the ground under a foot is above where the body stands. Further off than a_most, or nothing there, and it's a ledge or a gap: the
-    // foot stays level with the body.
+    // beyond a_most, or no hit, is a ledge or a gap: the foot stays level with the body
     inline float GroundAbove(bool a_hit, float a_ground, float a_stand, float a_most)
     {
         const float above = a_ground - a_stand;
         return a_hit && std::fabs(above) <= a_most ? above : 0.0f;
     }
 
-    // How far the hips go down so the lower foot still reaches the ground: the game holds the body up on its capsule on a slope or a stair.
+    // the game holds the body up on its capsule on slopes and stairs, so hips drop to the lower foot
     inline float HipDrop(float a_lowerFootBelow, float a_most)
     {
         return std::clamp(a_lowerFootBelow, 0.0f, a_most);
     }
 
-    // A foot wanted further than the leg reaches comes back along the line to the hip, so the leg stays whole.
     inline Vec3 WithinReach(const Vec3& a_hip, const Vec3& a_foot, float a_reach)
     {
         const Vec3 to = math::Sub(a_foot, a_hip);
@@ -144,7 +132,6 @@ namespace ngvr::body
         return math::Add(a_hip, math::Scale(to, a_reach / distance));
     }
 
-    // a_at moved the least, along the floor, to be within a_radius of a_wanted. Lean past that and you take the body with you.
     inline Vec3 FollowWithin(const Vec3& a_at, const Vec3& a_wanted, float a_radius)
     {
         Vec3 to = math::Sub(a_at, a_wanted);
@@ -156,7 +143,6 @@ namespace ngvr::body
         return out;
     }
 
-    // The rotation that takes a_from towards a_to by at most a_most radians.
     inline math::Mat3 LeanFrom(const Vec3& a_from, const Vec3& a_to, float a_most)
     {
         const Vec3 from = math::Normalized(a_from), to = math::Normalized(a_to);
@@ -167,7 +153,6 @@ namespace ngvr::body
         return TurnedBy(math::Mat3{}, from, partway);
     }
 
-    // Half of that same rotation's way, by direction: a turn split over two bones.
     inline math::Mat3 HalfWay(const Vec3& a_from, const Vec3& a_to)
     {
         const Vec3 from = math::Normalized(a_from), to = math::Normalized(a_to);
@@ -176,7 +161,6 @@ namespace ngvr::body
         return TurnedBy(math::Mat3{}, from, mid);
     }
 
-    // Turns the body round to face you, this far ahead of the head: the world as seen in a mirror, without a mirror's flip. Test aid and a look at yourself.
     inline Xform SelfieOf(const Vec3& a_head, float a_heading, float a_ahead)
     {
         Xform x;

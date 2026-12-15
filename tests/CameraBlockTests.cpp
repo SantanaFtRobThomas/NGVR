@@ -1,5 +1,4 @@
-// CameraBlockTests.cpp - the right eye's camera block made from the left eye's, against both eyes' blocks as the game made them
-// (one frame at Sanctuary, cfc1, logged by [Debug] bLogFrameConstants).
+// both eyes' blocks as the game made them, one frame at Sanctuary, logged by [Debug] bLogFrameConstants
 #include "CameraBlockLogic.h"
 #include <cmath>
 #include <cstdio>
@@ -50,7 +49,7 @@ namespace
         return v;
     }
 
-    // The largest difference over the made parts. The log has six figures: 5e-6 is half its last digit near 1.
+    // the log has six figures: 5e-6 is half its last digit near 1
     float Worst(const std::vector<float>& a_made, const std::vector<float>& a_right, bool a_previous = false)
     {
         float worst = 0;
@@ -62,24 +61,21 @@ namespace
     void Made()
     {
         const auto left = Block(kLeft), right = Block(kRight);
-        const float dOx = kRight[4][2] - kLeft[4][2];   // -0.1398536: the eyes' offsets, nominal +-0.0699
+        const float dOx = kRight[4][2] - kLeft[4][2];
         const float dPos[3] = { kRight[35][0] - kLeft[35][0], kRight[35][1] - kLeft[35][1], 0 };
         const auto made = MakeRight(left, dOx, 0, dPos);
         CHECK(Worst(made, right) < 5e-6f);
-        // rows 8, 16, 17, 20 and the unjittered 37 moved, and by the game's amounts
         CHECK(std::fabs(made[8 * 4] - right[8 * 4]) < 5e-6f && std::fabs(made[8 * 4] - left[8 * 4]) > 0.1f);
         CHECK(std::fabs(made[17 * 4 + 3] - right[17 * 4 + 3]) < 5e-6f && std::fabs(made[17 * 4 + 3] - left[17 * 4 + 3]) > 0.1f);
         CHECK(std::fabs(made[16 * 4 + 3] - right[16 * 4 + 3]) < 5e-6f && std::fabs(made[16 * 4 + 3] - left[16 * 4 + 3]) > 0.01f);
         CHECK(std::fabs(made[37 * 4] - right[37 * 4]) < 5e-6f && std::fabs(made[37 * 4] - left[37 * 4]) > 0.1f);
-        // the previous frame's rows from the right eye's last made block: here the camera is still, so this one
         const auto withLast = MakeRight(left, dOx, 0, dPos, &made);
         CHECK(Worst(withLast, right, true) < 5e-6f);
         CHECK(std::fabs(withLast[31 * 4] - right[31 * 4]) < 5e-6f && std::fabs(left[31 * 4] - right[31 * 4]) > 0.1f);
         CHECK(std::fabs(withLast[36 * 4 + 1] - right[36 * 4 + 1]) < 5e-6f && withLast[36 * 4 + 3] == left[36 * 4 + 3]);
         CHECK(Worst(made, right, true) > 0.1f);   // without it, the previous rows are still the left's
         const std::vector<float> shortLast(10, 0.0f);
-        CHECK(MakeRight(left, dOx, 0, dPos, &shortLast)[31 * 4] == left[31 * 4]);   // too short: not used
-        // the parts not made stay the left's
+        CHECK(MakeRight(left, dOx, 0, dPos, &shortLast)[31 * 4] == left[31 * 4]);
         for (int row = 0; row < kRows; ++row)
             for (int c = MadeColumns(row, false); c < 4; ++c) CHECK(made[row * 4 + c] == left[row * 4 + c]);
         // nothing from the left as it is: the control's doubled offset is off by the offset again
@@ -105,11 +101,11 @@ namespace
         PutMade(left, out.data(), false);
         CHECK(out[30 * 4 + 3] == 99 && out[24 * 4 + 3] == 98 && out[35 * 4 + 3] == 97);
         CHECK(out[4 * 4 + 2] == left[4 * 4 + 2] && out[35 * 4] == left[35 * 4] && out[46 * 4 + 3] == left[46 * 4 + 3]);
-        CHECK(out[31 * 4] == right[31 * 4] && out[36 * 4] == right[36 * 4]);   // the previous rows only with a last block
+        CHECK(out[31 * 4] == right[31 * 4] && out[36 * 4] == right[36 * 4]);
         PutMade(left, out.data(), true);
         CHECK(out[31 * 4] == left[31 * 4] && out[36 * 4] == left[36 * 4] && out[36 * 4 + 3] == right[36 * 4 + 3]);
         std::vector<float> small(10, 1.0f);
-        PutMade(small, out.data(), true);   // too short: nothing written
+        PutMade(small, out.data(), true);
         CHECK(out[0] == left[0]);
         const float none[3] = { 0, 0, 0 };
         CHECK(MakeRight(small, 1, 1, none).size() == small.size());

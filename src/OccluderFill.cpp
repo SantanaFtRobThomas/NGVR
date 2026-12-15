@@ -1,17 +1,4 @@
-// OccluderFill.cpp - see OccluderFill.h.
-//
-// The game's function (ID 2319582, 0x142263990 in 1.11.240), its one caller the occluder loop in ID 2319587 (+0x10b1):
-//   bool Fill(Buffer* this, const float* a_min, const float* a_max)
-// projects a box's screen rectangle onto the 128x128 grid of 16-bit depths at this+0x30 and raises each cell under it to the box's
-// depth. Its constants, read from the game below: 1.0 (ID 4585305), 128.0 (2335379), 0.5 (4585301), -0.5 (4585484), -65534.0 (2396134).
-//   x0 = trunc((min.x + 1) * 0.5 * 128), 0 if negative;  y0 the same from min.y
-//   x1 = 1 - trunc((max.x + 1) * -0.5 * 128), at most 128;  y1 the same from max.y
-//   none if x0 >= x1 or y0 >= y1 or 0 > max.z (a NaN goes on, as the game's comiss does)
-//   d = 1 - trunc(max.z * -65534), at most 0xffff (signed, wrapping as the game's 32-bit sub), kept as its low 16 bits
-//   each cell in rows y0..y1-1, columns x0..x1-1 becomes the larger of it and d (unsigned)
-// The game raises one cell a step, four to a loop (cmp, cmovae, store), and that loop was 4.7% of the render thread's samples at the
-// user's settings in Diamond City (prh1, the blocks at 0x142263b00 and 0x142263b40). Here eight cells a step with SSE2. Raising a
-// cell is the same however often it's done, so a row's last eight overlap the eight before.
+// id 2319582 at 0x142263990 in 1.11.240; its one caller is the occluder loop in id 2319587 (+0x10b1)
 #include "OccluderFill.h"
 #include "CallSite.h"
 #include "Config.h"
@@ -31,7 +18,7 @@ namespace ngvr::occluderfill
         constexpr std::size_t kBufferOffset = 0x30;
         float g_one = 1.0f, g_side = 128.0f, g_half = 0.5f, g_negHalf = -0.5f, g_depthScale = -65534.0f;
 
-        // One single-precision step each, as the game's addss, mulss and cvttss2si: no contraction into a fused multiply-add.
+        // single-precision steps as the game's addss, mulss and cvttss2si, so no contraction into a fused multiply-add
         inline float Add(float a, float b) { return _mm_cvtss_f32(_mm_add_ss(_mm_set_ss(a), _mm_set_ss(b))); }
         inline float Mul(float a, float b) { return _mm_cvtss_f32(_mm_mul_ss(_mm_set_ss(a), _mm_set_ss(b))); }
         inline std::int32_t Trunc(float a) { return _mm_cvttss_si32(_mm_set_ss(a)); }
@@ -90,7 +77,6 @@ namespace ngvr::occluderfill
             return true;
         }
 
-        // [Debug] bOccluderFillCheck: each call also made into a copy of the grid as it was, and the game's own result compared with it.
         std::atomic<std::uint64_t> g_checked{ 0 }, g_differed{ 0 }, g_cells{ 0 };
         std::atomic<bool> g_saidThread{ false };
         bool g_check = false;
@@ -134,8 +120,7 @@ namespace ngvr::occluderfill
         const auto& s = GetSettings();
         g_check = s.occluderFillCheck;
         if (!s.fastOccluderFill && !g_check) return;
-        // The whole function as 1.11.240 has it (0x250 bytes from 0x142263990 less its rip-relative constants' displacements, which are
-        // checked by reading the constants they point at): any other code and the hook stays out.
+        // 1.11.240's code at 0x142263990, rip-relative displacements left out and their constants read instead; other code keeps the hook out
         static constexpr std::uint8_t kHead[]{ 0x48, 0x89, 0x4C, 0x24, 0x08, 0x53, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x18, 0xF3, 0x0F, 0x10, 0x02, 0x4D, 0x8B, 0xD0 };
         static constexpr std::uint8_t kLoop[]{ 0x66, 0x45, 0x39, 0x53, 0xFC, 0x41, 0x0F, 0xB7, 0xC2, 0x66, 0x41, 0x0F, 0x43, 0x43, 0xFC };   // cmp [r11-4],r10w; movzx; cmovae
         const auto fn = REL::ID{ 2319582 }.address();

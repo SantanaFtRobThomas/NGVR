@@ -1,4 +1,3 @@
-// Forever.cpp - what Forever<T> made, destroyed at NGVR.dll's unload only with [Game] bFixQuitHang=0 (Forever.h).
 #include "Forever.h"
 
 #include <algorithm>
@@ -18,8 +17,7 @@ namespace ngvr::forever
         constinit std::atomic<int>      g_count{ 0 };
         constinit std::atomic<bool>     g_fix{ true };
 
-        // It keeps nothing itself, so the order the DLL's statics are made in doesn't matter: the list above is constant-initialized,
-        // and this only walks it at the unload.
+        // it keeps nothing, so static order doesn't matter: the list is constant-initialized and only walked at the unload
         struct AtUnload
         {
             ~AtUnload()

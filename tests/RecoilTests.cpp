@@ -1,4 +1,3 @@
-// RecoilTests.cpp - which family a gun's keywords make it, and the kick's scale for each family, hold and power armour.
 #include "RecoilLogic.h"
 #include <cmath>
 #include <cstdio>
@@ -21,7 +20,7 @@ namespace
 int main()
 {
     using namespace ngvr::recoil;
-    // Fallout4.esm's guns as their keywords have them, in any order.
+    // guns as Fallout4.esm's keywords have them, in any order
     CHECK(Of({ "WeaponTypePistol", "WeaponTypeBallistic" }) == Family::kPistol);   // 10mm
     CHECK(Of({ "WeaponTypeRifle" }) == Family::kRifle);                             // hunting rifle
     CHECK(Of({ "WeaponTypeBallistic", "WeaponTypeAssaultRifle" }) == Family::kRifle);  // assault rifle: no WeaponTypeRifle of its own
@@ -39,16 +38,13 @@ int main()
     CHECK(Of({}) == Family::kDefault);
     CHECK(Of({ "weapontypepistol" }) == Family::kDefault);   // editor IDs as the game spells them
 
-    // The defaults: two hands as the kick was, one hand harder on long guns, lasers and power armour softer.
     const Profiles p;
     for (auto f : { Family::kDefault, Family::kPistol, Family::kRifle, Family::kShotgun, Family::kHeavy }) CHECK(Near(ScaleFor(p, f, true, false), 1));
     CHECK(Near(ScaleFor(p, Family::kPistol, false, false), 1));
     CHECK(Near(ScaleFor(p, Family::kRifle, false, false), 1.5f));
     CHECK(Near(ScaleFor(p, Family::kHeavy, false, false), 1.5f));
-    // A laser's own in any hold, in power armour or not; power armour's own for the rest, in any hold.
     CHECK(Near(ScaleFor(p, Family::kLaser, false, false), 0.3f) && Near(ScaleFor(p, Family::kLaser, true, true), 0.3f));
     CHECK(Near(ScaleFor(p, Family::kRifle, false, true), 0.5f) && Near(ScaleFor(p, Family::kShotgun, true, true), 0.5f));
-    // Each strength is its own: changing one leaves the others.
     Profiles q;
     q.oneHand[static_cast<std::size_t>(Family::kShotgun)] = 3;
     CHECK(Near(ScaleFor(q, Family::kShotgun, false, false), 3) && Near(ScaleFor(q, Family::kRifle, false, false), 1.5f) && Near(ScaleFor(q, Family::kShotgun, true, false), 1));

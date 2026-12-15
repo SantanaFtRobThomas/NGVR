@@ -9,12 +9,7 @@ namespace ngvr::gunmods
 {
     namespace
     {
-        // BGSInventoryItem::ModifyModDataFunctor as the game's AttachModToInventoryItem (2254249, 0x141180de0) builds it on its stack:
-        // its vtable (Address Library 1045422, 0x14252b690 in 1.11.240, the one CommonLibF4 names; the library has no body for its
-        // WriteDataImpl, so the game's object is made here), split stacks 1, the mod at +0x10, +0x18 zero, the success flag's address at
-        // +0x20 (set true before the write, as the game sets the flag it answers with; gmz0 left it false and read false from a write
-        // that had changed the stack), the slot 0 to attach and 0xFF to take off at +0x28, attach at +0x29, and +0x2A, whether the
-        // stack's equip was locked, which the writer sets and the equip after reads.
+        // as AttachModToInventoryItem (2254249, 0x141180de0) builds it, vtable 1045422 (0x14252b690): CommonLibF4 has no WriteDataImpl body
         struct ModifyModData
         {
             const void*                  vtable;                         // 00
@@ -31,13 +26,12 @@ namespace ngvr::gunmods
                       offsetof(ModifyModData, equipLocked) == 0x2A && sizeof(ModifyModData) == 0x30);
         static_assert(sizeof(ModifyModData) == sizeof(RE::BGSInventoryItem::ModifyModDataFunctor));
 
-        // The equipped stack of the gun in hand: its index among the form's stacks, its count, and its mods.
         struct Equipped
         {
             RE::TESBoundObject*        object = nullptr;
             std::uint32_t              index = 0;
             std::uint32_t              count = 0;
-            std::uint32_t              stacks = 0;   // the form's stacks
+            std::uint32_t              stacks = 0;
             std::vector<std::uint32_t> mods;
         };
 
@@ -83,7 +77,7 @@ namespace ngvr::gunmods
         static REL::Relocation<std::uintptr_t> s_vtable{ REL::ID(1045422) };
         static REL::Relocation<bool (*)(RE::TESBoundObject*, RE::TESBoundObject*)> s_sameObject{ REL::ID(2715647) };
         bool success = true;   // as the game's: set before the write
-        // A copy among identical ones in one stack is split off to be changed; the equip goes with it so the gun in hand is the changed one.
+        // the equip follows the split-off copy so the gun in hand is the changed one
         ModifyModData write{ reinterpret_cast<const void*>(s_vtable.address()), true, before.count > 1, a_mod, nullptr, &success,
             static_cast<std::int8_t>(a_attach ? 0 : -1), a_attach, false };
         RE::BGSInventoryItem::FindEquippedStackFunctor equippedOne;
@@ -97,12 +91,11 @@ namespace ngvr::gunmods
             write.equipLocked ? ", its equip locked" : "", success ? "yes" : "no");
         if (!success || !still || now != a_attach) return { false, said + (still ? "" : ": no copy equipped after") };
 
-        // Equipped again as the game's attach does after its write (2254271): unequip, then equip the stack, queued, with the lock it had.
+        // equipped again as the game's attach does after its write (2254271), queued and with the lock it had
         auto* const manager = RE::ActorEquipManager::GetSingleton();
         if (!manager) return { false, said + ": no equip manager to equip it again" };
         const RE::BGSObjectInstance instance(gun, nullptr);
-        // The unequip names no stack (0xFFFFFFFF), as 2254271's does. It answers false here as with the stack named (gmz2 to gmz6), though
-        // the equip after takes: the reload's line then has the new mod's ammo.
+        // no stack named (0xFFFFFFFF), as 2254271's does; it answers false either way, though the equip after takes
         const bool off = manager->UnequipObject(player, &instance, 1, nullptr, 0xFFFFFFFF, false, false, true, false, nullptr);
         const bool on = manager->EquipObject(player, instance, after.index, 1, nullptr, true, false, true, false, write.equipLocked);
         return { true, std::format("{}; unequipped {}, equipped again {}", said, off ? "yes" : "no", on ? "yes" : "no") };

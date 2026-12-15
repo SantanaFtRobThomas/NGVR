@@ -1,5 +1,3 @@
-// FontTests.cpp - a Flash font made up here, read back and rebuilt as TrueType, then read by stb_truetype as ImGui reads it: each code
-// finds its own glyph, with its box, advance and hole. Also FontConfig.txt's map and a general BA2's index.
 #include "FontLogic.h"
 #include "InflateLogic.h"
 #pragma warning(push, 0)
@@ -14,7 +12,6 @@
 using namespace ngvr;
 using font::Bytes;
 
-// MSB-first bit fields, as Flash packs them.
 struct BitWriter
 {
     Bytes bytes;
@@ -30,7 +27,7 @@ struct BitWriter
     void S(std::int32_t a_v, int a_n) { U(static_cast<std::uint32_t>(a_v) & ((1u << a_n) - 1), a_n); }
 };
 
-// A glyph's shape in font units, y up as TrueType has it; written in Flash's twentieths with y down.
+// font units, y up as TrueType has it; written in Flash's twentieths with y down
 struct Step { char kind; std::int32_t x, y, cx, cy; };   // 'M' move, 'L' line, 'Q' curve through (cx, cy)
 static Bytes Shape(const std::vector<Step>& a_steps)
 {
@@ -63,7 +60,6 @@ static void Put32(Bytes& a_b, std::uint32_t a_v) { Put16(a_b, a_v & 0xffff); Put
 
 struct TestGlyph { std::uint16_t code; std::int16_t advance; std::vector<Step> steps; };
 
-// A DefineFont3 tag's body: wide offsets and codes, with layout.
 static Bytes DefineFont3(const std::string& a_name, const std::vector<TestGlyph>& a_glyphs, std::uint16_t a_ascent, std::uint16_t a_descent)
 {
     Bytes t;
@@ -87,7 +83,7 @@ static Bytes DefineFont3(const std::string& a_name, const std::vector<TestGlyph>
     return t;
 }
 
-// A movie body: an empty frame rectangle, rate and count, the tag, the end.
+// an empty frame rectangle, rate and count, the tag, the end
 static Bytes Movie(const Bytes& a_tag)
 {
     Bytes b{ 0 };
@@ -100,7 +96,6 @@ static Bytes Movie(const Bytes& a_tag)
 
 int main()
 {
-    // Bits: MSB first, signed fields sign-extended, past the end marked.
     {
         const std::uint8_t d[]{ 0b10110000, 0xff };
         font::Bits b(d, 0);
@@ -112,13 +107,12 @@ int main()
         { 'B', 550, { { 'M', 100, -200, 0, 0 }, { 'L', 400, -200, 0, 0 }, { 'Q', 100, 300, 400, 300 }, { 'L', 100, -200, 0, 0 } } },
         { 'A', 600, { { 'M', 0, 0, 0, 0 }, { 'L', 500, 0, 0, 0 }, { 'L', 500, 700, 0, 0 }, { 'L', 0, 700, 0, 0 }, { 'L', 0, 0, 0, 0 } } },
         { ' ', 250, {} },
-        // A square with a square hole, the hole drawn the other way round, as the game's fonts draw holes.
+        // the O's hole is drawn the other way round, as the game's fonts draw holes
         { 'O', 700, { { 'M', 0, 0, 0, 0 }, { 'L', 600, 0, 0, 0 }, { 'L', 600, 600, 0, 0 }, { 'L', 0, 600, 0, 0 }, { 'L', 0, 0, 0, 0 },
                       { 'M', 200, 200, 0, 0 }, { 'L', 200, 400, 0, 0 }, { 'L', 400, 400, 0, 0 }, { 'L', 400, 200, 0, 0 }, { 'L', 200, 200, 0, 0 } } },
     };
     const Bytes body = Movie(DefineFont3("Test Sans", glyphs, 800, 200));
 
-    // Read back.
     const auto fonts = font::FontsIn(body);
     CHECK(fonts.size() == 1);
     const auto& f = fonts[0];
@@ -147,7 +141,6 @@ int main()
         CHECK(!font::MovieBody(swf, inflate::Zlib));
     }
 
-    // Rebuilt as TrueType and read by stb_truetype.
     const Bytes ttf = font::BuildTrueType(f);
     stbtt_fontinfo info;
     CHECK(stbtt_InitFont(&info, ttf.data(), 0) != 0);
@@ -158,7 +151,7 @@ int main()
     stbtt_GetFontVMetrics(&info, &ascent, &descent, &gap);
     CHECK(ascent == 800 && descent == -200);
     int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-    // Each code's own glyph: the first build put every glyph one along, so 'Q' drew 'R'.
+    // the first build put every glyph one along, so 'Q' drew 'R'
     CHECK(stbtt_GetCodepointBox(&info, 'A', &x0, &y0, &x1, &y1) && x0 == 0 && y0 == 0 && x1 == 500 && y1 == 700);
     CHECK(stbtt_GetCodepointBox(&info, 'B', &x0, &y0, &x1, &y1) && x0 == 100 && y0 == -200 && x1 == 400 && y1 == 300);
     CHECK(stbtt_GetCodepointBox(&info, 'O', &x0, &y0, &x1, &y1) && x0 == 0 && y0 == 0 && x1 == 600 && y1 == 600);
@@ -166,7 +159,6 @@ int main()
     std::map<int, int> advance;
     for (const int c : { ' ', 'A', 'B', 'O' }) { int a = 0, l = 0; stbtt_GetCodepointHMetrics(&info, c, &a, &l); advance[c] = a; }
     CHECK(advance[' '] == 250 && advance['A'] == 600 && advance['B'] == 550 && advance['O'] == 700);
-    // Drawn: the square solid, the O's middle empty and its ring solid.
     {
         const float scale = 0.1f;   // 600 units to about 60 pixels
         int w = 0, h = 0, xo = 0, yo = 0;
@@ -175,11 +167,10 @@ int main()
         stbtt_FreeBitmap(a, nullptr);
         unsigned char* o = stbtt_GetCodepointBitmap(&info, scale, scale, 'O', &w, &h, &xo, &yo);
         CHECK(o && w >= 60 && w <= 61 && h >= 60 && h <= 61);
-        CHECK(o[(h / 2) * w + w / 2] == 0 && o[(h / 2) * w + 10] == 255 && o[10 * w + w / 2] == 255);   // the hole, and the ring round it
+        CHECK(o[(h / 2) * w + w / 2] == 0 && o[(h / 2) * w + 10] == 255 && o[10 * w + w / 2] == 255);
         stbtt_FreeBitmap(o, nullptr);
     }
 
-    // FontConfig.txt: the alias's font, a name that isn't an alias as it is, and the movies.
     {
         const auto config = font::ReadFontConfig("fontlib \"Interface\\fonts_console.swf\"\r\nfontlib \"Interface\\fonts_en.swf\"\n"
                                                  "map \"$MAIN_Font\" = \"Roboto Condensed\" Normal\n  map \"$MAIN_Font_Bold\" = \"Roboto Condensed Bold\" Bold\n");
@@ -188,7 +179,6 @@ int main()
         CHECK(font::FontFor(config, "Roboto Condensed") == "Roboto Condensed");
     }
 
-    // A general BA2: the header, 36-byte entries, then the names; found without case, / or \.
     {
         Bytes a{ 'B', 'T', 'D', 'X' };
         Put32(a, 1); a.insert(a.end(), { 'G', 'N', 'R', 'L' }); Put32(a, 2);

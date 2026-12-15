@@ -1,7 +1,3 @@
-// Api.cpp - NGVR's interface for other F4SE plugins (api/NGVR_API.h): what compatibility patches give, kept in ApiLogic.h's Store.
-// The user asked on 2026-11-29 for "an API for NGVR" that a separate DLL patching their weapon mods would use. A patch speaks the
-// INI's own words: entries for the per-gun lists (joined before the INI's own, Config.cpp's reader) and NGVR-Weapons.ini values (used
-// where the player's file has none, Hands.cpp LoadGrips). The player's files win, and [Patches] can turn patches off.
 #include "Api.h"
 #include "ApiLogic.h"
 #include "Config.h"
@@ -29,7 +25,7 @@ namespace ngvr::api
         Store             g_store;                 // under g_mutex
         std::atomic<bool> g_postPostLoad{ false };  // kPostPostLoad has come: a list added to after it reads the settings again at once
         std::atomic<bool> g_listsAdded{ false };
-        std::map<std::string, std::string> g_playerLists;   // under g_mutex: SettingName -> the player's value, NotePlayerList
+        std::map<std::string, std::string> g_playerLists;   // under g_mutex
 
         bool Off(std::string_view a_patch)
         {
@@ -66,7 +62,7 @@ namespace ngvr::api
             REX::INFO("api: patch '{}' added {} entries to [{}] {}{}", patch, taken.size(), list->section, list->key,
                 off ? "; patches are off or this one is ignored ([Patches] bEnabled, sIgnore), so they aren't used" : "");
             g_listsAdded = true;
-            if (g_postPostLoad && !off) RereadSettings();   // late: the lists read again now
+            if (g_postPostLoad && !off) RereadSettings();
             return off ? -1 : static_cast<int>(taken.size());
         }
 
@@ -110,9 +106,7 @@ namespace ngvr::api
             return has;
         }
 
-        // ---- From 30 November 2026: ammo switchers, gun actions, and the gun in hand ----
 
-        // A patch's text into a buffer it gave, cut to fit and ended.
         void Say(const std::string& a_text, char* a_out, std::uint32_t a_size)
         {
             if (!a_out || a_size == 0) return;
@@ -249,7 +243,6 @@ namespace ngvr::api
                 Say(std::format("{:08X} isn't a weapon mod", a_mod), a_said, a_saidSize);
                 return 0;
             }
-            // With the hand reload off, or [Reload] bQueuedModsWait=0, made now, as ChangeGunMod makes it.
             if (mod && (!s.reloadEnabled || !s.reloadQueuedModsWait)) {
                 const auto result = gunmods::Change(mod, a_attach != 0);
                 Say(result.why, a_said, a_saidSize);

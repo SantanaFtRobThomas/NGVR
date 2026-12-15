@@ -1,5 +1,4 @@
 #pragma once
-// Precompiled header for NGVR: CommonLibF4 (F4SE + RE), the standard library pieces we use everywhere.
 #include <F4SE/F4SE.h>
 #include <RE/Fallout.h>
 

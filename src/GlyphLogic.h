@@ -1,14 +1,4 @@
 #pragma once
-// Controller glyphs painted on the CPU into one atlas: the user's own design from NVVR (nvvr-hands/src/ButtonIconLogic.h, written
-// after its fork and theirs), brought across for NGVR (the play test of 2026-11-19, "Bring across the glyphs you made for NVVR").
-// Each glyph is coverage in alpha, white, tinted where it's drawn as text is: A B X Y as discs with the letter cut out, the
-// triggers as slabs with LT or RT cut out, the grips as a slab with a grip and L or R, the sticks as a ring with LS or RS.
-// Added for NGVR (the user, 2026-11-26: "Create glyphs for the Vive controllers and Steam Frame"): the wands' menu button as the grip's
-// slab with three bars and L or R, their pad as a ring round a disc with L or R cut out; the d-pad (the Steam Frame's left hand) as
-// a cross, the arm pressed filled.
-// Added for NGVR's [Input] sPadRegions (the user, 2026-12-07: split the wands' pads, as Fallout 4 VR does): the pad's rim with the region
-// pressed filled: its centre (L or R cut from it), the band round the centre (L or R in the middle), or one quarter of that band.
-// Pure logic, no game or D3D: tests/GlyphTests.cpp.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -53,13 +43,11 @@ namespace ngvr::glyphs
         }
     }
 
-    // A hand's trigger: RT on the right (hand 1), LT on the left.
     inline Glyph TriggerOf(int a_hand) { return a_hand == 1 ? Glyph::RT : Glyph::LT; }
 
     constexpr unsigned kPixels = 64, kColumns = 4, kRows = 7, kWidth = kPixels * kColumns, kHeight = kPixels * kRows;
     static_assert(static_cast<unsigned>(Glyph::Count) - 1 <= kColumns * kRows, "every glyph a cell of the atlas");
 
-    // A glyph's cell in the atlas, in pixels from its top left.
     inline void Cell(Glyph a_g, unsigned& a_x, unsigned& a_y)
     {
         const unsigned n = static_cast<unsigned>(a_g) - 1;
@@ -72,7 +60,6 @@ namespace ngvr::glyphs
         struct Canvas
         {
             float alpha[kPixels * kPixels]{};
-            // A shape by its signed distance (negative inside), with a pixel of anti-aliasing at its edge; cut takes it out instead.
             template <class F>
             void Fill(F a_distance, bool a_cut = false)
             {
@@ -99,7 +86,6 @@ namespace ngvr::glyphs
             return std::hypot(x - (ax + t * dx), y - (ay + t * dy));
         }
 
-        // Letters as strokes in a box one high (y down), their width in that unit.
         struct Stroke { float ax, ay, bx, by; };
         constexpr unsigned kMaxStrokes = 16;
         struct Letter
@@ -135,7 +121,6 @@ namespace ngvr::glyphs
             }
             return g;
         }
-        // Up to four letters centred on (cx, cy), height high, strokes weight wide.
         inline void Text(Canvas& a_c, std::string_view a_text, float cx, float cy, float height, float weight, bool a_cut = false)
         {
             Letter   letters[4]{};
@@ -197,7 +182,7 @@ namespace ngvr::glyphs
             break;
         }
         case Glyph::LMenu:
-        case Glyph::RMenu: {   // the grip's slab, its grip three bars: the wands' (and Windows') menu button
+        case Glyph::RMenu: {
             const bool left = a_g == Glyph::LMenu;
             slab();
             c.Fill([&](float x, float y) { return RoundRect(x, y, 7.5f, 14.5f, 56.5f, 49.5f, 8); }, true);
@@ -210,7 +195,7 @@ namespace ngvr::glyphs
             break;
         }
         case Glyph::LPad:
-        case Glyph::RPad:   // the stick's ring round a disc, L or R cut from it: the wands' pad, pressed
+        case Glyph::RPad:
             disc(m - 2);
             c.Fill([&](float x, float y) { return Disc(x, y, m, m, m - 7); }, true);
             c.Fill([&](float x, float y) { return Disc(x, y, m, m, m - 12); });
@@ -219,14 +204,14 @@ namespace ngvr::glyphs
         case Glyph::DUp:
         case Glyph::DDown:
         case Glyph::DLeft:
-        case Glyph::DRight: {   // a d-pad's cross in outline, the arm pressed filled
+        case Glyph::DRight: {
             const float a0 = 21, a1 = 43, e0 = 2, e1 = 62;
             const auto cross = [&](float x, float y, float in, float r) {
                 return std::min(RoundRect(x, y, a0 + in, e0 + in, a1 - in, e1 - in, r), RoundRect(x, y, e0 + in, a0 + in, e1 - in, a1 - in, r));
             };
             c.Fill([&](float x, float y) { return cross(x, y, 0, 5); });
             c.Fill([&](float x, float y) { return cross(x, y, 4.5f, 1.5f); }, true);
-            float x0 = a0, y0 = e0, x1 = a1, y1 = 29;   // up
+            float x0 = a0, y0 = e0, x1 = a1, y1 = 29;
             if (a_g == Glyph::DDown) { y0 = 35; y1 = e1; }
             if (a_g == Glyph::DLeft) { x0 = e0; y0 = a0; x1 = 29; y1 = a1; }
             if (a_g == Glyph::DRight) { x0 = 35; y0 = a0; x1 = e1; y1 = a1; }
@@ -240,8 +225,8 @@ namespace ngvr::glyphs
         case Glyph::PadUp:
         case Glyph::PadDown:
         case Glyph::PadLeft:
-        case Glyph::PadRight: {   // the pad's rim, the region pressed filled: the centre, the band round it, or a quarter of the band
-            const float kIn = 15, kOut = m - 10;   // the band: the centre's half of the pad to just inside the rim
+        case Glyph::PadRight: {
+            const float kIn = 15, kOut = m - 10;
             disc(m - 2);
             c.Fill([&](float x, float y) { return Disc(x, y, m, m, m - 6); }, true);
             const bool left = a_g == Glyph::LPadCentre || a_g == Glyph::LPadEdge;
@@ -252,10 +237,9 @@ namespace ngvr::glyphs
                 c.Fill([&](float x, float y) { return std::max(Disc(x, y, m, m, kOut), kIn - std::hypot(x - m, y - m)); });
                 Text(c, left ? "L" : "R", m, m, 18, 4.5f);
             } else {
-                // The quarter's way out from the middle (v) and across it (u), y down: within 45 degrees of v, a 2 pixel gap each side.
                 c.Fill([&](float x, float y) {
                     const float dx = x - m, dy = y - m;
-                    float u = dx, v = -dy;   // up
+                    float u = dx, v = -dy;
                     if (a_g == Glyph::PadDown) { u = -dx; v = dy; }
                     if (a_g == Glyph::PadLeft) { u = dy; v = -dx; }
                     if (a_g == Glyph::PadRight) { u = -dy; v = dx; }
@@ -263,7 +247,7 @@ namespace ngvr::glyphs
                     const float r = std::hypot(dx, dy);
                     return std::max({ wedge, r - kOut, kIn - r });
                 });
-                c.Fill([&](float x, float y) { return std::abs(std::hypot(x - m, y - m) - kIn + 4) - 1.2f; });   // the centre's outline
+                c.Fill([&](float x, float y) { return std::abs(std::hypot(x - m, y - m) - kIn + 4) - 1.2f; });
             }
             break;
         }
@@ -271,15 +255,14 @@ namespace ngvr::glyphs
         }
     }
 
-    // One glyph alone, kPixels square, then each mip level after it down to 1x1 (a box filter): premultiplied RGBA, white times the
-    // coverage, as Scaleform draws an image the game hands it (Prompts.cpp's hint images). kMipBytes long.
+    // premultiplied, as Scaleform draws an image the game hands it (Prompts.cpp's hint images)
     constexpr unsigned MipBytes()
     {
         unsigned n = 0;
         for (unsigned w = kPixels; w >= 1; w /= 2) n += w * w * 4;
         return n;
     }
-    constexpr unsigned kMipBytes = MipBytes(), kMipLevels = 7;   // 64 32 16 8 4 2 1
+    constexpr unsigned kMipBytes = MipBytes(), kMipLevels = 7;
     static_assert((1u << (kMipLevels - 1)) == kPixels, "the mips go down to one pixel");
     inline void PaintMips(Glyph a_g, std::uint8_t* a_out)
     {
@@ -300,7 +283,7 @@ namespace ngvr::glyphs
         }
     }
 
-    // The whole atlas, kWidth by kHeight, straight (not premultiplied) RGBA: white, the glyph's coverage in alpha.
+    // straight RGBA, not premultiplied as the mips are
     inline void PaintAtlas(std::uint8_t* a_rgba)
     {
         std::memset(a_rgba, 0, kWidth * kHeight * 4);

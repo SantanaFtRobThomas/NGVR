@@ -1,8 +1,4 @@
-// Forever.h - statics and globals that hold game things (NiPointer, BSFixedString, hkRefPtr, and structs of them) are made with
-// Forever<T>(...), so they're never destroyed. The game's own exit ([Game] bQuickExit=0) frees the world, its models and its strings
-// before NGVR.dll is unloaded, and a destructor run at the unload let go of things already freed: the runtime's "R6025 pure virtual
-// call" box, and a game that never closed (2026-11-18, batch-656 and 657, a gun drawn at Sanctuary and Diamond City).
-// [Game] bFixQuitHang=0 destroys them at the unload as before, the last made first.
+// the game's exit frees the world, models and strings before NGVR.dll unloads, so unload destructors let go of freed things
 #pragma once
 
 #include <utility>

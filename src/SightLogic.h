@@ -1,5 +1,5 @@
 #pragma once
-// SightLogic.h - the laser sight's shapes, as NVVR draws them: a beam as wide to the eye at both ends, and a spot the size a real one is.
+// as NVVR draws them: a beam as wide to the eye at both ends, a spot of real size
 #include "MathLogic.h"
 
 #include <algorithm>
@@ -7,9 +7,7 @@
 
 namespace ngvr::sight
 {
-    // A strip from a_from to a_to, turned to a_eye and a_degrees wide as the eye sees each end, in Blit's corner order: the far end's two,
-    // then the near end's. halfWidth[i]: corner i's end's half-width in metres. Blit::DrawGlow takes them to keep the strip's profile
-    // even across it as it narrows, which interpolating across a quad of unequal ends doesn't.
+    // corners in Blit's order, far end first; halfWidth lets DrawGlow keep the profile even, which a quad's interpolation doesn't
     struct Strip
     {
         math::Vec3 corner[4];
@@ -32,8 +30,7 @@ namespace ngvr::sight
         return true;
     }
 
-    // How wide a spot a_metres across looks a_distance away, in degrees, kept within a_minDegrees and a_maxDegrees: a fixed size to the
-    // eye looked huge far off, and a real size vanishes.
+    // clamped because a fixed size to the eye looked huge far off, and a real size vanishes
     inline float SpotDegrees(float a_distance, float a_metres, float a_minDegrees, float a_maxDegrees)
     {
         if (!(a_distance > 1e-4f)) return a_maxDegrees;

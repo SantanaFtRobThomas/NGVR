@@ -1,13 +1,11 @@
 #pragma once
-// HavokUtil.h - the few Havok facts Grab, Physics, SoftBody and Melee all use: the scale, the player's world, a body by its index.
 
 #include "MathLogic.h"
 
 namespace ngvr::havok
 {
-    constexpr float kPerUnit = 0.0142875f;   // Havok's metres a game unit: 0x142468474, ID 2332645
+    constexpr float kPerUnit = 0.0142875f;   // metres per game unit in Havok: 0x142468474, id 2332645
 
-    // The Havok world of a_ref's cell; its bhkWorld too if asked.
     inline RE::hknpBSWorld* WorldOf(const RE::TESObjectREFR* a_ref, RE::bhkWorld** a_bhk = nullptr)
     {
         auto* const cell = a_ref ? a_ref->GetParentCell() : nullptr;
@@ -17,7 +15,7 @@ namespace ngvr::havok
     }
     inline RE::hknpBSWorld* PlayerWorld() { return WorldOf(RE::PlayerCharacter::GetSingleton()); }
 
-    // The body at index a_id in the world's array, as bhkNPCollisionObject::Getbhk reads it (+0x20). Not checked to be in use.
+    // read as bhkNPCollisionObject::Getbhk does (+0x20); not checked to be in use
     inline RE::hknpBody* BodyAt(RE::hknpWorld* a_world, std::uint32_t a_id)
     {
         auto* const bodies = *reinterpret_cast<RE::hknpBody**>(reinterpret_cast<std::byte*>(a_world) + 0x20);

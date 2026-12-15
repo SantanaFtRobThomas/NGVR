@@ -1,11 +1,3 @@
-// Prompts.cpp - the button prompts in the game's menus and HUD, for the VR controllers.
-//
-// A hint's icon (BSButtonHint's IconHolderInstance.IconAnimInstance.Icon_tf) shows a pad glyph with the pad connected, and a keyboard
-// key such as "R)" in the laser's mouse mode, where the pad is hidden. Each frame, on the UI thread, each icon whose button or key a VR
-// control presses gets that control's glyph instead (PromptsLogic.h). The hints are found by a walk over each open menu when the menus
-// change and every two seconds; between walks only the display objects that held hints are looked at, by their names from the root,
-// so a bar that rebuilds its hints is caught the next frame. What each control shows is the controllers' kind's ([Prompts] sController,
-// the runtime's name for them by default) with sMarks over it: a pad glyph, or a word in the hint's own font where the pad has none.
 #include "Prompts.h"
 #include "Forever.h"
 #include "Panel.h"
@@ -46,10 +38,9 @@ namespace ngvr::prompts
         using Clock = std::chrono::steady_clock;
 
         constexpr const char* kFont = "$Controller_Buttons_inverted";   // the game's own, for its pad hints
-        constexpr const char* kWordFont = "$MAIN_Font";                 // its keys' in the laser's mouse mode, "R)": for a word mark
+        constexpr const char* kWordFont = "$MAIN_Font";                 // the game's font for its keys in the laser's mouse mode, such as "R)"
 
-        // The marks for the controllers now: sController's kind, or the runtime's name for them; sMarks over it. Made again when any of
-        // those changes, and logged then. The UI thread's.
+        // called on the UI thread only
         const Marks& CurrentMarks(const Settings& a_s)
         {
             static Marks s_marks = DefaultMarks(Kind::Touch);
@@ -64,7 +55,7 @@ namespace ngvr::prompts
             if (key == s_key) return s_marks;
             s_key = std::move(key);
             s_marks = DefaultMarks(kind);
-            if (padOn) {   // [Input] sPadRegions: the pads' regions as the controls they press
+            if (padOn) {
                 pad::Map maps[2];
                 pad::HandMaps(maps);
                 PadMarks(s_marks, maps);
@@ -76,8 +67,7 @@ namespace ngvr::prompts
             return s_marks;
         }
         constexpr const char* kHolders[2]{ "IconHolderInstance", "SecondaryIconHolderInstance" };
-        // [Prompts] bFallUiKeys: FallUI's BetterButton (its container and workshop bars) draws its key in these text fields, not in a
-        // BSButtonHint's icon holder (BetterButton.setTextByButtonHint, read from FallUI's ContainerMenu.swf).
+        // read from FallUI's ContainerMenu.swf: BetterButton.setTextByButtonHint draws its key in these fields, not an icon holder
         constexpr const char* kBetterKeys[2]{ "tfKey1", "tfKey2" };
 
         std::string Text(const GV& a_v)
@@ -114,7 +104,6 @@ namespace ngvr::prompts
             return a_obj.GetMember("name", &name) && name.IsString() ? name.GetString() : "";
         }
 
-        // x, y, width, height of a display object in another's space.
         bool Bounds(GV& a_obj, GV& a_space, double (&a_out)[4])
         {
             GV rect;
@@ -135,7 +124,6 @@ namespace ngvr::prompts
                    n.find("key") != std::string::npos || n.find("xenon") != std::string::npos || n.find("icon") != std::string::npos;
         }
 
-        // A node's own members: the simple ones by value, the rest by type.
         void LogMembers(const GV& a_obj, const std::string& a_path)
         {
             std::string line;
@@ -176,7 +164,6 @@ namespace ngvr::prompts
                     if (const auto& test = GetSettings().glyphTest; !test.empty() && nameText == "Icon_tf" && path.find(".IconHolderInstance.") != std::string::npos) {
                         static const std::string kChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
                         static std::size_t s_next = 0;
-                        // One starting '<' is html written as it is, such as an <img>, to see what an icon can draw.
                         const std::string html = test.front() == '<' ? test : "<font face=\"" + test + "\">" + kChars[s_next++ % kChars.size()] + "</font>";
                         child.SetMember("htmlText", GV(html.c_str()));
                         GV now;
@@ -188,54 +175,44 @@ namespace ngvr::prompts
             }
         }
 
-        // ---- The glyphs, on the UI thread only ----
 
-        using Chain = std::vector<std::string>;   // names from a menu's root down to a display object
+        using Chain = std::vector<std::string>;
 
         struct MenuHints
         {
-            std::vector<Chain>          places;    // the display objects holding hints (a bar, or a header with its own)
+            std::vector<Chain>          places;
             struct Written
             {
-                std::string   html;     // the icon's htmlText as it read after we wrote it
-                std::string   drawn;    // and as the game drew it, before
-                std::uint64_t route = 0;   // g_routeSerial when written
+                std::string   html;
+                std::string   drawn;
+                std::uint64_t route = 0;
             };
-            std::map<std::string, Written> written;   // by place, hint name and which icon
-            std::set<std::string>       hidden;    // [Prompts] bTrueHints: the hints hidden as nothing does them here, by the same names
-            int                         objects = -1;   // display objects the last walk went over; -1 before the first
+            std::map<std::string, Written> written;
+            std::set<std::string>       hidden;
+            int                         objects = -1;
             Clock::time_point           nextWalk{};
-            Clock::time_point           opened{};   // its first walk: [Prompts] fNewMenuSeconds counts from it
-            std::map<std::string, int>  watched;    // [Prompts] sWatchBars: each watched bar's children as last seen, -1 for none
-            std::set<std::string>       boxed;      // [Prompts] bHoverBox: the hints whose box shows, by the same names
-            std::set<std::string>       over;       // [Prompts] bLog: the hints the game had bMouseOver on at the last look, box or none
-            std::map<std::string, std::array<double, 4>> boxAt;   // each hint's box as drawn on its sprite: the hint's bounds on the menu's stage
+            Clock::time_point           opened{};
+            std::map<std::string, int>  watched;
+            std::set<std::string>       boxed;
+            std::set<std::string>       over;
+            std::map<std::string, std::array<double, 4>> boxAt;
         };
 
-        // A menu this small is walked every frame, so a bar that fills in after its menu opens is caught at once; a bigger one as it
-        // opens and then every kWalkEvery, one a frame.
+        // menus this small are walked every frame, so a bar filled in after its menu opens is caught at once
         constexpr int  kSmallMenu = 100;
         constexpr auto kWalkEvery = std::chrono::seconds(5);
 
-        std::map<std::string, MenuHints> g_menus;   // the menus on the stack last frame
-        // [Prompts] bTrueHints: each control's route (Input.cpp, RouteLogic.h) as of this frame's Tick, and a count of its changes: an
-        // icon written by an older route is written again from what the game drew.
-        route::Uses                      g_route{}, g_keyRoute{};   // the pad's, and the mouse mode's
+        std::map<std::string, MenuHints> g_menus;
+        route::Uses                      g_route{}, g_keyRoute{};
         std::uint64_t                    g_routeSerial = 0;
-        // [Prompts] bNvvrGlyphs, with the images in the game's loader (HintImages.cpp); a change is a route change, so every icon's
-        // written again.
         bool                             g_images = false;
         std::atomic<bool>                g_asked{ false };
-        // [Prompts] bFixAfterAdvance: Tick (a UI task) and the menus' advance hooks both use g_menus. The UI's frame job runs on a
-        // different job thread from frame to frame (532, then 548, gfl9), the tasks inside it, so they take turns; the lock makes sure.
+        // both Tick (a UI task) and the menus' advance hooks use g_menus, from job threads that change frame to frame
         std::mutex                       g_tickMutex;
         bool                             g_afterAdvance = false;
-        std::uint32_t                    g_afterFixes = 0, g_startFixes = 0;   // bLog: icons written after a menu's advance, at the frame's start
-        std::uint32_t                    g_writes = 0;   // anything written into a movie (an icon, a label, a hint hidden or shown): a capture again
+        std::uint32_t                    g_afterFixes = 0, g_startFixes = 0;
+        std::uint32_t                    g_writes = 0;   // every write into a movie counts here, so the advance hook captures the movie again
 
-        // [Prompts] bNvvrGlyphs: a glyph's image as html, sized to the field whose html this is; empty for none or when they're off.
-        // a_fieldHeight: [Prompts] fFallUiGlyphSize, a FallUI key field's own height (its gutters off), the most the image may be; 0 for a
-        // hint's icon.
         std::string ImageFor(glyphs::Glyph a_g, std::string_view a_html, const Settings& a_s, double a_fieldHeight = 0)
         {
             if (!g_images || a_g == glyphs::Glyph::None) return {};
@@ -248,10 +225,7 @@ namespace ngvr::prompts
         std::set<std::string>            g_betterSeen;
         double                           g_slowestWalk = 0, g_slowestFix = 0;
 
-        // [Looks] bNoFaceScreen: LooksMenu's own members (its screen, eMode, and its table of what each button does there) are private,
-        // out of reach from outside (traits read from LooksMenu.swf). Its FACE hint (BSButtonHint, "$FACE", A, then FaceMode) is public:
-        // its ButtonVisible, the hint data's, is true only on the menu's first screen (LooksMenu.UpdateButtons), where A does nothing
-        // else. So while it's so, A is given to nothing (Input.cpp, Why::LooksNoFace) and the hint is hidden.
+        // read from the FACE hint's ButtonVisible, true only on the first screen (LooksMenu.UpdateButtons), as LooksMenu's own members are private
         std::atomic<bool> g_looksFaceUp{ false };
 
         bool FindFaceHint(GV& a_obj, int a_depth, GV& a_out)
@@ -266,15 +240,11 @@ namespace ngvr::prompts
             return false;
         }
 
-        // [Lockpick] bTutorialText: the lock's tutorial box (DLSTRINGS 0x33ac8, the pad's: "Adjust the bobby pin with [RotatePick]"; 0x33b44,
-        // the mouse's: "Move the mouse to adjust the bobby pin") says how NGVR's hands work the lock instead. Through the box's bodyText
-        // setter (MessageBoxMenu.swf: SetText into Body_tf), so its background fits the text; Body_tf's text if that's not there.
+        // tutorial box text: DLSTRINGS 0x33ac8 (pad), 0x33b44 (mouse); set through bodyText (MessageBoxMenu.swf SetText) so its background fits
         std::string g_lockBoxMine;
         void FixLockBox(GV& a_root, const Settings& a_s)
         {
-            // [Lockpick] bSkip: the same box, opened by the game about a second after a lock's menu even when the skip has closed it
-            // (skl1's still: LOCKPICKING over the container): answered by its own OK, MessageBoxMenu's code object onButtonPress(0), as A
-            // would, and hidden, before it's drawn (the play log of 2 December: its first frame with draws 20 ms after this walk found it).
+            // the game opens this box about a second after a skipped lock's menu, so it's answered and hidden before drawn
             const bool skipped = minigames::LockSkippedRecently();
             if (!skipped && (!a_s.lockpickTutorialText || !lockpick::BoxUp())) return;
             GV holder = a_root, body, text;
@@ -301,11 +271,11 @@ namespace ngvr::prompts
                 }
                 REX::INFO("prompts: the lock's tutorial box after a skipped lock {} ([Lockpick] bSkip)",
                     answered ? "answered (its OK) and hidden" : "NOT answered: no BGSCodeObj.onButtonPress; left for the player's A");
-                if (!answered) minigames::LockTutorialAnswered();   // once: the box stays the game's
+                if (!answered) minigames::LockTutorialAnswered();   // tried once only: unanswered, the box is left for the player's A
                 return;
             }
             if (before == g_lockBoxMine) return;
-            // Only the tutorial: any other box over the lock keeps its own text. Its header, as the English game has it.
+            // the header as the English game has it; any other box over the lock keeps its own text
             if (!before.starts_with("LOCKPICKING")) {
                 if (g_lockBoxMine != "-") REX::INFO("prompts: a box over the lock that isn't its tutorial, left as it is: \"{}\"", before.substr(0, 80));
                 g_lockBoxMine = "-";
@@ -352,9 +322,7 @@ namespace ngvr::prompts
             return GetSettings().promptsFallUiKeys && a_obj.GetMember(kBetterKeys[0], &key) && key.IsDisplayObject();
         }
 
-        // [Prompts] bFallUiHideBox: the BetterButton round a FallUI button's contents (the hint the walk finds), whose brackets and
-        // background stay drawn while only the contents are hidden (fui3: empty "[ ]" in the bar). FallUI's redraw shows it again as its
-        // own hint data says (BetterButtonBar.redraw: visible = ButtonVisible), so it's hidden again on each pass while the hint is.
+        // hidden again each pass: FallUI's BetterButtonBar.redraw sets visible = ButtonVisible; hiding only the contents left empty brackets
         void BetterBox(GV& a_hint, bool a_show, const Settings& a_s)
         {
             if (!a_s.promptsFallUiHideBox) return;
@@ -403,9 +371,6 @@ namespace ngvr::prompts
             return true;
         }
 
-        // [Prompts] bLog: one line for each hint as the game draws it, once for each thing it shows: its menu and place, its label, what
-        // its icon shows (a pad glyph and its button, or a key), and what NGVR makes of it. The audit of every hint against what its
-        // control does (with [Debug] bDryPresses, the presses).
         void Audit(GV& a_hint, const char* a_holder, const std::string& a_key, const std::string& a_menuName, const Shown& a_shown, Control a_meant,
             const Mark& a_mark, bool a_favourite, int a_slot)
         {
@@ -424,7 +389,6 @@ namespace ngvr::prompts
                 : a_mark.Pair() ? std::format("the pair '{}'", KeyText(a_mark))
                 : a_mark.glyph ? std::format("glyph {}", a_mark.glyph) : std::format("'{}'", KeyText(a_mark));
             const auto ctrl = static_cast<int>(a_meant);
-            // The route's part, with bTrueHints: how the control's press reaches the game, and why it isn't its setting's.
             std::string how;
             if (a_slot >= 0 && a_slot < 12) {
                 const auto& x = (a_shown.glyph ? g_route : g_keyRoute)[a_slot];
@@ -442,19 +406,17 @@ namespace ngvr::prompts
             bool moved[12];
             std::string map[12];
             for (int i = 0; i < 12; ++i) {
-                moved[i] = a_s.controlHand[i] != hands::kControlHand[i];   // left-handed, a control that swaps
-                // a control set to an action shows the pad button the game's gameplay map puts that action on
+                moved[i] = a_s.controlHand[i] != hands::kControlHand[i];
                 map[i] = actions::PromptPad(i) == 0 && input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
             }
             return WantedMark(a_shown, map, a_s.laserKeys, a_marks, a_s.laserHandAt, moved, nullptr, a_meant);
         }
 
-        // One icon of a hint: the glyph its key or pad button should show, and the label moved up to it.
         void FixIcon(GV& a_hint, const char* a_holder, const std::string& a_key, MenuHints& a_menu, const Settings& a_s, bool a_pipboy,
             const std::string& a_menuName)
         {
             GV holder, anim, icon, html;
-            const bool better = std::string_view(a_holder).starts_with("tfKey");   // a FallUI BetterButton's key field, the icon itself
+            const bool better = std::string_view(a_holder).starts_with("tfKey");
             if (!a_hint.GetMember(a_holder, &holder) || !holder.IsDisplayObject()) return;
             if (better) icon = holder;
             else {
@@ -470,7 +432,6 @@ namespace ngvr::prompts
             auto mine = a_menu.written.find(a_key);
             const bool ours = mine != a_menu.written.end() && now == mine->second.html;
             if (ours && mine->second.route == g_routeSerial) return;
-            // Ours from an older route: worked out again from what the game drew. Anything else is the game's own.
             const std::string before = ours ? mine->second.drawn : now;
             if (!ours && mine != a_menu.written.end()) { a_menu.written.erase(mine); mine = a_menu.written.end(); }
             const Shown shown = ReadShown(before);
@@ -478,20 +439,16 @@ namespace ngvr::prompts
             const bool honest = a_s.promptsTrueHints;
             Control meant = Control::None;
             int slot = -1;
-            // By the route Input.cpp presses by; bTrueHints=0: [Input]'s map as it's set, nothing hidden.
             Mark mark = honest ? RoutedMark(shown, g_route, g_keyRoute, marks, &meant, &slot) : WantedOf(shown, a_s, marks, &meant);
-            // [Prompts] bFavouriteStickClick: the Pip-Boy's Favorite is the quick menu's click there ([Quick] bFavouriteWheel), not RB.
             bool favourite = false;
             if (a_pipboy && a_s.promptsFavouriteStickClick && a_s.quickEnabled && a_s.quickFavouriteWheel)
                 if (Mark fav = FavouriteMark(shown, a_s.quickOpenHand, marks); !fav.None()) { mark = std::move(fav); favourite = true; }
-            // [Prompts] bWorkshopExit: the workshop's EXIT, the pad's View that nothing sends there, is the off hand's upper button held.
             if (honest && a_s.promptsWorkshopExit)
                 if (Mark exit = WorkshopExitMark(shown, g_route, marks, &meant); !exit.None()) mark = std::move(exit);
             if (a_s.logPrompts) Audit(a_hint, a_holder, a_key, a_menuName, shown, meant, mark, favourite, slot);
-            // Hidden while nothing does it here; shown again, as the game has it, once the hint's button is one a control presses.
             const bool primary = std::string_view(a_holder) == kHolders[0] || std::string_view(a_holder) == kBetterKeys[0];
             if (mark.hide) {
-                if (ours) mine->second.route = g_routeSerial;   // left as it is while hidden, till the route changes again
+                if (ours) mine->second.route = g_routeSerial;
                 if (!primary) return;
                 if (better) BetterBox(a_hint, false, a_s);
                 GV visible;
@@ -505,12 +462,11 @@ namespace ngvr::prompts
             }
             if (primary && a_menu.hidden.erase(a_key)) {
                 if (better) BetterBox(a_hint, true, a_s);
-                GV wanted;   // BSButtonHint's own: whether the game shows it
+                GV wanted;
                 a_hint.SetMember("visible", GV(!(a_hint.GetMember("ButtonVisible", &wanted) && wanted.IsBoolean()) || wanted.GetBoolean()));
                 ++g_writes;
                 REX::INFO("prompts: {}.{} shown again: \"{}\" ([Prompts] bTrueHints)", a_menuName, a_key, shown.text);
             }
-            // [Prompts] bNvvrGlyphs: a glyph the game draws that's already the right button is drawn as NVVR's as well.
             if (g_images && mark.None() && shown.glyph && shown.text.size() == 1 && ImageOfGameGlyph(shown.text[0]) != glyphs::Glyph::None)
                 mark.glyph = shown.text[0];
             if (g_images && mark.None() && shown.glyph && shown.text == "J") {   // the triggers' pair as drawn: NVVR's LT and RT
@@ -522,15 +478,12 @@ namespace ngvr::prompts
             if (mark.None() && !ours) return;
             double was[4]{}, nowAt[4]{};
             const bool measured = Bounds(holder, a_hint, was);
-            // [Prompts] fFallUiGlyphSize: a FallUI key field is as tall as its key's text, so a bigger image is cut off at its edge (the
-            // user's play test of 2026-11-21, 10:40). Its own height, without its scale.
+            // a FallUI key field is as tall as its text, so a bigger image is cut off at its edge
             double fieldHeight = 0;
             if (better) {
                 GV h, sy;
                 if (icon.GetMember("height", &h) && icon.GetMember("scaleY", &sy) && Num(sy) > 0.01) fieldHeight = Num(h) / Num(sy);
             }
-            // None from an older route's mark: the game's own put back.
-            // A pair (the triggers' J, each half its own control's): both images, both glyphs, or else both as words.
             const std::string after = mark.None() ? before
                                       : mark.Pair() ? (image != glyphs::Glyph::None && image2 != glyphs::Glyph::None
                                                           ? WithContent(before, ImageFor(image, before, a_s, fieldHeight) + ImageFor(image2, before, a_s, fieldHeight), kFont)
@@ -543,7 +496,6 @@ namespace ngvr::prompts
             GV back;
             if (mark.None()) a_menu.written.erase(a_key);
             else a_menu.written[a_key] = { icon.GetMember("htmlText", &back) && back.IsString() ? std::string(back.GetString()) : after, before, g_routeSerial };
-            // The label sat right after the old key; it moves by what the icon narrowed or widened.
             GV label, x;
             double shift = 0;
             if (measured && Bounds(holder, a_hint, nowAt) && a_hint.GetMember("textField_tf", &label) && label.IsDisplayObject() && label.GetMember("x", &x)) {
@@ -562,19 +514,12 @@ namespace ngvr::prompts
                     g_afterAdvance ? " (as the menus advanced: [Prompts] bFixAfterAdvance)" : "");
         }
 
-        // [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is the game's Activate, whose hold gets you out, so
-        // the HUD's tutorials there ("Hold (A) to exit Power Armor.") show that button for the pad's A. Each text field under
-        // HUDNotificationsGroup_mc.TutorialText_mc, to three levels down (FallUI's shadow copy of it too), each time the game writes it.
         std::map<std::string, std::string> g_tutorialWritten;
-        // The game's own text behind each one written, and the route it was written by: written again from it when the route changes (a
-        // prompt's control turned over to another by [Input] sPromptControl only once the prompt is up: lvL1, the glyph left at B).
         struct TutorialSource { std::string game; std::uint64_t route = 0; };
         std::map<std::string, TutorialSource> g_tutorialSource;
         int g_tutorialLogs = 0;
 
-        // The mark a hint showing the pad's glyph a_pad would have: through the route Input.cpp presses by, or with bTrueHints=0 [Input]'s
-        // map as it's set. Under g_tickMutex.
-        // a_route: the route to go by instead of the one now (FixWorkshopBox: the workshop's under its box).
+        // runs with g_tickMutex held
         Mark MarkOfGlyph(char a_pad, const Settings& a_s, const Marks& a_marks, const route::Uses* a_route = nullptr)
         {
             Shown shown;
@@ -586,23 +531,16 @@ namespace ngvr::prompts
             return WantedOf(shown, a_s, a_marks);
         }
 
-        // [Prompts] bTutorialGlyphs: a tutorial's glyph as the controls press it. The pad's View is the off hand's upper button with
-        // [Workshop] bHoldToEnter ("Hold (View) to open the Workshop menu", the user's F10 of 2026-11-20 23:42:47); any other through the
-        // route, as a hint's would be. 0 to leave it: nothing presses it, or a word, which a glyph run can't show.
         char TutorialGlyph(char a_c, const Settings& a_s, const Marks& a_marks, const route::Uses* a_route = nullptr)
         {
             if (!a_s.promptsTutorialGlyphs) return 0;
-            // The workshop's box (a_route, FixWorkshopBox): its d-pad arrows ("Move between options with (left) and (right). Press (up) to
-            // find the object", the font's t u w as wtb1 read it, T U V W too) are the off hand's stick with bTwoModes, which steps the build
-            // menu as the d-pad does (Spawn): drawn as that stick. Nothing presses the d-pad otherwise: left as the game has them.
+            // the font's d-pad arrows are t-w and T-W; with bTwoModes the off hand's stick steps the menu instead
             const int pointing = a_s.workshopPointerHand >= 0 ? a_s.workshopPointerHand : a_s.controlHand[0];   // as input::RouteNow's
             if (a_route && ((a_c >= 'T' && a_c <= 'W') || (a_c >= 't' && a_c <= 'w'))) {
                 if (!a_s.workshopTwoModes) return 0;
                 return pointing == 1 ? 'H' : 'M';   // the font's stick clicks: H the left stick, M the right
             }
-            // Its "press (A) to build it": with bTwoModes, Spawn places on a trigger, the pad's A tapped: the off hand's, or the pointing
-            // hand's with bPlaceOnPointingTrigger (the user, 2 December: "It's press RT (or LT if left handed)"). The box comes up in
-            // General, where nothing is pointed at and the route has no trigger for A, so that trigger is named here.
+            // the box opens in General, where the route has no trigger for A, so Spawn's placing trigger is named here
             if (a_route && a_s.workshopTwoModes && a_c == 'A') {
                 const int hand = a_s.workshopPlaceOnPointing ? pointing : 1 - pointing;
                 return GlyphOfControl(hand == 1 ? Control::RightTrigger : Control::LeftTrigger);
@@ -623,7 +561,7 @@ namespace ngvr::prompts
                 auto& source = g_tutorialSource[a_path];
                 bool redo = false;
                 if (before == mine && !mine.empty() && source.route != g_routeSerial && !source.game.empty()) {
-                    before = source.game;   // ours from an older route: worked out again from the game's
+                    before = source.game;
                     mine.clear();
                     redo = true;
                 }
@@ -631,14 +569,11 @@ namespace ngvr::prompts
                     source = { before, g_routeSerial };
                     int changed = 0;
                     const Marks& marks = CurrentMarks(a_s);
-                    // [Prompts] bNvvrGlyphs with bTutorialGlyphs: each glyph run drawn as NVVR's image, as the hints' are (wse2, the
-                    // workshop's tutorial after leaving workshop mode at Red Rocket).
                     const std::function<std::string(char, bool)> image = g_images && a_s.promptsTutorialGlyphs ?
                         std::function<std::string(char, bool)>([&before, &a_s](char a_c, bool a_mark) {
                             return ImageFor(a_mark ? ImageOfGlyph(a_c) : ImageOfGameGlyph(a_c), before, a_s);
                         }) : nullptr;
-                    // The workshop's box with bTwoModes: its d-pad glyphs all become one stick, so each gets its way in words (wtb2's
-                    // still read "Move between options with (LS) and (LS). Press (LS)").
+                    // every d-pad glyph becomes the same stick with bTwoModes, so each direction is spelt out in words
                     const std::string from = a_route && a_s.workshopTwoModes ? WithDpadWords(before) : before;
                     const auto after = SwapGlyphRuns(from, [a_off, &marks, &a_s, a_route](char a_c) {
                         if (a_off >= 0)
@@ -679,18 +614,14 @@ namespace ngvr::prompts
             FixTutorialFields(tutorial, "TutorialText_mc", 0, a_s, armor ? 1 - a_s.gunHand : -1);
         }
 
-        // The level-up notice's "Hold (B) to open Perk chart" is PromptMenu's message, a glyph run in its text as the tutorial's are (the
-        // user's F10 of 2026-11-22 23:30:01: "(B) is probably the wrong glyph"). FallUI's has it in PromptMenuPanel_mc.MessageHolder_mc.
+        // the level-up notice's "Hold (B)" is PromptMenu's message; FallUI's has it in PromptMenuPanel_mc.MessageHolder_mc
         void FixPromptMessage(GV& a_root, const Settings& a_s)
         {
             if (!a_s.promptsTutorialGlyphs) return;
             FixTutorialFields(a_root, "PromptMenu", 0, a_s, -1);
         }
 
-        // [Prompts] bTutorialGlyphs: the workshop's first-time box ("Move between options with (LB) and (RB)... press (A) to build it",
-        // the user's F10 of 2026-12-02 18:28:03) showed the pad's glyphs. Its glyphs as the workshop's own controls press them once the
-        // box is gone (input::WorkshopRoute), not the box's: with a box up, every control is as [Input] maps it for the box. Body_tf's
-        // htmlText, as FixLockBox finds it.
+        // glyphs follow input::WorkshopRoute, not the route now: while a box is up every control is mapped for the box
         void FixWorkshopBox(GV& a_root, const Settings& a_s)
         {
             if (!a_s.promptsTutorialGlyphs || !workshop::InMode() || lockpick::BoxUp()) return;
@@ -708,11 +639,7 @@ namespace ngvr::prompts
             FixTutorialFields(body, "MessageBoxMenu.Body_tf", 3, a_s, -1, &route);
         }
 
-        // [VATS] bCritPrompt: with bFireCrit, in VATS with the meter full and no critical armed yet, the crit meter's label ("CRIT") shows the
-        // controls a press of which arms one: those the route gives to it (Why::VatsCrit, vats::CritTakes), the on hand's first, as the
-        // controllers' marks draw them. The game showed no critical hint with the meter full and bFire (vcp1, 2026-11-19), and the user's
-        // sHiddenHints hides VATS's button bar (the play test of 2026-11-19, item 2). The label grows to the left. As the game wrote it
-        // again once a critical's armed or the meter's spent, VATS closes, or the key's off; written again if the game writes it.
+        // the game shows no critical hint with the meter full and bFire, and sHiddenHints can hide VATS's button bar
         struct CritLabel
         {
             std::string game, mine, marks, autoSize;
@@ -770,13 +697,11 @@ namespace ngvr::prompts
                 REX::INFO("prompts: the crit meter's label shows the controls that arm a critical ({}) ([VATS] bCritPrompt): {}", key, g_crit.mine);
         }
 
-        // [Prompts] sHiddenHints: a hint named there by its menu and path is hidden, each frame the game shows it again.
         bool HideHint(GV& a_hint, const std::string& a_menuName, const std::string& a_path, const Settings& a_s)
         {
             if (a_s.hiddenHints.empty()) return false;
             bool hide = ui::NameInList(a_s.hiddenHints, a_path);
-            // Menu:LABEL entries: that menu's hint whose label reads LABEL, whatever its place's name. FallUI's bar's buttons are named
-            // in the order the movie made them (its PLAYER, the "(LT) PLAYER" of the user's play test of 2026-11-22, was instance426).
+            // matched by label as FallUI names its bar's buttons in the order the movie made them, such as instance426
             if (!hide && a_s.hiddenHints.find(':') != std::string::npos) {
                 const auto labelOf = [&a_hint](const char* a_field) {
                     GV label, text;
@@ -798,9 +723,6 @@ namespace ngvr::prompts
             return true;
         }
 
-        // [Prompts] sHiddenHints' Menu.path@Open entries: that element of Menu's movie hidden while the menu Open is open, and shown
-        // again once it closes (if it was hidden here). For VATS: ButtonBarMenu.ButtonBarHolder_mc@VATSMenu, the shared button bar's
-        // SELECT and CYCLE TARGET, which with the gun's pick and trigger say what VR's controls don't do (the play test, F10 1356).
         std::set<std::string> g_whileHidden;
         void HideWhileOpen(RE::UI* a_ui, const Settings& a_s)
         {
@@ -844,8 +766,7 @@ namespace ngvr::prompts
             }
         }
 
-        // a_colour as it shows on a_obj: each of its clips' colour transforms on the way up, not the root's, which BoxLayer's sprite has
-        // too. The sleep menu's text is white, made green above it (bed8: the box white on the layer).
+        // skips the root's colour transform, which BoxLayer's sprite gets too; the sleep menu's white text is tinted green above it
         double TintedColour(GV& a_obj, double a_colour)
         {
             const auto packed = static_cast<std::uint32_t>(a_colour);
@@ -853,7 +774,7 @@ namespace ngvr::prompts
             GV at = a_obj;
             for (int depth = 0; depth < 32 && at.IsDisplayObject(); ++depth) {
                 GV up, upper, t, ct;
-                if (!at.GetMember("parent", &up) || !up.IsDisplayObject() || !up.GetMember("parent", &upper) || !upper.IsDisplayObject()) break;   // at is the root
+                if (!at.GetMember("parent", &up) || !up.IsDisplayObject() || !up.GetMember("parent", &upper) || !upper.IsDisplayObject()) break;
                 if (at.GetMember("transform", &t) && t.IsObject() && t.GetMember("colorTransform", &ct) && ct.IsObject()) {
                     const char* names[6]{ "redMultiplier", "greenMultiplier", "blueMultiplier", "redOffset", "greenOffset", "blueOffset" };
                     double v[6]{ 1, 1, 1, 0, 0, 0 };
@@ -868,10 +789,7 @@ namespace ngvr::prompts
             return static_cast<double>((static_cast<std::uint32_t>(rgb[0]) << 16) | (static_cast<std::uint32_t>(rgb[1]) << 8) | static_cast<std::uint32_t>(rgb[2]));
         }
 
-        // The box's layer: a sprite of its own on top of the menu's root, which the mouse passes through. Drawn on the hint's own graphics,
-        // the box took the hover off a pointer resting on the hint's edge the frame after it went on, and the game redrew the hint each
-        // time (the sleep menu's A OK: bed5 78 hover changes a second there with the box, bed7 2 without it; the user's play test of 6
-        // December, "the transition between the menu option and the box-highlighted menu option").
+        // own sprite for the box: drawn on the hint's graphics it took the hover off a pointer at the edge
         bool BoxLayer(Scaleform::GFx::Movie* a_movie, GV& a_root, GV& a_layer)
         {
             const GV name("ngvrHoverBox");
@@ -892,23 +810,13 @@ namespace ngvr::prompts
             return a_root.Invoke("addChild", nullptr, &a_layer, 1);
         }
 
-        // [Prompts] bHoverBox: a hint the pointer is over (the game's own bMouseOver, which the laser's pointer sets as a mouse's would)
-        // has a box round it in its text's colour, fHoverBoxWidth pixels of the menu's stage wide, on BoxLayer's sprite over the hint's
-        // place. The game shows the hover only by its glyph font, the inverted one when not over, and NGVR's glyphs and words replace that
-        // (the user's play test of 2026-11-22, item 5: "there's no indication I've moused over "done". Perhaps an invert or rectangle
-        // around? Do this in general for menus."). Each hint's box is a sprite of its own in the layer, drawn hidden at the start of a frame
-        // (a_layer given: the start's pass), and the hover only shows or hides it. Lines drawn after the menu's advance reach the picture a
-        // frame late, and a sprite hidden then wasn't captured again: the sleep menu's A OK filled a frame before its box showed, and its
-        // box stayed a frame round the emptied glyph (bed10, frames 31 and 22; the user's play test of 6 December, "still a flicker when
-        // moving the laser onto an option"). A box whose hint moves while it shows is drawn again there.
-        // BoxLayer's sprite fetched the first time a pass needs it: a menu nothing's under the pointer in gets none after its advance, the
-        // HUD none at all.
+        // fetched the first time a pass needs it, so the HUD and menus with nothing under the pointer get none
         struct LazyLayer
         {
             Scaleform::GFx::Movie* movie;
             GV&                    root;
             GV                     layer{};
-            int                    state = 0;   // 0 not looked for yet, 1 there, -1 none
+            int                    state = 0;
             GV* Get()
             {
                 if (state == 0) state = BoxLayer(movie, root, layer) ? 1 : -1;
@@ -921,13 +829,14 @@ namespace ngvr::prompts
         {
             GV over;
             const bool overNow = a_hint.GetMember("bMouseOver", &over) && over.IsBoolean() && over.GetBoolean();
-            if (a_s.logPrompts && overNow != a_menu.over.contains(a_key)) {   // whether the hover itself comes and goes, with the box or without
+            if (a_s.logPrompts && overNow != a_menu.over.contains(a_key)) {
                 if (overNow) a_menu.over.insert(a_key); else a_menu.over.erase(a_key);
                 REX::INFO("prompts: {}.{} the game's bMouseOver {}{}", a_menuName, a_key, overNow ? "on" : "off", g_afterAdvance ? " (as the menu advanced)" : "");
             }
             const bool on = a_s.promptsHoverBox && overNow;
             const bool was = a_menu.boxed.contains(a_key);
-            const bool ahead = a_s.promptsHoverBox && !g_afterAdvance && a_menuName != "HUDMenu";   // the HUD's hints are never under the pointer
+            // drawn ahead, hidden, as lines drawn after the advance reach the picture a frame late; the HUD's are never hovered
+            const bool ahead = a_s.promptsHoverBox && !g_afterAdvance && a_menuName != "HUDMenu";
             if (!on && !was && !ahead) return;
             GV* a_layer = a_layers.Get();
             if (!a_layer) return;
@@ -987,7 +896,7 @@ namespace ngvr::prompts
 
         void FixMenu(Scaleform::GFx::Movie* a_movie, GV& a_root, MenuHints& a_menu, const Settings& a_s, const std::string& a_menuName)
         {
-            std::set<std::string> seen;   // the hints HoverBox looked at this pass
+            std::set<std::string> seen;
             LazyLayer layers{ a_movie, a_root };
             for (const auto& chain : a_menu.places) {
                 GV place;
@@ -995,8 +904,7 @@ namespace ngvr::prompts
                 std::string where;
                 for (const auto& n : chain) { where += n; where += '.'; }
                 const int n = ChildCount(place);
-                // The Pip-Boy's own hints (Favorite, Inspect, Drop) are drawn by ButtonBarMenu while it's open (pyf1), not by PipboyMenu.
-                // Only those: the perk chart over the Pip-Boy has its own bar, whose NEXT RANK is RB too, and got the stick click (aud3).
+                // the Pip-Boy's hints are drawn by ButtonBarMenu while it's open; the perk chart over it has its own bar
                 static const RE::BSFixedString& s_pipboy = Forever<RE::BSFixedString>("PipboyMenu");
                 const bool pipboy = a_menuName == "PipboyMenu" || (a_menuName == "ButtonBarMenu" && menus::IsOpen(RE::UI::GetSingleton(), s_pipboy));
                 for (int i = 0; i < n; ++i) {
@@ -1005,11 +913,7 @@ namespace ngvr::prompts
                     const std::string name = where + NameOf(hint);
                     if (HideHint(hint, a_menuName, a_menuName + '.' + name, a_s)) continue;
                     seen.insert(name);
-                    // The glyph first, then the box round the hint as it then is. The other way round, a hint the pointer had just come
-                    // onto was boxed as the game had redrawn it in the advance, with its own glyph (the sleep menu's A OK 50 wide), and
-                    // boxed again the next frame once NGVR's glyph had widened it (54): two boxes for one hover (the user's play log of
-                    // 8 December 12:41, [Prompts] bLog; one box with this order, bed15). No picture showed the 50 wide box; the blink the
-                    // user saw was the small panel's own picture ([UI] iOwnImageHoldFrames).
+                    // glyph before box: box first, a newly hovered hint was boxed at the game's glyph width, then again at NGVR's
                     if (IsBetterButton(hint))
                         for (const char* h : kBetterKeys) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
                     else
@@ -1017,7 +921,7 @@ namespace ngvr::prompts
                     HoverBox(a_movie, a_root, layers, hint, a_menu, name, a_s, a_menuName);
                 }
             }
-            // A boxed hint hidden, gone or replaced since: its box is on the layer, not on it, so it goes here.
+            // boxes live on the layer, not the hint, so a hidden, gone or replaced hint's box is hidden here
             for (auto it = a_menu.boxed.begin(); it != a_menu.boxed.end();) {
                 if (seen.contains(*it)) { ++it; continue; }
                 const std::string boxName = "box " + *it;
@@ -1033,8 +937,7 @@ namespace ngvr::prompts
             }
         }
 
-        // [UI] bSmallPanelFits: the box round what of a display object shows, in a_space's units: its children's that show, four levels
-        // down, as getBounds counts hidden ones too. A part that covers the whole visible stage (a dimmed backdrop) is gone into instead.
+        // children that show, four levels down, because getBounds counts hidden ones too; a full-stage backdrop is gone into instead
         bool ShowsOf(GV& a_v, GV& a_space, const double (&a_stage)[4], double (&a_box)[4], int a_depth = 0)
         {
             GV visible, alpha;
@@ -1062,8 +965,6 @@ namespace ngvr::prompts
             return any;
         }
 
-        // A menu named in [UI] sSmallPanelMenus (an entry "Menu:" or "Menu@Other:"), so bSmallPanelFits grows its part to what of it
-        // shows: MessageBoxMenu alone was, and Supply Line's Workshop_CaravanMenu has no measured part (the user's play test of 3 December).
         bool SmallPanelListed(std::string_view a_list, std::string_view a_name)
         {
             while (!a_list.empty()) {
@@ -1129,7 +1030,6 @@ namespace ngvr::prompts
                     Chain chain;
                     int nodes = 0;
                     Find(root, chain, places, 0, nodes);
-                    // A menu's first walk is said even with no hints: a bar the walk can't find shows as "none" (the cap: 5000 objects).
                     if (places != hints.places || hints.objects < 0) {
                         found += ' ' + name + " (" + std::to_string(nodes) + (nodes > 5000 ? " objects, the cap):" : " objects):");
                         for (const auto& p : places) {
@@ -1141,7 +1041,7 @@ namespace ngvr::prompts
                     hints.places = std::move(places);
                     if (hints.objects < 0) hints.opened = start;
                     hints.objects = nodes;
-                    // [Prompts] fNewMenuSeconds: a bar built after the menu opened (FallUI's container's, up to 5 s on: fbx1) is found soon.
+                    // a bar built after its menu opens is found soon: FallUI's container builds its bar up to 5 s on
                     const bool young = s.promptsNewMenuSeconds > 0 && start - hints.opened < std::chrono::duration<float>(s.promptsNewMenuSeconds);
                     hints.nextWalk = start + (young ? std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(s.promptsNewMenuWalkEvery))
                                                     : Clock::duration(kWalkEvery));
@@ -1168,7 +1068,6 @@ namespace ngvr::prompts
                 ++g_findLogs;
                 REX::INFO("prompts: hints found in{}; that frame took {:.2f} ms", found, ms);
             }
-            // The cost, as it grows: a frame with a big menu's walk, and one with only the small ones' and the hints.
             double& slowest = bigWalked ? g_slowestWalk : g_slowestFix;
             if (ms > slowest * 1.25 && ms > 0.1) {
                 slowest = ms;
@@ -1190,12 +1089,10 @@ namespace ngvr::prompts
     namespace
     {
         std::uint32_t g_recaptures = 0;
-        double        g_slowestAfter = 0;   // bLog: the after pass's longest, ms, over the ten seconds
+        double        g_slowestAfter = 0;
 
         void AfterAdvanceLog(const Settings& s)
         {
-            // bLog, every ten seconds: icons written as each frame started were each a frame drawn with the game's glyph (none with
-            // bFixAfterAdvance, gfl17); those written after a menu's advance were caught before the picture.
             if (!s.logPrompts) return;
             static auto s_since = std::chrono::steady_clock::now();
             if (const auto now = std::chrono::steady_clock::now(); now - s_since >= std::chrono::seconds(10)) {
@@ -1208,18 +1105,7 @@ namespace ngvr::prompts
             }
         }
 
-        // [Prompts] bFixAfterAdvance: a hint the mouse goes onto or off redraws itself in its menu's advance (BSButtonHint's bMouseOver
-        // setter makes it dirty, and the stage's RENDER event redraws it: BSUIComponent.requestRedraw, onRenderEvent, read in
-        // ButtonBarMenu.swf), with the game's glyph and its label back where that glyph has it. So does a hint whose text the game
-        // changes. The advance then captures the movie for the picture, so that frame showed the game's glyph, a different size, and
-        // the label 4 px off, till the next frame's start wrote NGVR's again (the play test of 2026-11-20, item 18; gfl18, every frame
-        // of the game's picture). Here, as the menu has advanced, its hints are written again, and if anything was, the movie's
-        // captured again on this thread, the advance's: no frame shows the game's (gfl17). Writing them without that capture left the
-        // frames as they were (gfl19).
-        // [Prompts] sWatchBars: a bar a menu builds after it opens, looked at each frame as the menu has advanced, before its picture.
-        // FallUI's container builds its bar up to 5 s on, and the walks every fNewMenuWalkEvery still let the game's glyphs show for a
-        // few frames first (the user's play test of 2026-11-22, item 2: "I can still see a flash of the old ones"). When a watched bar's
-        // children change, the menu is walked now, so its hints are fixed in the frame they first show. True if it was.
+        // the timed walks let FallUI's late container bar show the game's glyphs for a few frames first
         bool WatchBars(GV& a_root, MenuHints& a_menu, const Settings& a_s, const std::string& a_name)
         {
             static std::string s_from = "\x01";
@@ -1277,7 +1163,7 @@ namespace ngvr::prompts
             const auto& s = GetSettings();
             auto* movie = a_menu ? a_menu->uiMovie.get() : nullptr;
             if (!movie || !s.promptsEnabled) return;
-            // [UI] sHideHudElements again here: FallUI shows its torch in this advance, after the UI task's hide (tor2).
+            // [UI] sHideHudElements again here: FallUI shows its torch in this advance, after the UI task's hide
             if (a_menu->menuName == "HUDMenu" && handhud::HideListedIn(movie)) movie->Capture(true);
             const auto start = Clock::now();
             std::scoped_lock tickLock(g_tickMutex);
@@ -1308,7 +1194,7 @@ namespace ngvr::prompts
             }
         }
 
-        // One per menu class: each its own vtable's original (the template's N).
+        // one instantiation per menu class, so each keeps its own vtable's original in its statics
         template <int N>
         struct AdvanceHook
         {
@@ -1332,10 +1218,7 @@ namespace ngvr::prompts
             }
         };
 
-        // The menus hints have been found in (the play logs and the harness's, 2026-11-20). Not LockpickingMenu: Minigames.cpp hooks its
-        // advance, and its hint bar takes no laser. SleepWaitMenu, SitWaitMenu, TerminalMenuButtons and Workshop_CaravanMenu since
-        // 6 December: the play logs found hints in them too, and the sleep menu's A OK came up a frame at a time with the game's own
-        // glyph as the laser went on and off it, its box growing and shrinking round the two sizes (the user's play test of 6 December).
+        // not LockpickingMenu: Minigames.cpp hooks its advance, and its hint bar takes no laser
         struct AdvanceMenu
         {
             const char* name;
@@ -1381,7 +1264,7 @@ namespace ngvr::prompts
         std::scoped_lock tickLock(g_tickMutex);
         const Mark mark = MarkOfGlyph(pad, s, CurrentMarks(s));
         if (mark.hide) { out.hidden = true; return out; }
-        if (mark.None()) return out;   // the pad button's own glyph is the control's
+        if (mark.None()) return out;
         out.glyph = ImageOf(mark);
         out.word = out.glyph != glyphs::Glyph::None ? std::string() : !mark.text.empty() ? mark.text : std::string(a_pad);
         return out;

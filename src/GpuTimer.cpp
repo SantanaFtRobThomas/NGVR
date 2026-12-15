@@ -1,6 +1,4 @@
-// GpuTimer.cpp - see GpuTimer.h. Results come back a few frames late, so there's a ring of frames and a frame still in flight
-// when its turn comes is simply skipped. A stretch's time is when the GPU reached one mark after the last, so it includes
-// any time the GPU spent idle waiting for work: compare the total with the frame time to see which side is the limit.
+// a stretch includes GPU idle time, so compare the total with the frame time to find the limit
 #include "GpuTimer.h"
 #include "Config.h"
 
@@ -40,8 +38,8 @@ namespace ngvr::gputimer
         double g_total = 0;
         int g_count = 0;
         int g_disjoint = 0;
-        float g_span = -1.0f;   // TakeSpanMs
-        float g_lastSpan = -1.0f;   // LastSpanMs
+        float g_span = -1.0f;
+        float g_lastSpan = -1.0f;
 
         bool Collect()
         {
@@ -90,7 +88,6 @@ namespace ngvr::gputimer
         }
     }
 
-    // [Debug] bTraceGpuPasses: a ring of whole frames, each a run of marks with their labels.
     namespace passes
     {
         constexpr int kRing = 5;
@@ -110,7 +107,7 @@ namespace ngvr::gputimer
         std::unordered_map<std::string, Acc> g_acc;
         int g_frames = 0, g_dropped = 0, g_full = 0, g_leftOut = 0;
         double g_total = 0;
-        std::string g_section = "frame start";   // the last of the frame's main marks, which the other marks' names start with
+        std::string g_section = "frame start";
         void Mark(std::string_view a_label)
         {
             if (!g_open) return;
@@ -140,7 +137,6 @@ namespace ngvr::gputimer
                 a.marks += 1;
             }
             g_total += static_cast<double>(t[f.n - 1] - t[0]) * toMs;
-            // Once a run, the 300th frame's marks in their order, a run of the same name as one line: which pass comes after which.
             if (static bool s_ordered = false; !s_ordered && g_frames == 299) {
                 s_ordered = true;
                 REX::INFO("gpu passes in order, one frame: {} marks", f.n);
@@ -167,7 +163,6 @@ namespace ngvr::gputimer
             g_acc.clear(); g_frames = 0; g_total = 0; g_dropped = 0; g_full = 0; g_leftOut = 0;
             return true;
         }
-        // At the frame's start: the frame before ends here, and a new one opens.
         void FrameStart()
         {
             if (g_open) {
@@ -183,7 +178,7 @@ namespace ngvr::gputimer
             }
             while (Collect()) {}
             auto& f = g_p[g_w];
-            if (f.inFlight) { ++g_leftOut; return; }   // the ring is full: this frame left out
+            if (f.inFlight) { ++g_leftOut; return; }
             g_context->Begin(f.disjoint);
             f.n = 0;
             g_open = true;

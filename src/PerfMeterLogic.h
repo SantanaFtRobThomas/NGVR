@@ -1,13 +1,4 @@
 #pragma once
-// PerfMeterLogic.h - [PerfMeter] bEnabled: the figures the meter on the off hand shows. No game or graphics types.
-//
-// CPU: the render thread's time a frame less its waits for the headset (the pose wait, wherever it's made), so what it spent on the
-// frame. GPU: the GPU's span over the stereo frame, from D3D timestamps (GpuTimer.h): its work and any gaps where it waited on the CPU
-// inside the frame. Each as milliseconds and as a share of the headset's period, the time a frame has. Reprojected: the headset's
-// refreshes over the last 30 s that had no new frame, from the presents' times (refreshes in the span less frames): a runtime that
-// shows each late frame later rather than at a missed vsync (ALVR) has no count of its own. [PerfMeter] bMenusApart: those at a menu's
-// opening or closing, or at a loading screen, are counted apart, so a menu's stall doesn't read as the play's (the user's play test of
-// 26 November: the line went amber after menus).
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -18,8 +9,6 @@
 
 namespace ngvr::perfmeter
 {
-    // The presents' times, in seconds, over the last a_keep seconds, each with the menus' state as it ended (any number that changes as a
-    // menu opens or closes) and whether it drew the world.
     class Presents
     {
     public:
@@ -31,7 +20,7 @@ namespace ngvr::perfmeter
             while (!m_changes.empty() && m_changes.front() < a_seconds - a_keep - 60.0) m_changes.pop_front();
         }
         double Span() const { return m_p.size() < 2 ? 0.0 : m_p.back().t - m_p.front().t; }
-        // Refreshes in the span with no new frame: the span over the period, less the frames that ended in it.
+        // reprojections counted from present times: ALVR shows a late frame later, not at a missed vsync, so keeps no count
         int Reprojected(double a_periodMs) const
         {
             if (m_p.size() < 2 || !(a_periodMs > 0)) return 0;
@@ -39,8 +28,7 @@ namespace ngvr::perfmeter
             const double frames = static_cast<double>(m_p.size() - 1);
             return std::max(0, static_cast<int>(std::lround(refreshes - frames)));
         }
-        // Of those, the ones at menus: in a frame that ended on a loading screen (no world drawn), or that ran within a_seconds of a
-        // menu opening or closing. Each frame's share is its time over the period, less the one refresh it had.
+        // counted apart so a menu's stall doesn't read as the play's
         int AtMenus(double a_periodMs, double a_seconds) const
         {
             if (m_p.size() < 2 || !(a_periodMs > 0)) return 0;
@@ -58,10 +46,9 @@ namespace ngvr::perfmeter
     private:
         struct Present { double t; std::uint32_t menus; bool world; };
         std::deque<Present> m_p;
-        std::deque<double>  m_changes;   // when the menus' state changed
+        std::deque<double>  m_changes;
     };
 
-    // A mean over the last kCount values given.
     class Recent
     {
     public:
@@ -86,13 +73,11 @@ namespace ngvr::perfmeter
         int m_n = 0, m_next = 0;
     };
 
-    // A meter's fill, the time over the period, 0 to a_most.
     inline float Fill(float a_ms, float a_periodMs, float a_most = 1.25f)
     {
         return a_periodMs > 0 ? std::clamp(a_ms / a_periodMs, 0.0f, a_most) : 0.0f;
     }
 
-    // What the meter shows: under 85% of the period green, to 100% amber, over it red.
     enum class Band { kGood, kTight, kOver };
     inline Band BandOf(float a_fill) { return a_fill > 1.0f ? Band::kOver : a_fill > 0.85f ? Band::kTight : Band::kGood; }
 }

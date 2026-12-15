@@ -1,4 +1,3 @@
-// GunPaletteTests.cpp - [GunPalette]: its buttons as sButtons names them, and its mount on either hand.
 #include "GunPaletteLogic.h"
 #include <cstdio>
 #include <cstdlib>
@@ -8,7 +7,7 @@ using namespace ngvr::gunpalette;
 
 int main()
 {
-    {   // The default: two buttons, each an item and a form list the gun needs.
+    {
         std::vector<std::string> bad;
         const auto b = ButtonsOf("Zoom in=Loads.esm|B42@Loads.esm|B2B;Zoom out=Loads.esm|B51@Loads.esm|B2B", &bad);
         CHECK(b.size() == 2 && bad.empty());
@@ -16,34 +15,34 @@ int main()
         CHECK(b[0].needs && b[0].need.plugin == "Loads.esm" && b[0].need.id == 0xB2B);
         CHECK(b[1].label == "Zoom out" && b[1].item.id == 0xB51 && b[1].needs);
     }
-    {   // No need: any gun. Spaces round the parts are trimmed, and an empty entry is nothing.
+    {
         std::vector<std::string> bad;
         const auto b = ButtonsOf(" Fire rate = Loads.esm|B15 ;; Next=Fallout4.esm|0x4A0A2 ", &bad);
         CHECK(b.size() == 2 && bad.empty());
         CHECK(b[0].label == "Fire rate" && b[0].item.id == 0xB15 && !b[0].needs);
         CHECK(b[1].label == "Next" && b[1].item.plugin == "Fallout4.esm" && b[1].item.id == 0x4A0A2);
     }
-    {   // Ones that don't parse are left out and named: no label, no item, two items, a bad need.
+    {
         std::vector<std::string> bad;
         const auto b = ButtonsOf("=Loads.esm|B42;Zoom;Two=Loads.esm|B42,Loads.esm|B51;Odd=Loads.esm|B42@nothing;Good=Loads.esm|B42", &bad);
         CHECK(b.size() == 1 && b[0].label == "Good");
         CHECK(bad.size() == 4 && bad[0] == "=Loads.esm|B42" && bad[3] == "Odd=Loads.esm|B42@nothing");
     }
-    {   // At most eight; the ninth is named.
+    {
         std::string list;
         for (int i = 0; i < 9; ++i) list += "B" + std::to_string(i) + "=A.esp|" + std::to_string(i + 1) + ";";
         std::vector<std::string> bad;
         const auto b = ButtonsOf(list, &bad);
         CHECK(b.size() == kMostButtons && bad.size() == 1 && bad[0] == "B8=A.esp|9");
     }
-    {   // The mount as given on the right hand; mirrored on the left.
+    {
         const float m[6]{ -0.08f, 0.03f, -0.02f, -30, -20, 5 };
         const auto r = MountFor(m, 1), l = MountFor(m, 0);
         CHECK(r.x == -0.08f && r.yaw == -20 && r.roll == 5 && r.pitch == -30);
         CHECK(l.x == 0.08f && l.yaw == 20 && l.roll == -5 && l.pitch == -30 && l.y == 0.03f && l.z == -0.02f);
     }
     std::printf("GunPaletteTests passed\n");
-    {   // [GunPalette] bStickMenu's pick: the stick held over as the menu opens picks nothing till it's back near the middle.
+    {
         StickPick p;
         CHECK(StepStickPick(p, 0, 0.9f, 0.6f) == -1);
         CHECK(StepStickPick(p, 0, 0.1f, 0.6f) == -1);
@@ -61,20 +60,18 @@ int main()
         CHECK(StickLean(0, -0.35f, 0.6f) == 2);
     }
     {
-        // [GunPalette] bLaserSwitch.
         CHECK(IsLaserName("[Rail Left] Lasersight ANPEQ-15"));
         CHECK(!IsLaserName("Long Scope"));
         CHECK(IsTorchName("Flashlight (Off)") && IsTorchName("Right Mounted Flash Light") && IsTorchName("Tactical Light") && IsTorchName("Torch"));
         CHECK(!IsTorchName("Flash Hider") && !IsTorchName("Light Frame Receiver") && !IsTorchName("Ultra-Light Build"));
         CHECK(IsColourName("[Laser Colour] - Green") && IsColourName("Laser Color: Red") && !IsColourName("[Laser Sight] - Right"));
         CHECK(IsSwitchName("[Laser Sight] OFF") && IsSwitchName("Flashlight On") && !IsSwitchName("Long Scope"));
-        // sLaserBeamNodes: Combined Arms NV's AKM_Lasersight.nif has LaserSightBeam (a billboard), LaserSightBeam:0, LaserSightDot:0
-        // and the device, LaserSight:0.
+        // node names from Combined Arms NV's AKM_Lasersight.nif; LaserSight:0 is the device itself
         constexpr std::string_view beams = "LaserSightBeam,LaserSightDot, LaserBeam ,LaserDot,LaserSpot";
         CHECK(IsBeamNode("LaserSightBeam:0", beams) && IsBeamNode("LaserSightBeam", beams) && IsBeamNode("lasersightdot:0", beams));
         CHECK(IsBeamNode("Laserbeam01", beams) && !IsBeamNode("LaserSight:0", beams) && !IsBeamNode("Grip1:0", beams));
         CHECK(!IsBeamNode("LaserSightBeam:0", "") && !IsBeamNode("LaserSightBeam:0", " , ,"));
-        // "=Beam": WE2's P99 lasers' Beam and Beam:0, not every name with "beam" in it.
+        // exact "=Beam" for WE2's P99 lasers' Beam and Beam:0, not every name with "beam" in it
         CHECK(IsBeamNode("Beam", "LaserDot,=Beam") && IsBeamNode("beam:0", "LaserDot,=Beam") && !IsBeamNode("BeamEmitter", "=Beam") && !IsBeamNode("Beam", "="));
         CHECK(IsOffName("Flashlight (Off)") && IsOffName("Flashlight Off") && !IsOffName("Flashlight (On)"));
         CHECK(IsOffName("[Laser Sight] OFF") && IsOffName("[Laser Sight] - Off") && IsOffName("[Rail Left] Laser Sight: OFF"));

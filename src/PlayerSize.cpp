@@ -1,21 +1,6 @@
-// PlayerSize.cpp - [Physics] fPlayerRadiusUnits: PLANCK's playerCharControllerRadius and playerCapsuleRadius (row 14), the player's
-// character controller made narrower, so you can stand as close to people and walls as your body would.
-//
-// The controller (bhkCharacterController) keeps two hknpDynamicCompoundShapes (+0x360), one used at a time (+0x354): the "pencil" (1,
-// the usual) and the capsule (0). Each holds its instances at +0x60 (count +0x68), 0x80 bytes apart, an instance's shape at +0x50.
-// Instance 0 is the body: in the pencil a hknpConvexPolytopeShape (a bottom point, two rings of 8 at 0.257 m, a top point, all inside
-// a 0.05 m convex radius: 0.307 m across its middle), in the capsule a hknpCapsuleShape of 0.255 m from the game's shape cache
-// (0x14189ee10, ID 2278282), shared with every controller of that size. Instance 1, the same in both, is a capsule 0.36 m ahead.
-// The compounds are the player's own (one reference each), so instance 0 of each is pointed at a narrower copy built by the game's
-// own builders: hknpConvexShape::CreateFromVertices with the rings pulled in and the bottom ring moved as PLANCK does
-// (planck::BottomRingRise), and hknpCapsuleShape::CreateCapsuleShape with the same top and bottom. The game's shape is kept, with the
-// compound's reference to it, to put back when the setting goes to 0; one of ours replaced is released 2 s later, so no physics
-// thread is still reading it.
-//
-// The game's own resize, bhkCharacterController::SetRadius (ID 2278196; the console's CSize), only arms one: it sets destRadius
-// (+0x378) and the sizing state (+0x380 = 2) and switches to the capsule. Hardware watches on those fields (psw0 standing, psw1
-// walking into a wall) found nothing in the game reading them afterwards, and nothing writing the radius: for the player the resize
-// never finishes.
+// after PLANCK's playerCharControllerRadius and playerCapsuleRadius (docs/PLANCK.md row 14)
+
+// the game's SetRadius (id 2278196, CSize) only arms a resize that never finishes for the player, so shapes are swapped
 #include "PlayerSize.h"
 #include "Config.h"
 #include "HavokUtil.h"
@@ -30,9 +15,9 @@ namespace ngvr::playersize
     namespace
     {
         constexpr float kHavokPerUnit = havok::kPerUnit;
-        constexpr float kReleaseAfter = 2;            // seconds before a shape let go of is released
-        constexpr float kMostRingDrop = 0.25f;        // PLANCK's playerCharControllerBottomRingMaxHeightAdjustment, metres
-        constexpr float kLeastCore = 0.01f;           // the pencil's rings never closer in than this, metres
+        constexpr float kReleaseAfter = 2;            // seconds a replaced shape waits before release, so no physics thread still reads it
+        constexpr float kMostRingDrop = 0.25f;        // as PLANCK's playerCharControllerBottomRingMaxHeightAdjustment, metres
+        constexpr float kLeastCore = 0.01f;
 
         float Now()
         {
@@ -42,20 +27,19 @@ namespace ngvr::playersize
 
         struct Vertex { float x, y, z, w; };
 
-        // The instance-0 shape of each compound, as the game made it and as we made it.
         struct Slot
         {
             const std::uint8_t* compound = nullptr;
             RE::hknpShape*      original = nullptr;   // the game's, set aside: its compound's reference to it is ours
-            RE::hknpShape*      ours = nullptr;       // the one we put in, the compound's
+            RE::hknpShape*      ours = nullptr;
             RE::hknpShape*      failed = nullptr;     // a body that couldn't be narrowed, so it isn't retried every frame
         };
 
         RE::bhkCharacterController* g_controller = nullptr;
         Slot                        g_slots[2];
-        float                       g_applied = 0;    // the reach set, metres; 0 = the game's
+        float                       g_applied = 0;
         float                       g_failedAt = -100;
-        std::vector<std::pair<RE::hknpShape*, float>> g_release;   // references to let go of at the time
+        std::vector<std::pair<RE::hknpShape*, float>> g_release;
 
         RE::bhkCharacterController* PlayerController(RE::PlayerCharacter* a_player)
         {
@@ -73,7 +57,7 @@ namespace ngvr::playersize
 
         std::uintptr_t VtableOf(const void* a_p) { return *reinterpret_cast<const std::uintptr_t*>(a_p); }
 
-        // The compound's instance-0 shape field, or null if it hasn't one.
+        // instances at +0x60 (count +0x68), 0x80 bytes apart, an instance's shape at +0x50; instance 0 is the body
         RE::hknpShape** BodyField(const std::uint8_t* a_compound)
         {
             if (!a_compound) return nullptr;
@@ -84,7 +68,7 @@ namespace ngvr::playersize
             return reinterpret_cast<RE::hknpShape**>(instances + 0x50);
         }
 
-        // The vertices of a convex shape (its hkRelArray at +0x30: a count, then an offset from there).
+        // convex shape's vertices are an hkRelArray at +0x30: a count, then an offset from there
         std::vector<Vertex> VerticesOf(const RE::hknpShape* a_shape)
         {
             const auto* const field = reinterpret_cast<const std::uint8_t*>(a_shape) + 0x30;
@@ -94,7 +78,7 @@ namespace ngvr::playersize
             return { first, first + count };
         }
 
-        // A copy of the game's body shape a_reach across its middle (Havok metres), or null if it's neither a capsule nor a polytope.
+        // the capsule comes from the game's shape cache (id 2278282 at 0x14189ee10), shared with every controller of that size
         RE::hknpShape* Narrower(const RE::hknpShape* a_from, float a_reach, std::string& a_how)
         {
             const float convex = a_from->m_convexRadius;
@@ -102,7 +86,7 @@ namespace ngvr::playersize
                 const auto* const capsule = static_cast<const RE::hknpCapsuleShape*>(a_from);
                 const auto& a = capsule->m_vertexA;
                 const auto& b = capsule->m_vertexB;
-                // Its ends where they were: the two points moved out along it by as much as the radius shrinks.
+                // keeps the capsule's ends in place: the points move out along it as much as the radius shrinks
                 const float length = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
                 const float k = length > 1e-4f ? (convex - a_reach) / length : 0;
                 const RE::hkVector4f na{ a.x + (a.x - b.x) * k, a.y + (a.y - b.y) * k, a.z + (a.z - b.z) * k, 0 };
@@ -113,7 +97,6 @@ namespace ngvr::playersize
             if (VtableOf(a_from) != RE::VTABLE::hknpConvexPolytopeShape[0].address()) return nullptr;
             std::vector<Vertex> v = VerticesOf(a_from);
             if (v.size() < 4 || v.size() > 64) return nullptr;
-            // The rings: every vertex well off the up axis. The bottom ring: those below the middle. The bottom point: the lowest.
             float ring = 0, bottom = 1e9f, top = -1e9f;
             for (const auto& p : v) {
                 ring = std::fmax(ring, std::sqrt(p.x * p.x + p.y * p.y));
@@ -143,7 +126,6 @@ namespace ngvr::playersize
             return RE::hknpConvexShape::CreateFromVertices(strided, convex, config);
         }
 
-        // Puts a_shape in as slot a_i's body. The one it replaces, if it was ours, is released later.
         void Put(int a_i, RE::hknpShape* a_shape, float a_now)
         {
             Slot& slot = g_slots[a_i];
@@ -154,7 +136,6 @@ namespace ngvr::playersize
             if (was && was == slot.ours && was != a_shape) g_release.emplace_back(was, a_now + kReleaseAfter);
         }
 
-        // The game's bodies back in the compounds we changed.
         void Restore(const char* a_why, float a_now)
         {
             for (int i = 0; i < 2; ++i) {
@@ -220,7 +201,7 @@ namespace ngvr::playersize
         auto* const player = RE::PlayerCharacter::GetSingleton();
         auto* const c = PlayerController(player);
         if (c != g_controller) {
-            // The controller went (a load, the armor), its compounds with it: the game's bodies we kept are released.
+            // its compounds went with the old controller, so nothing to put back: our kept references are only released
             for (auto& slot : g_slots) {
                 if (slot.original) g_release.emplace_back(slot.original, now + kReleaseAfter);
                 slot = {};
@@ -239,7 +220,7 @@ namespace ngvr::playersize
             if (g_applied > 0) Restore(armor ? "fPlayerRadiusUnitsPowerArmor is 0" : "fPlayerRadiusUnits is 0", now);
             return;
         }
-        // Again when the setting changes, or the game has put a body of its own back (a compound rebuilt, or its body replaced).
+        // also redone when the game puts its own body back, rebuilding a compound or replacing its body
         bool again = std::fabs(reach - g_applied) > 1e-5f;
         for (int i = 0; i < 2 && !again; ++i) {
             const auto* const compound = reinterpret_cast<const std::uint8_t*>(c->shapes[i].get());

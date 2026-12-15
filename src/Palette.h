@@ -1,8 +1,5 @@
 #pragma once
-// Palette.h - [Workshop] bPalette: a column of [Workshop]'s switches on the off hand while workshop mode is on, each lit while it's on,
-// pressed by poking it with the other hand's fingertip ([Workshop] sPaletteTip). Menu.cpp draws it into a strip of its picture beside the
-// menu's; this file has where it is, what it shows and what a poke does. Hidden while NGVR's settings menu is open (it uses the whole
-// picture) or a game menu is.
+// drawn by Menu.cpp beside the menu's strip; hidden under NGVR's settings menu, which uses the whole picture
 #include "Headset.h"
 #include "MathLogic.h"
 #include "UiLogic.h"
@@ -11,26 +8,19 @@
 
 namespace ngvr::palette
 {
-    // On the render thread, each frame before the menu's picture: whether it's up, and the fingertip's pokes, which switch a setting
-    // as the quick menu's Workshop section does. a_hidden: NGVR's settings menu is open.
+    // render thread, each frame before the menu's picture; pokes switch settings as the quick menu's Workshop section does
     void Update(const Frame& a_frame, bool a_hidden);
     bool Shown();
 
-    // Draws it into ImGui's background draw list, inside an ImGui frame, as big as fits in a_w by a_h pixels from a_x, a_y keeping its
-    // shape; returns where it went.
+    // call inside an ImGui frame; draws into its background draw list
     ui::Rect Build(float a_x, float a_y, float a_w, float a_h);
 
-    // Where it is for a_frame's hands; false when it isn't up or its hand isn't tracked.
     bool PoseOf(const Frame& a_frame, ui::PanelPose& a_pose);
-    // The poking fingertip in the room, while it's near the palette, for a dot to show where it is.
     bool TipShown(const Frame& a_frame, math::Vec3& a_tip);
 
-    // The poking fingertip in a_hand's controller's axes this frame: the drawn forefinger's tip with sPaletteTip=finger (a_finger true),
-    // else sPaletteTip's offset. [GunPalette]'s too.
+    // shared with [GunPalette]; a_finger true when the drawn forefinger's tip, not sPaletteTip's offset, gave it
     math::Vec3 FingerTip(const Frame& a_frame, int a_hand, bool& a_finger);
 
-    // [Debug] sFakeInput's RP entries: where the poking hand's controller goes, and how it's turned, for its fingertip to be a_depth metres
-    // in front of the middle of the button with this label (or switch key), pointing straight in. From a_frame's off hand, so that hand
-    // must be placed first. False with no such button, or the hand untracked. a_hand: the poking hand.
+    // for [Debug] sFakeInput's RP entries; read from the off hand, so place that hand first
     bool PokePose(const Frame& a_frame, std::string_view a_label, float a_depth, int& a_hand, math::Vec3& a_pos, math::Mat3& a_rot);
 }

@@ -1,5 +1,3 @@
-// HolstersTests.cpp - [Holsters]: slots parsed from the INI, the holster-or-draw table, the hand in a slot with its margin, the slot's
-// centre on the body's facing, the button named, and whose a press is.
 #include "HolstersLogic.h"
 #include "ThrowLogic.h"
 #include <cmath>
@@ -18,14 +16,14 @@ namespace
     {
         auto s = ParseSlot("RLeg_Thigh, 8, 2, -6", 12);
         CHECK(s && s->on && s->bone == 5 && Near(s->right, 8) && Near(s->forward, 2) && Near(s->up, -6) && Near(s->radius, 12));
-        s = ParseSlot(" chest,-10,+12,-5, 9.5 ", 12);   // the bone's name in any case, a sign, a radius
+        s = ParseSlot(" chest,-10,+12,-5, 9.5 ", 12);
         CHECK(s && s->on && s->bone == 3 && Near(s->right, -10) && Near(s->forward, 12) && Near(s->radius, 9.5f));
         s = ParseSlot("", 12);
-        CHECK(s && !s->on);                                // empty: off
-        CHECK(!ParseSlot("Knee, 0, 0, 0", 12));            // no such bone
-        CHECK(!ParseSlot("Chest, 0, 0", 12));              // too few
+        CHECK(s && !s->on);
+        CHECK(!ParseSlot("Knee, 0, 0, 0", 12));
+        CHECK(!ParseSlot("Chest, 0, 0", 12));
         CHECK(!ParseSlot("Chest, 0, 0, 0, 5, 6", 12));     // a turn needs all three
-        CHECK(!ParseSlot("Chest, 0, 0, 0, 5, 6, 7, 8, 9", 12));   // too many
+        CHECK(!ParseSlot("Chest, 0, 0, 0, 5, 6, 7, 8, 9", 12));
         CHECK(!ParseSlot("Chest, 0, x, 0", 12));
         CHECK(!ParseSlot("Chest, 0, 0, 0, -3", 12));
         s = ParseSlot("Chest, 0, 0, 0, 0", 12);            // 0: the default radius
@@ -46,8 +44,8 @@ namespace
     void Margin()
     {
         CHECK(Inside(11.9f, 12, false, 3));
-        CHECK(!Inside(12.5f, 12, false, 3));        // not in yet
-        CHECK(Inside(14.5f, 12, true, 3));          // in, and stays in up to the margin
+        CHECK(!Inside(12.5f, 12, false, 3));
+        CHECK(Inside(14.5f, 12, true, 3));
         CHECK(!Inside(15.5f, 12, true, 3));
         CHECK(!Inside(NAN, 12, true, 3));
 
@@ -79,7 +77,6 @@ namespace
         const auto c = Centre({ 100, 200, 90 }, east, hip, 0.7f);
         CHECK(Near(c.x, 100 + 2 * 0.7f) && Near(c.y, 200 - 10 * 0.7f) && Near(c.z, 90 - 5 * 0.7f));
 
-        // the estimate without the body: the thighs at the same height, either side of the pelvis, under and behind the eyes
         const ngvr::math::Vec3 eyes{ 0, 0, 160 };
         const auto l = BoneFromHead(4, eyes, 160, north), r = BoneFromHead(5, eyes, 160, north), chest = BoneFromHead(3, eyes, 160, north);
         CHECK(Near(l.z, r.z) && l.x < 0 && r.x > 0 && r.y < 0 && chest.z > r.z && chest.z < 160);
@@ -96,7 +93,7 @@ namespace
         Owner o;
         Own(o, false, true);              // up, at a slot that acts: the next press is claimed
         CHECK(o.owns);
-        Own(o, true, true);               // pressed: ours to its let-go
+        Own(o, true, true);
         CHECK(o.owns);
         Own(o, true, false);              // the hand leaves the slot still pressed: still ours
         CHECK(o.owns);
@@ -110,8 +107,7 @@ namespace
         CHECK(!o.owns);
     }
 
-    // The default slots' centres and their front, sides, top and bottom stay out of [Throw]'s place over the shoulder. Where a slot
-    // would reach into it, a slot that acts is the holsters', Throw.cpp.
+    // overlap with [Throw]'s place over the shoulder goes to the holsters at a slot that acts (Throw.cpp)
     void ClearOfTheThrow()
     {
         const ngvr::throwing::Back back;
@@ -121,8 +117,7 @@ namespace
         for (const char* d : defaults) {
             const auto s = ParseSlot(d, 12);
             CHECK(s && s->on);
-            const auto c = Centre(BoneFromHead(s->bone, eyes, 160, f), f, *s, 1.0f);   // a unit a centimetre here
-            // the slot's sphere, sampled: none of it behind the back
+            const auto c = Centre(BoneFromHead(s->bone, eyes, 160, f), f, *s, 1.0f);
             for (int i = 0; i < 6; ++i) {
                 const float dx[6] = { 0, 1, -1, 0, 0, 0 }, dy[6] = { 0, 0, 0, 1, 0, 0 }, dz[6] = { 0, 0, 0, 0, 1, -1 };
                 const float x = c.x + dx[i] * s->radius, y = c.y + dy[i] * s->radius, z = c.z + dz[i] * s->radius;
@@ -134,11 +129,10 @@ namespace
 
 void Two()
 {
-    {   // the defaults parse, with their own radii
+    {
         const auto side = ParseEyesSlot("22, -10, -45, 18, -90, 0, 0", 12, false), chest = ParseEyesSlot("-12, 5, -24, 11, 0, -60, 90", 12, false);
         CHECK(side && side->on && side->radius == 18 && chest && chest->on && chest->radius == 11);
-        // the user's hand resting in front, seated, on 2026-11-21 (right -20 to 10, forward 5 to 35, up -37 from the eyes) is in neither;
-        // a hand let down beside the body is in the side slot
+        // a seated hand resting in front, measured in play on 2026-11-21, must be in neither slot
         const auto in = [](const Slot& a_s, float a_r, float a_f, float a_u) {
             const float dr = a_r - a_s.right, df = a_f - a_s.forward, du = a_u - a_s.up;
             return std::sqrt(dr * dr + df * df + du * du) <= a_s.radius;
@@ -147,7 +141,7 @@ void Two()
             for (const float f : { 5.0f, 20.0f, 35.0f }) CHECK(!in(*side, r, f, -37) && !in(*chest, r, f, -37));
         CHECK(in(*side, 25, -5, -45) && in(*side, 20, -15, -50));
     }
-    {   // sLayout=Two's slots: from the eyes, mirrored for a left gun hand.
+    {
         auto s = ParseEyesSlot("26, 4, -48, 16, -90, 10, 20", 12, false);
         CHECK(s && s->on && s->fromEyes && s->bone == -1);
         CHECK(s->right == 26 && s->forward == 4 && s->up == -48 && s->radius == 16 && s->pitch == -90 && s->yaw == 10 && s->roll == 20);
@@ -159,26 +153,22 @@ void Two()
         CHECK(s && !s->on);
         CHECK(!ParseEyesSlot("1, 2", 12, false));
     }
-    {   // From the eyes: with the head level, the offsets from the eyes; looking down, the slot stays nearer where it was than the eyes'
-        // own offsets would leave it.
-        const Facing f = FacingOf(0.0f);   // forward +y
+    {
+        const Facing f = FacingOf(0.0f);
         Slot s;
         s.on = true; s.fromEyes = true; s.right = 26; s.forward = 4; s.up = -48;
         const ngvr::math::Vec3 eyes{ 0, 0, 160 };
         const auto level = FromEyes(eyes, { 0, 1, 0 }, f, s, 8, 1.0f);
         CHECK(std::fabs(level.x - 26) < 1e-3f && std::fabs(level.y - 4) < 1e-3f && std::fabs(level.z - 112) < 1e-3f);
-        // the head pitched 60 degrees down about a neck 8 behind the eyes: the eyes go forward and down, the slot stays put
         const float c = std::cos(60.0f * 3.14159265f / 180.0f), sn = std::sin(60.0f * 3.14159265f / 180.0f);
         const ngvr::math::Vec3 neck{ 0, -8, 160 };
         const ngvr::math::Vec3 eyesDown{ 0, neck.y + 8 * c, neck.z - 8 * sn };
         const auto down = FromEyes(eyesDown, { 0, c, -sn }, f, s, 8, 1.0f);
         CHECK(std::fabs(down.x - level.x) < 1e-3f && std::fabs(down.y - level.y) < 1e-3f && std::fabs(down.z - level.z) < 1e-3f);
     }
-    // The side slot: the game's own holstering of what's equipped.
     CHECK(DecideSide(true, false) == Act::Holster);
     CHECK(DecideSide(false, true) == Act::Draw);
     CHECK(DecideSide(false, false) == Act::None);
-    // The chest: a pistol in, anything drawn with pistols only off, a full one drawn with nothing drawn.
     CHECK(DecideChest(true, true, true, false) == Act::Holster);
     CHECK(DecideChest(true, false, true, false) == Act::None);
     CHECK(DecideChest(true, false, false, false) == Act::Holster);
@@ -187,24 +177,22 @@ void Two()
     CHECK(DecideChest(false, false, true, false) == Act::None);
 }
 
-// bZones: the user's play test of 2026-11-22. The hand's places at the grip presses the old rings refused (12:28:14 to 12:28:24, the
-// side) and in front of the chest (12:28:05 to 12:28:09), from the eyes along the body's facing, all fall in their zones.
+// hand places at grip presses the old rings refused in the 2026-11-22 play test; all must fall in their zones
 void Zoned()
 {
     const Zones z;
     const float side[][3]{ { 33, 7, -20 }, { 35, 3, -26 }, { 33, 6, -21 }, { 29, 7, -15 }, { 23, 11, -22 }, { 24, 12, -18 }, { 36, -6, -24 },
                            { 27, 6, -18 }, { 36, -7, -39 }, { 38, -12, -37 }, { 30, -23, -35 } };
     for (const auto& p : side) CHECK(ZoneAt(p[0], p[1], p[2], z, -1, 3) == 0);
-    // Held out to aim (the harness's hand, 18 right 24 ahead 22 below, was in the side's zone before fZoneFrontCm): in neither.
     CHECK(ZoneAt(18, 24, -22, z, -1, 3) == -1);
     CHECK(ZoneAt(0, 40, -25, z, -1, 3) == -1);
     CHECK(ZoneAt(18, 22, -22, z, 0, 3) == 0);   // within the margin of the side it was in
     const float chest[][3]{ { -3, 12, -17 }, { -2, 12, -20 }, { -2, 12, -21 }, { 5, 9, -16 } };
     for (const auto& p : chest) CHECK(ZoneAt(p[0], p[1], p[2], z, -1, 3) == 1);
-    CHECK(ZoneAt(20, 14, 2, z, -1, 3) == -1);     // raised above the eyes' line less 10: neither
-    CHECK(ZoneAt(0, -20, -30, z, -1, 3) == -1);   // behind the chest
-    CHECK(ZoneAt(-40, 10, -30, z, -1, 3) == -1);  // far across
-    CHECK(ZoneAt(0, 10, -70, z, -1, 3) == -1);    // under the chest
+    CHECK(ZoneAt(20, 14, 2, z, -1, 3) == -1);
+    CHECK(ZoneAt(0, -20, -30, z, -1, 3) == -1);
+    CHECK(ZoneAt(-40, 10, -30, z, -1, 3) == -1);
+    CHECK(ZoneAt(0, 10, -70, z, -1, 3) == -1);
     // the edge between them: the zone it was in holds it a margin over
     CHECK(ZoneAt(13, 10, -20, z, -1, 3) == 0);
     CHECK(ZoneAt(13, 10, -20, z, 1, 3) == 1);
@@ -213,18 +201,14 @@ void Zoned()
     CHECK(ZoneAt(30, 0, -8, z, 0, 3) == 0);       // up to 3 above the top while in
     CHECK(ZoneAt(30, 0, -8, z, -1, 3) == -1);
     CHECK(ZoneAt(NAN, 0, -20, z, 0, 3) == -1);
-    // the barrel's angle below level
     CHECK(Near(DownDegrees(-1), 90, 0.01f) && Near(DownDegrees(0), 0, 0.01f) && Near(DownDegrees(0.5f), -30, 0.01f));
-    CHECK(PointsDown(DownDegrees(-0.6f), 30, false, 5));      // 37 degrees down
-    CHECK(!PointsDown(DownDegrees(-0.45f), 30, false, 5));    // 27
+    CHECK(PointsDown(DownDegrees(-0.6f), 30, false, 5));
+    CHECK(!PointsDown(DownDegrees(-0.45f), 30, false, 5));
     CHECK(PointsDown(DownDegrees(-0.45f), 30, true, 5));      // 27, already down: within the margin
     CHECK(!PointsDown(NAN, 30, true, 5));
 }
 
-// [Throw]'s place over the shoulder and sLayout=Two's zones (their defaults). The side zone has no limit behind, so its top reaches
-// into the throw's place: there [Throw] bBeforeHolsters gives the grip to the throw while one is equipped (Holsters.cpp). Every
-// grip that holstered or drew in the user's logs to 2026-11-24 (the wrist from the game's eyes, as [Holsters] measures it; the
-// controller [Throw] measures is lower with the gun pointing down) is outside the throw's place, the three behind the hip among them.
+// the side zone's top reaches the throw's place, having no limit behind; there bBeforeHolsters gives an equipped throw the grip
 void ClearOfTheUsersGrips()
 {
     const Zones z;

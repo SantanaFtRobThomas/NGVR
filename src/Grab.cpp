@@ -101,13 +101,12 @@ namespace ngvr::grab
             return *reinterpret_cast<const std::uint16_t*>(a_motion + kMotionProperties) & 0xFFu;
         }
 
-        // There are more presets than CommonLib names: loose clutter here is 5. What isn't static and isn't one of these two is moving already.
+        // more presets exist than CommonLib names (loose clutter is 5); any but static and these two is already moving
         bool IsAsleep(std::uint32_t a_preset)
         {
             return a_preset == std::to_underlying(Preset::kKeyframed) || a_preset == std::to_underlying(Preset::kFrozen);
         }
 
-        // In kilograms, as Havok has it: a teddy bear reads 1, a 36-unit box 45. Something with no inverse mass is reported as too heavy to lift.
         m::Vec3 VelocityOf(const std::byte* a_motion)
         {
             const auto* const f = reinterpret_cast<const float*>(a_motion + kMotionLinear);
@@ -120,7 +119,7 @@ namespace ngvr::grab
             return inverse > 1e-6f ? 1.0f / inverse : 1e9f;
         }
 
-        // What can be carried off, so that what isn't moving yet may be woken: things that can go in a pocket. Anything else already has to be dynamic.
+        // only what can be carried off may be woken; anything else must already be dynamic
         bool Pocketable(RE::TESBoundObject* a_base)
         {
             switch (a_base->GetFormType()) {
@@ -132,7 +131,6 @@ namespace ngvr::grab
             }
         }
 
-        // The collision object nearest the top of what the thing's made of.
         RE::bhkNPCollisionObject* CollisionOf(RE::NiAVObject* a_object, int a_depth)
         {
             if (!a_object) return nullptr;
@@ -148,12 +146,11 @@ namespace ngvr::grab
             return nullptr;
         }
 
-        // What a reference's body is in this world, or none.
         std::uint32_t BodyIdOf(RE::hknpWorld* a_world, RE::TESObjectREFR* a_ref, RE::bhkNPCollisionObject** a_collision = nullptr)
         {
             auto* const collision = CollisionOf(a_ref->Get3D(), 4);
             if (!collision) return kNoBody;
-            // A body id is only a slot of its own world, and another cell's reference can be in another: bhkPhysicsSystem +0x18 is its hknpPhysicsSystem, whose +0x18 is the world (0x141883ec0).
+            // ids are per world and another cell's may be another: bhkPhysicsSystem +0x18 is its hknpPhysicsSystem, whose +0x18 the world (0x141883ec0)
             const auto* const system = reinterpret_cast<const std::byte*>(collision->system.get());
             if (!system) return kNoBody;
             const auto* const instance = *reinterpret_cast<const std::byte* const*>(system + 0x18);
@@ -165,7 +162,7 @@ namespace ngvr::grab
             return id.m_value;
         }
 
-        // Its reference is held while the candidate lives, a frame at most: the list it came from is gone by then (LooseAbout).
+        // holds its reference because LooseAbout's list is gone by then; lives a frame at most
         struct Candidate
         {
             RE::NiPointer<RE::TESObjectREFR> ref;
@@ -173,20 +170,17 @@ namespace ngvr::grab
             float              gap = 1e9f;   // units
             bool               pulled = false;
             m::Vec3            point{};      // [Grab] bBodies: the point on the part to hold, in Havok's metres
-            const char*        part = "";    // and its bone's name
+            const char*        part = "";
         };
 
-        // What's about, from the scene alone. This runs under each cell's lock and the world has a lock of its own, which a cell being attached may hold while it wants the
-        // cell's: so nothing in the callback touches the world. A coc into Vault 81 hung once before this was split.
+        // filled under each cell's lock: the scan never touches the world, whose lock an attaching cell holds wanting the cell's
         struct Found
         {
             RE::NiPointer<RE::TESObjectREFR> ref;
             std::uint32_t                    body = kNoBody;
         };
 
-        // The list is the caller's, gone when its loop ends. It was a static, cleared at the next call, so it kept its references
-        // between frames, and the last ones until NGVR.dll unloaded: after the game's own exit had torn the world down, where letting
-        // them go raised the runtime's error box and the exit hung (batch-652 to 654, Diamond City, loose things in reach).
+        // never a static: references kept till NGVR.dll unloaded raised an error box after the world was gone, hanging the exit
         std::vector<Found> LooseAbout(RE::hknpBSWorld* a_world, const m::Vec3& a_at, float a_radius, const m::Vec3* a_from = nullptr, const m::Vec3* a_along = nullptr, float a_roughly = -1,
             float a_offLine = 0)
         {
@@ -210,7 +204,7 @@ namespace ngvr::grab
             return found;
         }
 
-        // Whether a loose thing can be taken. Actors have already stayed out of it, dead or alive.
+        // actors, dead or alive, are already left out of what reaches here
         bool Takeable(RE::hknpBSWorld* a_world, const Found& a_found)
         {
             const auto* const motion = MotionOf(a_world, *BodyOf(a_world, a_found.body));
@@ -219,8 +213,6 @@ namespace ngvr::grab
             return MassOf(motion) <= GetSettings().grabMostKg;
         }
 
-        // What the hand points at: nearest the line, with nothing solid in the way. Nearest its way (the angle), or with [Grab]
-        // fPullRadiusUnits, nearest the line itself.
         Candidate Pointed(RE::hknpBSWorld* a_world, const m::Vec3& a_from, const m::Vec3& a_along, bool a_say)
         {
             const auto& s = GetSettings();
@@ -245,7 +237,7 @@ namespace ngvr::grab
                 radius = FromHalf(body.m_radiusOfComCenteredBoundingSphere.m_value) / kHavokPerUnit;
             }
             if (best.ref) {
-                // It's in the way of itself, if a ray can see it: what counts is something stopping the ray well short of the thing.
+                // the thing blocks its own ray, so only a hit well short of it counts as in the way
                 const auto hit = rays::Cast(a_from, centre, rays::kSight);
                 const bool blocked = hit.hit && m::Length(m::Sub(hit.point, centre)) > radius + 4.0f;
                 const float cosine = std::clamp(Pointing(a_from, a_along, centre, s.grabPullReach * 2.0f), -1.0f, 1.0f);
@@ -281,7 +273,6 @@ namespace ngvr::grab
             return best;
         }
 
-        // [Grab] bGroupWholeModel: another body of a held or flicked thing's model, given the player's group with it, and what it had.
         struct Sibling
         {
             std::uint32_t        body = kNoBody;
@@ -296,62 +287,55 @@ namespace ngvr::grab
             const RE::hknpShape* shape = nullptr;
             std::uint32_t       filter = 0;      // what it had before it was ours
             std::uint32_t       ourFilter = 0;
-            std::vector<Sibling> siblings;       // [Grab] bGroupWholeModel: its model's other bodies, ours with it
+            std::vector<Sibling> siblings;
             Xform               inHand;          // in Havok's metres
             Recent              recent;
             m::Vec3             spin;
             m::Vec3             palm;            // the palm last frame, Havok's metres, for the throw's spin
             float               tooFarFor = 0;
             bool                pulling = false;
-            bool                catching = false;   // the pull is iPullMode 3's catch, the last stretch in fPullCatchSeconds
-            float               arrivedAt = -1;     // when a pull reached the hand ([Grab] bPullForgetsSpeed)
+            bool                catching = false;
+            float               arrivedAt = -1;
             float               pullLeft = 0;
             bool                arc = false;     // pulled by a flick (iPullMode 2): along an arc from where it was, in Havok's metres
             m::Vec3             arcFrom;
             float               arcFor = 0, arcSeconds = 0, arcHeight = 0;
-            // A pulled thing's long side, in its own axes, when it has one; and with bPullPresents, its turn in the hand from as it was to
-            // presented, over pullSeconds of the pull.
+            // in the thing's own axes; the present turn spans pullSeconds of the pull
             bool                hasLong = false, presenting = false;
             m::Vec3             longSide, inside;
             m::Mat3             presentFrom, presentTo;
             m::Vec3             palmAt;          // where its centre of mass is brought, in the hand, in Havok's metres; bPullSeats moves it off the palm
             float               pullFor = 0, pullSeconds = 0;
             float               pullSpeed = 0;   // the pull's top speed, Havok's metres a second (bPullTimeByDistance sets it from the time)
-            // [Grab] bSavedHolds: its base form's key and name, and the way over to its saved hold, from easeFrom to easeTo in the hand.
             std::string         key, name;
             bool                easing = false;
-            const char*         easeTo_ = "its saved hold";   // what it's going over to, for the log
+            const char*         easeTo_ = "its saved hold";
             Xform               easeFrom, easeTo;
             float               easeFor = 0, easeSeconds = 0;
-            // After its hold is adjusted, it stays in the hand with the grip let go, till the grip is pressed again; then it's held as ever.
             bool                sticky = false;
-            // bMouthUse: how long it's been at the mouth, and its middle against the mouth last frame, for how fast it moves against it.
             float               mouthFor = 0;
             bool                mouthHad = false, atMouth = false;
             m::Vec3             mouthLast;
-            // bAidInjects: how long an injector's been against the body, the part it's against, and whether the parts were logged.
             float               aidFor = 0;
             const char*         aidPart = nullptr;
             bool                aidSaid = false;
-            bool                drawTold = false;   // told to draw a weapon to use it (NeedsDrawn)
-            // bFingersClose: its model's bounds and their frame on the body, in units, as it was taken.
+            bool                drawTold = false;
+            // in units, on the body's frame as it was taken
             bool                modelKnown = false;
             Xform               modelInBody;
             m::Vec3             modelLo, modelHi;
             std::vector<m::Vec3> modelPoints;   // [Grab] bSeatByMesh, bTakeDrawsIn: its shapes' points on the model's frame, as many as kMostPoints
-            // bCarryContents: the linear velocity Drive gave it last frame, in Havok's metres a second, and its change this frame, in units a second.
+            // last frame's velocity in Havok's metres a second; its change in units a second
             bool                driven = false;
             m::Vec3             drivenLinear, drivenChange;
             float               drivenAt = -1;   // when drivenChange was had: it's passed on only that frame
             bool Any() const { return body != kNoBody; }
         };
 
-        // [Grab] bSavedHolds: the saved holds, by base form, as NGVR-Holds.ini has them, and what each is called.
         std::map<std::string, hands::HoldSet>  g_objectHolds;
         std::map<std::string, std::string>     g_objectNames;
         bool                                   g_objectHoldsRead = false;
 
-        // The adjust mode's hold, while it's adjusted: the hand, the body, its hold before, the grip it's shown in now.
         struct Adjust
         {
             bool          active = false;
@@ -363,8 +347,6 @@ namespace ngvr::grab
         Adjust                 g_adjust;
         std::atomic<int>       g_holdingSide{ -1 };
 
-        // bTwoHands: both hands on one thing. The first hand to hold it drives it, to where the two holds together put it; the second only says
-        // where it is, and lets go if it's pulled off its place.
         struct TwoHeld
         {
             bool  on = false;
@@ -375,14 +357,13 @@ namespace ngvr::grab
         TwoHeld                g_two;
         constexpr float        kTwoPlacesLeast = 2;   // units: grab places nearer than this make no line, and the first hand's hold is all
 
-        // bFingersClose: each held thing's bounds in its hand, for the fingers on the render thread.
+        // the fingers read it on the render thread
         struct FingerBoxNow { bool on = false; Xform inHand; m::Vec3 lo, hi; };
         std::mutex             g_fingerBoxMutex;
         FingerBoxNow           g_fingerBox[2];
 
         std::filesystem::path HoldsFile() { return PluginFile(L"NGVR-Holds.ini"); }
 
-        // A line on the HUD, as Hands.cpp's TellPlayer puts one, and in the log.
         void Tell(std::string a_text)
         {
             REX::INFO("grab: {}", a_text);
@@ -409,7 +390,6 @@ namespace ngvr::grab
             return static_cast<bool>(out);
         }
 
-        // A base form's key in NGVR-Holds.ini, plugin|id as a weapon's is in NGVR-Weapons.ini, and what it's called.
         std::string KeyOf(RE::TESForm* a_base, std::string& a_name)
         {
             auto key = hands::FormKey(a_base);
@@ -417,7 +397,6 @@ namespace ngvr::grab
             return key;
         }
 
-        // A hold kept as a grip in the hand's controller's axes, as the hand's hold of the body's origin in Havok's metres, and back.
         Xform InHandOf(int a_side, const hands::Grip& a_grip)
         {
             const hands::GripHold h = hands::HoldFromGrip(hands::ControllerAxesInHand(a_side), a_grip);
@@ -431,16 +410,16 @@ namespace ngvr::grab
             return hands::GripFromHold(hands::ControllerAxesInHand(a_side), { a_inHand.r, m::Scale(a_inHand.t, 1.0f / kHavokPerUnit) });
         }
 
-        // iPullMode 2: what a press locked onto, waiting for the flick. The hand's places are in tracking space, in metres.
+        // hand places are in tracking space, in metres
         struct Locked
         {
             RE::ObjectRefHandle ref;
             std::uint32_t       body = kNoBody;
             std::uint32_t       form = 0;
             float               gap = 0;
-            float               fastest = -1e9f;   // the fastest toward the head while locked, for the log
-            float               fastestUp = -1e9f; // and up
-            float               fastestAway = -1e9f;   // and away from the thing
+            float               fastest = -1e9f;
+            float               fastestUp = -1e9f;
+            float               fastestAway = -1e9f;
             Recent              hand;
             bool Any() const { return body != kNoBody; }
         };
@@ -453,15 +432,15 @@ namespace ngvr::grab
             RE::ObjectRefHandle ref;
             std::uint32_t       body = kNoBody;
             std::uint32_t       form = 0;
-            float               at = 0;           // when it was flicked
-            float               seconds = 0;      // its flight to the palm
+            float               at = 0;
+            float               seconds = 0;
             m::Vec3             target{};         // where it's aimed, in Havok's metres
             float               closest = 1e9f;   // the nearest it's come to the flicking hand's palm, units, and when after the flick
             float               closestAt = 0;
             bool Any() const { return body != kNoBody; }
         };
 
-        // A thing just let go keeps out of the player's way for a moment, so that it doesn't start inside the hand and get batted away.
+        // kept out of the player's way a moment, or it starts inside the hand and is batted away
         struct Leaving
         {
             std::uint32_t        body = kNoBody;
@@ -471,13 +450,11 @@ namespace ngvr::grab
             bool                 letGo = false;   // let go from the hand, not flicked or pulled (those fly at the player: fLeaveClearUnits isn't theirs)
         };
 
-        std::mutex             g_mutex;   // Update can run on the load thread, as can the messages below
+        std::mutex             g_mutex;   // the load thread may run Update and the messages below
         bool                   g_loading = false;
         RE::hkRefPtr<RE::hknpBSWorld>& g_world = Forever<RE::hkRefPtr<RE::hknpBSWorld>>();   // held by reference, so its bodies can still be seen to after the player's left it
         Held                   g_held[2];
         Locked                 g_locked[2];
-        // [Grab] bOutOfFurniture: someone a press found held by its furniture, freed by the game's quick stop, and taken while the grip
-        // stays held, up to fOutOfFurnitureSeconds.
         struct OutOf
         {
             RE::ObjectRefHandle ref;
@@ -486,37 +463,34 @@ namespace ngvr::grab
         };
         OutOf                  g_outOf[2];
         Launched               g_launched[2];   // by the hand that flicked
-        float                  g_pressAt[2]{ -1e9f, -1e9f };   // when each grip was last pressed, for fPullCatchLeewaySeconds
+        float                  g_pressAt[2]{ -1e9f, -1e9f };
         std::vector<Leaving>   g_leaving;
-        // [Grab] bKeepUpWithPlayer: the player's own movement, in units (bCarryContents logs it). More than this in a frame is a jump (a door, setpos).
+        // in units; a frame's move past kPlayerJumpUnits is a jump (a door, setpos)
         PlayerMotion           g_player;
         constexpr float        kPlayerJumpUnits = 150;
         constexpr std::size_t  kMostCarried = 8;
 
-        // [Grab] bThrownNoise: a thing let go, watched for its landing. Its velocity and centre are last frame's, in Havok's metres.
+        // velocity and centre are last frame's, in Havok's metres
         struct Landing
         {
             RE::ObjectRefHandle  ref;
             std::uint32_t        body = kNoBody;
             const RE::hknpShape* shape = nullptr;
-            std::uint32_t        layer = 0;      // its own, for the ray to what it lands on
+            std::uint32_t        layer = 0;
             float                kg = 0;
             float                size = 0;       // units, half its model's bounds across
             m::Vec3              v, at;
-            float                from = 0, until = 0, quietUntil = 0;   // from: the let-go
+            float                from = 0, until = 0, quietUntil = 0;
             bool                 hurt = false;   // [Grab] bThrownHurts: it's hit someone, by this or by the game's own
-            bool                 pushed = false; // [Grab] bThrownPushes: it's pushed someone's body part
-            bool                 byWeight = false;   // [Grab] bThrownByWeight: it hurts by its weight, the player's Strength and the share paid
+            bool                 pushed = false;
+            bool                 byWeight = false;
             float                weight = 0, strength = grab::kThrowStrength, paid = 1;
         };
         std::vector<Landing>   g_landing;
 
-        // [Grab] bThrownByWeight: the game's own physics damage (the character controller's collision handler, 2230727, its damage by mass and
-        // speed, 2208698) leaves a weighed throw to this. The handler's mass of the thing (2277946, from its collision object) is 0 for one in
-        // flight, under fPhysicsDamage1Mass, so the game's damage is 0 and it makes no hit. Without it the typewriter (70 kg to Havok, 5
-        // pounds) hit the raider eight times in 20 ms for 5.5 each beside the weight's 12.5 (twt3). The handler runs on Havok's threads.
+        // read on Havok's threads; collision handler 2230727's mass (2277946) is 0 for these, so damage 2208698 makes no hit
         std::array<std::atomic<const void*>, 8> g_weighed{};
-        std::atomic<int>       g_weighedHeld{ 0 };   // its hits held off, for the log
+        std::atomic<int>       g_weighedHeld{ 0 };
         using PhysicsMass_t = float(const void*);
         REL::THook<PhysicsMass_t>* g_massHook = nullptr;
         bool                   g_massHookOn = false;
@@ -544,34 +518,31 @@ namespace ngvr::grab
             for (; n < g_weighed.size(); ++n) g_weighed[n] = nullptr;
         }
 
-        // [Grab] bThrownBreaks, for the log: what was damaged, looked at again a second later.
         struct Damaged { RE::ObjectRefHandle ref; float at = 0; const void* model = nullptr; float damage = 0; };
         std::vector<Damaged>   g_damaged;
         std::atomic<bool>      g_owns[2]{ false, false };
-        std::atomic<bool>      g_ownsTrigger[2]{ false, false };   // bTriggerEquips
+        std::atomic<bool>      g_ownsTrigger[2]{ false, false };
         bool                   g_triggerWas[2]{ false, false };
-        bool                   g_triggerKept[2]{ false, false };     // the press that equipped, kept from the game till it's let go
+        bool                   g_triggerKept[2]{ false, false };
         struct EquipCheck { RE::TESBoundObject* base = nullptr; float at = 0; int side = -1; bool use = false; std::uint32_t carried = 0; float health = -1; };
 
-        // The player's health now and at most, for the log of a use: a Stimpak's is what it's for. -1 when it can't be read.
         float HealthOf(RE::PlayerCharacter* a_me, bool a_most = false)
         {
             auto* const avs = RE::ActorValue::GetSingleton();
             if (!a_me || !avs || !avs->health) return -1;
             return a_most ? a_me->GetPermanentActorValue(*avs->health) : a_me->GetActorValue(*avs->health);
         }
-        EquipCheck             g_equipCheck;                        // read back a moment after an equip, for the log
+        EquipCheck             g_equipCheck;
         bool                   g_wasDown[2]{ false, false };
         bool                   g_inReach[2]{ false, false };
-        bool                   g_atStash[2]{ false, false };   // held behind the shoulder, where letting go puts it away
+        bool                   g_atStash[2]{ false, false };
         std::mutex             g_markMutex;   // the marker's, read on the render thread
         bool                   g_marked[2]{ false, false };
-        bool                   g_markPulled[2]{ false, false };   // what's marked would be pulled, not taken from reach
+        bool                   g_markPulled[2]{ false, false };
         float                  g_hint[2]{ 0, 0 };                 // [Grab] bFingerHint: the curl the fingers are given, read on the render thread
         m::Vec3                g_markAt[2];
         RE::ObjectRefHandle    g_markRef[2];  // what's marked, for [Grab] bHighlight; on the update thread only
 
-        // What a press would take, for the marker; nothing when a_what has no reference.
         void Mark(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what)
         {
             m::Vec3 at;
@@ -591,9 +562,8 @@ namespace ngvr::grab
         int                    g_scan[2]{ 0, 0 };
         Recent                 g_handTrack[2];               // [Grab] bFingerHint: the hand's places in tracking space, for its speed
         float                  g_letAt[2]{ -1, -1 };         // when the hand last let go of what it held; -1 for not since the load
-        bool                   g_hinted[2]{ false, false };  // for the log
+        bool                   g_hinted[2]{ false, false };
 
-        // [Grab] fPullLeewaySeconds: what each hand last pointed at, and when.
         struct Seen
         {
             RE::ObjectRefHandle ref;
@@ -608,8 +578,6 @@ namespace ngvr::grab
             return std::chrono::duration<float>(std::chrono::steady_clock::now() - s_start).count();
         }
 
-        // What a press would take: what's in reach, or else what the hand points at: along the controller, or with [Grab] sPullFrom=palm,
-        // out of the palm. With fPullLeewaySeconds, what it pointed at a moment ago, if it points at nothing now.
         Candidate LookFor(RE::hknpBSWorld* a_world, int a_side, const m::Vec3& a_palm, const Xform& a_hand, bool a_say)
         {
             const auto& s = GetSettings();
@@ -618,8 +586,7 @@ namespace ngvr::grab
             m::Vec3 from, along;
             if (s.grabPullFromPalm) {
                 from = a_palm;
-                // [Grab] fPullPalmTiltDegrees: turned toward the fingertips, the hand bone's x (the user, 2026-11-17: "I have to tilt my
-                // wrist further back than I want to").
+                // tilts toward the fingertips, which are the hand bone's x
                 const float tilt = s.grabPullPalmTilt * 0.017453292f;
                 along = m::Normalized(m::Mul(a_hand.r, m::Add(m::Scale(PalmNormal(a_side), std::cos(tilt)), m::Vec3{ std::sin(tilt), 0, 0 })));
                 if (a_say && s.grabLog) {
@@ -650,7 +617,7 @@ namespace ngvr::grab
             return { ref.get(), seen.body, m::Length(m::Sub(at, from)), true };
         }
 
-        // The body is still in its slot, as it was when taken: a slot can be given to something else.
+        // a body slot can be given to something else, so id, shape and filter must all still match
         bool StillThere(RE::hknpWorld* a_world, std::uint32_t a_body, const RE::hknpShape* a_shape, std::uint32_t a_filter)
         {
             const auto* const body = BodyOf(a_world, a_body);
@@ -666,7 +633,7 @@ namespace ngvr::grab
         struct Drag
         {
             RE::ObjectRefHandle  ref;
-            std::uint32_t        body = kNoBody;     // the limb's
+            std::uint32_t        body = kNoBody;
             const RE::hknpShape* shape = nullptr;    // the slot's still the limb while it has this shape
             physics::Anchor      anchor;
             physics::BallSocket  data;               // the constraint's data, which lives as long as it does
@@ -675,44 +642,38 @@ namespace ngvr::grab
             float                tooFarFor = 0;
             int                  said = 0;
             float                kg = 0;             // the whole body's, every part that can move, for bHeavySlows
-            // [Grab] fKnockedPullUnitsPerSecond: a live ragdoll's anchor starts at the part and goes to the palm at that speed.
             bool                 easing = false;
             m::Vec3              easeAt;             // the anchor's place while it eases, game units
-            bool                 standing = false;   // [Grab] bStanding: a live one on its feet, its body held solid by SoftBody
+            bool                 standing = false;
             Recent               palm;               // [Grab] bYank: the palm's places while it holds, game units
             Recent               hand;               // and the controller's in tracking space, its own: bYankUndamped's aren't the damped hand's
-            std::string          bone;               // [Grab] bStretchLetGo: the bone held, of a live one
-            std::string          tripBone;           // [Grab] bFootTrip: the bone held, if it's one of sFootTripBones
-            float                stretchSaidAt = -1, stretchMost = 0;   // and bLog's line, and the furthest it's been pulled
-            bool                 stretchHasBase = false;                 // and its displacement at the take, as if at the palm
-            float                stretchSettleUntil = -1;                // [Grab] fOutOfFurnitureSettleSeconds: till then the take's displacement follows it
+            std::string          bone;
+            std::string          tripBone;
+            float                stretchSaidAt = -1, stretchMost = 0;
+            bool                 stretchHasBase = false;
+            float                stretchSettleUntil = -1;
             m::Vec3              stretchBase{};
-            // [Grab] fYankLookBackSeconds: each frame's speed of the hand in the room and the palm's velocity, the last few tenths of a
-            // second, so a pull that's over as the grip opens still counts; and the fastest of the hold, for the log.
+            // the last few tenths of a second, so a pull that's over as the grip opens still counts
             struct Moment { float at = 0, speed = 0; m::Vec3 pull{}; };
             std::deque<Moment>   moments;
             float                fastest = 0;
             bool Any() const { return constraint != 0x7FFFFFFF || anchor.Valid(); }
         };
         Drag g_drag[2];
-        melee::Cooldowns g_footTrips;   // [Grab] bFootTrip: by fFootTripCooldownSeconds
+        melee::Cooldowns g_footTrips;
 
-        // [Grab] bHeavySlows: the player's speed cut by what's held. HIGGS (UpdateSpeedReduction, ModSpeedMult) and ROCK
-        // (applyPlayerSpeedReduction, for FO4) do it the same way: a temporary modifier on SpeedMult, then the carry weight nudged up and back
-        // so the game takes the new speed. `applied` is what's on the player now, so each change is the difference and is undone exactly.
-        // Neither takes it off for a save; here PreSaveGame and PreLoadGame do. Under g_mutex.
+        // as HIGGS and ROCK do: SpeedMult modifier, then carry weight nudged so the game takes the speed; under g_mutex
         struct Slow
         {
             float applied = 0;      // percent on the player now
-            float start = 0;        // the cut when the last thing was let go, fading from there
-            float since = 0;        // seconds since then
-            float kg = 0;           // held last frame
-            float saidAt = -1;      // when the log last said it
-            bool  saving = false;   // PreSaveGame to PostSaveGame: none on the player
+            float start = 0;
+            float since = 0;
+            float kg = 0;
+            float saidAt = -1;
+            bool  saving = false;   // the cut is off the player from PreSaveGame to PostSaveGame
         };
         Slow g_slow;
 
-        // The pulse when a_kg is picked up: [Grab] fHapticStrength, or with bHapticByMass HIGGS's from the mass.
         float PickUpStrength(float a_kg)
         {
             const auto& s = GetSettings();
@@ -725,7 +686,6 @@ namespace ngvr::grab
             return a_me && avs && avs->speedMult ? a_me->GetActorValue(*avs->speedMult) : -1;
         }
 
-        // a_why for the log, or empty for none.
         void SetSlow(float a_percent, const std::string& a_why)
         {
             if (std::fabs(a_percent - g_slow.applied) <= 0.001f && (a_percent > 0 || g_slow.applied <= 0)) return;
@@ -741,7 +701,6 @@ namespace ngvr::grab
             g_slow.applied = a_percent;
         }
 
-        // Each frame: what both hands hold, a thing in both hands or a body dragged by both counted once, and the cut from it.
         void UpdateSlow(RE::hknpBSWorld* a_world, float a_now, float a_dt)
         {
             const auto& s = GetSettings();
@@ -777,7 +736,7 @@ namespace ngvr::grab
             const bool newKg = std::fabs(kg - g_slow.kg) > 0.05f;
             g_slow.kg = kg;
             if (g_slow.saving) return;
-            // Every quarter of a percent, so a fade isn't a change each frame; all the way to none, and back on after a save.
+            // quarter-percent steps, so a fade isn't a change every frame
             if (!newKg && (target > 0) == (g_slow.applied > 0) && std::fabs(target - g_slow.applied) < 0.25f) return;
             std::string why;
             if (newKg) why = std::format("holding {:.1f} kg", kg);
@@ -788,15 +747,7 @@ namespace ngvr::grab
             SetSlow(target, why);
         }
 
-        // The constraint goes before its data or the anchor does. a_world is the one they're in, which g_world keeps alive.
-        // [Grab] bKnockedStaysDown: a knocked-down NPC a hand holds doesn't get up. PLANCK's preventGetUpWhenRagdollIsGrabbed,
-        // resetKnockedDownTimerWhenRagdollIsGrabbed and resetFallStateWhenRagdollIsGrabbed (docs/PLANCK.md row 6), their design; the
-        // places are this game's. The knock-state update (2232385) gets an NPC lying in knock state 1 or 3 up when 2230116 says its
-        // torso is slow enough (squared speed under 0.025 Havok units), or when its down timer runs out: the middle-high process's float
-        // at +0x430 (CommonLib's bleedoutTimer), set from fExplosionKnockStateExplodeDownTime (15 s) as it goes down and counted down
-        // each update. Its call at +0x295 answers "not slow enough" for an NPC a hand holds, the timer starts again, and so does its
-        // fall, as the update does going down (the controller's fall start, from 2226260, and its fall time): carried down a slope
-        // and let go, it isn't hurt as if it had fallen.
+        // knock-state update 2232385 asks 2230116 at +0x295 if it's slow enough to rise; middleHigh +0x430 is its down timer (bleedoutTimer)
         std::atomic<std::uint32_t> g_heldDown[2]{};   // the live form each hand holds a part of; 0 none. The hook runs on AI threads
         using SlowEnough_t = bool(RE::Actor*);
         REL::THook<SlowEnough_t>* g_slowHook = nullptr;
@@ -842,7 +793,6 @@ namespace ngvr::grab
             drag = {};
         }
 
-        // Each body under a 3D in this world: an actor's ragdoll has one for each part.
         template <class F>
         void ForEachBodyOf(RE::hknpWorld* a_world, RE::NiAVObject* a_object, int a_depth, F&& a_each)
         {
@@ -863,15 +813,7 @@ namespace ngvr::grab
                 for (auto& child : node->children) ForEachBodyOf(a_world, child.get(), a_depth - 1, a_each);
         }
 
-        // The part of a dead actor nearest the palm, in reach. Under the cell's lock only the actors are gathered (LooseAbout's reason);
-        // their 3D and bodies are read after. Parts with no mass to move (fixed, or keyframed) don't count. A part's bounding sphere can be
-        // far bigger than it (55 units on a 6.5 kg part, drg2), so it's taken as a line: from its bone's joint through its centre of mass to
-        // as far again. Its point nearest the palm is what's held, and the palm's distance from it, less kLimbUnits, is its gap.
-        // [Grab] bKnockedDown: a live actor the engine has as a ragdoll now, knocked down: its bodies move by physics as a dead one's do
-        // (PLANCK's and HIGGS's grab of a live NPC lying down; the user's answer to 27c question 2). Not knock state 7, a feral ghoul's
-        // legless crawl, which is animated (SoftBody.cpp's EnginesRagdoll), nor a downed essential NPC. Nor 5 and 6, queued to get up and
-        // getting up: there the engine brings the body back to its feet, and a raider held in 5 rose 49 units and pulled 90 off the palm
-        // (knd9).
+        // knock state 7 is an animated crawl; in 5 and 6 the engine stands the body up off the palm
         bool KnockedDown(RE::Actor* a_actor)
         {
             constexpr std::uint32_t kQueued = 5, kGetUp = 6, kLeglessCrawl = 7;
@@ -881,8 +823,7 @@ namespace ngvr::grab
                    life != static_cast<std::uint32_t>(RE::ACTOR_LIFE_STATE::kBleedout);
         }
 
-        // [Grab] bOutOfFurniture: the nearest within fReachUnits of the palm of those only their furniture keeps from being held (sitting,
-        // leaning, reading at a marker; softbody::HeldByFurniture), by its bodies, whatever their mass: in furniture they're keyframed.
+        // any mass counts: in furniture their bodies are keyframed
         RE::Actor* HeldByFurnitureNear(RE::hknpBSWorld* a_world, const m::Vec3& a_palm, float& a_gap)
         {
             const auto& s = GetSettings();
@@ -929,8 +870,7 @@ namespace ngvr::grab
                 }
                 return RE::BSContainer::ForEachResult::kContinue;
             });
-            // [Grab] bStanding: a living one on its feet counts once its body's solid ([Melee] bTouch makes it so with a hand near). Read
-            // out of the cell's lock, as the rest are.
+            // read outside the cell's lock, as the rest are
             int solid = 0;
             for (auto& ref : standing)
                 if (softbody::Solid(static_cast<RE::Actor*>(ref.get()))) { dead.emplace_back(ref); ++solid; }
@@ -969,10 +909,8 @@ namespace ngvr::grab
             const Xform limb = XformOf(body);
             const m::Vec3 centre = CentreOf(MotionOf(a_world, body));
             const m::Vec3 palm = m::Scale(at.t, kHavokPerUnit);
-            const m::Vec3 point = a_what.point;   // on the part's line, nearest the palm (NearestLimb)
-            // [Grab] fKnockedPullUnitsPerSecond: a knocked-down live one is taken where its part is, and the anchor brought to the palm at
-            // that speed: joined at the palm from the start, the constraint snapped the head of a raider 119 units off to the hand in 0.13 s
-            // and it flew off as it was let go (knd6, with fReachUnits 300).
+            const m::Vec3 point = a_what.point;
+            // eased in: joined at the palm at once, a raider's head snapped 119 units to the hand, then flew off
             drag.easing = false;
             if (s.grabKnockedPullUnitsPerSecond > 0 && a_what.ref->IsActor() && !a_what.ref->IsDead(false)) {
                 at.t = m::Scale(point, 1.0f / kHavokPerUnit);
@@ -997,9 +935,8 @@ namespace ngvr::grab
                 g_heldDown[a_side] = a_what.ref->GetFormID();
                 g_keptDownSaid = 0;
                 drag.standing = static_cast<RE::Actor*>(a_what.ref.get())->knockState == 0;
-                if (a_what.part) drag.bone = a_what.part;   // [Grab] bStretchLetGo
-                if (a_what.part && softbody::IsTripBone(a_what.part)) drag.tripBone = a_what.part;   // [Grab] bFootTrip
-                // [Melee] bPainGrunts: taken hold of, they grunt.
+                if (a_what.part) drag.bone = a_what.part;
+                if (a_what.part && softbody::IsTripBone(a_what.part)) drag.tripBone = a_what.part;
                 melee::PainGrunt(static_cast<RE::Actor*>(a_what.ref.get()), "taken hold of");
             }
             REX::INFO("grab: hand {} holds body {} ({}) of the {} {:08X} by constraint {} from anchor {}: {:.1f} kg of {:.1f}, held {:.1f} units from its centre, {:.1f} from the palm", a_side, a_what.body,
@@ -1010,7 +947,6 @@ namespace ngvr::grab
             return true;
         }
 
-        // Each frame a limb's held: the anchor to the palm; let go if the limb's gone, or kept off the palm.
         void KeepLimb(RE::hknpBSWorld* a_world, int a_side, const Xform& a_hand, float a_dt)
         {
             const auto& s = GetSettings();
@@ -1020,40 +956,22 @@ namespace ngvr::grab
             if (!ref || ref->IsDeleted() || ref->IsDisabled() || !ref->Get3D() || body->m_id.m_value != drag.body || body->m_shape != drag.shape) { LetLimb(a_world, a_side, "it's gone"); return; }
             if (!physics::AnchorStillOurs(a_world, drag.anchor)) { LetLimb(a_world, a_side, "the anchor's gone"); return; }
             if (!physics::StillJoined(a_world, drag.constraint, drag.data, drag.anchor.id, drag.body)) { LetLimb(a_world, a_side, "the constraint's gone"); return; }
-            // bStanding: a live one on its feet stays solid while it's held; let go if it can't be (it went into furniture, a paired
-            // animation, ...). Knocked down, it's the engine's ragdoll now, held as bKnockedDown holds one.
             if (drag.standing && ref->IsActor() && !ref->IsDead(false) && static_cast<RE::Actor*>(ref.get())->knockState == 0) {
                 softbody::Hold(static_cast<RE::Actor*>(ref.get()));
                 if (!softbody::Solid(static_cast<RE::Actor*>(ref.get()))) { LetLimb(a_world, a_side, "its body isn't solid any more ([Grab] bStanding)"); return; }
             }
-            // bKnockedDown: a live one getting up is the animation's again, its bodies keyframed: let go before the engine takes them back.
+            // getting up, its bodies turn keyframed for the animation: let go before the engine takes them back
             else if (ref->IsActor() && !ref->IsDead(false) && !KnockedDown(static_cast<RE::Actor*>(ref.get()))) {
                 LetLimb(a_world, a_side, std::format("it's getting up, knock state {} ([Grab] bKnockedDown)", static_cast<std::uint32_t>(static_cast<RE::Actor*>(ref.get())->knockState)));
                 return;
             }
-            // [Grab] bFootTrip: PLANCK's foot yank. A foot (sFootTripBones) of a standing one pulled further than fFootTripUnits from
-            // where its animation has it (PLANCK's GetBoneDisplacement: the held point on the body against the same point on the bone's
-            // animated place) trips them: let go, knocked down, the foot given the hand's velocity as a yank's part is. Once each
-            // fFootTripCooldownSeconds a one, started before the cost is asked, as PLANCK's is; with fewer than fFootTripActionPoints,
-            // nothing. HIGGS holds a part where the hand met it; here it's brought to the palm first (fKnockedPullUnitsPerSecond), up to
-            // fReachUnits and a limb's thickness, which isn't a pull: ftr6's take read 7.7 before any, from a palm 8.7 off. So the pull is
-            // the change from the take's displacement moved to the palm (the palm against the held point's animated place). On its way
-            // there, the palm's is read for the body's, so a pull that starts with the grip counts from the grip (a hand faster than the
-            // ease would otherwise keep it on its way to the end).
-            //
-            // [Grab] bStretchLetGo: any other part (a foot or calf too without bFootTrip) is measured the same way, against fStretchUnits: past
-            // it the hold lets go, and with the hand at fStretchYankMetresPerSecond or faster in the room (the fastest of fYankLookBackSeconds,
-            // as bYank's) it's a yank along the pull. A settler held by an arm walked off and the arm stayed at the hand, 1.4 m (the user's
-            // play test of 28 November, Q7; of 29 November, Q2).
+            // the take's own displacement isn't a pull (the part is eased to the palm), so the pull counts from it
             const bool trips = s.grabFootTrip && !drag.tripBone.empty();
             const bool stretches = !trips && s.grabStretchLetGo && !drag.bone.empty();
             if ((trips || stretches) && drag.standing && ref->IsActor() && !ref->IsDead(false) && static_cast<RE::Actor*>(ref.get())->knockState == 0) {
                 auto* const actor = static_cast<RE::Actor*>(ref.get());
                 const std::string& held = trips ? drag.tripBone : drag.bone;
-                // [Grab] fStretchWalkingUnits: while the held walk walks them, the hand leads them, by the walk's speed over
-                // fHeldWalkInfluence once they walk and by up to 250 units in the two seconds they take to start (hws2), so fStretchUnits
-                // let go as the walk started (the user's play test of 29 November, 9 and 11; hws0 at 60 units let go too).
-                // A fast pull past fStretchUnits still knocks them over (StretchActionWalked).
+                // the hand leads a held walk by up to 250 units as it starts, past fStretchUnits
                 const bool walked = stretches && heldwalk::Walking(static_cast<RE::Actor*>(ref.get()));
                 const float stretchUnits = walked ? std::max(s.grabStretchUnits, s.grabStretchWalkingUnits) : s.grabStretchUnits;
                 const float least = trips ? s.grabFootTripUnits : stretchUnits;
@@ -1072,9 +990,7 @@ namespace ngvr::grab
                     const float now = Clock();
                     const m::Vec3 shown{ d.x, d.y, d.z };
                     const m::Vec3 atPalm = m::Add(shown, m::Sub(hands::Apply(a_hand, { s.grabPalm, 0, 0 }), point));
-                    // [Grab] fOutOfFurnitureSettleSeconds: someone just let out of their seat by the game's quick stop stands up in their
-                    // animation over the next frames, so how far the held part is from it at the take keeps moving: the chair sitter was let
-                    // go 0.03 s after the take, 23.6 units "pulled" by nobody (the user's play test of 6 December, 27).
+                    // someone just out of a seat stands up over the next frames, so the take's base keeps moving till then
                     if (!drag.stretchHasBase || now < drag.stretchSettleUntil) {
                         drag.stretchHasBase = true;
                         drag.stretchBase = drag.easing ? atPalm : shown;
@@ -1083,7 +999,6 @@ namespace ngvr::grab
                     const float pulled = m::Length(change);
                     drag.stretchMost = std::max(drag.stretchMost, pulled);
                     if (s.grabLog && drag.stretchSaidAt < 0) {
-                        // The body's frame is taken for its bone's, as PLANCK's are: how far apart they are at the take.
                         const m::Mat3 diff = m::Mul(m::Transpose(turn), limb.r);
                         const float cosine = std::clamp((diff.m[0][0] + diff.m[1][1] + diff.m[2][2] - 1) / 2, -1.0f, 1.0f);
                         REX::INFO("grab: hand {} holds {:08X}'s {}: its body {:.1f} units and {:.0f} deg from where the animation has the bone, the held point {:.1f} from its origin ({})",
@@ -1131,11 +1046,8 @@ namespace ngvr::grab
                     }
                 }
             }
-            // [Grab] bAggression: a living one held, this frame.
             if (ref->IsActor() && !ref->IsDead(false)) aggression::Held(static_cast<RE::Actor*>(ref.get()));
-            // [Grab] fLivingActionPoints: PLANCK's grabbedActorStaminaCost. Holding a living one costs action points a second (a hostile one
-            // fLivingHostileActionPoints), 0.2 of it whatever its health and 0.8 by its share of its health (PLANCK's health influence);
-            // with none left it's let go. Counted once for a body both hands hold.
+            // the 0.2 and 0.8 split is PLANCK's health influence, from its grabbedActorStaminaCost
             if (ref->IsActor() && !ref->IsDead(false) && !(a_side == 1 && g_drag[0].Any() && g_drag[0].ref.get() == ref)) {
                 auto* const actor = static_cast<RE::Actor*>(ref.get());
                 auto* const me = RE::PlayerCharacter::GetSingleton();
@@ -1155,7 +1067,6 @@ namespace ngvr::grab
             Xform at = a_hand;
             at.t = hands::Apply(a_hand, { s.grabPalm, 0, 0 });
             const m::Vec3 palmAt = at.t;
-            // [Grab] bHeldWalks: a standing one walks to where the hand pulls it.
             if (drag.standing && ref->IsActor() && !ref->IsDead(false) && static_cast<RE::Actor*>(ref.get())->knockState == 0) heldwalk::Held(static_cast<RE::Actor*>(ref.get()), a_side, palmAt);
             if (drag.easing) {
                 const m::Vec3 to = m::Sub(at.t, drag.easeAt);
@@ -1180,7 +1091,7 @@ namespace ngvr::grab
                     ref->data.location.y, ref->data.location.z);
         }
 
-        // With the world still there, things get back the filter they came with: one let go just before a door would otherwise keep the player's group until it's rebuilt.
+        // filters go back while the world exists, or a thing let go before a door keeps the player's group
         void ForgetAll()
         {
             for (int side = 0; side < 2; ++side) LetLimb(g_world.get(), side, "everything's let go");
@@ -1220,14 +1131,12 @@ namespace ngvr::grab
             highlight::DropAll();
         }
 
-        // With a_adjustOk, the adjust mode doesn't make it busy: the hand whose thing's hold is adjusted, or was till a moment ago.
         bool HandBusy(int a_side, bool a_adjustOk = false)
         {
             if (hands::Adjusting() && !a_adjustOk) return true;
             return a_side == GetSettings().gunHand ? (hands::GunOut() || hands::SwungOut()) : hands::LeftGripOnGun() || reload::OwnsOffHand();
         }
 
-        // Why it can't go into the inventory, or nullptr if it can. What can't drops as before: things that move but can't be carried, a book that can't be taken.
         const char* Unstashable(RE::TESObjectREFR* a_ref)
         {
             if (!a_ref || a_ref->IsDeleted() || a_ref->IsDisabled()) return "gone";
@@ -1244,7 +1153,6 @@ namespace ngvr::grab
             return nullptr;
         }
 
-        // Is the hand behind the shoulder? Measured from the headset, so it moves with the head.
         bool AtStash(const Frame& a_frame, int a_side)
         {
             const auto& s = GetSettings();
@@ -1256,8 +1164,7 @@ namespace ngvr::grab
             return reload::AtShoulder(from.right, from.forward, from.up, { s.grabStashForwardCm, s.grabStashBelowCm, s.grabStashSideCm });
         }
 
-        // How many the reference stands for: one, or a stack's count. The game's own reader (0x1402800f0) is what its activation passes on (0x140e00974):
-        // extra data 0x24, a 16-bit count at +0x18, as ROCK also reads it, and 1 without one.
+        // the game's reader 0x1402800f0, whose count activation passes on (0x140e00974): extra data 0x24, 16 bits at +0x18, as ROCK reads
         std::int32_t CountOf(RE::TESObjectREFR* a_ref)
         {
             using func_t = std::int16_t (*)(RE::ExtraDataList*);
@@ -1266,8 +1173,7 @@ namespace ngvr::grab
             return list ? std::max<std::int32_t>(s_count(list), 1) : 1;
         }
 
-        // Into the inventory through the game's own activation, as a press on it would: the message, the sound, scripts and stealing are the game's.
-        // Its filter goes back first, since once it's taken its body goes with its 3D. True if it was taken; if not, it's still held, with our filter.
+        // the game's activation handles message, sound, scripts and stealing; filters go back first, as the body leaves with its 3D
         bool Stash(RE::hknpBSWorld* a_world, int a_side, const char* a_why = "at the shoulder")
         {
             auto& held = g_held[a_side];
@@ -1303,8 +1209,7 @@ namespace ngvr::grab
             return type == RE::ENUM_FORM_ID::kWEAP || type == RE::ENUM_FORM_ID::kARMO;
         }
 
-        // The player's stacks of a_base, as they are: which stack, how many in it, whether it's on. Under the inventory's lock; the equip
-        // manager mustn't be called under it.
+        // read under the inventory's lock, where the equip manager mustn't be called
         struct StackSeen { const void* stack = nullptr; std::uint32_t count = 0; bool equipped = false; RE::BSTSmartPointer<RE::TBO_InstanceData> instance; };
         std::vector<StackSeen> StacksOf(RE::PlayerCharacter* a_me, RE::TESBoundObject* a_base)
         {
@@ -1325,9 +1230,7 @@ namespace ngvr::grab
             return out;
         }
 
-        // Into the inventory as the stash puts it, then equipped as the quick menu equips (Quick.cpp's Toggle): the stack it went to, one
-        // that wasn't there before or else one that grew. What the equip answers isn't whether it happened (Quick.cpp), so it's read back
-        // a moment later. True if it was taken.
+        // the equip's answer isn't whether it happened (Quick.cpp), so it's read back a moment later
         bool EquipHeld(RE::hknpBSWorld* a_world, int a_side, float a_now)
         {
             const RE::NiPointer<RE::TESObjectREFR> ref = g_held[a_side].ref.get();
@@ -1352,25 +1255,19 @@ namespace ngvr::grab
             return true;
         }
 
-        // Food, drink or a chem, the stash would take.
         bool Usable(RE::TESObjectREFR* a_ref)
         {
             return a_ref && !Unstashable(a_ref) && a_ref->GetObjectReference()->GetFormType() == RE::ENUM_FORM_ID::kALCH;
         }
-        // bAidInjects: one of the injectors, which is injected and not drunk.
         bool Injectable(RE::TESObjectREFR* a_ref, const std::string& a_key) { return GetSettings().grabAidInjects && Usable(a_ref) && IsInjector(a_key); }
-        // bMouthUse: the rest.
         bool Edible(RE::TESObjectREFR* a_ref, const std::string& a_key) { return Usable(a_ref) && !Injectable(a_ref, a_key); }
 
-        // A held thing's model bounds on its 3D's world transform, as BoxGap takes them, its bounds' middle and its long side in the world.
         struct ModelBox
         {
             m::Mat3 r;
             m::Vec3 t, lo, hi, middle, along;
             float   s = 1;
         };
-        // [Grab] bSeatByMesh, bTakeDrawsIn: the points of every shape under a_object whose points are on the CPU (not skinned), on a_top's frame,
-        // a_top's own place left out, every so many for a big mesh so there are about kMostPoints. Culled shapes are left out.
         constexpr std::size_t kMostPoints = 4096;
         hands::Xform ChainTo(const RE::NiAVObject* a_node, const RE::NiAVObject* a_stop)
         {
@@ -1415,7 +1312,6 @@ namespace ngvr::grab
             return true;
         }
 
-        // How far the held thing's model bounds are from the mouth, in units, and its bounds' middle in the world. False without its 3D.
         bool MouthGap(RE::TESObjectREFR* a_ref, const m::Vec3& a_mouth, float& a_gap, m::Vec3& a_middle)
         {
             ModelBox box;
@@ -1425,8 +1321,7 @@ namespace ngvr::grab
             return true;
         }
 
-        // A Stimpak's use answered false and did nothing with no weapon or fists out (aid4 to aid6), and worked with the 10mm or the fists drawn
-        // (aid7, aid8, aid14); Med-X and RadAway were used with neither (aid15, aid16). So a Stimpak then stays in the hand, and the player's told once.
+        // a Stimpak's use does nothing unless a weapon or the fists are drawn; Med-X and RadAway work regardless
         bool ReadyToUse(RE::PlayerCharacter* a_me, Held& a_held)
         {
             if (!NeedsDrawn(a_held.key) || a_me->GetWeaponMagicDrawn()) return true;
@@ -1437,8 +1332,7 @@ namespace ngvr::grab
             return false;
         }
 
-        // Into the inventory as the stash puts it, then used as the quick menu uses it (Quick.cpp's Use: not applied at once, and what it
-        // answers isn't whether it was used), on the stack it went to. The count's read back 1.5 s later. True if it was taken.
+        // the use isn't applied at once and its answer isn't whether it was used (Quick.cpp), so the count's read back
         bool UseHeld(RE::hknpBSWorld* a_world, int a_side, float a_now, const char* a_where)
         {
             const RE::NiPointer<RE::TESObjectREFR> ref = g_held[a_side].ref.get();
@@ -1455,8 +1349,7 @@ namespace ngvr::grab
             }
             const std::uint32_t carried = me->GetInventoryObjectCount(base);
             if (!index) { REX::INFO("grab: hand {} put away base {:08X} to use it, but no stack of it is new or grew: not used", a_side, base->GetFormID()); return true; }
-            // From a task on the main thread, as the quick menu's is (Quick.cpp's Choose). A Stimpak's use answered false and wasn't used from
-            // here or from the task (aid4 to aid6); what it wanted was a weapon or the fists out (aid7), which ReadyToUse checks for.
+            // used from a main-thread task, as the quick menu's Choose does in Quick.cpp
             const float health = HealthOf(me);
             const auto use = [base, stack = *index, instance = after[*index].instance, side = a_side, where = std::string(a_where), carried, count = after.size()] {
                 auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -1472,7 +1365,7 @@ namespace ngvr::grab
             return true;
         }
 
-        // bTwoHands: one of two hands let go, or lost it; the other keeps it alone, its hold read again from where the thing is now, so it doesn't jump.
+        // the keeper's hold is read again from where the thing is now, so it doesn't jump
         void KeepAlone(RE::hknpBSWorld* a_world, int a_keeper, const char* a_why)
         {
             g_two = {};
@@ -1487,8 +1380,7 @@ namespace ngvr::grab
             REX::INFO("grab: hand {} holds body {} alone: {}", a_keeper, keeper.body, a_why);
         }
 
-        // bTwoHands: a press in reach of what the other hand holds puts this hand on it too. Each hand's hold is read from where the thing is
-        // now, so the two together put it where it is.
+        // both holds are read from where the thing is now, so together they put it where it is
         void Join(RE::hknpBSWorld* a_world, int a_side, const Xform& a_hand)
         {
             auto& held = g_held[a_side];
@@ -1524,10 +1416,7 @@ namespace ngvr::grab
             if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, PickUpStrength(MassOf(MotionOf(a_world, *BodyOf(a_world, held.body)))));
         }
 
-        // [Grab] bGroupWholeModel: the other bodies of a_ref's model (a weapon's mod parts: the 28 Nov pipe pistol's magazine, receiver, grip
-        // and scope, five bodies on one motion) take a_group with a_body. With a_body alone in the player's group it met its own parts: caught,
-        // it hung 17 to 19 units off the palm for 2 s and was given up (pps3), and the user's 17:46 one juddered and landed on its own
-        // receiver. Each one's own filter comes back from g_leaving first, as a_body's does. Not an actor's: its limbs are dragged, not taken.
+        // alone in the player's group, a held body met its own model's parts: it hung off the palm or juddered
         std::vector<Sibling> GroupWholeModel(RE::hknpBSWorld* a_world, RE::TESObjectREFR* a_ref, std::uint32_t a_body, std::uint32_t a_group)
         {
             std::vector<Sibling> out;
@@ -1552,7 +1441,6 @@ namespace ngvr::grab
             return out;
         }
 
-        // Each of a_siblings' filters back after a_until, by g_leaving.
         void LeaveSiblings(const std::vector<Sibling>& a_siblings, float a_until, bool a_letGo)
         {
             for (const auto& sib : a_siblings) g_leaving.push_back({ sib.body, sib.shape, sib.filter, sib.ourFilter, a_until, a_letGo });
@@ -1564,8 +1452,7 @@ namespace ngvr::grab
             auto& held = g_held[a_side];
             std::uint32_t filter = BodyOf(a_world, a_what.body)->m_collisionFilterInfo;
 
-            // In the other hand already: with bTwoHands, and in reach, both hold it; otherwise it changes hands. Just let go: what it had
-            // before stays what it goes back to.
+            // from the other hand or just let go, its filter now is ours: keep the one it had before
             auto& other = g_held[1 - a_side];
             if (other.body == a_what.body && s.grabTwoHands && !a_what.pulled && !other.pulling && !g_adjust.active && !g_two.on) { Join(a_world, a_side, a_hand); return; }
             if (other.body == a_what.body) { filter = other.filter; LeaveSiblings(other.siblings, 0, false); other = {}; g_owns[1 - a_side] = false; }
@@ -1592,7 +1479,7 @@ namespace ngvr::grab
             held.ourFilter = ours;
             held.siblings = GroupWholeModel(a_world, a_what.ref.get(), a_what.body, a_group);
             held.inHand = HeldIn(InHavok(a_hand), thing);
-            if (ModelBox box; BoxOf(a_what.ref.get(), box)) {   // bFingersClose: the model's bounds, kept on the body
+            if (ModelBox box; BoxOf(a_what.ref.get(), box)) {
                 Xform model;
                 model.r = box.r;
                 model.t = box.t;
@@ -1611,8 +1498,7 @@ namespace ngvr::grab
                 const m::Vec3 inside = m::Mul(m::Transpose(thing.r), m::Sub(CentreOf(motion), thing.t));
                 held.palmAt = { s.grabPalm * kHavokPerUnit, 0, 0 };
                 held.inHand = ArrivingAt(held.inHand, inside, held.palmAt);
-                // How far it comes, in Havok's metres; with [Grab] bPullTimeByDistance, HIGGS's time for that, and the top speed that flies it
-                // in that time (along the arc, its length over the time). A caught thing (iPullMode 3) comes in a_inSeconds.
+                // in Havok's metres; HIGGS's pull time for that distance sets the top speed
                 const float span = m::Length(m::Sub(HeldAt(InHavok(a_hand), held.inHand).t, thing.t));
                 const float timed = a_inSeconds > 0              ? a_inSeconds
                                   : s.grabPullTimeByDistance ? std::max(higgs::PullSeconds(span, s.grabPullTimeA, s.grabPullTimeB, s.grabPullTimeC), 0.05f)
@@ -1631,7 +1517,6 @@ namespace ngvr::grab
                 held.pullSeconds = held.arc ? held.arcSeconds : span / std::max(held.pullSpeed, 1e-3f);
                 if (s.grabLog) REX::INFO("grab: hand {} pulls body {} from {:.0f} units, to take {:.2f} s at up to {:.0f} a second{}", a_side, held.body, span / kHavokPerUnit, held.pullSeconds,
                     held.pullSpeed / kHavokPerUnit, a_inSeconds > 0 ? " (caught, fPullCatchSeconds)" : timed > 0 ? " (bPullTimeByDistance)" : "");
-                // Its long side, from its base form's bounds turned as its model is in the world, then into the body's own axes.
                 held.inside = inside;
                 auto* const base = a_what.ref->GetObjectReference();
                 auto* const model = a_what.ref->Get3D();
@@ -1653,7 +1538,6 @@ namespace ngvr::grab
                     }
                 }
             }
-            // bSavedHolds: over to the hold saved for its base form, in fHoldEaseSeconds, or on the way when it's pulled, instead of being presented.
             held.key = KeyOf(a_what.ref->GetObjectReference(), held.name);
             bool saved = false;
             if (s.grabSavedHolds && !held.key.empty()) {
@@ -1673,8 +1557,6 @@ namespace ngvr::grab
                     }
                 }
             }
-            // bAidInjects: an injector with no saved hold, and not presented by the pull, turns its long side along the grip line, its centre of
-            // mass kept where it is: a syringe's grip, whichever end down it comes. A saved hold chooses the end.
             if (s.grabAidInjects && !held.easing && !held.presenting && IsInjector(held.key)) {
                 auto* const base = a_what.ref->GetObjectReference();
                 auto* const model = a_what.ref->Get3D();
@@ -1698,8 +1580,7 @@ namespace ngvr::grab
                         OffLine(m::Mul(held.inHand.r, longIn), line), held.easeSeconds);
                 }
             }
-            // bPullSeats: a thing pulled, with no saved hold, is brought in front of the palm instead of through it, so the fingers can close round
-            // it: its bounds, as they'll end up in the hand, moved along the way the palm faces till all of them are fSeatUnits off the hand's bone.
+            // seated in front of the palm, not through it, so the fingers can close round it
             if (s.grabPullSeats && a_what.pulled && !saved && held.modelKnown) {
                 Xform end = held.easing ? held.easeTo : held.inHand;
                 if (held.presenting) {
@@ -1708,9 +1589,8 @@ namespace ngvr::grab
                 }
                 const m::Vec3 normal = PalmNormal(a_side);
                 const Xform box = Compose(InUnits(end), held.modelInBody);
-                const bool byMesh = s.grabSeatByMesh && !held.modelPoints.empty();   // [Grab] bSeatByMesh
+                const bool byMesh = s.grabSeatByMesh && !held.modelPoints.empty();
                 const float byBox = SeatDepth(box, held.modelLo, held.modelHi, normal, s.grabSeatUnits);
-                // [Grab] fSeatSlabUnits: the points where the hand closes, not a wider part past it.
                 int slabPoints = 0;
                 const float depth = byMesh ? SeatDepthNearPalm(box, held.modelPoints, normal, s.grabSeatUnits, m::Vec3{ s.grabPalm, 0, 0 },
                                                  GripLine(a_side, s.grabPresentTilt), s.grabSeatSlabUnits, 4, &slabPoints)
@@ -1725,10 +1605,7 @@ namespace ngvr::grab
                                  held.modelPoints.size(), byBox, byAll, s.grabSeatSlabUnits, slabPoints)
                            : std::string());
             }
-            // [Grab] bTakeDrawsIn: a thing taken in reach, with no saved hold, comes over fHoldEaseSeconds till the point of its model nearest the
-            // palm is fSeatUnits in front of it, as HIGGS brings what's grabbed to the palm, instead of being held where it was met, which could
-            // be a hand's width off, the fingers closing on nothing (the user's play test of 2026-11-27, F10 18:44:03: "stops at the second stage
-            // of the grab, rather than being gripped by the player's hand").
+            // where it was met can be a hand's width off, the fingers closing on nothing
             if (s.grabTakeDrawsIn && !a_what.pulled && !saved && !held.easing && !held.modelPoints.empty()) {
                 const m::Vec3 normal = PalmNormal(a_side);
                 const m::Vec3 palm{ s.grabPalm, 0, 0 };
@@ -1750,9 +1627,7 @@ namespace ngvr::grab
                 a_what.pulled ? "pulls" : "took", a_what.ref->GetFormID(), a_what.ref->GetObjectReference()->GetFormID(), a_what.body, a_what.gap, preset, PresetOf(motion),
                 MassOf(motion), filter, ours, a_what.ref->GetFormFlags());
             if (s.grabLog) {
-                // Every body of what's taken: its collision objects' under its model, and the physics system's own list (hknpPhysicsSystem
-                // +0x20 the body ids, +0x30 the constraints, after the world at +0x18 that BodyIdOf reads). The 28 Nov play: a pipe pistol
-                // held by one body juddered, and the body it landed on later was another of its own.
+                // hknpPhysicsSystem +0x20 holds the body ids, +0x30 the constraints, after the world at +0x18
                 std::string bodies;
                 int count = 0;
                 ForEachBodyOf(a_world, a_what.ref->Get3D(), 8, [&](std::uint32_t a_id, RE::NiAVObject* a_node) {
@@ -1778,10 +1653,6 @@ namespace ngvr::grab
             if (s.grabLog) REX::INFO("grab: hand {} pulse {:.2f} for {:.2f} s", a_side, pulse, s.grabHapticSeconds);
         }
 
-        // [Grab] bThrownNoise: a thing let go is watched till it lands. Its velocity to start with is what Let has just set, so the jump from
-        // the hold's to the throw's isn't taken for a landing.
-        // [Grab] bThrownByWeight: a thing's weight, the game's (TESWeightForm::GetFormWeight, what the Pip-Boy shows) for an item a
-        // base of which can be carried, else its physics mass, fThrownWeightPerKg a kilogram (a movable static's). a_what says which.
         float ThrownWeight(RE::TESObjectREFR* a_ref, float a_kg, const char*& a_what)
         {
             auto* const base = a_ref ? a_ref->GetObjectReference() : nullptr;
@@ -1818,10 +1689,7 @@ namespace ngvr::grab
             g_landing.push_back(l);
         }
 
-        // [Grab] bThrownByWeight: a throw of the hand's, fast enough to hurt (fHurtLeastSpeed), hurts by the thing's weight and the player's
-        // Strength, and costs action points by them (fThrownActionPointsPerWeight). Short of them, it takes what's left and hurts by their
-        // share of the cost. A slower let-go (a put-down) costs nothing and hurts as bThrownHurts does alone, as does a body or part of
-        // someone (no weight of the game's; its parts' masses are Havok's).
+        // someone's body isn't weighed: the game gives it no weight, and its parts' masses are Havok's
         void ChargeThrow(Landing& a_l, float a_speed)
         {
             const auto& s = GetSettings();
@@ -1849,8 +1717,7 @@ namespace ngvr::grab
                 grab::ThrownDamage(a_l.weight, a_l.strength, s.grabThrownDamagePerWeight) * a_l.paid, a_l.paid * 100);
         }
 
-        // What it landed on: a ray from its centre last frame along the way it was going, as far as it went in the frame twice over and
-        // its own size. The ray may start inside the thing itself; then it goes again from past that.
+        // the ray may start inside the thing itself, so it's cast again from past that
         rays::Hit LandedOn(const Landing& a_l, float a_dt)
         {
             const float speed = m::Length(a_l.v);
@@ -1863,10 +1730,7 @@ namespace ngvr::grab
             return hit;
         }
 
-        // [Grab] bThrownBreaks: damage to a reference's destruction, queued for the game's main thread to apply. The game's own function
-        // (2229197, 0x140c461e0) on the TaskQueueInterface (2698331, CommonLibF4's singleton): (queue, ref, damage, attacker, bool). Its two
-        // callers in the exe, the Papyrus DamageObject functor (0x1411503b0) and 0x1406a66b3, pass no attacker; the functor's bool is
-        // true, as here. HIGGS passes the player as the attacker, which may matter for ownership and crime: not done.
+        // id 2229197 at 0x140c461e0; the Papyrus DamageObject functor (0x1411503b0) also passes no attacker and true
         void Damage(RE::TESObjectREFR* a_ref, float a_damage, float a_now)
         {
             using func_t = void(RE::TaskQueueInterface*, RE::TESObjectREFR*, float, RE::Actor*, bool);
@@ -1880,7 +1744,6 @@ namespace ngvr::grab
             }
         }
 
-        // [Grab] bSmashGlass: a form from "plugin|id" (hex), or none.
         RE::TESForm* FormFrom(const std::string& a_text)
         {
             const auto bar = a_text.find('|');
@@ -1890,9 +1753,7 @@ namespace ngvr::grab
             return handler ? handler->LookupForm(id & 0xFFFFFF, a_text.substr(0, bar)) : nullptr;
         }
 
-        // [Grab] bSmashGlass: Papyrus's ObjectReference.PlaceAtMe (2253499): (vm, stack, self, form, count, persist, disabled, delete when
-        // able), self as GameScript's RefrOrInventoryObj (the reference first). The VM is for its errors; it makes the reference by
-        // 2254270, called 0x229 in, and gives it back. An explosion's base placed so goes off there, as a script's does.
+        // the self of Papyrus PlaceAtMe (2253499) as GameScript's RefrOrInventoryObj, the reference first
         struct SelfRef
         {
             RE::TESObjectREFR* ref = nullptr;
@@ -1914,7 +1775,6 @@ namespace ngvr::grab
             return fn(vm, 0, &self, a_form, 1, false, false, true);
         }
 
-        // [Grab] bLog: the last smash's pieces, their 3D's scale logged once it's there (fSmashPiecesScale), within 3 s.
         struct PiecesWatch
         {
             RE::ObjectRefHandle ref;
@@ -1937,18 +1797,12 @@ namespace ngvr::grab
             }
         }
 
-        // [Grab] bSmashGlass: whether a reference smashes, by its base's model (sSmashModels, sSmashNotModels). Not a persistent one
-        // a master made, nor one in a quest's alias, which a quest or a script may still want, nor gear: clothes and armour (the eyeglasses' models are
-        // GlassesGO.nif), weapons, ammo (the Thirst Zapper's Nuka-Cola bottles), books (the bottled messages) and keys.
-        // Why not, or empty if it smashes: [Grab] bLog says it when one lands fast enough and stays whole.
+        // glass-named gear stays whole: eyeglasses are armour, Thirst Zapper bottles ammo, bottled messages books; quests may want aliased ones
         std::string WhyNoSmash(RE::TESObjectREFR* a_ref)
         {
             const auto& s = GetSettings();
             if (!a_ref) return "no reference";
-            // The game makes every reference a plugin without the master flag made persistent, whatever its record says: NGVR's test
-            // cell's (rfl2: 95 of 95, its plugin's records not persistent) and Weaponsmith Extended 2's in Sanctuary (rfl3: 6 of 6), while
-            // Fallout4.esm's there are 35 of 216 and its loose things 0 of 7. So the flag says something only for a master's reference;
-            // one in a quest's alias never smashes, whoever made it.
+            // the game makes every non-master plugin's references persistent, so the flag means something only for a master's
             const auto* const made = a_ref->GetFile(0);
             const bool masterMade = made && made->flags.any(RE::TESFile::RecordFlag::kMaster);
             if (!s.grabSmashPersistent && masterMade && (a_ref->GetFormFlags() & 0x400) != 0)
@@ -1965,9 +1819,7 @@ namespace ngvr::grab
             return {};
         }
 
-        // [Grab] bSmashGlass: the glass sound at a_at (sSmashSound), the pieces there (sSmashPieces, an explosion), and the thing gone:
-        // disabled, and one the game made (an FF form, dropped or placed) deleted once it can be, as a script's Delete. On the game's
-        // main thread, from the landing watch.
+        // runs on the game's main thread, from the landing watch; an FF form is the game's own, so it's deleted
         void Smash(RE::TESObjectREFR* a_ref, const m::Vec3& a_at, float a_speed)
         {
             const auto& s = GetSettings();
@@ -1983,8 +1835,7 @@ namespace ngvr::grab
             }
             auto* const pieces = FormFrom(s.grabSmashPieces);
             auto* const placed = pieces ? PlaceAtMe(a_ref, pieces) : nullptr;
-            // [Grab] fSmashPiecesScale: VertibirdGlassExplosion's pieces are a vertibird's windows, about five times a bottle's (the user's
-            // play test of 30 November, 14). Its reference made smaller before its 3D comes, the explosion's own scale with it.
+            // the vertibird glass pieces are about five times a bottle's; scaled before its 3D comes, the explosion's scale too
             float scaled = 1.0f;
             if (placed && std::fabs(s.grabSmashPiecesScale - 1.0f) > 1e-3f) {
                 placed->SetScale(s.grabSmashPiecesScale);
@@ -2004,7 +1855,6 @@ namespace ngvr::grab
             if ((a_ref->GetFormID() >> 24) == 0xFF) a_ref->SetWantsDelete(true);
         }
 
-        // For the log: a second after the damage, whether the reference is still there and has the same 3D.
         void LookAtDamaged(float a_now)
         {
             for (auto it = g_damaged.begin(); it != g_damaged.end();) {
@@ -2017,8 +1867,7 @@ namespace ngvr::grab
             }
         }
 
-        // [Grab] bThrownHurts with bLog: the game's own hit event for the hit made, so the log shows whom the game takes as the hitter
-        // (its cause, the HitData's aggressor) at the consumer, not only what was written.
+        // logs the game's own hit event, so whom it takes as the hitter is proven at the consumer
         struct HurtLog final : RE::BSTEventSink<RE::TESHitEvent>
         {
             std::atomic<std::uint32_t> target{ 0 };
@@ -2037,15 +1886,7 @@ namespace ngvr::grab
         };
         HurtLog g_hurtLog;
 
-        // [Grab] bThrownHurts and bThrownPushes: whom a landing the ray didn't name struck. The ray goes from the thing's centre, and a typewriter strikes a
-        // capsule with a corner its centre passes by (trs2: the raider pushed 57 units back, no landing on him), or meets the head
-        // (lpt5: at z 122, its way changed 0.93 across and 0.92 up). Someone living whose upright body the thing's centre is within its
-        // size of, and whom its change of way across the ground points away from. Low by their feet, at least as much across as up: the
-        // floor turns a thing more up than across (trf2: 1.33 across, 1.10 up, the thing against the raider's legs). And touching them:
-        // a ray from its centre to their middle at its height meets them first, within its size, so a wall or a counter beside someone
-        // that the thing hit doesn't name them.
-        // a_over (a throwable's, [Throw] bThrownAsObjects): one that isn't touching them level is looked for toward their chest too, so one that
-        // glances off the top of a head counts: a ray level from there passes over them (objd). a_point: where toward them it was found.
+        // the centre's ray misses corner and head strikes; the touch ray keeps a wall beside someone from naming them
         RE::NiPointer<RE::Actor> Struck(RE::PlayerCharacter* a_me, const Landing& a_l, const m::Vec3& a_v, const m::Vec3& a_at, bool a_over = false, m::Vec3* a_point = nullptr)
         {
             constexpr float kRadius = 35, kHeight = 180;   // units: a capsule a little wider than a person's, a super mutant's height
@@ -2099,13 +1940,7 @@ namespace ngvr::grab
             return best;
         }
 
-        // [Grab] bThrownHurts: PLANCK's ApplyPhysicsDamage in the game's own steps, as the character controller's collision handler (2230727)
-        // takes them for a thing that hits someone: HitData's constructor (2236839), its fill from a physical hit (2236850: the hit's place,
-        // the thing's normal and velocity in units, its collision object, as DamageImpactData lays them out), the target's hit (2231111,
-        // when there's health damage) and the destructor (2236841). The handler's damage (2208698) is a step by mass, 0 under
-        // fPhysicsDamage1Mass (20 in Fallout4.esm), times 1 + fPhysicsDamageSpeedMult a unit a second past fPhysicsDamageSpeedMin (500), else
-        // 0. It leaves the aggressor unset (bar Skyrim's telekinesis property, 0xcb2f): PLANCK makes it the player, so does this. Where the
-        // handler hits on its own this adds nothing: whether it's this or the game's, the throw's hurt someone. True once it's done.
+        // the collision handler 2230727's steps: HitData ctor 2236839, fill 2236850 (DamageImpactData layout), hit 2231111, dtor 2236841
         bool Hurt(RE::PlayerCharacter* a_me, RE::Actor* a_target, RE::TESObjectREFR* a_thing, const Landing& a_l, const rays::Hit& a_hit, float a_speed, const m::Vec3& a_at)
         {
             const auto& s = GetSettings();
@@ -2128,8 +1963,7 @@ namespace ngvr::grab
             const float damage1 = setting("fPhysicsDamage1Damage", 1), damage2 = setting("fPhysicsDamage2Damage", 5), damage3 = setting("fPhysicsDamage3Damage", 100);
             const float least = setting("fPhysicsDamageSpeedMin", 500);
             const float units = a_speed / kHavokPerUnit;
-            // The game's own goes by its own reading of the hit: its speed against them or its own, whichever is more, so as never to
-            // hurt twice (trf1: 448 against the falling raider, 585 its own, and the game's own had hit).
+            // the game reads its speed against them or its own: take the greater, so it never hurts twice
             const float ownUnits = std::max(units, m::Length(a_l.v) / kHavokPerUnit);
             const float heavy = a_l.kg >= mass3 ? damage3 : a_l.kg >= mass2 ? damage2 : damage1;
             const float speedBase = setting("fPhysicsDamageSpeedBase", 1), speedMult = setting("fPhysicsDamageSpeedMult", 0.0001f);
@@ -2138,12 +1972,11 @@ namespace ngvr::grab
                 if (s.grabLog) REX::INFO("grab: body {} on {:08X} at {:.0f} units a second, {:.1f} kg: the game's own hurts with it ([Grab] bThrownHurts adds nothing)", a_l.body, a_target->GetFormID(), ownUnits, a_l.kg);
                 return true;
             }
-            // [Grab] bThrownByWeight: by its weight and the thrower's Strength, times the share of the throw's cost paid, less what the game's
-            // own physics damage does where it hurts too (by the physics mass, so the two add up to the weight's).
+            // less the game's own physics damage where it hurts too, so the two add up to the weight's
             float damage = 0;
             if (a_l.byWeight) {
                 const float byWeight = grab::ThrownDamage(a_l.weight, a_l.strength, s.grabThrownDamagePerWeight) * a_l.paid;
-                // Without the hook on the game's own (above), it hurts too, a hit at least this much each frame they touch.
+                // without the mass hook the game's own hurts too, at least this much each frame they touch
                 const float own = gameOwn && !g_massHookOn ? planck::ThrownDamage(a_l.kg, ownUnits, mass1, damage1, heavy, speedBase, speedMult, least) : 0.0f;
                 damage = byWeight - own;
                 if (own > 0 && s.grabLog)
@@ -2182,8 +2015,7 @@ namespace ngvr::grab
             auto* const hit = reinterpret_cast<RE::HitData*>(storage);
             make(hit);
             fill(hit, a_thing, a_target, damage, &impact);
-            // The aggressor's handle is the player's reference handle: one handle space, and the library's ActorHandle from a pointer
-            // doesn't build. HitData's +40 is the handle's 32 bits alone.
+            // one handle space, and the library's ActorHandle from a pointer doesn't build, so the 32 bits go in by hand
             static_assert(offsetof(RE::HitData, aggressor) == 0x40);
             const std::uint32_t mine = a_me->GetHandle().get_handle();
             std::memcpy(reinterpret_cast<std::byte*>(hit) + 0x40, &mine, sizeof(mine));
@@ -2205,17 +2037,14 @@ namespace ngvr::grab
             return true;
         }
 
-        // Each frame: a frame's change in velocity of fLandChange or more is a landing. The speed it's taken at is last frame's against
-        // what the ray finds it landed on (nothing found is the ground, still). On someone, nothing: HIGGS leaves actors out too.
-        // SetActorsDetectionEvent (2231738) is what Papyrus's CreateDetectionEvent calls, from a VM thread; this is the game's main thread.
+        // noise via SetActorsDetectionEvent (2231738), which Papyrus's CreateDetectionEvent calls from a VM thread; this runs on the main thread
         void WatchLandings(RE::hknpBSWorld* a_world, RE::PlayerCharacter* a_me, float a_now, float a_dt)
         {
             const auto& s = GetSettings();
             constexpr float kLeastPush = 0.05f;   // bThrownPushes: a blow's push times this, or nothing
             for (auto it = g_landing.begin(); it != g_landing.end();) {
                 auto& l = *it;
-                // Still its reference's own body. A freed slot can keep its id and shape: a lunch box's destruction swapped its body out
-                // and the watcher read a freed motion (brk1, a crash 1.5 s after the damage).
+                // a freed slot can keep its id and shape: a destruction swapped a body out and reading it crashed
                 const auto self = l.ref.get();
                 const bool held = g_held[0].body == l.body || g_held[1].body == l.body;
                 if (!(s.grabThrownNoise || s.grabThrownBreaks || s.grabThrownHurts || s.grabThrownPushes || s.grabSmashGlass) || a_now > l.until || held || !self || self->IsDeleted() || BodyIdOf(a_world, self.get()) != l.body) {
@@ -2232,15 +2061,12 @@ namespace ngvr::grab
                 }
                 const auto* const motion = MotionOf(a_world, *body);
                 const m::Vec3 v = VelocityOf(motion);
-                // bThrownHurts and bThrownPushes look at every landing till the throw's met someone: let go, the palm kicks a thing as it
-                // parts, a landing that would keep the one on someone 0.05 to 0.19 s later quiet (trl3, trf1).
+                // the hand's parting kick reads as a landing whose quiet time would hide the hit on someone 0.05-0.19 s later
                 const bool quiet = a_now < l.quietUntil;
                 const bool forSomeone = (s.grabThrownHurts && !l.hurt) || (s.grabThrownPushes && !l.pushed);
                 const bool changed = (!quiet || forSomeone) && Landed(l.v, v, s.grabLandChange);
                 const auto hit = changed ? LandedOn(l, a_dt) : rays::Hit{};
-                // [Grab] fLandPartingSeconds: the palm kicks a thing as it parts, 3 to 28 ms after the let-go in mid-air with nothing under
-                // the ray. Taken as a landing, bThrownBreaks damaged the thing as it left the hand and ended the watch, so its real landing
-                // made no noise and broke nothing (trs9, the user's INI).
+                // the palm kicks a thing 3 to 28 ms after the let-go; as a landing it ended the watch early
                 const bool parting = changed && !hit.hit && a_now - l.from < s.grabLandPartingSeconds;
                 if (parting && s.grabLog)
                     REX::INFO("grab: body {}'s way changed by {:.2f} m/s {:.3f} s after the let-go with nothing under it: the hand parting, not a landing ([Grab] fLandPartingSeconds)",
@@ -2254,7 +2080,6 @@ namespace ngvr::grab
                     if (hit.hit && hit.body != kNoBody) other = VelocityOf(MotionOf(a_world, *BodyOf(a_world, hit.body)));
                     const float speed = m::Length(m::Sub(l.v, other));
                     const m::Vec3 at = m::Scale(CentreOf(motion), 1.0f / kHavokPerUnit);
-                    // bThrownHurts: whom the ray missed but the thing struck, as someone for the noise and the breaking too (lpt3 made both).
                     const auto struck = forSomeone && !onHand && !onSomeone ? Struck(a_me, l, v, at) : RE::NiPointer<RE::Actor>{};
                     const bool bySomeone = onSomeone || struck;
                     const int level = higgs::SoundLevelByMass(l.kg, s.grabNoiseSilentKg, s.grabNoiseNormalKg, s.grabNoiseLoudKg);
@@ -2284,8 +2109,6 @@ namespace ngvr::grab
                             l.hurt = Hurt(a_me, struck.get(), self.get(), l, {}, m::Length(l.v), at);
                         }
                     }
-                    // [Grab] bThrownPushes: the body part it met is pushed along its way, as a blow's is with [Melee] bSoftBody, by its momentum:
-                    // fPushMomentum kilograms metres a second pushes as a blow of fSoftBodyDamageRef. Once a throw.
                     if (s.grabThrownPushes && !l.pushed && !onHand && (onSomeone || struck)) {
                         auto* const them = onSomeone ? onRef->As<RE::Actor>() : struck.get();
                         const float way = m::Length(l.v);
@@ -2298,16 +2121,13 @@ namespace ngvr::grab
                         if (scale >= kLeastPush && way > 1e-4f)
                             softbody::Struck(them, onSomeone ? hit.body : kNoBody, at, m::Scale(l.v, 1.0f / way), 0, scale);
                     }
-                    // [Grab] bSmashGlass: glass by its model's name that lands this fast smashes, on someone too (after the hurt), not on a
-                    // hand (the user's play test of 29 November, Q1: a glass sound, pieces, and the bottle gone). Not damaged by bThrownBreaks
-                    // first, which ends the watch.
+                    // a smashing thing isn't damaged by bThrownBreaks first, whose damage ends the watch
                     const bool fastGlass = !quiet && s.grabSmashGlass && !onHand && speed >= s.grabSmashLeastSpeed;
                     const std::string noSmash = fastGlass ? WhyNoSmash(self.get()) : std::string{};
                     const bool smash = fastGlass && noSmash.empty();
                     if (fastGlass && !smash && s.grabLog)
                         REX::INFO("grab: {:08X} landed at {:.2f} m/s and doesn't smash: {} ([Grab] bSmashGlass)", self->GetFormID(), speed, noSmash);
-                    // bThrownBreaks: HIGGS's rule. What it lands on is damaged if this is at least as heavy (a static reads as too heavy to
-                    // lift), and this always is. What it lands on isn't this: the ray started past it.
+                    // as in HIGGS, what it lands on is damaged only if no heavier; statics read as too heavy
                     if (!quiet && s.grabThrownBreaks && !bySomeone && !onHand && speed >= s.grabBreakLeastSpeed) {
                         const float hitKg = hit.hit && hit.body != kNoBody ? MassOf(MotionOf(a_world, *BodyOf(a_world, hit.body))) : 1e9f;
                         if (onRef && onRef != self.get() && s.grabBreakDamage > 0 && higgs::DamagesWhatItHits(l.kg, hitKg)) Damage(onRef, s.grabBreakDamage, a_now);
@@ -2327,11 +2147,9 @@ namespace ngvr::grab
             }
         }
 
-        // iPullMode 3. Havok's gravity, its metres a second squared (Throw.cpp's thr4 flight fits 9.3 to 10).
+        // in Havok's metres a second squared; Throw.cpp's thr4 flight fits 9.3 to 10
         constexpr float kHavokGravity = 9.81f * m::kUnitsPerMetre * kHavokPerUnit;
 
-        // Within fPullAimSeconds of the flick it's given the velocity that brings it to its target in what's left of its flight
-        // (HiggsLogic.h PullVelocity), with no spin. After that it flies on its own.
         void Aim(RE::hknpBSWorld* a_world, const Launched& a_l, float a_now)
         {
             const auto& s = GetSettings();
@@ -2345,8 +2163,6 @@ namespace ngvr::grab
             a_world->SetBodyVelocity(IdOf(a_l.body), ToHk(m::Vec3{ v[0], v[1], v[2] }), ToHk(m::Vec3{}));
         }
 
-        // The flick sends it: woken, kept out of the player's way for its flight and the catch after (g_leaving gives its filter back, or a
-        // catch takes it from there), and aimed at a_palm (units). Its flight takes HIGGS's time for the distance.
         void Launch(RE::hknpBSWorld* a_world, int a_side, RE::TESObjectREFR* a_ref, std::uint32_t a_body, const m::Vec3& a_palm, std::uint32_t a_group, float a_now)
         {
             const auto& s = GetSettings();
@@ -2378,7 +2194,6 @@ namespace ngvr::grab
             if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds * 0.5f, s.grabHapticStrength * 0.5f);
         }
 
-        // Each frame: the flicked things aimed, followed, and left alone once they're gone or fPullCatchAfterSeconds past their flight.
         void StepLaunched(RE::hknpBSWorld* a_world, float a_now)
         {
             const auto& s = GetSettings();
@@ -2415,7 +2230,6 @@ namespace ngvr::grab
             }
         }
 
-        // A flicked thing within fPullCatchUnits of a_palm (units), the nearest; a_from says which hand flicked it.
         Candidate Catchable(RE::hknpBSWorld* a_world, const m::Vec3& a_palm, int& a_from)
         {
             const auto& s = GetSettings();
@@ -2441,7 +2255,6 @@ namespace ngvr::grab
             const auto& s = GetSettings();
             auto& held = g_held[a_side];
             if (!held.Any()) return;
-            // bTwoHands: the other hand still has it. It isn't thrown or given its filter back; the other keeps it, with how it's been moving.
             if (auto& other = g_held[1 - a_side]; g_two.on && other.Any() && other.body == held.body) {
                 if (a_side == g_two.first) { other.recent = held.recent; other.spin = held.spin; }
                 if (other.siblings.empty()) other.siblings = std::move(held.siblings);
@@ -2452,23 +2265,17 @@ namespace ngvr::grab
             }
             if (StillThere(a_world, held.body, held.shape, held.ourFilter)) {
                 m::Vec3 v;
-                bool handThrow = false;   // [Grab] bThrownByWeight: the hand's own throw, which may cost action points
-                // Either way it's set: what it's been told last may be the top speed, pressing it into the floor, and that would go with it.
+                bool handThrow = false;
+                // always set, even to zero: the last velocity may be the top speed, pressing it into the floor
                 m::Vec3 spin{};
-                // [Grab] bPullForgetsSpeed: let go within fThrowSeconds of a pull reaching the hand, it drops beside the player. A throw reads
-                // the body's last fThrowSeconds (0.1), and a pull "arrives" a few units short and closes them fast, so a grip opened just
-                // after a catch threw it at the pull's speed from a still hand: 848 a second 0.03 s after (ppl2), 814 with that reading
-                // started over at the arrival (ppl4); the user's pipe pistol flew off past them.
+                // a pull arrives a few units short and closes them fast: let go then, it flew at the pull's speed
                 const bool justArrived = a_throw && !held.pulling && s.grabPullForgetsSpeed && held.arrivedAt >= 0 && a_now - held.arrivedAt < s.grabThrowSeconds;
                 if (justArrived) {
                     if (g_player.Known()) v = m::Scale(g_player.velocity, kHavokPerUnit);
                     if (s.grabLog) REX::INFO("grab: hand {} let go {:.2f} s after body {} reached it: it drops ([Grab] bPullForgetsSpeed)", a_side, a_now - held.arrivedAt, held.body);
                 } else if (a_throw && !held.pulling) {
                     handThrow = true;
-                    // [Grab] bThrowLikeGrenades: [Throw] fStrength, the grenades' multiplier, in place of fThrowScale. bThrowEased: less of it
-                    // below [Throw] fFullSpeed, as a grenade's (0.1 of it at rest), so a gentle let-go isn't three times the hand's speed.
-                    // bThrowFromPlayer: the multiplier on the hand's speed beside the player's, the player's own added back as it is, so a
-                    // thing let go running isn't thrown at three times the run.
+                    // the player's own velocity is added back unscaled, or a thing let go running flies at three times the run
                     const m::Vec3 moving = held.recent.Velocity(s.grabThrowSeconds);
                     const m::Vec3 base = s.grabThrowLikeGrenades && s.grabThrowFromPlayer && g_player.Known() ? m::Scale(g_player.velocity, kHavokPerUnit) : m::Vec3{};
                     const m::Vec3 own = m::Sub(moving, base);
@@ -2482,7 +2289,7 @@ namespace ngvr::grab
                                 a_side, held.body, m::Length(moving), m::Length(own), m::Length(base), scale, s.grabThrowEased, s.grabThrowFromPlayer);
                     }
                     v = ThrowOf(m::Add(base, m::Scale(own, scale)), 1.0f, s.grabThrowMost * kHavokPerUnit);
-                    // HIGGS's spin (row 13): a share of it, cut so the centre of mass goes round the palm no faster than fThrowSpinMost.
+                    // the spin's cut so the centre of mass circles the palm no faster than fThrowSpinMost, as HIGGS does
                     const float turn = m::Length(held.spin);
                     float across = 0;
                     if (turn > 1e-4f) {
@@ -2494,11 +2301,9 @@ namespace ngvr::grab
                     spin = m::Scale(held.spin, share);
                     if (s.grabLog) REX::INFO("grab: hand {} throws body {} with {:.2f} rad/s of its {:.2f}, its centre of mass {:.2f} m off the axis", a_side, held.body, turn * share, turn, across);
                 } else if (a_throw && held.catching && s.grabPullCatchLetDrops) {
-                    // bPullCatchLetDrops: let go in the catch's last stretch, it goes as the player does, and drops beside them. The 28 Nov
-                    // play: a pipe pistol caught 61 units off came at 715 a second, the grip opened 0.04 s later, and it flew on past.
+                    // a catch comes fast, so letting go in its last stretch flew it on past
                     if (g_player.Known()) v = m::Scale(g_player.velocity, kHavokPerUnit);
                 } else if (a_throw && s.grabPullLetKeeps) {
-                    // bPullLetKeepsSpeed: let go on its way to the hand, it goes on as it was going.
                     const auto* const motion = MotionOf(a_world, *BodyOf(a_world, held.body));
                     v = VelocityOf(motion);
                     const auto* const w = reinterpret_cast<const float*>(motion + kMotionAngular);
@@ -2536,7 +2341,6 @@ namespace ngvr::grab
             const auto& body = *BodyOf(a_world, held.body);
             const Xform now = XformOf(body);
             held.palm = m::Scale(hands::Apply(a_hand, { s.grabPalm, 0, 0 }), kHavokPerUnit);
-            // bTwoHands: the second hand doesn't drive it. It lets go if it's pulled further than fTwoHandsBreakUnits off its place for fBreakSeconds.
             if (g_two.on && a_side != g_two.first && !(g_held[g_two.first].Any() && g_held[g_two.first].body == held.body))
                 KeepAlone(a_world, a_side, "the other hand hasn't it");   // gone from the first hand some way that didn't say
             if (g_two.on && a_side != g_two.first) {
@@ -2551,7 +2355,6 @@ namespace ngvr::grab
                 held.drivenChange = {};
                 return;
             }
-            // bPullPresents: turned on the way, from as it was in the hand to presented, its centre of mass kept at the palm.
             if (held.pulling) held.pullFor += a_dt;
             const auto present = [&](float a_share) {
                 const float e = a_share * a_share * (3 - 2 * a_share);
@@ -2559,7 +2362,6 @@ namespace ngvr::grab
                 held.inHand.t = m::Sub(held.palmAt, m::Mul(held.inHand.r, held.inside));
             };
             if (held.pulling && held.presenting) present(held.pullSeconds > 0 ? std::clamp(held.pullFor / held.pullSeconds, 0.0f, 1.0f) : 1.0f);
-            // bSavedHolds: over to its saved hold.
             const auto ease = [&](float a_share) {
                 const float e = a_share * a_share * (3 - 2 * a_share);
                 held.inHand.r = m::MatOf(m::Slerp(m::QuatOf(held.easeFrom.r), m::QuatOf(held.easeTo.r), e));
@@ -2573,7 +2375,6 @@ namespace ngvr::grab
                 ease(std::clamp(held.easeFor / std::max(held.easeSeconds, 1e-3f), 0.0f, 1.0f));
             }
             Xform wanted = HeldAt(InHavok(a_hand), held.inHand);
-            // bTwoHands: where the two holds together put it.
             if (auto& second = g_held[1 - a_side]; g_two.on && a_side == g_two.first && second.Any() && second.body == held.body) {
                 Xform otherHand;
                 if (hands::WorldHand(1 - a_side, otherHand)) {
@@ -2583,7 +2384,6 @@ namespace ngvr::grab
                     if (s.grabLog) {
                         static int s_said = 0;
                         if (++s_said % 30 == 0) {
-                            // The thing's line between the two places against the line between the hands, and how far each hand is from its place.
                             const m::Vec3 pA = hands::Inverse(held.inHand).t, pB = hands::Inverse(second.inHand).t;
                             const m::Vec3 line = m::Mul(now.r, m::Sub(pB, pA)), handLine = m::Sub(InHavok(otherHand).t, InHavok(a_hand).t);
                             const float c = m::Length(line) > 1e-6f && m::Length(handLine) > 1e-6f ? m::Dot(m::Normalized(line), m::Normalized(handLine)) : 1.0f;
@@ -2600,7 +2400,7 @@ namespace ngvr::grab
                 held.pullLeft -= a_dt;
                 if (distance <= s.grabPullArrive) {
                     held.pulling = false;
-                    held.arrivedAt = a_now;   // [Grab] bPullForgetsSpeed
+                    held.arrivedAt = a_now;
                     if (held.presenting) { present(1.0f); held.presenting = false; }   // there before the turn was done: the rest at once
                     if (held.easing) ease(1.0f);
                     std::string off;
@@ -2618,15 +2418,13 @@ namespace ngvr::grab
                 Let(a_world, a_side, false, a_now);
                 return;
             }
-            // A flick's pull goes by way of the arc: the place on it for now, where the hand wants it at the end. The servo can go twice the
-            // arc's own speed, so it keeps up with a hand that moves.
+            // the servo may go twice the arc's own speed, so it keeps up with a moving hand
             Xform target = wanted;
             const bool arcing = held.pulling && held.arc;
             if (arcing) {
                 held.arcFor += a_dt;
                 target.t = ArcPoint(held.arcFrom, wanted.t, held.arcFor / std::max(held.arcSeconds, 1e-3f), held.arcHeight);
                 if (s.grabLog) {
-                    // How far above the straight line from where it set off to the hand it is, where it is along that line.
                     const m::Vec3 span = m::Sub(wanted.t, held.arcFrom), off = m::Sub(now.t, held.arcFrom);
                     const float flat = span.x * span.x + span.y * span.y;
                     const float along = flat > 1e-8f ? (off.x * span.x + off.y * span.y) / flat : 0.0f;
@@ -2637,13 +2435,11 @@ namespace ngvr::grab
             }
             const m::Vec3 centre = CentreOf(MotionOf(a_world, body));
             held.recent.Push(a_now, centre);
-            // Heavy things lag: less of the top speed, and less of the turn each frame. A pull keeps its own speed, or a heavy one would run out of time.
+            // a pull keeps full speed, or a heavy one would run out of time
             const float share = held.pulling ? 1.0f : HeavyShare(MassOf(MotionOf(a_world, body)), s.grabLightKg, s.grabHeavyLeast);
-            // bKeepUpWithPlayer: the top speed is how fast it goes beside the player, not over the ground. Not for a pull.
-            // bPullKeepsUp: a pull that isn't an arc, too: its speed is beside the player, so it arrives while they run.
+            // the top speed is beside the player, not over the ground, so a pull still arrives while they run
             const bool keepUp = ((s.grabKeepUp && !held.pulling) || (s.grabPullKeepsUp && held.pulling && !arcing)) && g_player.Known();
-            // bLeadWithPlayer: the player's own velocity on top, so it moves with the player in the step that moves the player, not a step
-            // behind; toward the hand at no more than the top speed beside the player, as bKeepUpWithPlayer has it.
+            // the player's velocity on top moves it in the same physics step as the player, not a step behind
             const bool lead = s.grabLead && !held.pulling && g_player.Known();
             const float most = held.pulling ? held.pullSpeed * (arcing ? 2.0f : 1.0f) : s.grabMostSpeed * share * kHavokPerUnit;
             auto v = Servo(centre, now, target, std::max(a_dt, 1e-3f), keepUp || lead ? 1e9f : most);
@@ -2653,7 +2449,6 @@ namespace ngvr::grab
             held.spin = v.angular;
             a_world->ActivateBody(IdOf(held.body));
             a_world->SetBodyVelocity(IdOf(held.body), ToHk(v.linear), ToHk(v.angular));
-            // bCarryContents passes this frame's change on to what rests on it: the same change, in the same physics step.
             held.drivenChange = held.driven && !held.pulling ? m::Scale(m::Sub(v.linear, held.drivenLinear), 1.0f / kHavokPerUnit) : m::Vec3{};
             held.drivenLinear = v.linear;
             held.driven = !held.pulling;
@@ -2670,7 +2465,6 @@ namespace ngvr::grab
                         ref->data.location.x, ref->data.location.y, ref->data.location.z,
                         held.hasLong ? std::format(", its long side {:.1f} degrees off the grip line", OffLine(m::Mul(now.r, held.longSide), m::Mul(InHavok(a_hand).r, GripLine(a_side, s.grabPresentTilt)))) : std::string{},
                         modelSeen ? std::format(", its bounds' middle at ({:.1f} {:.1f} {:.1f})", model.middle.x, model.middle.y, model.middle.z) : std::string{});
-                    // Where the body is in the hand, as the adjust mode and NGVR-Holds.ini have a hold: what its saved hold is checked against.
                     if (s.grabSavedHolds) REX::INFO("grab: hand {} holds {} as {}, wanted as {}", a_side, held.key, hands::GripText(GripOf(a_side, HeldIn(InHavok(a_hand), now))), hands::GripText(GripOf(a_side, held.inHand)));
                 }
             }
@@ -2685,19 +2479,17 @@ namespace ngvr::grab
         void CarryContents(RE::hknpBSWorld* a_world, const m::Vec3& a_room, const m::Vec3& a_playerAt, float a_now)
         {
             const auto& s = GetSettings();
-            // The hand that drives a held side's body: with both hands on one thing, the first.
             const auto driver = [](int a_side) {
                 const int first = g_two.first;
                 return g_two.on && first >= 0 && first < 2 && g_held[first].Any() && g_held[first].body == g_held[a_side].body ? first : a_side;
             };
-            // Its change this frame, in units a second; fCarryMostChange: a frame whose change is a spike passes on no more than this.
+            // in units a second; a spike frame passes on no more than fCarryMostChange
             const auto kickOf = [&](int a_side, m::Vec3& a_change) {
                 const auto& held = g_held[driver(a_side)];
                 a_change = held.Any() && held.drivenAt == a_now ? held.drivenChange : m::Vec3{};
                 return s.grabCarryMostChange > 0 ? CapBeside(a_change, {}, s.grabCarryMostChange) : a_change;
             };
-            // A thing stays carried kCarryLinger after it was last seen resting, so a change and the one that takes it back both reach it
-            // even if the first moves it out of the bounds: as HIGGS's player-space bodies get last frame's added velocity taken off.
+            // lingers so a change and the one undoing it both reach a thing, even if the first moves it out
             struct Carried { std::uint32_t body; int side; float seen; RE::ObjectRefHandle ref; };
             static std::vector<Carried> s_linger;
             constexpr float kCarryLinger = 0.15f;
@@ -2707,7 +2499,7 @@ namespace ngvr::grab
             for (int side = 0; side < 2; ++side) {
                 const auto& held = g_held[side];
                 if (!held.Any() || held.pulling || !held.modelKnown) continue;
-                if (side == 1 && g_held[0].Any() && g_held[0].body == held.body) continue;   // both hands on one thing: once
+                if (side == 1 && g_held[0].Any() && g_held[0].body == held.body) continue;
                 if (!StillThere(a_world, held.body, held.shape, held.ourFilter)) continue;
                 const Xform box = Compose(InUnits(XformOf(*BodyOf(a_world, held.body))), held.modelInBody);
                 const m::Vec3 middle = m::Add(box.t, m::Mul(box.r, m::Scale(m::Add(held.modelLo, held.modelHi), 0.5f * box.s)));
@@ -2739,8 +2531,6 @@ namespace ngvr::grab
                 const std::uint32_t preset = PresetOf(MotionOf(a_world, *BodyOf(a_world, a_c.body)));
                 return preset == std::to_underlying(Preset::kStatic) || IsAsleep(preset);
             });
-            // The log's proof: each frame with a change of speed to pass on, where each carried thing is on the held thing's own axes and
-            // how fast it's going beside it, up to 400 lines a time things are carried.
             static int s_lines = 0;
             if (s_linger.empty()) s_lines = 0;
             for (const auto& c : s_linger) {
@@ -2831,9 +2621,7 @@ namespace ngvr::grab
         const float   length = m::Length(way);
         if (length < 0.01f) return 0;
         const m::Vec3 along = m::Scale(way, 1.0f / length);
-        // As the pathing's rays go: they meet the world and nothing that moves, the thing itself among them (as its own layer goes, the ray
-        // began inside it, and starting again past it skipped the floor just under it: objs).
-        // Water and boxes only the pathing minds are gone through.
+        // pathing rays skip the thing itself; with its own layer the ray began inside it and restarting skipped the floor
         m::Vec3 from = a_at;
         for (int i = 0; i < 4; ++i) {
             const auto hit = rays::Cast(from, a_nowAt, rays::kPath);
@@ -2868,7 +2656,7 @@ namespace ngvr::grab
         l.v = m::Scale(a_was, kHavokPerUnit);
         l.at = m::Scale(a_at, kHavokPerUnit);
         const m::Vec3 now = m::Scale(a_now, kHavokPerUnit);
-        // A fast one can be through them between two physics steps, its way unchanged: then whom its middle passed.
+        // a fast one can pass through them between physics steps unchanged, so the path its middle took is cast
         const bool landed = Landed(l.v, now, GetSettings().grabLandChange);
         rays::Hit hit;
         if (landed) hit = LandedOn(l, a_dt);
@@ -2893,7 +2681,7 @@ namespace ngvr::grab
         RE::bhkNPCollisionObject* collision = nullptr;
         const std::uint32_t id = world ? BodyIdOf(world, a_ref, &collision) : kNoBody;
         if (id == kNoBody || !collision) return false;
-        // The body needn't be its root's: it's moved by what the root has to be.
+        // the body may not be the root's own, so it's moved as the root must move
         auto at = BodyOf(world, id)->m_transform;
         const hands::Xform now = hands::ToXform(a_ref->Get3D()->world);
         const Xform body = hands::Compose(hands::Compose(InHavok(a_root), hands::Inverse(InHavok(now))), XformOf(*BodyOf(world, id)));
@@ -2999,7 +2787,7 @@ namespace ngvr::grab
     {
         const auto& s = GetSettings();
         if (s.grabThrownHurts && s.grabThrownByWeight) {
-            // bThrownByWeight: the collision handler's mass of the thing it's met, before its physics damage (above HookedPhysicsMass).
+            // the collision handler 2230727's mass (2277946) of the thing met, read before its physics damage
             if (!callsite::CallsTo(2230727, 0x155, 2277946)) {
                 REX::WARN("grab: the collision handler's mass call isn't as expected, so the game's own physics damage adds to [Grab] bThrownByWeight's");
             } else {
@@ -3010,7 +2798,7 @@ namespace ngvr::grab
             }
         }
         if (!s.grabKnockedDown || !s.grabKnockedStaysDown) return;
-        // bKnockedStaysDown: the knock-state update's call to its "slow enough to get up?", and the down time's setting, by its name.
+        // the knock-state update 2232385's slow-enough-to-rise call, and 620845's down time checked by its name
         static REL::Relocation<const char* const*> downTimeName{ REL::ID{ 620845 }, 0x10 };
         if (!callsite::CallsTo(2232385, 0x295, 2230116) || std::strcmp(*downTimeName.get(), "fExplosionKnockStateExplodeDownTime") != 0) {
             REX::WARN("grab: the knock-state update isn't as expected, so bKnockedStaysDown does nothing");
@@ -3070,7 +2858,7 @@ namespace ngvr::grab
         auto* const world = WorldOfPlayer();
         if (!me || !world) { highlight::DropAll(); return; }
 
-        // Through a door or a coc there's no PreLoadGame, and references are being made and freed all the while, so their 3D isn't to be read.
+        // doors and coc send no PreLoadGame, and references are made and freed throughout, so their 3D can't be read
         static const RE::BSFixedString& s_loading = Forever<RE::BSFixedString>("LoadingMenu");
         if (auto* const ui = RE::UI::GetSingleton(); !ui || menus::IsOpen(ui, s_loading)) { ForgetAll(); return; }
 
@@ -3087,8 +2875,7 @@ namespace ngvr::grab
 
         for (auto it = g_leaving.begin(); it != g_leaving.end();) {
             const bool there = StillThere(world, it->body, it->shape, it->ourFilter);
-            // [Grab] fLeaveClearUnits: clear of the player, it's solid at once. Held things are in the player's group too (Take), so one
-            // let go over another still in hand fell through it (item 31).
+            // held things share the player's group, so one let go over another still in hand fell through it
             bool clear = false, over = false;
             float off = 0;
             if (now < it->until && there && it->letGo && (s.grabLeaveClearUnits > 0 || s.grabLeaveOverHeld)) {
@@ -3097,9 +2884,7 @@ namespace ngvr::grab
                 const float radius = FromHalf(body.m_radiusOfComCenteredBoundingSphere.m_value) / kHavokPerUnit;
                 off = std::hypot(at.x - me->data.location.x, at.y - me->data.location.y) - radius;
                 clear = s.grabLeaveClearUnits > 0 && off > s.grabLeaveClearUnits;
-                // [Grab] bLeaveOverHeld: or over what a hand still holds, within the two's sizes across the floor and above its middle. A
-                // plate is held close, inside fLeaveClearUnits, and a can let go onto it still fell through (the user's play test,
-                // 2026-11-19, item 13).
+                // a plate is held inside fLeaveClearUnits, so a can let go onto it still fell through
                 for (const auto& h : g_held) {
                     if (clear || !s.grabLeaveOverHeld || h.body == kNoBody || h.body == it->body || !StillThere(world, h.body, h.shape, h.ourFilter)) continue;
                     const auto& under = *BodyOf(world, h.body);
@@ -3123,9 +2908,7 @@ namespace ngvr::grab
         PublishWeighed();
         if (const int held = g_weighedHeld.exchange(0); held && s.grabLog) REX::INFO("grab: the game's own physics damage held off {} times ([Grab] bThrownByWeight)", held);
         LookAtDamaged(now);
-        // bKeepUpWithPlayer: the player's movement this frame, as the camera root's place, which the hands are placed from
-        // (hands::WorldHand), as HIGGS takes the room node's. This early in the frame it isn't the player's place: the game has the root
-        // behind the player at a run, swaying, till Camera.cpp's ApplyHeadset sets it after. Stepped whether they're on or not.
+        // the camera root, which the hands are placed from; early in the frame it trails a running player
         m::Vec3 roomAt{ me->data.location.x, me->data.location.y, me->data.location.z };
         if (auto* const cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot) roomAt = m::Add({ cam->cameraRoot->world.translate.x, cam->cameraRoot->world.translate.y, cam->cameraRoot->world.translate.z }, hands::ViewShift());
         g_player.Step(now, roomAt, s.grabPlayerSpeedSeconds, kPlayerJumpUnits);
@@ -3139,8 +2922,6 @@ namespace ngvr::grab
             const bool pressedDown = (buttons & kGrip) != 0 && !throwing::OwnsGrip(side);   // [Throw]'s grip isn't a grab
             const bool was = g_wasDown[side];
             g_wasDown[side] = pressedDown;
-            // bSavedHolds' adjust mode: the thing whose hold is adjusted stays in the hand with the grip let go, and after, till the grip's
-            // pressed again. The adjust mode doesn't make that hand busy, as it does the hands otherwise.
             const bool adjusting = g_adjust.active && g_adjust.side == side && held.Any() && held.body == g_adjust.body;
             if (held.sticky && pressedDown) held.sticky = false;
             const bool down = pressedDown || adjusting || (held.Any() && held.sticky);
@@ -3149,8 +2930,6 @@ namespace ngvr::grab
             const bool tracked = hands::WorldHand(side, hand);
             const bool busy = HandBusy(side, adjusting || (held.Any() && held.sticky));
 
-            // Held behind the shoulder, a tap says letting go would put it away; and letting go there does.
-            // bTwoHands: with both hands on it, it isn't put away, equipped or used.
             const bool alone = held.Any() && !g_two.on;
             const bool atStash = s.grabStash && alone && !held.pulling && tracked && AtStash(frame, side);
             const char* const unstashable = atStash ? Unstashable(held.ref.get().get()) : nullptr;
@@ -3160,7 +2939,6 @@ namespace ngvr::grab
             g_atStash[side] = stashable;
             if (stashable && !down && !busy && Stash(world, side)) { g_owns[side] = false; g_atStash[side] = false; }
 
-            // bTriggerEquips: the trigger takes a weapon or armour held and equips it. The press stays from the game till it's let go.
             const bool trigger = (buttons & kTrigger) != 0;
             const bool triggerWas = g_triggerWas[side];
             g_triggerWas[side] = trigger;
@@ -3169,7 +2947,6 @@ namespace ngvr::grab
             if (!trigger) g_triggerKept[side] = false;
             g_ownsTrigger[side] = equippable || g_triggerKept[side];
 
-            // bMouthUse: food, drink or a chem held at the mouth, steadily, a moment, is used.
             if (s.grabMouthUse && alone && !held.pulling && tracked && !busy && Edible(held.ref.get().get(), held.key)) {
                 Xform head;
                 float gap = 0;
@@ -3194,13 +2971,12 @@ namespace ngvr::grab
                 }
             }
 
-            // bAidInjects: an injector held against the torso or the other forearm, pointing into it, a moment, is used.
             if (alone && !held.pulling && tracked && !busy && Injectable(held.ref.get().get(), held.key)) {
                 Xform head;
                 ModelBox box;
                 if (hands::WorldHead(head) && BoxOf(held.ref.get().get(), box)) {
                     const float cm = m::kUnitsPerMetre * s.worldScale / 100.0f;   // as ControllerNow places the hands from the head
-                    // The torso hangs straight down from behind the eyes. Looking straight down there's no telling behind, so it hangs from them.
+                    // looking straight down there's no telling behind, so the torso then hangs from the eyes
                     m::Vec3 back = m::Column(head.r, 2);
                     back.z = 0;
                     const float flat = m::Length(back);
@@ -3243,9 +3019,8 @@ namespace ngvr::grab
             }
 
             if (g_drag[side].Any()) {
-                if (tracked) {   // [Grab] bYank: the hand's speed in the room, and the palm's velocity in the world for the pull's way
-                    // bYankUndamped: the controller as it is, as the flick reads it, not as [Hands] bHandDamping steadies it, which lags a
-                    // quick pull and takes off its peak. A frame SteadyHands hasn't seen has none.
+                if (tracked) {
+                    // undamped, as damping lags a quick pull and cuts its peak; all zero on frames SteadyHands hasn't seen
                     const auto& raw = frame.hand[side].rawPos;
                     const auto& pose = s.grabYankUndamped && (raw[0] != 0 || raw[1] != 0 || raw[2] != 0) ? raw : frame.hand[side].pose.pos;
                     auto& d = g_drag[side];
@@ -3259,8 +3034,7 @@ namespace ngvr::grab
                     d.fastest = std::max(d.fastest, speed);
                 }
                 if (down && tracked && !busy) { KeepLimb(world, side, hand, dt); g_owns[side] = g_drag[side].Any(); Unmark(side); continue; }
-                // PLANCK's GetDesiredGrabbedActorAction, the let-go case: a standing one let go by a hand moving faster than
-                // fYankMetresPerSecond in the room is yanked, after the grip's constraint is gone.
+                // the yank comes after LetLimb removes the grip's constraint, as in PLANCK's GetDesiredGrabbedActorAction
                 RE::NiPointer<RE::TESObjectREFR> yanked;
                 std::uint32_t yankedBody = kNoBody;
                 m::Vec3 pull{};
@@ -3270,7 +3044,6 @@ namespace ngvr::grab
                     const float atLetGo = m::Length(d.hand.Velocity(s.grabYankSpeedSeconds));
                     roomSpeed = atLetGo;
                     pull = d.palm.Velocity(s.grabYankSpeedSeconds);
-                    // fYankLookBackSeconds: the fastest of the last moments counts, with the palm's way then. 0: the let-go's alone, PLANCK's.
                     for (const auto& mo : d.moments)
                         if (s.grabYankLookBackSeconds > 0 && now - mo.at <= s.grabYankLookBackSeconds && mo.speed > roomSpeed) { roomSpeed = mo.speed; pull = mo.pull; }
                     if (planck::IsYank(roomSpeed, s.grabYankMetresPerSecond)) {
@@ -3297,15 +3070,12 @@ namespace ngvr::grab
             const m::Vec3 palm = hands::Apply(hand, { s.grabPalm, 0, 0 });
             const auto& handPose = frame.hand[side].pose.pos;
             const m::Vec3 handAt{ handPose[0], handPose[1], handPose[2] };   // in tracking space, for the flick: the stick's movement isn't in it
-            // [Grab] bFlickUndamped: the flick reads the controller as it is, not as [Hands] bHandDamping steadies it, which lags a quick
-            // move and takes off its peak. A frame SteadyHands hasn't seen has none.
+            // undamped, as damping lags a quick move and cuts its peak; all zero on frames SteadyHands hasn't seen
             const auto& raw = frame.hand[side].rawPos;
             const auto& rawPose = s.grabFlickUndamped && (raw[0] != 0 || raw[1] != 0 || raw[2] != 0) ? raw : handPose;
             const m::Vec3 flickAt{ rawPose[0], rawPose[1], rawPose[2] };
             g_handTrack[side].Push(now, handAt);
             if (down && !was) g_pressAt[side] = now;
-            // iPullMode 3: a press, or one up to fPullCatchLeewaySeconds before, with a flicked thing within fPullCatchUnits of the palm
-            // catches it, pulled the rest of the way into the hand; with bPullCatchHeld, so does the flicking hand's grip held from the flick.
             if (s.grabPullMode == 3 && down) {
                 int from = -1;
                 const Candidate caught = Catchable(world, palm, from);
@@ -3328,8 +3098,7 @@ namespace ngvr::grab
                 const auto ref = pending.ref.get();
                 const bool there = ref && !ref->IsDeleted() && !ref->IsDisabled() && BodyIdOf(world, ref.get()) == pending.body;
                 pending.hand.Push(now, flickAt);
-                // bFlickUp: up is the tracking space's y. bFlickAway: the hand's velocity turned into the game's axes, along the line from the
-                // thing's centre to the palm.
+                // tracking space's y is up, so velocity.y is the flick's up
                 const m::Vec3 velocity = pending.hand.Velocity(s.grabFlickSeconds);
                 const float toward = TowardHead(velocity, flickAt, { frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] });
                 float away = 0;
@@ -3373,11 +3142,8 @@ namespace ngvr::grab
                 continue;
             }
             if (down && !was) {
-                // Looked at afresh on the press, whatever the last look said, since that may be a few frames old.
+                // looked at afresh: the last scan may be a few frames old
                 const Candidate what = LookFor(world, side, palm, hand, true);
-                // iPullMode 3: a press while this hand's flicked thing is still on its way, or on any flicked thing on its way, isn't a new
-                // lock: it catches the thing if it comes within fPullCatchUnits in fPullCatchLeewaySeconds. Once its flight's time is up,
-                // a press locks as ever.
                 if (s.grabPullMode == 3) {
                     const auto flying = [&](const Launched& a_l) { return a_l.Any() && now - a_l.at <= a_l.seconds; };
                     const Launched* const on = flying(g_launched[side])                                                 ? &g_launched[side]
@@ -3392,7 +3158,6 @@ namespace ngvr::grab
                         continue;
                     }
                 }
-                // [Grab] bBodies: a dead body's part in reach, unless something loose is nearer.
                 if (s.grabBodies) {
                     const Candidate limb = NearestLimb(world, palm, true);
                     if (limb.ref && (!what.ref || what.pulled || limb.gap < what.gap) && TakeLimb(world, side, limb, hand)) {
@@ -3401,9 +3166,7 @@ namespace ngvr::grab
                         continue;
                     }
                 }
-                // [Grab] bOutOfFurniture: someone in reach that only its furniture keeps from being held is let out of it at once, by the
-                // game's own quick stop (Actor::StopInteractingQuick, as for an actor whose chair unloads), on the game's thread; the grip
-                // held takes them as they come free.
+                // the game's quick stop, as for an actor whose chair unloads, runs as a task on the game's thread
                 if (s.grabStanding && s.grabOutOfFurniture && (!what.ref || what.pulled)) {
                     float gap = 0;
                     if (auto* const sitter = HeldByFurnitureNear(world, palm, gap)) {
@@ -3430,7 +3193,6 @@ namespace ngvr::grab
                     }
                 }
                 if (what.ref && what.pulled && s.grabPullMode >= 2) {
-                    // Locked: the dot stays on it, and a flick pulls it.
                     auto& pending = g_locked[side];
                     pending = {};
                     pending.ref = what.ref->GetHandle();
@@ -3450,7 +3212,6 @@ namespace ngvr::grab
                 continue;
             }
             if (down) {
-                // [Grab] bOutOfFurniture: the one this press let out of its furniture, taken once its body's solid.
                 if (auto& out = g_outOf[side]; out.form) {
                     const auto ref = out.ref.get();
                     auto* const actor = ref && ref->IsActor() ? static_cast<RE::Actor*>(ref.get()) : nullptr;
@@ -3474,11 +3235,10 @@ namespace ngvr::grab
             }
             g_outOf[side] = {};
 
-            // While it's up, whether a press would pick something up, so that the game doesn't see that press at all.
+            // scanned while the grip is up, so a press that will grab is never seen by the game
             if (++g_scan[side] >= s.grabScanFrames) {
                 g_scan[side] = 0;
                 Candidate what = LookFor(world, side, palm, hand, false);
-                // iPullMode 3: a flicked thing near enough to catch has the dot.
                 if (s.grabPullMode == 3) {
                     int from = -1;
                     if (const Candidate near = Catchable(world, palm, from); near.ref) what = near;
@@ -3490,7 +3250,6 @@ namespace ngvr::grab
                 g_owns[side] = reach;
             }
         }
-        // [Grab] bFingerHint: the curl each hand's fingers are given before the grip, and just after a let-go.
         for (int side = 0; side < 2; ++side) {
             const float speed = m::Length(g_handTrack[side].Velocity(s.grabFingerHintSpeedSeconds));
             bool near, on;
@@ -3506,8 +3265,7 @@ namespace ngvr::grab
             g_hinted[side] = on;
         }
         {
-            // [Grab] bHighlight: what each hand's dot is on, lit by the game's own highlight; a hand with nothing of the grab's lights the
-            // holotape its grip would take ([Pipboy] bTapeLit), which the grab doesn't hold, having no physics.
+            // a hand marking nothing lights the holotape its grip would take, which the grab can't hold, having no physics
             const RE::NiPointer<RE::TESObjectREFR> left = g_markRef[0].get(), right = g_markRef[1].get();
             RE::TESObjectREFR* const want[2]{ left ? left.get() : holotape::Lit(0), right ? right.get() : holotape::Lit(1) };
             highlight::Update(want);
@@ -3525,8 +3283,7 @@ namespace ngvr::grab
         const int off = 1 - s.gunHand;
         const auto ready = [&](int a_side) { return g_held[a_side].Any() && !g_held[a_side].pulling && !g_held[a_side].key.empty() && !g_two.on; };
         g_holdingSide = ready(off) ? off : ready(1 - off) ? 1 - off : -1;
-        // bFingersClose: where each held thing's bounds are in its hand, from the hold it's meant to be in, which doesn't lag as the thing
-        // does and is already where a pull will bring it.
+        // from the intended hold, which doesn't lag as the thing does and is already where a pull brings it
         {
             std::scoped_lock box(g_fingerBoxMutex);
             for (int side = 0; side < 2; ++side) {
@@ -3535,7 +3292,7 @@ namespace ngvr::grab
                 out.on = s.grabFingersClose && held.Any() && held.modelKnown;
                 if (!out.on) continue;
                 out.inHand = Compose(InUnits(held.inHand), held.modelInBody);
-                // bTwoHands: where the two holds together put it, which is neither hand's own hold.
+                // both hands' shared target is neither hand's own hold
                 if (Xform hand; g_two.on && g_two.known && hands::WorldHand(side, hand)) out.inHand = Compose(HeldIn(hand, InUnits(g_two.target)), held.modelInBody);
                 out.lo = held.modelLo;
                 out.hi = held.modelHi;

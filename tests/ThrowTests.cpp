@@ -1,4 +1,3 @@
-// ThrowTests.cpp - a throwable by hand: summoned behind the back, the pin pulled by the other hand, cooked, thrown or put back.
 #include "ThrowLogic.h"
 #include <cmath>
 #include <cstdio>
@@ -25,14 +24,14 @@ namespace
 
     void Zone()
     {
-        const Back b;                         // over the shoulder (the user's choice, 2026-11-24)
+        const Back b;
         CHECK(AtBack(15, -15, 0, b));         // over the right shoulder, the eyes' height
         CHECK(AtBack(-15, -12, 8, b));        // over the left
         CHECK(AtBack(0, -20, -9, b));         // behind the neck
         CHECK(AtBack(20, -12, -24, b));       // on the shoulder
         CHECK(!AtBack(15, -5, 0, b));         // beside the head, not behind it
         CHECK(!AtBack(20, -12, -30, b));      // below the shoulders: the holsters' side
-        CHECK(!AtBack(31, -26, -34, b));      // the user's reach of 18:59:43, behind the hip
+        CHECK(!AtBack(31, -26, -34, b));      // the user's logged reach, behind the hip
         CHECK(!AtBack(15, -15, 35, b));       // far above
         CHECK(!AtBack(50, -15, 0, b));        // out to the side
         CHECK(!AtBack(NAN, -15, 0, b));
@@ -42,15 +41,14 @@ namespace
     {
         const Settings s;
         State st;
-        // Held from the start: not a press.
+        // held from the start is not a press
         CHECK(!Update(st, Reaching(true), s).summon);
         CHECK(st.stage == Stage::kIdle);
         CHECK(!Update(st, Reaching(false), s).summon);
-        // Pressed in front, then moved behind still held: nothing.
+        // pressed in front, then moved behind still held: nothing
         CHECK(!Update(st, Reaching(true, false), s).summon);
         CHECK(!Update(st, Reaching(true, true), s).summon);
         CHECK(!Update(st, Reaching(false), s).summon);
-        // Pressed behind the back: it comes into the hand.
         CHECK(Update(st, Reaching(true), s).summon);
         CHECK(st.stage == Stage::kHeld);
     }
@@ -65,7 +63,7 @@ namespace
         const Step step = Update(st, in, s);
         CHECK(!step.summon && step.none);
         CHECK(st.stage == Stage::kIdle);
-        // A hand already holding something doesn't take one.
+        // a hand already holding something doesn't take one
         Update(st, Reaching(false), s);
         in = Reaching(true);
         in.free = false;
@@ -78,7 +76,6 @@ namespace
         State st;
         Update(st, Reaching(false), s);
         CHECK(Update(st, Reaching(true), s).summon);
-        // Moving it about, held, does nothing.
         Input in = Reaching(true, false);
         for (int i = 0; i < 30; ++i) CHECK(!Update(st, in, s).thrown);
         in.onGrip = false;
@@ -94,26 +91,24 @@ namespace
         Update(st, Reaching(false), s);
         Update(st, Reaching(true), s);
         Input in = Reaching(true, false);
-        // The off-hand's grab too far off doesn't take it.
+        // an off-hand grab too far off doesn't take it
         in.offGrip = true;
         in.offDistanceCm = 30;
         Update(st, in, s);
         CHECK(st.stage == Stage::kHeld);
         in.offGrip = false;
         Update(st, in, s);
-        // Near: taken.
         in.offGrip = true;
         in.offDistanceCm = 8;
         Update(st, in, s);
         CHECK(st.stage == Stage::kPinning);
-        // Let go before pulling it far enough: back to held, the pin in.
+        // let go before pulling it far enough: back to held, the pin in
         in.offDistanceCm = 12;
         Update(st, in, s);
         CHECK(st.stage == Stage::kPinning);
         in.offGrip = false;
         Update(st, in, s);
         CHECK(st.stage == Stage::kHeld);
-        // Let go of the throwable now: it goes back.
         in.onGrip = false;
         CHECK(Update(st, in, s).cancel);
     }
@@ -133,7 +128,7 @@ namespace
         CHECK(pulled.pin);
         CHECK(Near(pulled.budget, 3.0f));
         CHECK(st.stage == Stage::kArmed);
-        // A swing: the fastest frame leaves, whole past fullSpeed.
+        // the fastest frame leaves, whole past fullSpeed
         in.offGrip = false;
         in.velocity = { 0, 2, 1 };
         Update(st, in, s);
@@ -149,7 +144,6 @@ namespace
         CHECK(st.stage == Stage::kIdle);
     }
 
-    // [Throw] fLightReachCm: the lighter's flame at the rag lights it with no grab of the off hand's, held or mid-pull alike.
     void LitByTheFlame()
     {
         const Settings s;
@@ -164,9 +158,9 @@ namespace
         CHECK(lit.pin);
         CHECK(Near(lit.budget, 3.0f));
         CHECK(st.stage == Stage::kArmed);
-        // Lit again while it burns: nothing more.
+        // lit again while it burns: nothing more
         CHECK(!Update(st, in, s).pin);
-        // Let go before it's lit: back to the inventory, as before.
+        // let go before it's lit: back to the inventory
         State st2;
         Update(st2, Reaching(false), s);
         Update(st2, Reaching(true), s);
@@ -221,7 +215,7 @@ namespace
         CHECK(off);
         CHECK(ticks >= 1);
         CHECK(st.stage == Stage::kIdle);
-        // With a minimum, a short fuse burns that long in the hand.
+        // with a minimum, a short fuse burns that long in the hand
         s.minCookSeconds = 2.0f;
         CHECK(Near(CookBudget(0.5f, s.minCookSeconds), 2.0f));
         CHECK(Near(CookBudget(0, 2.0f), 0));   // none: it goes off when it hits
@@ -244,15 +238,13 @@ namespace
         for (int i = 0; i < 20; ++i) CHECK(!Update(st, in, s).cookedOff);
     }
 
-    // A mine, a knife or a dart ([Throw] bMinesWithoutPin, bThrownWeaponsWithoutPin): armed as it comes into the hand, no pin, no cooking
-    // however long it's held; let go in front it's thrown, let go behind the back it goes back.
     void PinlessArmedAtOnce()
     {
         const Settings s;
         State st;
         Input in = Reaching(false);
         in.pinless = true;
-        in.fuse = 0;   // Throw.cpp gives a pinless one no fuse to cook
+        in.fuse = 0;   // as Throw.cpp gives a pinless one no fuse to cook
         Update(st, in, s);
         in.onGrip = true;
         Step step = Update(st, in, s);
@@ -263,7 +255,6 @@ namespace
             step = Update(st, in, s);
             CHECK(!step.cookedOff && !step.thrown && !step.tick);
         }
-        // Swung and let go in front: thrown, no cooking to take off.
         in.dt = 0.011f;
         in.velocity = { 0, 6, 2 };
         Update(st, in, s);
@@ -271,7 +262,6 @@ namespace
         step = Update(st, in, s);
         CHECK(step.thrown && !step.cancel && Length(step.velocity) > 1 && Near(step.budget, 0));
         CHECK(st.stage == Stage::kIdle);
-        // Taken again and let go behind the back: put back, nothing thrown.
         in.atBack = true;
         Update(st, in, s);
         in.onGrip = true;
@@ -279,7 +269,6 @@ namespace
         in.onGrip = false;
         step = Update(st, in, s);
         CHECK(step.cancel && !step.thrown && st.stage == Stage::kIdle);
-        // With a pin, let go behind the back after it's out is a throw as before.
         Input pinned = Reaching(false);
         State p;
         Update(p, pinned, s);
@@ -288,7 +277,6 @@ namespace
         CHECK(p.stage == Stage::kHeld);
     }
 
-    // [Throw] fCookFrom 2: the short fuses of the user's weapon test of 12 December start at the throw, held as long as you like.
     void ShortFusesStartAtTheThrow()
     {
         CHECK(FuseToCook(0.8f, 2) == 0);    // the Artillery Smoke Grenade, the Homing Beacon
@@ -315,7 +303,7 @@ namespace
         CHECK(Near(FuseLeft(0.8f, st.budget, st.cooked), 0.8f));
     }
 
-    // [Throw] fKnifeHoldFromBack: the two knives' boxes as the game read them (tbk3, tbk4), and other throwables' (tbc1, tbc6).
+    // boxes as the game read them: two knives, then other throwables
     void AKnifeByItsHandle()
     {
         float along = 99;
@@ -334,20 +322,19 @@ namespace
         CHECK(Near(FuseLeft(1.5f, 2.5f, 1.25f), 0.75f));
         CHECK(Near(FuseLeft(3, 3, 5), 0.01f));
         CHECK(Near(FuseLeft(3, 3, 0), 3));
-        // Ease: a tenth at rest, whole at fullSpeed.
         CHECK(Near(Ease(0, 3), 0.1f));
         CHECK(Near(Ease(3, 3), 1));
         CHECK(Near(Ease(9, 3), 1));
-        // Past maxSpeed is a glitch: nothing.
+        // past maxSpeed is a glitch, so nothing
         Settings s;
         History h;
         Push(h, { 0, 50, 0 });
         CHECK(Length(Velocity(h, s)) == 0);
-        // A glitch frame among a swing's: the fastest of the others.
+        // a glitch frame among a swing's: the fastest of the others
         Push(h, { 0, 5, 0 });
         Push(h, { 0, 4, 0 });
         CHECK(Near(Velocity(h, s).y, 5));
-        // The history keeps the last eight.
+        // the history keeps the last eight
         h = {};
         for (int i = 0; i < 12; ++i) Push(h, { 0, static_cast<float>(i), 0 });
         CHECK(h.count == kHistoryFrames);
@@ -356,7 +343,7 @@ namespace
         CHECK(Angles({ 1, 1, 0 }, yaw, pitch) && Near(yaw, 0.7853982f) && Near(pitch, 0));
         CHECK(Angles({ 0, 1, 1 }, yaw, pitch) && Near(pitch, -0.7853982f));
         CHECK(!Angles({ 0, 0, 0 }, yaw, pitch));
-        // Back off the floor: what went into it at a third, what went along it at the half; going away from it, as it was.
+        // into the floor comes back at a third, along it at half; going away from it stays as it was
         const Vec off = OffSurface({ 4, 0, -9 }, { 0, 0, 1 }, 1.0f / 3, 0.5f);
         CHECK(Near(off.x, 2) && Near(off.y, 0) && Near(off.z, 3));
         CHECK(Near(OffSurface({ 4, 0, 9 }, { 0, 0, 1 }, 0.3f, 0.5f).z, 9));

@@ -1,4 +1,3 @@
-// PlanckTests.cpp - what NGVR took from PLANCK as code (PlanckLogic.h).
 #include "PlanckLogic.h"
 #include <cmath>
 #include <cstdio>
@@ -13,7 +12,7 @@ namespace
 
 int main()
 {
-    {   // PLANCK's numbers: 0.45 across, 0.35 up and down, 0.9 a joint, 8 joints.
+    {
         const Vec hand{ 2, -4, 1 };
         const Vec held = YankSpeedChange(hand, 0, 0.45f, 0.35f, 0.35f, 0.9f, 8);
         CHECK(Near(held.x, 0.9f) && Near(held.y, -1.8f) && Near(held.z, 0.35f));
@@ -26,7 +25,7 @@ int main()
         const Vec none = YankSpeedChange(hand, -1, 0.45f, 0.35f, 0.35f, 0.9f, 8);
         CHECK(none.x == 0 && none.y == 0 && none.z == 0);
     }
-    {   // A yank is faster than the least, not at it.
+    {   // a yank is faster than the least, not at it
         CHECK(Near(BottomRingRise(0.543f, 0.257f, 0.257f, 0.25f), 0.543f));             // the same ring: where it was
         CHECK(Near(BottomRingRise(0.543f, 0.257f, 0.2f, 0.25f), 0.2f * 0.543f / 0.257f)); // pulled in a little: on the slope
         CHECK(Near(BottomRingRise(0.543f, 0.257f, 0.093f, 0.25f), 0.293f));              // pulled in far: down 0.25 at most
@@ -35,7 +34,7 @@ int main()
         CHECK(!IsYank(4, 4));
         CHECK(!IsYank(0, 4));
     }
-    {   // A foot held 3 along its bone's x: on its animated place, nothing; the bone turned a quarter about z, the point swings to y.
+    {
         const Vec axes[3]{ { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
         const Vec on = BoneDisplacement({ 13, 0, 5 }, { 3, 0, 0 }, { 10, 0, 5 }, axes);
         CHECK(Near(on.x, 0) && Near(on.y, 0) && Near(on.z, 0));
@@ -45,19 +44,19 @@ int main()
         CHECK(IsFootYank(22.5f, 22));
         CHECK(!IsFootYank(22, 22));
     }
-    {   // Fallout 4's settings: 1Mass 20 (Fallout4.esm), damage 1, speed base 1, mult 0.0001, least 500.
-        CHECK(Near(ThrownDamage(0.2f, 650, 20, 1, 0, 1, 0.0001f, 500), 0.01f * 1.065f));      // a bowling ball, fast
-        CHECK(Near(ThrownDamage(10, 250, 20, 1, 0, 1, 0.0001f, 500), 0.5f * 0.525f));         // light and slow
-        CHECK(Near(ThrownDamage(70, 249, 20, 1, 5, 1, 0.0001f, 500), 5 * (0.498f + 0.0249f))); // a typewriter, slow
+    {   // the game's settings: 1Mass 20 (Fallout4.esm), damage 1, speed base 1, mult 0.0001, least 500
+        CHECK(Near(ThrownDamage(0.2f, 650, 20, 1, 0, 1, 0.0001f, 500), 0.01f * 1.065f));
+        CHECK(Near(ThrownDamage(10, 250, 20, 1, 0, 1, 0.0001f, 500), 0.5f * 0.525f));
+        CHECK(Near(ThrownDamage(70, 249, 20, 1, 5, 1, 0.0001f, 500), 5 * (0.498f + 0.0249f)));
         CHECK(Near(ThrownDamage(70, 854, 20, 1, 5, 1, 0.0001f, 500), 5 * 1.0854f));            // fast: the game's own
         CHECK(ThrownDamage(0, 650, 20, 1, 0, 1, 0.0001f, 500) == 0);
         CHECK(ThrownDamage(5, 0, 20, 1, 0, 1, 0.0001f, 500) == 0);
         CHECK(ThrownDamage(5, 650, 0, 1, 0, 1, 0.0001f, 500) == 0);
     }
-    {   // Aggression at PLANCK's settings, stepped at 0.1 s.
+    {   // at PLANCK's settings, stepped at 0.1 s
         const AggressionSettings set;
         const auto held = [](float a_now) { AggressionInput in; in.now = a_now; in.dt = 0.1f; in.interacted = true; in.canBump = true; return in; };
-        {   // Held: somewhat miffed past 0.5 s with a bump at once, the next 2 s later; very miffed past 4.5; the alarm past 9.
+        {
             Aggression a;
             float t = 0;
             int bumps = 0, firstBump = -1, steps = 0;
@@ -80,7 +79,7 @@ int main()
             AfterAssault(a, true);
             CHECK(a.mood == Mood::kAssaulted);
         }
-        {   // Not while in furniture when somewhat miffed; very miffed, it bumps them out of it.
+        {
             Aggression a;
             auto in = held(0.6f);
             in.inFurniture = true;
@@ -91,14 +90,14 @@ int main()
             const auto out = StepAggression(a, set, in);
             CHECK(a.mood == Mood::kVeryMiffed && out.bump && out.bumpLeavesFurniture);
         }
-        {   // A knock-down from normal: 10 at once, past all three, so the alarm in the same step.
+        {   // a knock-down adds 10 at once, past all three, so the alarm comes in the same step
             Aggression a;
             AggressionInput in;
             in.now = 1;
             in.ragdolled = true;
             CHECK(StepAggression(a, set, in).assault && a.mood == Mood::kVeryMiffed && Near(a.accumulated, 10));
         }
-        {   // Shoves: 2.5 each, three very miffed, the fourth the alarm.
+        {   // shoves add 2.5 each: three make them very miffed, the fourth sends the alarm
             Aggression a;
             AggressionInput in;
             in.shoved = true;
@@ -110,7 +109,7 @@ int main()
             in.now = 4;
             CHECK(StepAggression(a, set, in).assault);
         }
-        {   // It goes back down only 10 s after the last, a second a second; 20 at most; nothing adds up when exempt.
+        {
             Aggression a;
             AggressionInput in;
             for (int i = 0; i < 10; ++i) { in.now = static_cast<float>(i); in.shoved = true; StepAggression(a, set, in); }
@@ -129,7 +128,7 @@ int main()
             StepAggression(b, set, in);
             CHECK(b.accumulated == 0 && b.mood == Mood::kNormal);
         }
-        {   // Hostile already: nothing; once it isn't, back to normal from nothing.
+        {
             Aggression a;
             AggressionInput in;
             in.now = 1;
@@ -143,7 +142,7 @@ int main()
             StepAggression(a, set, in);
             CHECK(a.mood == Mood::kNormal && a.accumulated == 0);
         }
-        {   // Assaulted: forgiven 1600 units away, never at 0.
+        {
             Aggression a;
             a.mood = Mood::kAssaulted;
             a.accumulated = 12;
@@ -161,7 +160,7 @@ int main()
             CHECK(!StepAggression(a, never, in).forgive && a.mood == Mood::kAssaulted);
         }
     }
-    {   // SolvePlanarYaw: a set turned 30 degrees counter-clockwise about the origin and moved (5, -3) is fitted back exactly.
+    {
         const Vec rest[]{ { 10, 0, 1 }, { 0, 20, 2 }, { -15, -5, 3 }, { 4, -12, 0 } };
         const float yaw = 30 * 3.14159265f / 180, c = std::cos(yaw), s = std::sin(yaw);
         Vec phys[4];
@@ -169,17 +168,14 @@ int main()
         const float w[]{ 1, 1, 1, 1 };
         const auto fit = SolvePlanarYaw(rest, phys, w);
         CHECK(fit.fitted && Near(fit.yaw, yaw, 1e-4f) && Near(fit.offset.x, 5, 1e-3f) && Near(fit.offset.y, -3, 1e-3f) && fit.offset.z == 0);
-        // Moved only: no turn, the move itself.
         Vec moved[4];
         for (int i = 0; i < 4; ++i) moved[i] = { rest[i].x - 7, rest[i].y + 2, rest[i].z };
         const auto only = SolvePlanarYaw(rest, moved, w);
         CHECK(Near(only.yaw, 0, 1e-5f) && Near(only.offset.x, -7, 1e-4f) && Near(only.offset.y, 2, 1e-4f));
-        // One point pulled far, its weight 0: as if it weren't there.
         Vec pulled[4]{ moved[0], moved[1], moved[2], { 200, 200, 0 } };
         const float w3[]{ 1, 1, 1, 0 };
         const auto weighed = SolvePlanarYaw(rest, pulled, w3);
         CHECK(Near(weighed.offset.x, -7, 1e-3f) && Near(weighed.offset.y, 2, 1e-3f));
-        // Sizes that differ, or no weight: not fitted.
         CHECK(!SolvePlanarYaw(std::span<const Vec>(rest, 3), phys, w).fitted);
         const float none[]{ 0, 0, 0, 0 };
         CHECK(!SolvePlanarYaw(rest, phys, none).fitted);

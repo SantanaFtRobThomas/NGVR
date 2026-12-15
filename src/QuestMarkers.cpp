@@ -1,11 +1,4 @@
-// QuestMarkers.cpp - see QuestMarkers.h.
-//
-// Where the game puts its floating markers: the HUD markers' update (Address Library 2220476, 0x1409c82c0 in 1.11.240) walks the
-// markers it would float and hands each to 0x1409cc840 (2220506) at +0x51a, which projects the marker's point to the movie and says
-// whether it's on show (quest and quest-door markers only within a set distance). Its argument is a HUDMarkerData: the point at +0x04,
-// the distance squared at +0x1c, the icon type at +0x24, as in CommonLibF4's HUDMarkerData.h and as 0x1409cc840 reads them
-// (re/text.asm: [rcx+0x24], sqrtss [rcx+0x1c], then rcx+0x4 to WorldPtToScreenPt3). The hook keeps each marker's point; returning false
-// for a marker NGVR draws leaves the HUD's flat one out.
+// hook: id 2220476 (0x1409c82c0) +0x51a calls id 2220506 (0x1409cc840), which projects a HUDMarkerData and says if shown
 #include "QuestMarkers.h"
 #include "Blit.h"
 #include "CallSite.h"
@@ -42,14 +35,10 @@ namespace ngvr::questmarkers
         std::mutex          g_mutex;
         std::vector<Marker> g_markers;
         std::vector<int>    g_types;
-        // The chevron, bEnemyDiamond's diamond, and the marker you set on the map's chevron with its own stroke
-        // ([QuestMarkers] fPlayerMarkerStroke).
-        // [QuestMarkers] bUserShapes: the user's own drawings (MarkerShapes.h) for the quest markers and the one you set on the map.
         enum Kind { kChevron, kDiamond, kPlayerChevron, kFilledShape, kHollowShape, kKinds };
         ID3D11Texture2D*    g_picture[kKinds]{};
         bool                g_pictureFailed[kKinds]{};
-        // The label shown (Choose's, on the render thread), [QuestMarkers] bPlayerMarkerLabel's for the marker you set (Update's), and
-        // bQuestLabels' names of the quest markers' targets (Update's), by marker key.
+        // written by Choose on the render thread; the player's label and the target names by Update
         Label               g_label;
         bool                g_labelOn = false;
         Label               g_playerLabel;
@@ -60,7 +49,7 @@ namespace ngvr::questmarkers
             std::string   name;
         };
         std::vector<Named>  g_named;
-        std::unordered_map<std::uint64_t, std::uint32_t> g_targets;   // a HUD marker's key, its target's handle (none for no target)
+        std::unordered_map<std::uint64_t, std::uint32_t> g_targets;
 
         using ProjectFn = bool(RE::HUDMarkerData*, void*);
         REL::THook<ProjectFn>* g_hook = nullptr;
@@ -77,7 +66,7 @@ namespace ngvr::questmarkers
                 const auto now = std::chrono::steady_clock::now();
                 std::uint32_t handle = 0;
                 std::memcpy(&handle, a_marker, sizeof handle);   // marketTarget, +0x00
-                // No target (the player's own marker): its place, to the 10 units, keys it.
+                // with no target (the player's own marker) its place, to 10 units, keys it
                 const std::uint64_t place = handle ? 0 : (static_cast<std::uint64_t>(std::lround(a_marker->markerLocation.x / 10)) & 0xFFFFF) << 20 |
                     (static_cast<std::uint64_t>(std::lround(a_marker->markerLocation.y / 10)) & 0xFFFFF);
                 const std::uint64_t key = (static_cast<std::uint64_t>(handle) << 8 | static_cast<std::uint64_t>(type & 0xFF)) ^ (place << 24);
@@ -98,8 +87,7 @@ namespace ngvr::questmarkers
             return s.questMarkersHideGame ? false : onShow;
         }
 
-        // The marker's picture with its mips, each level drawn from Chevron (kDiamond: Diamond) at its own size, so it stays clean small.
-        // White: the colour comes as a tint. kPlayerChevron's stroke is [QuestMarkers] fPlayerMarkerStroke, as first drawn.
+        // each mip drawn at its own size so it stays clean small; white since the colour comes as a tint
         ID3D11Texture2D* Picture(ID3D11DeviceContext* a_ctx, Kind a_kind)
         {
             auto*& picture = g_picture[a_kind];
@@ -119,8 +107,7 @@ namespace ngvr::questmarkers
                     for (std::uint32_t x = 0; x < size; ++x) {
                         const float u = (static_cast<float>(x) + 0.5f) / static_cast<float>(size), v = (static_cast<float>(y) + 0.5f) / static_cast<float>(size);
                         const float a = a_kind == kFilledShape ? Shape(markers::kFilledMarkerPoints.data(), markers::kFilledMarkerContours.data(), static_cast<int>(markers::kFilledMarkerContours.size()), u, v, soft)
-                                        // The hollow drawing's own outline, 1 unit in 36, is under a pixel at 2 degrees (mku1): its outer
-                                        // edge with a band fPlayerMarkerStroke wide inside it, as the chevron's.
+                                        // the drawing's outline, 1 unit in 36, is under a pixel at 2 degrees: a fPlayerMarkerStroke band instead
                                         : a_kind == kHollowShape ? Shape(markers::kHollowMarkerPoints.data(), markers::kHollowMarkerContours.data(), 1, u, v, soft, GetSettings().questMarkerPlayerStroke)
                                         : diamond ? Diamond(u, v, stroke, soft) : Chevron(u, v, stroke, soft);
                         px[static_cast<std::size_t>(y) * size + x] = 0x00FFFFFFu | (static_cast<std::uint32_t>(std::lround(std::clamp(a, 0.0f, 1.0f) * 255.0f)) << 24);
@@ -145,9 +132,7 @@ namespace ngvr::questmarkers
 
     namespace
     {
-        // [QuestMarkers] bQuestLabels, on the game's side: the names of the targets of the markers of sQuestLabelTypes the HUD hands over
-        // (a quest's target: Codsworth at Sanctuary's start, hnm1), each looked up once, as the reference's display name. A target
-        // without one (an X marker) has none and no label.
+        // game's side; each name looked up once, and a target without one (an X marker) gets no label
         void NameTargets(const Settings& a_s)
         {
             static std::unordered_map<std::uint64_t, std::string> s_names;
@@ -192,8 +177,7 @@ namespace ngvr::questmarkers
             g_named = std::move(named);
         }
 
-        // Render thread, once a frame: which label shows. The named quest marker nearest the view's middle, within fQuestLabelDegrees;
-        // else the marker you set on the map's, while it has one.
+        // render thread, once a frame
         void Choose(const Settings& a_s, const math::Vec3& a_headPos, const math::Mat3& a_headRot, const std::vector<Marker>& a_markers)
         {
             std::vector<Named> named;
@@ -261,25 +245,12 @@ namespace ngvr::questmarkers
             s.questMarkersHideGame ? "left out" : "kept", hook.Enable() ? "installed" : "FAILED");
     }
 
-    // The HUD's update hands over type 1 and 2 only: the marker you set on the map never comes (run mkr1), as it floats only on the
-    // compass. Its reference is the player's (CommonLibF4's PlayerCharacter::playerMapMarker, +0xBC4), the handle the Pip-Boy's map
-    // reads for HasSetPlayerMarker (0x140ad8674 compares [player+0xBC4] with the invalid handle) and the compass's update 2225553
-    // resolves. Kept as the HUD's own type 3 would be, keyed by its handle, while its cell's worldspace is the player's; from an interior
-    // the way out to it (the TeleportPath at +0xBC8) isn't followed yet. Its height is the map's, 0 (mkr2: 7784 under the player in
-    // Sanctuary, so it floated 18 degrees down), so it's drawn level at the camera's height, a bearing as the compass has it.
-    // [QuestMarkers] bPlayerMarkerPlace: the place a marker at a_at in a_world is at, as the map names places: the nearest map marker the
-    // map shows (visible, not hidden), on the ground (the marker's height is the map's 0), within fPlayerMarkerPlaceMetres; its name
-    // the map's. Map markers are persistent, in the worldspace's persistent cell, so every one is there wherever the player is. Not
-    // the locations' own world markers: most aren't persistent, and only those near the player were loaded (mkp6: 2 of 238 in the
-    // Commonwealth). Not a_skip, the player's own marker. Empty for none. a_nearest says the nearest at any distance, for the log.
-    // FO4VR names it no better: its exe only registers sPlayerSetMarkerName ("Custom Destination", 0x1437573e8 in 1.2.72) and never
-    // reads it by its address.
+    // searches map markers, all in the persistent cell; most location world markers aren't persistent so only nearby ones load
     std::string PlaceName(const RE::TESWorldSpace* a_world, const RE::NiPoint3& a_at, float a_metres, const RE::TESObjectREFR* a_skip, std::string& a_nearest)
     {
         a_nearest.clear();
         auto* const cell = a_world ? a_world->persistentCell : nullptr;
         if (!cell) return {};
-        // How many get past each test, and the three nearest, for the log.
         int refs = 0, markers = 0, shown = 0;
         std::vector<std::pair<float, std::string>> found;
         cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
@@ -314,7 +285,6 @@ namespace ngvr::questmarkers
         auto* const player = RE::PlayerCharacter::GetSingleton();
         if (!player) { labelOff(); return; }
         std::uint32_t handle = *reinterpret_cast<const std::uint32_t*>(&player->playerMapMarker);
-        // [Debug] sFakePlayerMarker: with none set on the map, one taken to be at that point, where the player is.
         float fake[2]{ 0, 0 };
         const bool faked = !handle && !s.fakePlayerMarker.empty() && std::sscanf(s.fakePlayerMarker.c_str(), "%f , %f", &fake[0], &fake[1]) == 2;
         if (faked) handle = 0xFFFFFFu;
@@ -337,7 +307,7 @@ namespace ngvr::questmarkers
         float level = player->data.location.z;
         if (auto* const camera = RE::PlayerCamera::GetSingleton(); camera && camera->cameraRoot) level = camera->cameraRoot->world.translate.z;
         if (changed && s_said < 40) REX::INFO("quest markers: your map marker drawn level, at the camera's height {:.0f}", level);
-        // The place again when the marker moves too: the game moves its one marker ref about, so the handle may stay the same.
+        // named again on a move too: the game moves its one marker ref about, so the handle may not change
         static std::string s_place;
         static RE::NiPoint3 s_placeAt{};
         if (changed || std::abs(p.x - s_placeAt.x) > 1.0f || std::abs(p.y - s_placeAt.y) > 1.0f) {
@@ -357,8 +327,7 @@ namespace ngvr::questmarkers
         it->type = 3;
         it->distanceSq = p.GetSquaredDistance(player->data.location);
         it->seen = std::chrono::steady_clock::now();
-        // [QuestMarkers] bPlayerMarkerLabel: the name, and how far on the ground (the marker has no height), in steps. With
-        // bPlayerMarkerPlaceOnly, none unless it's on a named place.
+        // distance measured flat: the marker has no height
         if (s.questMarkerPlayerLabel && !(s.questMarkerPlayerPlaceOnly && s_place.empty())) {
             Label now;
             now.name = s_place.empty() ? s.questMarkerPlayerName : s_place;
@@ -408,7 +377,6 @@ namespace ngvr::questmarkers
         if (!hands::TrackFromWorld(math::Add(at, math::Vec3{ 0, 0, s.questMarkerRaise }), track)) return false;
         ui::PanelPose marker;
         if (!Billboard(PosOf(a_frame.head), track, s.questMarkerMaxMetres, s.questMarkerDegrees, marker)) return false;
-        // The name's line fLabelDegrees high as the eye sees it, at the marker's distance.
         const float shown = math::Length(math::Sub(marker.centre, PosOf(a_frame.head)));
         const float line = 2.0f * shown * std::tan(s.questMarkerLabelDegrees * 0.5f * 3.14159265f / 180.0f);
         a_out = LabelUnder(marker, line * a_lines, a_aspect);
@@ -446,9 +414,9 @@ namespace ngvr::questmarkers
             ui::PanelCorners(pose, corners);
             panel::EyeClip(corners, headPos, headRot, e, clip);
             const bool enemy = EnemyType(marker.type);
-            // The marker you set on the map (Update's, keyed by its handle) has its own stroke: hollow, as the game's own custom marker.
+            // the map marker Update adds, keyed by its handle, is drawn hollow as the game's custom marker is
             const bool own = marker.type == 3 && (marker.key & 0xFF) == 3 && (marker.key >> 8) != 0;
-            const bool shapes = s.questMarkerUserShapes;   // [QuestMarkers] bUserShapes
+            const bool shapes = s.questMarkerUserShapes;
             auto* picture = Picture(a_ctx, enemy && s.questMarkerEnemyDiamond ? kDiamond : own ? (shapes ? kHollowShape : kPlayerChevron) : shapes ? kFilledShape : kChevron);
             if (!picture) continue;
             const float* tint = enemy && s.questMarkerEnemyColourSet ? enemyTint : hudTint;

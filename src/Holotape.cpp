@@ -27,10 +27,6 @@
 #include <mutex>
 #include <vector>
 
-// The tape is the first-person tree's 'TapREF' (its shape 'TapREF_mesh:0'), a child of the Pip-Boy's 'TapeDeck01': as a holotape on the
-// test cell's desk was played, 0.5 s into the animation it was at (-21.9 -22.7 -13.3) from the deck, 34 units (hft1); the stills had it in
-// the air below the view (hst1, 13.5 to 14.5 s), nowhere near either hand. Its place in the deck's axes is the whole of its flight, so
-// how far that is from the deck says whether it's in.
 
 namespace ngvr::holotape
 {
@@ -38,36 +34,30 @@ namespace ngvr::holotape
     {
         namespace m = math;
 
-        bool  g_hidden = false;   // this hid the tape and hasn't shown it again
-        float g_heldUnits = -1;   // the held tape's middle from the deck, units, this frame; -1 with none held
+        bool  g_hidden = false;
+        float g_heldUnits = -1;
 
-        // [Pipboy] bTapeDeckOpens: the deck's lid ('TapeDeckLid') and its flap ('TapeDeck02', both under 'TapeDeck01') as the game's load
-        // has them open: it lifts the lid 0.8 units and swings the flap 18 degrees 0.95 to 1.1 s into its animation, a second after the
-        // tape went in by the hand, and shuts them at 2.05 to 2.2 s; its tape ('TapREF') slides in from 5.1 units along the deck's y to its
-        // seat at 1.5 to 1.65 s, and rests at (-0.05 1.94 0.01) after 4.1 s (hdk2, hdk3, the test cell desk's tape). Measured on the
-        // game's own Pip-Boy.
+        // the lid, flap and tape poses in DeckUpdate are the game's own load animation's, measured on its Pip-Boy
         struct DeckState
         {
-            float                                 open = 0;          // 0 shut to 1 open, as NGVR has it
-            bool                                  inserting = false; // a tape went in: the slide, then the lid shut, then held till the game's done
-            bool                                  snapping = false;  // [Pipboy] bTapeSnaps: that insert began with the held copy's snap to the mouth
-            bool                                  snapEnded = false; // and the copy's been taken off the hand
+            float                                 open = 0;
+            bool                                  inserting = false;
+            bool                                  snapping = false;
+            bool                                  snapEnded = false;
             std::chrono::steady_clock::time_point insertAt{}, lastAt{};
             std::int64_t                          insertTick = 0;
-            bool                                  posed = false;     // NGVR set the lid and flap last frame
-            RE::NiTransform                       lidRest, flapRest; // as the game had them before NGVR moved them
+            bool                                  posed = false;
+            RE::NiTransform                       lidRest, flapRest;
         };
         DeckState g_deck;
 
-        // [Pipboy] bTapeSnaps: the held tape's copy, out of the hand's keeping, on its way into the deck's mouth. Handed over on the update
-        // thread as it goes in; posed on the render thread (PoseDeck), from where it was to the deck's own tape at the mouth, then hidden;
-        // taken off the hand on the update thread once it's there (EndSnap).
+        // shared by the update thread (handover, EndSnap) and the render thread (PoseDeck)
         struct Snap
         {
             RE::NiPointer<RE::NiAVObject>         copy;
             std::chrono::steady_clock::time_point at{};
             bool                                  begun = false, done = false;
-            hands::Xform                          from, to;   // on the deck tape's parent's frame
+            hands::Xform                          from, to;
         };
         std::mutex g_snapMutex;
         Snap&      g_snap = Forever<Snap>();
@@ -80,8 +70,6 @@ namespace ngvr::holotape
             }
             g_snap.begun = g_snap.done = false;
         }
-        // The middle of every shape's points under a_object (those on the CPU, not skinned, not culled under it) on its own axes, and half
-        // its box's diagonal; with none, its bounds' sphere. False if neither is known.
         bool OwnMiddle(RE::NiAVObject* a_object, math::Vec3& a_middle, float& a_half, math::Vec3& a_size, bool& a_points)
         {
             math::Vec3 lo{ 1e30f, 1e30f, 1e30f }, hi{ -1e30f, -1e30f, -1e30f };
@@ -119,8 +107,7 @@ namespace ngvr::holotape
             a_size = { 0, 0, 0 };
             return true;
         }
-        // What PoseDeck puts on the deck at the world's render, after the arms are posed: the game's animation sets the deck's parts each
-        // frame after the camera's update, so set there they never showed (hdv1: the open deck's stills the same as the shut).
+        // applied by PoseDeck at the world render, since the game's animation resets the deck's parts after the camera update
         struct DeckOut
         {
             bool            pose = false, restore = false, tape = false;
@@ -129,32 +116,28 @@ namespace ngvr::holotape
         std::mutex g_deckOutMutex;
         DeckOut    g_deckOut;
 
-        // [Pipboy] bTapeInHand. The tape stays where it was in the world while it's held: only its 3D is hidden and a copy of it shown in
-        // the palm, so it's always either there or, once it's in the deck, the player's, taken as the activate button takes it.
+        // the reference stays put while held (3D hidden, a copy in the palm), so it's always there or the player's
         struct Held
         {
             RE::NiPointer<RE::TESObjectREFR> ref;
-            RE::NiPointer<RE::NiAVObject>    world;   // the reference's own 3D, hidden while held
-            RE::NiPointer<RE::NiAVObject>    copy;    // in the hand, on its first-person bone
-            float                            nearest = 0;   // the held tape's nearest to the deck, units
+            RE::NiPointer<RE::NiAVObject>    world;
+            RE::NiPointer<RE::NiAVObject>    copy;
+            float                            nearest = 0;
         };
         Held&                       g_held = Forever<Held>();
         holsters::Owner             g_owner[2];
         std::atomic<bool>           g_owns[2]{};
-        RE::NiPointer<RE::TESObjectREFR>& g_ready = Forever<RE::NiPointer<RE::TESObjectREFR>>();   // the tape a press would take now
+        RE::NiPointer<RE::TESObjectREFR>& g_ready = Forever<RE::NiPointer<RE::TESObjectREFR>>();
 
-        // [Pipboy] bTapeLit: the tape a press would take, the hand whose press it is (-1 for none) and its middle, for [Grab]'s highlight
-        // (on the update thread) and its marker (read on the render thread).
+        // written on the update thread for [Grab]'s highlight, read on the render thread for its marker
         std::mutex                        g_litMutex;
         RE::NiPointer<RE::TESObjectREFR>& g_lit = Forever<RE::NiPointer<RE::TESObjectREFR>>();
         int                               g_litSide = -1;
         math::Vec3                        g_litAt{};
 
-        // [Pipboy] bTapePlays' read back: the tape put in the deck, and when to log whether the game plays it.
         std::mutex                            g_checkMutex;
         RE::BGSNote*                          g_checkNote = nullptr;
         std::chrono::steady_clock::time_point g_checkAt{};
-        // The last load into the Pip-Boy NGVR started, as steady_clock ticks; 0 for none. For [Pipboy] bTapeHoldsPipboy in Hands.cpp.
         std::atomic<std::int64_t>             g_loadStarted{ 0 };
 
         void SetLit(RE::TESObjectREFR* a_ref, int a_side)
@@ -187,7 +170,6 @@ namespace ngvr::holotape
             return fp ? fp->GetObjectByName(s_deck) : nullptr;
         }
 
-        // The palm's middle, where the grab seats what it holds: [Grab] fPalm along the hand, fSeatUnits the way the palm faces.
         bool Palm(int a_side, m::Vec3& a_at)
         {
             const auto& s = GetSettings();
@@ -203,9 +185,7 @@ namespace ngvr::holotape
             return { c.x, c.y, c.z };
         }
 
-        // A place in the first-person tree where NGVR draws it. The tree's world is the game's animation pose in its own space, near the
-        // origin (hft1's LArm_Hand at -23 32 98), not the world: the deck read from it was 28 m from the head (tih2). So the place is
-        // taken in a_bone's frame and put on a_side's drawn hand. False without either.
+        // the first-person tree's world is the animation pose near the origin, not the real world, hence the bone's frame
         bool Drawn(RE::NiNode* a_bone, int a_side, const m::Vec3& a_inTree, m::Vec3& a_at)
         {
             hands::Xform hand;
@@ -214,17 +194,14 @@ namespace ngvr::holotape
             return true;
         }
 
-        // The hand whose arm has the tape deck. [Pipboy] bTapeDeckWhereSeen: the left, where the model is whatever hand the gun's in; iHand and
-        // bHandSwaps move only the wrist mode's screen. By them, left-handed, the deck was at the bare right wrist and the right hand was
-        // refused a tape (lhtL, lhtN, batch-2277).
+        // the model's deck is always on the left arm; iHand and bHandSwaps move only the wrist mode's screen
         int DeckHand()
         {
             const auto& s = GetSettings();
             return s.pipboyTapeDeckWhereSeen ? 0 : std::clamp(s.pipboyHandAt, 0, 1);
         }
 
-        // The Pip-Boy's tape deck where NGVR draws it: it rides the left forearm ('TapeDeck01' under LArm_ForeArm3), taken from the left
-        // hand bone onto the hand with the Pip-Boy.
+        // the model's 'TapeDeck01' is under LArm_ForeArm3, so it's read off the left hand bone onto the Pip-Boy's hand
         bool DeckAt(m::Vec3& a_at)
         {
             auto* const deck = Deck();
@@ -239,7 +216,6 @@ namespace ngvr::holotape
             return base && base->GetFormType() == RE::ENUM_FORM_ID::kNOTE && !a_ref->IsDeleted() && !a_ref->IsDisabled() && a_ref->Get3D();
         }
 
-        // The nearest holotape to a_at within a_radius units, by its 3D's middle.
         RE::TESObjectREFR* NearestTape(const m::Vec3& a_at, float a_radius, float& a_distance)
         {
             auto* const tes = RE::TES::GetSingleton();
@@ -258,8 +234,6 @@ namespace ngvr::holotape
 
         std::string Named(RE::TESObjectREFR* a_ref);
 
-        // The line a_side's hand points along as [Grab]'s pull has it: out of the palm with sPullFrom=palm (turned fPullPalmTiltDegrees
-        // toward the fingertips), else along the controller. False if the hand isn't known.
         bool PullLine(int a_side, const m::Vec3& a_palm, m::Vec3& a_from, m::Vec3& a_along)
         {
             const auto& s = GetSettings();
@@ -275,15 +249,12 @@ namespace ngvr::holotape
         struct Pointed
         {
             RE::TESObjectREFR* ref = nullptr;
-            float              units = 0;     // from the line's start to the tape's middle
-            float              off = 0;       // its middle off the line, units
-            float              degrees = 0;   // off the line, seen from the start
-            bool               blocked = false;   // something solid between
+            float              units = 0;
+            float              off = 0;
+            float              degrees = 0;
+            bool               blocked = false;
         };
 
-        // [Pipboy] bTapePull: the holotape a_side's hand points at, as [Grab]'s pull finds a loose thing: within fPullReachUnits, and
-        // fPullDegrees or fPullRadiusUnits of the line, the nearest the line; blocked if a ray to it stops short of it. With a_any, the
-        // nearest the line within twice those, for the log of a press that took nothing.
         Pointed PointedTape(int a_side, const m::Vec3& a_palm, bool a_any = false)
         {
             const auto& s = GetSettings();
@@ -316,10 +287,8 @@ namespace ngvr::holotape
             }
             return best;
         }
-        Pointed g_readyPointed;   // with bTapePull, g_ready when it was found by pointing
+        Pointed g_readyPointed;
 
-        // Why a press of a_side's grip took no tape, if a tape was near the palm or near its line: for the log, so a play test's "it
-        // can't be taken" has its cause (the user's 2026-11-23 13:55 presses at the test cell's desk logged nothing).
         void SayWhyNot(int a_side, const m::Vec3& a_palm, const char* a_because)
         {
             float d = 0;
@@ -334,7 +303,7 @@ namespace ngvr::holotape
                 Named(near ? near : pointed.ref), where, a_because);
         }
 
-        // a_world from the head in the head's axes (right, up, back), metres, as sFakeInput's RA places a hand; false if not known.
+        // head axes right, up, back in metres, matching how sFakeInput's RA places a hand
         bool FromHead(const Frame& a_frame, const m::Vec3& a_world, m::Vec3& a_out)
         {
             m::Vec3 track{};
@@ -379,7 +348,6 @@ namespace ngvr::holotape
                     for (auto& child : node->children) a_self(a_self, child.get());
             };
             strip(strip, copy);
-            // Turned as it lay against the hand as it is, its middle in the palm, its size kept.
             const auto& s = GetSettings();
             const hands::Xform boneWorld = hands::ToXform(bone->world), tapeWorld = hands::ToXform(world->world);
             hands::Xform local = hands::Compose(hands::Inverse(boneWorld), tapeWorld);
@@ -396,14 +364,13 @@ namespace ngvr::holotape
             return true;
         }
 
-        // In the deck: the tape put back where it was and taken by the player as the activate button takes it (so a quest's script on
-        // it runs), then the game's own load of it into the Pip-Boy, which plays it.
+        // the player activates it as the activate button would, so a quest's script on it runs
         void Insert(float a_units)
         {
             auto ref = g_held.ref;
             auto* const note = ref ? static_cast<RE::BGSNote*>(ref->GetObjectReference()) : nullptr;
             const auto now = std::chrono::steady_clock::now();
-            // [Pipboy] bTapeSnaps: the copy's left on the hand for PoseDeck to take into the deck's mouth.
+            // the copy's left on the hand for PoseDeck to take into the deck's mouth
             const bool snaps = GetSettings().pipboyTapeDeckOpens && GetSettings().pipboyTapeSnaps && g_held.copy;
             if (snaps) {
                 EndSnap();
@@ -413,7 +380,7 @@ namespace ngvr::holotape
                 g_held.copy.reset();
             }
             LetGo(std::format("in the deck, {:.1f} cm from it: taken and loaded", a_units / UnitsPerCm()).c_str());
-            if (GetSettings().pipboyTapeDeckOpens) {   // [Pipboy] bTapeDeckOpens: it slides in, then the lid shuts (DeckUpdate)
+            if (GetSettings().pipboyTapeDeckOpens) {
                 g_deck.inserting = true;
                 g_deck.snapping = snaps;
                 g_deck.snapEnded = false;
@@ -434,10 +401,7 @@ namespace ngvr::holotape
                 const bool load = after > before && pipboy;
                 const bool plays = load && GetSettings().pipboyTapePlays;
                 if (plays) {
-                    // As the game's own Play button does it (its handler, 0x140de01d0 on 1.11.240): the tape playing now stopped
-                    // (StopHolotape, 0x140d773c0), this one made the player's (PlayerCharacter +0xA40), then the deck's animation. Its
-                    // "holotapeLoaded" event plays the player's tape (HolotapeLoadedHandler: PlayHolotape with none given takes +0xA40), so
-                    // with nothing set there, the tape went in and nothing played (the play test of 2026-11-25, item 53).
+                    // as 1.11.240's Play handler 0x140de01d0 does: StopHolotape (0x140d773c0), then the player's tape at +0xA40, which holotapeLoaded plays
                     static REL::Relocation<void (*)(RE::PlayerCharacter*, RE::BGSNote*)> stop{ REL::ID{ 2233209 } };
                     stop(player, nullptr);
                     *reinterpret_cast<RE::BGSNote**>(reinterpret_cast<std::uintptr_t>(player) + 0xA40) = note;
@@ -458,7 +422,7 @@ namespace ngvr::holotape
         void InHand()
         {
             const auto& s = GetSettings();
-            const int side = 1 - DeckHand();   // the hand without the Pip-Boy
+            const int side = 1 - DeckHand();
             const Frame frame = GetLatestFrame();
             const bool pressed = (input::PlayButtons(side, frame.hand[side].buttons) & kGrip) != 0;
             g_heldUnits = -1;
@@ -474,7 +438,6 @@ namespace ngvr::holotape
             m::Vec3 palm{};
             const bool palmOk = frame.hand[side].tracked && Palm(side, palm);
 
-            // Held: the copy against the deck; a let-go anywhere else puts it back.
             if (g_held.ref) {
                 if (!pressed) {
                     LetGo(std::format("let go, its nearest to the deck {:.1f} cm: back where it was", g_held.nearest / UnitsPerCm()).c_str());
@@ -500,9 +463,6 @@ namespace ngvr::holotape
                 }
             }
 
-            // Ready: a tape a press would take, looked for every 0.1 s round the palm. Not with a weapon out, the grab holding or about to
-            // hold something, nor at a holster that acts.
-            // With bTapePull, or else one the hand points at, as [Grab]'s pull points.
             if (now >= g_scanAt) {
                 g_scanAt = now + std::chrono::milliseconds(100);
                 float d = 0;
@@ -537,7 +497,7 @@ namespace ngvr::holotape
                     SayWhyNot(side, palm, why ? why : "not in reach");
                 }
             }
-            // The Pip-Boy's own hand can't bring a tape to its own wrist: a press of it near a tape or at one is only logged.
+            // the Pip-Boy's own hand can't bring a tape to its own wrist, so its presses are only logged
             {
                 const int other = 1 - side;
                 static bool s_otherWas = false;
@@ -550,7 +510,7 @@ namespace ngvr::holotape
             g_owns[side] = g_owner[side].owns || (g_held.ref && pressed);
             g_owns[1 - side] = false;
 
-            // bTapePlays' read back: 6 s after a tape went in, whether the game plays it, read on the task's thread as the game's own are.
+            // read on the task's thread, as the game's own reads are
             {
                 RE::BGSNote* note = nullptr;
                 {
@@ -566,7 +526,6 @@ namespace ngvr::holotape
                     });
             }
 
-            // [Pipboy] bTapeLog: the nearest tape within 2 m each second, for placing the harness's hand on it.
             if (s.pipboyTapeLog && palmOk && now >= g_logAt) {
                 g_logAt = now + std::chrono::seconds(1);
                 float d = 0;
@@ -615,7 +574,7 @@ namespace ngvr::holotape
             for (int i = 0; i < 3; ++i) { x.rotate.entry[i].x = r[i * 3]; x.rotate.entry[i].y = r[i * 3 + 1]; x.rotate.entry[i].z = r[i * 3 + 2]; x.rotate.entry[i].w = 0; }
             return x;
         }
-        // a to b by a_f: the place along the line, the turn by its rows' blend made a rotation again (the deck's turns are under 20 degrees)
+        // a row blend made a rotation again is enough: the deck's turns are under 20 degrees
         RE::NiTransform Blend(const RE::NiTransform& a_a, const RE::NiTransform& a_b, float a_f)
         {
             RE::NiTransform x = a_a;
@@ -652,9 +611,6 @@ namespace ngvr::holotape
             g_deckOut.restore = g_deckOut.restore || restore;   // a put-back not yet done is kept
         }
 
-        // [Pipboy] bTapeDeckOpens: the lid and flap open as the held tape nears the deck, the tape slides in once it's in, the lid shuts.
-        // Each frame after the game's animation, as the arms are posed. True while it has the tape ('TapREF') in its hands, so
-        // bHideFlyingTape leaves it be.
         bool DeckUpdate(RE::NiAVObject* a_fp, RE::NiAVObject* a_tape)
         {
             static const RE::NiTransform kLidOpen = Pose(0.0f, -0.14f, 1.22f, { -1, 0, 0, 0, -1, -0.001f, 0, -0.001f, 1 });
@@ -684,8 +640,6 @@ namespace ngvr::holotape
             if (g_deck.inserting) {
                 const float t = std::chrono::duration<float>(now - g_deck.insertAt).count();
                 const float slide = std::max(s.pipboyTapeSlideSeconds, 0.01f);
-                // [Pipboy] bTapeSnaps: first the held copy into the mouth (PoseDeck), the deck's own tape waiting there; the copy's taken
-                // off the hand once it's in.
                 const float snap = g_deck.snapping ? s.pipboyTapeSnapSeconds : 0.0f;
                 if (g_deck.snapping && !g_deck.snapEnded && t >= snap + 0.1f) {
                     EndSnap();
@@ -703,8 +657,7 @@ namespace ngvr::holotape
                     tapeAt = Blend(kTapeSeat, kTapeRest, shut);
                 }
                 tapeHeld = a_tape != nullptr;
-                // Held till the game's animation is over, as it would open and shut the lid again and fly its tape in: its load started
-                // after this insert and not fTapeDeckHoldSeconds ago; or, with no load seen a second on, once shut.
+                // held through the game's own load animation, which would open and shut the lid again and fly its tape in
                 std::int64_t load = 0;
                 const float since = SinceLoad(load);
                 const bool loading = load >= g_deck.insertTick && since >= 0 && since < s.pipboyTapeDeckHoldSeconds;
@@ -716,8 +669,6 @@ namespace ngvr::holotape
                     return false;
                 }
             } else {
-                // Open while the held tape's within fTapeDeckOpenCm of the deck, over fTapeDeckSeconds; shut again as it leaves.
-                // [Pipboy] bTapeDeckHeldOpen (dev): open always, to look at it.
                 const bool want = s.pipboyTapeDeckHeldOpen || (s.pipboyTapeDeckOpens && g_heldUnits >= 0 && g_heldUnits <= s.pipboyTapeDeckOpenCm * UnitsPerCm());
                 const float was = g_deck.open;
                 g_deck.open = std::clamp(g_deck.open + (want ? dt : -dt) / moveSeconds, 0.0f, 1.0f);
@@ -727,7 +678,7 @@ namespace ngvr::holotape
                             : std::format("with the held tape {:.1f} cm from it ([Pipboy] bTapeDeckOpens)", g_heldUnits / UnitsPerCm()));
             }
             if (g_deck.open <= 0 && !g_deck.inserting) { stop(); return false; }
-            if (!g_deck.posed) {   // the game's own pose, put back when NGVR's done
+            if (!g_deck.posed) {
                 g_deck.lidRest = lid->local;
                 g_deck.flapRest = flap->local;
                 g_deck.posed = true;
@@ -740,13 +691,9 @@ namespace ngvr::holotape
 
     namespace
     {
-        // [Pipboy] bTapeDeckHideLowPipboy: with [Body] bArms the body's own low Pip-Boy ('PipboyBodyLowPlayer', one mesh, its deck shut)
-        // is drawn on the wrist round the first person's, so its shut lid stays over the open one. Hidden while NGVR has the deck,
-        // shown again as it was after. Render thread.
+        // with [Body] bArms the body's low Pip-Boy draws its shut lid over the open one; render thread only
         std::vector<RE::NiPointer<RE::NiAVObject>> g_lowHidden;
-        // With [Body] bHideLowPipboy the body has hidden its low Pip-Boy already, so the look finds none: while none is found it's looked
-        // for again four times a second, not each frame (tsd1 walked and logged 1135 times), and a look that finds none is logged once
-        // a pose of the deck. A body that gets its low Pip-Boy later (a new model after power armor) is still found.
+        // with [Body] bHideLowPipboy there's none to find, so look four times a second, not each frame
         std::chrono::steady_clock::time_point g_lowNextLook{};
         bool                                  g_lowSaidNone = false;
         void HideLowPipboy(RE::PlayerCharacter* a_player, bool a_hide)
@@ -762,9 +709,7 @@ namespace ngvr::holotape
             }
             auto* const body = a_player ? a_player->Get3D(false) : nullptr;
             if (!body) return;
-            // [Pipboy] bTapeDeckLowPipboyEachBody: going into or out of power armor the game gives the player a new model, and the shapes
-            // found on the old one are no longer drawn: the new body's are looked for. The old ones are shown again, in case that model
-            // comes back.
+            // entering or leaving power armor gives a new model; the old one's shapes are unhidden in case it returns
             if (!g_lowHidden.empty() && GetSettings().pipboyTapeDeckLowEachBody) {
                 const auto under = [body](const RE::NiAVObject* a_object) {
                     for (const RE::NiAVObject* o = a_object; o; o = o->parent) if (o == body) return true;
@@ -804,9 +749,7 @@ namespace ngvr::holotape
             out = g_deckOut;
             g_deckOut.restore = false;
         }
-        // The deck's parts are scene nodes under 'TapeDeck01', under the first person's 'PipboyBody', none of them bones of its flattened
-        // tree (FindBone -1). Set here, after hands::Update, with a downward update, they reach the picture (hds3, the deck at 4x, its lid
-        // open); set at the camera's update, the game's animation put them back first (hdv1).
+        // scene nodes, not bones of the flattened tree (FindBone -1), so set here with a downward pass after hands::Update
         auto* const player = RE::PlayerCharacter::GetSingleton();
         auto* const fp = player ? player->firstPerson3D.get() : nullptr;
         if (!fp) return;
@@ -819,7 +762,7 @@ namespace ngvr::holotape
         auto* const flap = fp->GetObjectByName(s_flap);
         if (!deck || !lid || !flap) return;
         const auto& s = GetSettings();
-        static float s_deckScale = -1;   // the deck's own scale, put back after [Pipboy] fTapeDeckScale (dev)
+        static float s_deckScale = -1;
         if (out.pose) {
             if (s_deckScale < 0) s_deckScale = deck->local.scale;
             deck->local.scale = s_deckScale * std::clamp(s.pipboyTapeDeckScale, 0.1f, 10.0f);
@@ -841,8 +784,6 @@ namespace ngvr::holotape
         deck->UpdateDownwardPass(data, 0);
         HideLowPipboy(player, out.pose && s.pipboyTapeDeckHideLow);
 
-        // [Pipboy] bTapeSnaps: the held tape's copy from where it left the hand into the deck's mouth, turned and sized as the deck's own tape
-        // there, which is hidden till it's in; then the copy's hidden and the deck's tape slides in (DeckUpdate).
         std::scoped_lock l(g_snapMutex);
         auto* const copy = g_snap.copy.get();
         auto* const tape = fp->GetObjectByName(s_tape);

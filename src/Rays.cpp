@@ -1,5 +1,4 @@
-// Rays.cpp - the game's pick. Its own callers (0x140d73d5c and 0x1405c536f in 1.11.240) go as the player's collision group in the top
-// 16 bits and a layer in the low 7, so the player's own bodies don't get in the way, and call TESObjectCELL::Pick, which finds the world.
+// the player's collision group in the top 16 bits keeps its bodies out, as game callers 0x140d73d5c and 0x1405c536f do
 #include "Rays.h"
 
 namespace ngvr::rays

@@ -1,8 +1,4 @@
 #pragma once
-// ConfigDev.h - developers' settings: read by the code like any other, at the defaults the code gives them, but not in the shipped
-// NGVR.ini. They're in NGVR-dev.ini beside it, with their comments, which tools/devini.py merges into a test run's INI, and they're
-// off NGVR's settings menu unless [Menu] bShowDevSettings. A player who adds one to NGVR.ini by hand still gets it. Each is "Section.key"
-// as NGVR-dev.ini has it; tests/ConfigTests.cpp checks the list against both files. They go from the code at release.
 
 #include "ConfigLogic.h"
 #include <cctype>
@@ -12,7 +8,7 @@
 namespace ngvr::config
 {
     inline constexpr std::string_view kDevKeys[] = {
-        // NGVR-dev.ini's, in its order: tools/devini.py keys
+        // in NGVR-dev.ini's order, as tools/devini.py keys prints them; tests/ConfigTests.cpp checks the list against both INIs
         "Menu.bShowDevSettings",
         "VR.bShutdownOnQuit",
         "VR.bLateHandoff",
@@ -427,7 +423,7 @@ namespace ngvr::config
         "Looks.bGripsAreTheMenus",
     };
 
-    // Case-blind, as NGVR's reader, with no allocation: Publish asks it of every setting.
+    // case-blind as NGVR's reader, and allocation-free because Publish asks it of every setting
     inline bool IsDev(std::string_view a_section, std::string_view a_key)
     {
         const auto same = [](std::string_view a, std::string_view b) {

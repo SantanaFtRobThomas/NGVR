@@ -1,31 +1,3 @@
-// WeaponTest.cpp - [WeaponTest] (developers'): the user asked on 2026-11-22 for "a debug mod which enumerates every possible scope and
-// magazine combination for each weapon base", keys to step through scopes and magazines with the gun replaced in hand, the config on
-// screen, OK and NOK keys, a window for what's NOK, all saved to JSON, and a queue Claude can fill as they iterate.
-//
-// The catalog: every gun the player can hold (a playable WEAP with a name and ammo, and with parts.json only those it lists), and every
-// playable named melee weapon, grenade and mine (the user's play test of 29 November, 8: "Add explosives and melee weapons"), its default
-// template's mods, and for the scope and magazine attach points (sScopeSlot, sMagazineSlot) the stock part first, then every mod
-// parts.json names for it there (tools/magpose/wtparts.py, from the ESMs as range.py builds the test cell's lockers: the workbench's and
-// the templates'), every one kept, not one per name. A slot nothing brings has one choice, none.
-//
-// A build: the earlier test guns (stacks named "[WT] ...") taken back, a new copy made from the default template on a list of the
-// game's own (the template's mods and instance data, BGSMod::Template::Items::CreateInstanceDataForObjectAndExtra), the scope and
-// magazine swapped in on that list and its instance data made again from them: the template's dropped, then
-// ExtraDataList::CreateInstanceData (the 10mm's Large Magazine holds 24, run wtx8; the template call again, or CreateInstanceData over
-// the template's, kept 12, and the template call with none left none, wtx4 to wtx7), named, given to the player and equipped. A queued
-// config's other mods ("mods": a muzzle, a barrel) are swapped in the same way, each on its own attach point. The player's own copies
-// are never touched: only a stack with the name is taken back. 0.6 s later the equipped
-// copy is read back: its mods and magazine size, and whether they're what was asked. The game's own attach to a carried copy
-// (BGSInventoryItem::ModifyModDataFunctor, the console's AttachModToInventoryItem) can't be used from here: CommonLibF4 has only the
-// pre-1.11 vtable ID for it and no body for its WriteDataImpl.
-//
-// The files, in sFolder: catalog.json and results.json written by the game (results whole, through a temporary file, put together first
-// with what another wrote there since), queue.json read (written by hand, by Claude or by the desktop tool) whenever it's changed.
-//
-// The desktop tool (tools/wtdesk, [WeaponTest] bDesktop), asked for by the user on 2026-11-29: a page beside the game to pick a gun and
-// its parts, put it in hand with ammo, and judge each queued config OK or NOK. It writes command.json; a thread of the game's own reads
-// it four times a second and hands each new command to the main thread, and while the tool's there writes status.json: what's in hand,
-// what the read-back found, the panel's lines and the answer to the last command. The game stays the only one to build and to judge.
 #include "WeaponTest.h"
 #include "Actions.h"
 #include "Config.h"
@@ -67,42 +39,39 @@ namespace ngvr::weapontest
 
         enum class Action { Scope, Magazine, Weapon, Ok, Nok, Start, Ammo, Close };
 
-        // ---- State: the main thread's, but for the panel's lines (g_statusMutex) and the flags the render thread reads ------------
+        // main thread state, but for the panel's lines under g_statusMutex and the atomic flags the render thread reads
 
         std::mutex          g_statusMutex;
         Status              g_status;
-        std::atomic<bool>   g_engaged{ false };      // a key has been used: the panel shows
-        std::atomic<bool>   g_noteOpen{ false };     // the NOK window is up: the keys do nothing
-        std::atomic<HWND>   g_noteWnd{ nullptr };    // that window, for `ngvr.wt fill`
-        std::atomic<std::int64_t> g_readBackAt{ 0 }; // steady-clock ms when the gun just put in hand is read back; 0 none
-        std::atomic<std::int64_t> g_redrawSince{ 0 }; // [WeaponTest] bRedraw: steady-clock ms the built gun was sent away to be drawn again; 0 none
-        std::atomic<bool>   g_buildPending{ false }; // a build refused while a menu was open or a reload held: made once play's back
+        std::atomic<bool>   g_engaged{ false };
+        std::atomic<bool>   g_noteOpen{ false };
+        std::atomic<HWND>   g_noteWnd{ nullptr };
+        std::atomic<std::int64_t> g_readBackAt{ 0 };
+        std::atomic<std::int64_t> g_redrawSince{ 0 };
+        std::atomic<bool>   g_buildPending{ false };
 
         bool                g_listed = false;
         std::vector<L::Gun> g_guns;
         std::map<std::string, int> g_gunByKey;
-        std::map<std::string, RE::BGSMod::Attachment::Mod*> g_modByKey;   // every weapon mod, by plugin|id: a queued config's other mods
+        std::map<std::string, RE::BGSMod::Attachment::Mod*> g_modByKey;
         RE::BGSKeyword*     g_scopeSlot = nullptr;
         RE::BGSKeyword*     g_magSlot = nullptr;
         int                 g_gun = -1, g_scope = 0, g_mag = 0;
-        std::string         g_queueId;            // the queue entry what's in hand came from
-        int                 g_byNameAt = -1;      // [WeaponTest] bResume: the gun the next-gun key or `gun` last put in hand by name this session
+        std::string         g_queueId;
+        int                 g_byNameAt = -1;
         std::vector<L::Queued> g_queue;
-        std::set<std::string> g_queueBad;          // queued configs whose gun, scope or magazine isn't in the catalog: passed over
+        std::set<std::string> g_queueBad;
         std::filesystem::file_time_type g_queueTime{};
         bool                g_queueSeen = false;
         std::vector<L::Result> g_results;
         bool                g_resultsRead = false;
         std::string         g_last, g_busy, g_read;
         Clock::time_point   g_busyUntil{};
-        // What the read-back found, for the next verdict.
         std::vector<std::string> g_readMods;
         int                 g_readCapacity = -1;
         bool                g_readMatched = true;
         bool                g_readDone = false;
         std::uint64_t       g_serial = 0;
-        // [WeaponTest] sNextMarksOk: the configs built since the last next-gun key, each with what its read-back found and whether it
-        // has a verdict yet.
         struct Seen
         {
             int                      gun = -1, scope = 0, mag = 0;
@@ -110,27 +79,26 @@ namespace ngvr::weapontest
             std::vector<std::string> mods;
             int                      capacity = -1;
             bool                     matched = true, judged = false;
-            bool                     built = true;   // false: sNextMarksOk=all's pairing never put in hand
+            bool                     built = true;
         };
         std::vector<Seen>   g_seen;
-        bool                g_builtNow = false;   // what's in hand is a copy BuildNow made, not the gun taken from the hand
-        bool                g_byTool = false;     // the desktop tool put it in hand: judged there, never OK'd by the next-gun key
-        int                 g_topUp = -1;         // the desktop tool's ammo for the next build: carried topped up to this; -1 iAmmo
-        int                 g_count = -1;         // the desktop tool's stack for the next explosive built; -1 10
-        std::filesystem::file_time_type g_resultsTime{};   // results.json's time when the game last read or wrote it
+        bool                g_builtNow = false;
+        bool                g_byTool = false;
+        int                 g_topUp = -1;
+        int                 g_count = -1;
+        std::filesystem::file_time_type g_resultsTime{};
 
-        // The desktop tool's status (g_statusMutex), and a serial that changes with it, for the thread that writes it.
+        // under g_statusMutex; the desk thread writes it to status.json when g_deskSerial changes
         L::DeskStatus       g_desk;
         std::atomic<std::uint64_t> g_deskSerial{ 0 };
 
-        // ---- Paths and time ----------------------------------------------------------------------------------------------------
 
         std::filesystem::path Folder()
         {
             const std::string& f = GetSettings().weaponTestFolder;
             std::filesystem::path p(std::u8string(reinterpret_cast<const char8_t*>(f.data()), f.size()));
             if (f.empty()) p = "NGVR-WeaponTest";
-            if (!p.is_absolute()) p = PluginFile(L"NGVR.ini").parent_path() / p;   // beside the DLL
+            if (!p.is_absolute()) p = PluginFile(L"NGVR.ini").parent_path() / p;
             std::error_code ec;
             std::filesystem::create_directories(p, ec);
             return p;
@@ -146,7 +114,6 @@ namespace ngvr::weapontest
             return buf;
         }
 
-        // The DLL's own write time, as the build a verdict was made with.
         std::string Build()
         {
             static std::string s_build;
@@ -177,7 +144,6 @@ namespace ngvr::weapontest
             return ss.str();
         }
 
-        // Written whole: to a temporary file beside it, then over it.
         bool WriteText(const std::filesystem::path& a_path, const std::string& a_text)
         {
             auto temp = a_path;
@@ -198,7 +164,6 @@ namespace ngvr::weapontest
             g_busyUntil = Clock::now() + std::chrono::seconds(6);
         }
 
-        // ---- The catalog -------------------------------------------------------------------------------------------------------
 
         RE::BGSKeyword* KeywordByEditorID(std::string_view a_edid)
         {
@@ -212,8 +177,6 @@ namespace ngvr::weapontest
             return nullptr;
         }
 
-        // What the catalog takes: a gun (it has ammo), a melee weapon (hand to hand to a two-handed axe), or an explosive (a grenade or
-        // a mine, thrown or placed from its own stack).
         enum class Kind { None, Gun, Melee, Explosive };
         Kind KindOf(const RE::TESObjectWEAP* a_weapon)
         {
@@ -248,7 +211,6 @@ namespace ngvr::weapontest
             return o;
         }
 
-        // The default template's mods, as the game gives a new copy them: (mod, index, rank).
         struct StockMod
         {
             RE::BGSMod::Attachment::Mod* mod = nullptr;
@@ -277,7 +239,6 @@ namespace ngvr::weapontest
             auto* const handler = RE::TESDataHandler::GetSingleton();
             if (!handler) return false;
             const auto begun = Clock::now();
-            // Every weapon mod on either attach point.
             std::vector<RE::BGSMod::Attachment::Mod*> scopes, mags;
             for (auto* mod : handler->GetFormArray<RE::BGSMod::Attachment::Mod>()) {
                 if (!mod || mod->targetFormType.get() != RE::ENUM_FORM_ID::kWEAP) continue;
@@ -286,9 +247,7 @@ namespace ngvr::weapontest
                 if (at && at == g_scopeSlot) scopes.push_back(mod);
                 else if (at && at == g_magSlot) mags.push_back(mod);
             }
-            // parts.json (tools/magpose/wtparts.py): each gun's scope and magazine mods, from the ESMs. The game can't say: the OMOD's
-            // target keywords (MNAM), which the workbench matches against the gun's, aren't in CommonLibF4's Mod, and the array it has
-            // there is the filter keywords (FNAM: if_ScopeAny if_ScopeRecon on a recon scope, run wtx2).
+            // from the ESMs: CommonLibF4's Mod lacks the OMOD's MNAM target keywords; its array is the FNAM filter keywords
             struct Parts
             {
                 std::vector<L::Option> scopes, magazines;
@@ -315,7 +274,6 @@ namespace ngvr::weapontest
             } else {
                 REX::WARN("weapon test: no {}: each gun has its stock parts only. tools/magpose/wtparts.py writes it from the game's plugins", partsPath.string());
             }
-            // The parts named there, found among the game's mods on each attach point.
             std::map<std::string, RE::BGSMod::Attachment::Mod*> byKey[2];
             for (int k = 0; k < 2; ++k)
                 for (auto* m : k == 0 ? scopes : mags) byKey[k][hands::FormKey(m)] = m;
@@ -336,8 +294,7 @@ namespace ngvr::weapontest
                 if (name.empty()) continue;
                 const auto key = hands::FormKey(gun);
                 if (key.empty()) continue;
-                // With parts.json, its guns only: range.py's rules leave out the turrets', the vertibird's and the like. It lists no melee
-                // weapons or explosives, which have no scope or magazine to pick.
+                // range.py leaves turret and vertibird guns out of parts.json; melee and explosives pass unlisted, having no scope or magazine
                 const auto listed = parts.find(key);
                 if (haveParts && listed == parts.end() && kind == Kind::Gun) continue;
                 L::Gun g;
@@ -359,7 +316,6 @@ namespace ngvr::weapontest
                     if (at && at == g_scopeSlot && !stockScope) stockScope = m.mod;
                     if (at && at == g_magSlot && !stockMag) stockMag = m.mod;
                 }
-                // The stock part first (none when the stock gun leaves the slot empty), then parts.json's others, by name.
                 const auto options = [&](bool a_slot, const RE::BGSMod::Attachment::Mod* a_stock, const std::vector<L::Option>* a_listed) {
                     const bool more = a_listed && std::ranges::any_of(*a_listed, [](const L::Option& o) { return o.form != 0; });
                     if (!a_slot && !more) return std::vector<L::Option>{ L::Option{} };
@@ -387,9 +343,7 @@ namespace ngvr::weapontest
             return !g_guns.empty();
         }
 
-        // ---- The files ---------------------------------------------------------------------------------------------------------
 
-        // The queue's ids judged, or passed over as they can't be built.
         std::set<std::string> Settled()
         {
             auto done = L::DoneIds(g_results);
@@ -410,7 +364,7 @@ namespace ngvr::weapontest
             int skipped = 0;
             g_results = L::ParseResults(*text, why, skipped);
             if (!why.empty()) {
-                // Kept aside, so it isn't written over: the next verdict starts a new file.
+                // kept aside so it isn't written over: the next verdict starts a new file
                 auto aside = path;
                 aside += ".unreadable";
                 std::filesystem::rename(path, aside, ec);
@@ -419,9 +373,7 @@ namespace ngvr::weapontest
             REX::INFO("weapon test: {} earlier results{}", g_results.size(), skipped ? std::format(", {} entries unreadable", skipped) : std::string());
         }
 
-        // Written whole. Changed since the game last read or wrote it (the desktop tool with no game answering, or a hand), it's read
-        // first and its entries kept: the game holds the file's entries in memory from its first read, and writing them alone would
-        // drop the others'.
+        // read again first if changed since the game last read or wrote it: writing only its own entries drops others'
         bool SaveResults()
         {
             const auto path = Folder() / "results.json";
@@ -448,7 +400,6 @@ namespace ngvr::weapontest
             return ok;
         }
 
-        // The queue file read again when it's changed. Each entry whose gun, scope or magazine isn't in the catalog is said.
         void ReadQueue(bool a_force = false)
         {
             const auto path = Folder() / "queue.json";
@@ -480,7 +431,6 @@ namespace ngvr::weapontest
             REX::INFO("weapon test: the queue has {} configs, {} not yet judged", g_queue.size(), L::PendingCount(g_queue, L::DoneIds(g_results)));
         }
 
-        // ---- The gun in the player's inventory ---------------------------------------------------------------------------------
 
         bool IsTestStack(const RE::BGSInventoryItem::Stack* a_stack)
         {
@@ -490,10 +440,9 @@ namespace ngvr::weapontest
             return name && std::string_view(name).starts_with(kPrefix);
         }
 
-        // Every test gun carried taken back; the player's own copies left as they are.
         int TakeBackTestGuns(RE::PlayerCharacter* a_player)
         {
-            // Each test stack whole: an explosive's is a stack of them (wtk0 took one of ten grenades back and left nine).
+            // each test stack taken whole: an explosive's holds many, and taking one of ten left nine
             struct Found
             {
                 RE::TESBoundObject* object;
@@ -510,7 +459,7 @@ namespace ngvr::weapontest
                         if (IsTestStack(stack)) found.push_back({ entry.object, index, std::max<std::uint32_t>(stack->GetCount(), 1) });
                 }
             }
-            // The last stack first, so the ones before it keep their places.
+            // last stack first, so the ones before it keep their places
             std::ranges::sort(found, [](const Found& a, const Found& b) { return a.index > b.index; });
             for (const auto& [object, index, count] : found) {
                 RE::TESObjectREFR::RemoveItemData data{ object, static_cast<std::int32_t>(count) };
@@ -529,7 +478,6 @@ namespace ngvr::weapontest
             std::string                            name;
         };
 
-        // The test gun of a_gun carried now: its stack, instance data and mods.
         std::optional<Carried> FindTestGun(RE::PlayerCharacter* a_player, const RE::TESBoundObject* a_gun)
         {
             if (!a_player->inventoryList) return std::nullopt;
@@ -553,7 +501,6 @@ namespace ngvr::weapontest
             return std::nullopt;
         }
 
-        // The mods on the player's equipped copy of a_form, plugin|id.
         std::vector<std::string> EquippedModKeys(RE::PlayerCharacter* a_player, const RE::TESBoundObject* a_form)
         {
             std::vector<std::string> keys;
@@ -572,7 +519,6 @@ namespace ngvr::weapontest
             return keys;
         }
 
-        // The stock part on a_slot in a new copy's mods, and where it sits.
         std::optional<StockMod> StockOn(RE::BGSObjectInstanceExtra* a_inst, const RE::BGSKeyword* a_slot)
         {
             if (!a_inst || !a_slot) return std::nullopt;
@@ -582,7 +528,6 @@ namespace ngvr::weapontest
             return std::nullopt;
         }
 
-        // The queue's config with this id, if it's in the queue file.
         const L::Queued* QueuedById(const std::string& a_id)
         {
             if (a_id.empty()) return nullptr;
@@ -590,8 +535,6 @@ namespace ngvr::weapontest
             return at == g_queue.end() ? nullptr : &*at;
         }
 
-        // The other mods (L::Queued::mods) of the queued config a_id, as the game has them; those it hasn't are left out (LoadQueued
-        // passes such a config over).
         std::vector<RE::BGSMod::Attachment::Mod*> Extras(const std::string& a_id)
         {
             std::vector<RE::BGSMod::Attachment::Mod*> out;
@@ -601,10 +544,8 @@ namespace ngvr::weapontest
             return out;
         }
 
-        // ---- Building and showing ----------------------------------------------------------------------------------------------
 
-        // The kinds of ammo the desk can give the held gun: its own first, then those an ammo switcher offers it (the quick menu's Ammo
-        // section's, NGVR-LoadsOfAmmo's say), each once. Main thread.
+        // main thread only
         std::vector<RE::TESAmmo*> AmmoKinds(RE::PlayerCharacter* a_player)
         {
             std::vector<RE::TESAmmo*> out;
@@ -616,9 +557,7 @@ namespace ngvr::weapontest
             return out;
         }
 
-        // A built copy whose ammo changes after it's built, as the game equips it: the new kind topped up as the build topped up its own,
-        // within 20 s. The user's weapon test of 30 November, 18:22: the Remington read .308 as it was built and New Calibers' 0C000808
-        // eight seconds later, none of it carried: "I can't load this gun". Main thread.
+        // a built copy's ammo can change as the game equips it: the Remington's did 8 s later, none carried
         struct BuiltAmmo
         {
             std::uint32_t     gun = 0;
@@ -646,7 +585,7 @@ namespace ngvr::weapontest
             g_builtAmmo.ammo = now;
         }
 
-        // The held gun's ammo and how many are carried, and the other kinds it can be given, for the desktop tool. Main thread.
+        // main thread only
         void CountAmmo()
         {
             std::string name;
@@ -733,8 +672,6 @@ namespace ngvr::weapontest
             ++g_deskSerial;
         }
 
-        // The panel put away ([WeaponTest] sKeyClose, or the desktop tool): nothing judged, a build waiting for play dropped. Any of
-        // the test's keys brings it back.
         std::string Close(std::string_view a_by)
         {
             const bool was = g_engaged.exchange(false);
@@ -745,7 +682,6 @@ namespace ngvr::weapontest
             return was ? "the panel's put away" : "the panel was away already";
         }
 
-        // What's in hand read back from the game: its mods against what was asked.
         void ReadBack()
         {
             g_readBackAt = 0;
@@ -792,19 +728,17 @@ namespace ngvr::weapontest
             const auto& g = g_guns[g_gun];
             auto* const gun = RE::TESForm::GetFormByID<RE::TESObjectWEAP>(g.form);
             if (!player || !manager || !gun) { Busy("no player or gun"); return false; }
-            // Refused in a menu or mid-reload, it's made once play's back (PollKeys): a verdict given in a container menu moved the queue
-            // on to a gun never built, and the user's verdict went on it while the gun before was in hand (2026-11-23, 13:48:20).
+            // deferred to PollKeys: in a container menu the queue moved on to a gun never built, misplacing the verdict
             if (!actions::InPlay()) { g_buildPending = true; Busy("built once the menu closes"); return false; }
             if (reload::HoldingMagazine() || reload::HoldingRound()) { g_buildPending = true; Busy("built once the reload's done"); return false; }
             const auto& sc = g.scopes[g_scope];
             const auto& mg = g.magazines[g_mag];
             const int before = static_cast<int>(player->GetInventoryObjectCount(gun));
             const int taken = TakeBackTestGuns(player);
-            // The new copy: the default template's mods and instance data, on a list of the game's own.
+            // a new copy because ModifyModDataFunctor can't be used: CommonLibF4 has only its pre-1.11 vtable id and no WriteDataImpl body
             RE::BSTSmartPointer<RE::ExtraDataList> list{ new RE::ExtraDataList() };
             RE::BGSMod::Template::Items::CreateInstanceDataForObjectAndExtra(*gun, *list, nullptr, true);
             auto* const inst = list->GetByType<RE::BGSObjectInstanceExtra>();
-            // The scope, the magazine, then the queued config's other mods, each in place of the stock part on its attach point.
             struct Swap
             {
                 const RE::BGSKeyword*        slot;
@@ -827,7 +761,6 @@ namespace ngvr::weapontest
                 inst->AddMod(*w.mod, index, rank, true);
                 said += std::format(" {}: {} for {} (index {} rank {})", w.what, w.label, stock ? hands::FormKey(stock->mod) : std::string("nothing"), index, rank);
             }
-            // The instance data made again from the mods now on it, then the name.
             const auto capacityOf = [&]() {
                 const auto* e = list->GetByType<RE::ExtraInstanceData>();
                 const auto* d = e ? static_cast<const RE::TESObjectWEAP::InstanceData*>(e->data.get()) : nullptr;
@@ -843,15 +776,12 @@ namespace ngvr::weapontest
                 REX::INFO("weapon test: the copy's instance data {} holding {}, after the remake {} holding {}", was, wasHolds, now, nowHolds);
             const std::string name = std::string(kPrefix) + g.name;
             list->SetOverrideName(name.c_str());
-            // An explosive comes as a stack to throw or place: as many as the desktop tool's count asked, else 10, at most 100.
             const int count = Explosive(g) ? std::clamp(g_count > 0 ? g_count : 10, 1, 100) : 1;
             player->AddObjectToContainer(gun, list, count, nullptr, RE::ITEM_REMOVE_REASON::kNone);
             const auto carried = FindTestGun(player, gun);
             if (!carried) { Busy("the new copy isn't in the inventory"); return false; }
             const RE::BGSObjectInstance instance(gun, carried->instance.get());
-            // Its ammo, topped up: to iAmmo, or to what the desktop tool asked with the build. Before it's equipped, so the game loads it
-            // from what's carried: given after, the copy came empty when none of its ammo was carried (the user's weapon test of 30
-            // November, 18:22: the Remington's New Calibers receiver took ammo they had none of, "I can't load this gun").
+            // given before it's equipped so the game loads from what's carried: given after, the copy came empty
             const auto* wi = static_cast<const RE::TESObjectWEAP::InstanceData*>(carried->instance.get());
             auto* const ammo = wi && wi->ammo ? wi->ammo : gun->weaponData.ammo;
             const int topUp = g_topUp >= 0 ? g_topUp : s.weaponTestAmmo;
@@ -865,8 +795,6 @@ namespace ngvr::weapontest
                     player->AddObjectToContainer(ammo, nullptr, given, nullptr, RE::ITEM_REMOVE_REASON::kNone);
                 }
             }
-            // What the queue gives with it: one, if none's carried (a charge's detonator: the user's weapon test of 13 December, "I don't know
-            // how to make it go off").
             if (const auto* q = QueuedById(g_queueId))
                 for (const auto& key : q->give) {
                     const auto bar = key.find('|');
@@ -880,14 +808,11 @@ namespace ngvr::weapontest
                     else REX::WARN("weapon test: {}, to be given with {}, isn't in this game", key, g.key);
                 }
             g_builtAmmo = { gun->GetFormID(), ammo, std::max(topUp, 0), Clock::now() + std::chrono::seconds(20) };
-            // And whatever an earlier copy held as it was put away isn't this one's ([Reload] bKeepCount): it comes as the game loads it.
+            // an earlier copy's kept count ([Reload] bKeepCount) isn't this one's: the new copy loads as the game loads it
             reload::ForgetKept(gun->GetFormID());
             const bool wasDrawn = player->GetWeaponMagicDrawn();
             const bool answered = manager->EquipObject(player, instance, carried->stack, 1, nullptr, false, false, true, true, false);
-            // [WeaponTest] bRedraw: put in hand with a gun drawn, the Chinese Grenade Launcher's parts were left in a pose of the gun before:
-            // its magazine 69 units ahead of the grip and 22 below, its pieces round the view, till the user put it away and drew it again
-            // (their play test of 2026-11-22, 23:25:37 and the F10 at 23:25:47; drawn again at 23:25:55, 17 ahead and 0.3 up, as a harness
-            // run that equipped it at the load had it). So the new copy's put away and drawn again, as they did.
+            // equipped over a drawn gun, a copy's parts kept the old gun's pose until put away and drawn again
             if (s.weaponTestRedraw && wasDrawn && answered) {
                 player->DrawWeaponMagicHands(false);
                 g_redrawSince = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
@@ -901,8 +826,6 @@ namespace ngvr::weapontest
             return true;
         }
 
-        // The gun from the queue entry at a_index, at its scope and magazine. One whose gun, scope or magazine isn't in the catalog is
-        // passed over from then on (till the file changes), said on the panel and in the log, never built with the stock part instead.
         bool LoadQueued(int a_index)
         {
             if (a_index < 0 || a_index >= static_cast<int>(g_queue.size())) return false;
@@ -931,7 +854,6 @@ namespace ngvr::weapontest
             return true;
         }
 
-        // The next queued config after a_after (an id; empty from the start) not judged or passed over, loaded. False when there's none.
         bool LoadNextQueued(const std::string& a_after)
         {
             for (std::size_t tries = 0; tries <= g_queue.size(); ++tries) {
@@ -942,7 +864,6 @@ namespace ngvr::weapontest
             return false;
         }
 
-        // The gun in hand, if it's in the catalog, at the scope and magazine it has.
         bool TakeFromHand()
         {
             auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -990,11 +911,9 @@ namespace ngvr::weapontest
                 saved ? "saved" : "NOT SAVED");
         }
 
-        // The config in hand, if BuildNow made it, among those seen since the last next-gun key, with its read-back.
         Seen* NoteSeen()
         {
-            // One the desktop tool put in hand is judged there: the next-gun key's sNextMarksOk OK'd every config shown since the last
-            // press, 32 of the PTRS-41's at 13:12:45 on 2026-11-29, and the tool's would go the same way unseen.
+            // the desktop tool judges what it put in hand: the next-gun key's sNextMarksOk would OK it unseen
             if (g_gun < 0 || !g_builtNow || g_byTool) return nullptr;
             if (!g_readDone) ReadBack();
             auto it = std::ranges::find_if(g_seen, [](const Seen& a_s) { return a_s.gun == g_gun && a_s.scope == g_scope && a_s.mag == g_mag && a_s.queue == g_queueId; });
@@ -1008,11 +927,7 @@ namespace ngvr::weapontest
             return &*it;
         }
 
-        // [WeaponTest] sNextMarksOk, as the next-gun key moves on: shown = each config built since the last such key with no verdict
-        // in the results file, this session's or an earlier one's, is OK; all = every scope and magazine pairing of those configs' guns
-        // with no verdict too (those never built with no mods read back); none = nothing. Returns how many. A config with a verdict
-        // keeps it: the first build OK'd guns the user had NOK'd an hour before as they passed them (2026-11-22, 23:25). A queued
-        // config's verdict is the one with its queue id (L::HasVerdict).
+        // a config with a verdict keeps it: the first version OK'd guns already NOK'd an hour before
         int MarkOnNext()
         {
             const std::string& mode = GetSettings().weaponTestNextMarksOk;
@@ -1056,7 +971,6 @@ namespace ngvr::weapontest
             return marked;
         }
 
-        // After a verdict on a queued config: the next one not judged, if any.
         void QueueOn()
         {
             if (g_queueId.empty()) return;
@@ -1066,7 +980,6 @@ namespace ngvr::weapontest
             else Busy("the queue's all judged");
         }
 
-        // ---- The NOK window ----------------------------------------------------------------------------------------------------
 
         constexpr int kEditId = 1001;
         std::wstring Wide(std::string_view a_text)
@@ -1125,8 +1038,7 @@ namespace ngvr::weapontest
             return ::DefWindowProcW(a_wnd, a_msg, a_w, a_l);
         }
 
-        // On a thread of its own, with its own message loop: the game's threads never wait on it. The note goes to the main thread to
-        // be saved with the verdict a_id; the keyboard goes back to a_game.
+        // its own thread and message loop so the game's threads never wait; the note is saved on the main thread
         void OpenNoteWindow(std::string a_context, std::string a_id, HWND a_game)
         {
             g_noteOpen = true;
@@ -1138,7 +1050,7 @@ namespace ngvr::weapontest
                     WNDCLASSEXW wc{ sizeof(wc) };
                     wc.lpfnWndProc = &NoteProc;
                     wc.hInstance = module;
-                    wc.hCursor = ::LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));   // IDC_ARROW: its macro is the ANSI one in this build
+                    wc.hCursor = ::LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));   // arrow cursor by number: the IDC_ARROW macro is the ANSI one in this build
                     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
                     wc.lpszClassName = kClass;
                     s_registered = ::RegisterClassExW(&wc) != 0;
@@ -1199,10 +1111,7 @@ namespace ngvr::weapontest
             }).detach();
         }
 
-        // ---- The actions -------------------------------------------------------------------------------------------------------
 
-        // [WeaponTest] sKeyAmmo: iAmmoKey rounds of the ammo the gun in hand takes, as its mods make it (a receiver that changes the
-        // calibre, say), any gun, the test's or your own. a_kind (plugin|id): another kind the desk offers for it (AmmoKinds) instead.
         std::string GiveAmmo(int a_rounds = -1, const std::string& a_kind = {})
         {
             const auto& s = GetSettings();
@@ -1267,14 +1176,10 @@ namespace ngvr::weapontest
                 if (LoadNextQueued(g_queueId)) {
                     said = BuildNow() ? "built the queued config " + g_queueId : "not built: " + g_busy;
                 } else if (wasQueued && GetSettings().weaponTestQueueEndStops) {
-                    // [WeaponTest] bQueueEndStops: the last queued config judged, the gun stays and the panel says so; the key again steps on by
-                    // name. Going straight on put the Assault Rifle in hand after the Animatronic Alien Blaster (the user's test, 2026-11-23 16:43).
                     g_queueId.clear();
                     Busy(std::format("{}the queue's all judged: {} again for the next gun by name", marked > 0 ? "OK'd; " : "", GetSettings().weaponTestKeyWeapon));
                     said = "the queue's all judged";
                 } else {
-                    // [WeaponTest] bResume: by name, on from the last gun put in hand by name, not from a queued one; the session's first
-                    // goes on from the results file, not from the gun in hand.
                     const bool resumeOn = GetSettings().weaponTestResume;
                     const int resume = resumeOn && g_byNameAt < 0 ? L::ResumeGun(g_guns, g_results) : -1;
                     if (resume >= 0) {
@@ -1316,11 +1221,10 @@ namespace ngvr::weapontest
             return said;
         }
 
-        // ---- The desktop tool ------------------------------------------------------------------------------------------------------
 
         double WallMs() { return std::chrono::duration<double, std::milli>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 
-        // A command from the desktop tool, on the main thread, answered in the status file.
+        // main thread only
         void DeskAct(const L::Command& a_c)
         {
             const auto& s = GetSettings();
@@ -1384,8 +1288,7 @@ namespace ngvr::weapontest
             Publish();
         }
 
-        // Read and written with Windows' own calls, not the C runtime's streams: this thread is ended where it stands as the game quits,
-        // and a stream's lock it held would stop the runtime's flush of every stream at the exit.
+        // no CRT streams: this thread is killed at quit, and a stream lock it held would block the exit's flush
         std::optional<std::string> ReadSmall(const std::filesystem::path& a_path)
         {
             HANDLE f = ::CreateFileW(a_path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -1410,9 +1313,6 @@ namespace ngvr::weapontest
             return ok && ::MoveFileExW(temp.c_str(), a_path.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
         }
 
-        // The desktop tool's link, on a thread of its own: command.json looked at four times a second (once a second while the test or
-        // the link is off), each new command handed to the main thread; status.json written while the tool's there, as it changes and
-        // every 2 s, with the held gun's ammo counted again on the main thread as often. Nothing's written while the tool isn't there.
         void DeskLoop()
         {
             const double started = WallMs();
@@ -1485,7 +1385,6 @@ namespace ngvr::weapontest
             }
         }
 
-        // ---- Keys --------------------------------------------------------------------------------------------------------------
 
         struct Key
         {
@@ -1510,7 +1409,6 @@ namespace ngvr::weapontest
             g_readBackAt = 0;
             if (auto* task = F4SE::GetTaskInterface()) task->AddTask([] { ReadBack(); });
         }
-        // [WeaponTest] bRedraw: once the built gun's away, it's drawn again; given up after 5 s.
         if (const auto since = g_redrawSince.load(); since) {
             auto* const player = RE::PlayerCharacter::GetSingleton();
             const auto state = player ? player->weaponState : RE::WEAPON_STATE::kDrawn;
@@ -1525,8 +1423,7 @@ namespace ngvr::weapontest
                                                                                        : std::string("never went away in 5 s: left as it is"));
             }
         }
-        // A build refused in a menu or mid-reload, made once play's been back a second; looked at every quarter second. Built as the
-        // Pip-Boy shut, its lowering still playing, the gun was never put away for bRedraw (wqn1).
+        // wait a second after play's back: built while the Pip-Boy was still lowering, bRedraw never put the gun away
         if (static std::int64_t s_triedAt = 0; g_buildPending.load() && nowMs - s_triedAt >= 250) {
             s_triedAt = nowMs;
             if (auto* task = F4SE::GetTaskInterface())
@@ -1554,15 +1451,12 @@ namespace ngvr::weapontest
                 if (!s_keys[i].vk) REX::WARN("weapon test: the key '{}' {}", *names[i], vk ? "is the game's quicksave or quickload: not used" : "isn't a key name: not used");
             }
         }
-        // Only while the game's own window has the keyboard, the NOK window's shut and the console isn't up: typing elsewhere is left
-        // alone.
+        // keys only while the game's window has the keyboard: typing in other windows or the console is left alone
         HWND fg = ::GetForegroundWindow();
         DWORD pid = 0;
         if (fg) ::GetWindowThreadProcessId(fg, &pid);
         bool ours = fg && pid == ::GetCurrentProcessId() && !g_noteOpen.load();
-        // Said each time the game's window becomes, or stops being, Windows' foreground window: the keys are read only while it is.
-        // Under Wine that isn't proof of the desktop's focus: run wtk1 (2026-11-22) had it foreground from the start, and five keys
-        // sent by ydotool never reached it.
+        // logged since keys are read only while foreground; under Wine foreground isn't proof of focus (ydotool keys never arrived)
         static int s_wasForeground = -1;
         if (const int is = ours ? 1 : 0; is != s_wasForeground) {
             s_wasForeground = is;
@@ -1593,15 +1487,15 @@ namespace ngvr::weapontest
         if (verb == "ammo") return Act(Action::Ammo, {}, false, nullptr);
         if (verb == "start") return Act(Action::Start, {}, false, nullptr);
         if (verb == "close") return Act(Action::Close, {}, false, nullptr);
-        if (verb == "again") {   // what's in hand built again, the same config: a new copy each time
+        if (verb == "again") {
             if (!GetSettings().weaponTest) return "[WeaponTest] bEnabled is off";
             if (g_gun < 0) return "nothing built yet";
             const bool built = BuildNow();
             Publish();
             return built ? "built again" : "not built: " + g_busy;
         }
-        if (verb == "window") return Act(Action::Nok, rest, true, ::GetForegroundWindow());   // NOK with the window, as the key
-        if (verb == "fill") {   // the open NOK window's box given this text and its OK pressed, as typing and Enter would: a harness has no keyboard
+        if (verb == "window") return Act(Action::Nok, rest, true, ::GetForegroundWindow());
+        if (verb == "fill") {   // types into the open NOK window and presses OK: a harness has no keyboard
             HWND wnd = g_noteWnd.load();
             if (!wnd) return "no NOK window open";
             ::SendMessageW(::GetDlgItem(wnd, kEditId), WM_SETTEXT, 0, reinterpret_cast<LPARAM>(Wide(rest).c_str()));
@@ -1621,7 +1515,7 @@ namespace ngvr::weapontest
             if (!List()) return "no guns found";
             ReadResults();
             ReadQueue();
-            // plugin|id, or the form ID in hex: [Debug] sTimedCommands splits at |.
+            // the form id in hex as well as plugin|id: [Debug] sTimedCommands splits at |
             int found = -1;
             if (const auto at = g_gunByKey.find(L::NormalKey(rest)); at != g_gunByKey.end()) found = at->second;
             else if (rest.find('|') == std::string::npos) {
@@ -1655,7 +1549,7 @@ namespace ngvr::weapontest
 
     bool Pose(const Frame& a_frame, int a_eyeIndex, float a_width, float a_height, ui::PanelPose& a_out)
     {
-        // As subtitles::Pose, with a lag of its own: the subtitles' is stepped once a frame by theirs.
+        // own lag: the subtitles' lag is already stepped once a frame by subtitles::Pose
         static subtitles::Lag s_lag;
         static Clock::time_point s_lagAt{};
         if (!a_frame.head.valid) return false;

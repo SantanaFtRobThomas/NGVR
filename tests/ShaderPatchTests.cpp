@@ -1,4 +1,3 @@
-// ShaderPatchTests.cpp - taking the forced early depth test off a compiled pixel shader.
 #include "ShaderPatchLogic.h"
 #include <cstdio>
 #include <cstdlib>
@@ -50,8 +49,7 @@ namespace
 
 int main()
 {
-    // The checksum's own padding, on message lengths either side of its 56-byte turn. Worked out by a script that reproduces every
-    // stored checksum in the game's own shader archive.
+    // expected sums from a script that reproduces every stored checksum in the game's shader archive; lengths straddle the 56-byte turn
     {
         std::vector<std::uint8_t> m(20 + 3, 0x11);
         const std::array<std::uint8_t, 16> e{ 0x5b, 0x6f, 0x26, 0x12, 0x96, 0x88, 0x37, 0xec, 0xf5, 0x0a, 0xe0, 0x1f, 0x90, 0xa2, 0x0a, 0xc5 };
@@ -67,7 +65,6 @@ int main()
         const std::array<std::uint8_t, 16> e{ 0xc4, 0xce, 0x96, 0xdf, 0xc8, 0xd4, 0x0b, 0x2f, 0xe7, 0x6e, 0xbb, 0xfb, 0xfe, 0x99, 0x48, 0xf4 };
         CHECK(Checksum(m.data(), m.size()) == e);
     }
-    // Forced early depth and a discard: the flag comes off and the checksum follows.
     {
         auto blob = Blob(Program(kGlobalFlagsEarly, true));
         const auto before = blob;
@@ -78,7 +75,7 @@ int main()
         CHECK(std::memcmp(blob.data() + 4, before.data() + 4, 16) != 0);
         CHECK(!ClearForcedEarlyDepth(blob.data(), blob.size()));
     }
-    // No discard: the early test costs nothing, so it stays. No flag, or not a pixel shader: nothing to do.
+    // with no discard the early test costs nothing, so it stays
     {
         auto keeps = Blob(Program(kGlobalFlagsEarly, false));
         const auto before = keeps;
@@ -89,7 +86,6 @@ int main()
         auto vertex = Blob(Program(kGlobalFlagsEarly, true), 1);
         CHECK(!ClearForcedEarlyDepth(vertex.data(), vertex.size()));
     }
-    // Damaged containers are left alone.
     {
         auto blob = Blob(Program(kGlobalFlagsEarly, true));
         const auto good = blob;
@@ -110,8 +106,7 @@ int main()
         blob[48] = 0xff;   // more tokens than fit
         CHECK(!ClearForcedEarlyDepth(blob.data(), blob.size()));
     }
-    // The normal clamp: "min r0.z, r0.x, l(0)" then, 78 tokens on in the game's shader, "mad r0.w, r1.z, l(-8), l(8)". Tokens copied from
-    // the game's G-buffer shaders (Shaders011.fxp blob 2607 and 2605).
+    // tokens copied from the game's G-buffer shaders, Shaders011.fxp blobs 2607 and 2605; the encode comes 78 tokens on
     {
         const std::vector<std::uint32_t> clamp{ 0x07000033, 0x00100042, 0, 0x0010000a, 0, 0x00004001, 0 };
         const std::vector<std::uint32_t> encode{ 0x09000032, 0x00100082, 0, 0x0010002a, 1, 0x00004001, 0xc1000000, 0x00004001, 0x41000000 };
@@ -143,14 +138,13 @@ int main()
         CHECK(std::memcmp(blob.data() + 20, before.data() + 20, 52 - 20 + 6 * 4) == 0);   // only the two literals moved
         CHECK(std::memcmp(blob.data() + 52 + 7 * 4, before.data() + 52 + 7 * 4, (encodeAt + 8 - 7) * 4) == 0);
         CHECK(LoosenNormalClamp(blob.data(), blob.size(), 0.9f) == 0);                      // done once: the literal isn't 0 now
-        // No encode after it, or one too far on: a clamp to 0 for something else, left alone.
+        // a clamp with no encode near after it is for something else, so it's left alone
         auto alone = Blob(program(true, 15, false));
         const auto aloneBefore = alone;
         CHECK(LoosenNormalClamp(alone.data(), alone.size(), 0.95f) == 0);
         CHECK(alone == aloneBefore);
         auto far = Blob(program(true, 40, true));
         CHECK(LoosenNormalClamp(far.data(), far.size(), 0.95f) == 0);
-        // An encode with no clamp, a limit of 0 or out of range, a vertex shader: nothing.
         auto bare = Blob(program(false, 3, true));
         CHECK(LoosenNormalClamp(bare.data(), bare.size(), 0.95f) == 0);
         auto off = Blob(program(true, 3, true));
@@ -158,7 +152,6 @@ int main()
         CHECK(LoosenNormalClamp(off.data(), off.size(), 1.0f) == 0);
         auto vertex = Blob(program(true, 3, true), 1);
         CHECK(LoosenNormalClamp(vertex.data(), vertex.size(), 0.95f) == 0);
-        // Damaged: an instruction longer than the program is refused whole.
         auto damaged = Blob(program(true, 3, true));
         damaged[52 + 3] = 0x7f;
         CHECK(LoosenNormalClamp(damaged.data(), damaged.size(), 0.95f) == 0);

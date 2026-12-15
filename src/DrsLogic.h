@@ -27,20 +27,17 @@
 
 namespace ngvr::drs
 {
-    // In Havok units above the lowest of the ragdoll's bodies: a body this near is a foot, driven at full strength (kFootBodyHeight); this
-    // near, at floor level, it isn't pushed down (kFloorBodyHeight).
+    // in Havok units above the ragdoll's lowest body, as DRS's kFootBodyHeight and kFloorBodyHeight
     inline constexpr float kFootHeight = 0.1f;
     inline constexpr float kFloorHeight = 0.36f;
 
-    // The engine's rigid-body controller corrects a fraction of the error at each update. DRS's gains are tuned at a_referenceRate
-    // updates a second; at a_dt a step, this is the fraction that gives the same correction each second.
+    // the engine corrects a fraction of the error each update, and DRS's gains are tuned at a_referenceRate updates a second
     inline float GainForStep(float a_gain, float a_dt, float a_referenceRate = 30.0f)
     {
         const float steps = std::clamp(a_dt * a_referenceRate, 0.05f, 4.0f);
         return 1.0f - std::pow(1.0f - std::clamp(a_gain, 0.0f, 0.99f), steps);
     }
 
-    // How stiff the body is a_sinceHit seconds after the hit: a_softness at once, back to 1 at a_recoverSeconds, eased in and out.
     inline float Stiffness(float a_sinceHit, float a_softness, float a_recoverSeconds)
     {
         const float r = a_recoverSeconds > 0 ? std::clamp(a_sinceHit / a_recoverSeconds, 0.0f, 1.0f) : 1.0f;
@@ -48,21 +45,17 @@ namespace ngvr::drs
         return a_softness + (1.0f - a_softness) * smooth;
     }
 
-    // How much the controls count, a_untilEnd seconds before the reaction ends: fading to nothing over the last a_blendOut.
     inline float Weight(float a_untilEnd, float a_blendOut)
     {
         if (a_blendOut <= 0) return a_untilEnd > 0 ? 1.0f : 0.0f;
         return std::clamp(a_untilEnd / a_blendOut, 0.0f, 1.0f);
     }
 
-    // The push's scale from the hit's damage: a_reference damage gives 1, kept within a_least and a_most. No reference: 1.
     inline float PushScale(float a_damage, float a_reference, float a_least, float a_most)
     {
         return a_reference > 0 ? std::clamp(a_damage / a_reference, a_least, a_most) : 1.0f;
     }
 
-    // The speed a body is pushed at, a_joints from the body struck: that body a_hitPush, the next a_bodyPush, halved for each joint after,
-    // none past a_rings. -1 joints (not linked, or too far): none.
     inline float PushSpeed(int a_joints, float a_hitPush, float a_bodyPush, int a_rings = 3)
     {
         if (a_joints == 0) return a_hitPush;
@@ -70,7 +63,6 @@ namespace ngvr::drs
         return 0.0f;
     }
 
-    // Joints between body a_id and the struck body a_hit along the ragdoll's tree, given each body and its parent; -1 past a_rings.
     inline int JointsBetween(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& a_bodyParent, std::uint32_t a_hit, std::uint32_t a_id, int a_rings = 3)
     {
         std::vector<std::uint32_t> ring{ a_hit }, seen{ a_hit };
@@ -87,7 +79,7 @@ namespace ngvr::drs
         return -1;
     }
 
-    // One entry of the rigid-body controls the engine's ragdoll controller reads (0x40 bytes), with DRS's defaults.
+    // one entry of the engine ragdoll controller's rigid-body controls, 0x40 bytes; defaults from DRS
     struct Control
     {
         float hierarchyGain = 0.17f;
@@ -107,10 +99,7 @@ namespace ngvr::drs
     };
     static_assert(sizeof(Control) == 0x40);
 
-    // The controls at a_stiffness (every gain scaled: at full strength the velocity gain cancels a push within a few steps), each gain
-    // made per step for a_dt (GainForStep), and allowed to catch up at a_catchUp a second (the default 1.4 is below running speed).
-    // a_keepDamping of the velocity gain's softening is held back: it brings the body's speed to the animation's, so it's what stops a
-    // body swinging back past its pose ([Melee] fSoftBodyDamping; 0, the velocity gain as soft as the rest).
+    // held-back velocity damping brings the body's speed to the animation's, which stops it swinging back past its pose
     inline Control Soften(float a_stiffness, float a_dt, float a_catchUp, float a_keepDamping = 0)
     {
         Control c;
@@ -124,20 +113,17 @@ namespace ngvr::drs
         return c;
     }
 
-    // A body whose centre is less than a_floorHeight above the lowest body's isn't pushed down, or it goes through the ground: only the
-    // push's horizontal and upward part is kept, not made up to full length.
+    // a body near the floor pushed down goes through the ground, so only the horizontal and upward push is kept
     inline float KeepOffFloor(float a_pushZ, float a_aboveLowest, float a_floorHeight)
     {
         return a_aboveLowest < a_floorHeight ? std::max(a_pushZ, 0.0f) : a_pushZ;
     }
 
-    // A joint whose pivots are further apart than this share of the longer pivot is fitted: an adult's meet within the keyframes' lag,
-    // a child-sized skeleton's were about 12 %. Further than kJointGapWrong it isn't a resized skeleton but a ragdoll that doesn't match.
+    // an adult's pivots meet within the keyframes' lag, a child-sized skeleton's were about 12 % apart
     inline constexpr float kJointGapFit = 0.08f;
     inline constexpr float kJointGapWrong = 0.5f;
 
     using Vec = std::array<float, 3>;
-    // A body's place: its axes as columns, and where it is.
     struct Frame
     {
         std::array<Vec, 3> axis{ Vec{ 1, 0, 0 }, Vec{ 0, 1, 0 }, Vec{ 0, 0, 1 } };
@@ -154,8 +140,6 @@ namespace ngvr::drs
 
     inline float Length(const Vec& a_v) { return std::sqrt(a_v[0] * a_v[0] + a_v[1] * a_v[1] + a_v[2] * a_v[2]); }
 
-    // A joint between two bodies: pivot a_a on a_first, a_b on a_second, each in its body's own axes. How far apart they are as a share of
-    // the longer pivot (gap), whether they meet the other way round, a_a on the second (swapped), and whether that's past a_least (apart).
     struct JointGapOf
     {
         float gap = 0;

@@ -35,7 +35,6 @@ namespace ngvr::panel
 {
     namespace
     {
-        // ---- [UI] bSmallPanelFits: what of a menu shows, from the UI thread ------------------------------------------------
         struct MenuShown
         {
             std::string menu;
@@ -45,7 +44,7 @@ namespace ngvr::panel
         std::mutex g_menuShowsMutex;
         MenuShown  g_menuShows;
 
-        // Read in the last half second: the UI thread notes it each frame the menu's up.
+        // the UI thread notes it each frame the menu's up; only a note from the last half second counts
         bool MenuShows(std::string_view a_menu, float a_out[4])
         {
             std::scoped_lock l(g_menuShowsMutex);
@@ -54,11 +53,7 @@ namespace ngvr::panel
             return true;
         }
 
-        // ---- Mouse events through the window -------------------------------------------------------------------------
-        // The game takes the cursor's position from WM_MOUSEMOVE's lParam (re/text.asm 0x140c3aa16 -> 0x141675590, the mouse
-        // device's +0x7c/+0x80) and the buttons and wheel from WM_INPUT by GetRawInputData (0x140c3a945 -> 0x1416754d0, which
-        // reads usButtonFlags at +0x1c: 1 left down, 2 left up, 0x400 wheel; usButtonData at +0x1e). A posted WM_INPUT
-        // carrying a handle of ours, answered by the hooked import, reaches the game exactly as a real mouse does.
+        // game takes cursor from WM_MOUSEMOVE (0x140c3aa16), buttons from WM_INPUT via hooked GetRawInputData (0x140c3a945 -> 0x1416754d0, usButtonFlags +0x1c)
         const auto kFakeRawInput = reinterpret_cast<HRAWINPUT>(static_cast<std::uintptr_t>(0x4E475652));   // "NGVR"
         using GetRawInputDataFn = UINT(WINAPI*)(HRAWINPUT, UINT, LPVOID, PUINT, UINT);
         GetRawInputDataFn g_getRawInputDataOld = nullptr;
@@ -98,7 +93,7 @@ namespace ngvr::panel
         {
             HWND hwnd = GameWindow();
             if (!hwnd) return;
-            if (DryPresses()) {   // [Debug] fDryPressesAfterSeconds: logged, not sent
+            if (DryPresses()) {
                 REX::INFO("panel: dry: the mouse's buttons {:#x} data {}", a_flags, static_cast<SHORT>(a_data));
                 return;
             }
@@ -110,12 +105,12 @@ namespace ngvr::panel
             PostMessageW(hwnd, WM_INPUT, RIM_INPUT, reinterpret_cast<LPARAM>(kFakeRawInput));
         }
 
-        // The keyboard device takes the virtual key and the break flag (re/text.asm 0x141675140: VKey at +0x1e, Flags at +0x1a).
+        // game's keyboard device reads VKey at +0x1e and Flags at +0x1a (re/text.asm 0x141675140)
         void PostKey(int a_vk, bool a_down)
         {
             HWND hwnd = GameWindow();
             if (!hwnd || a_vk == 0) return;
-            if (DryPresses()) {   // [Debug] fDryPressesAfterSeconds: logged, not sent
+            if (DryPresses()) {
                 REX::INFO("panel: dry: key {:#x} {}", a_vk, a_down ? "down" : "up");
                 return;
             }
@@ -124,7 +119,7 @@ namespace ngvr::panel
             e.key.VKey = static_cast<USHORT>(a_vk);
             e.key.MakeCode = static_cast<USHORT>(MapVirtualKeyW(static_cast<UINT>(a_vk), MAPVK_VK_TO_VSC));
             e.key.Flags = a_down ? RI_KEY_MAKE : RI_KEY_BREAK;
-            // Without this flag the game takes these keys for the number pad's: 0x141675140 switches on it for virtual keys 0x0C to 0x2E.
+            // without E0 the game reads these as number-pad keys: 0x141675140 switches on it for virtual keys 0x0C to 0x2E
             if (a_vk >= VK_PRIOR && a_vk <= VK_DOWN || a_vk == VK_INSERT || a_vk == VK_DELETE) e.key.Flags |= RI_KEY_E0;
             e.key.Message = a_down ? WM_KEYDOWN : WM_KEYUP;
             { std::scoped_lock l(g_queueMutex); g_queue.push_back(e); }
@@ -136,20 +131,19 @@ namespace ngvr::panel
             if (HWND hwnd = GameWindow()) PostMessageW(hwnd, WM_MOUSEMOVE, uisize::kCursorInUiPixels, MAKELPARAM(a_x, a_y));
         }
 
-        // ---- State --------------------------------------------------------------------------------------------------
         ui::PanelPose  g_pose;
         ui::PanelPose  g_wristPose;
-        Screen         g_screen;                   // where the game has the Pip-Boy's screen in its window
-        Screen         g_paper;                    // [Book] bNoteOnUi: a note, only drawn (Screen::drawOnly)
-        ui::PanelRect  g_paperShown{};             // where on the panel
-        ui::PanelRect  g_shown;                    // where it's drawn on the panel
-        ui::PanelRect  g_part;                     // the part of the panel on show: all of it but for [UI] bConsoleSmallPanel's console
-        std::string    g_partMenu;                 // the menu [UI] sSmallPanelMenus gave that part for (empty: none)
-        bool           g_framed = false;           // projected in FO4VR's frame ([Pipboy] bFrame)
+        Screen         g_screen;
+        Screen         g_paper;
+        ui::PanelRect  g_paperShown{};
+        ui::PanelRect  g_shown;
+        ui::PanelRect  g_part;
+        std::string    g_partMenu;
+        bool           g_framed = false;
         ui::Frame      g_frame;
-        ui::PanelRect  g_frameRect;                // the frame's quad on the panel: g_shown with the frame's margin round it
+        ui::PanelRect  g_frameRect;
         bool           g_wrist = false;
-        float          g_wristGrow = 0;   // [Pipboy] fWristGrow: how grown the wrist's screen is, 0 to 1
+        float          g_wristGrow = 0;
         bool           g_movieDown = false;
         bool           g_up = false, g_placed = false;
         ui::PanelHit   g_hit;
@@ -159,20 +153,19 @@ namespace ngvr::panel
         bool           g_haveCursor = false;
         ui::ClickHold  g_hold;
         bool           g_clickDown = false;
-        bool           g_padSqueeze = false;   // [Input] sTriggerPadMenus: the laser hand's trigger was pulled there, and isn't let go yet
+        bool           g_padSqueeze = false;
         std::atomic<int> g_clickHand{ -1 };
-        std::atomic<int> g_stickHand{ -1 };   // [Laser] bHandStickSteps
+        std::atomic<int> g_stickHand{ -1 };
         std::atomic<bool> g_mouseMode{ false };
         std::atomic<bool> g_inArmor{ false };   // [UI] bPowerArmorColour: InPowerArmorNow, as the UI thread last read it
         std::atomic<bool> g_armorLaserOnly{ false };   // [Laser] bPipboyArmorLaserOnly: on, and InPowerArmorNow, as the UI thread last read it
         bool              g_clickWithheld = false;   // bPipboyArmorLaserOnly kept the press now down from the game, so its release goes too
         std::uint64_t  g_updates = 0;
-        // The Pip-Boy's screen with mipmaps, made once a frame for both eyes: at [Pipboy] fScreenScale=2 it's drawn at about half its size.
+        // mipmapped since at [Pipboy] fScreenScale=2 it's drawn at about half its size; made once a frame for both eyes
         blit::MipCopy  g_screenMips;
         std::uint64_t  g_screenMipsAt = ~0ull;
 
-        // The Pip-Boy screen's colour. With the game's effect off ([Pipboy] bScreenEffects=0) its picture is grey: the effect is also what
-        // colours it. So the panel gives it the Pip-Boy colour from the game's Display settings itself. Null: as it is.
+        // with [Pipboy] bScreenEffects=0 the picture is grey, since the game's effect is also what colours it
         const float* PipboyColour()
         {
             if (GetSettings().powerArmorColour && InPowerArmor()) return PowerArmorColour();
@@ -182,13 +175,11 @@ namespace ngvr::panel
             for (int i = 0; i < 3; ++i) if (rgb[i]) colour[i] = std::clamp(rgb[i]->GetFloat(), 0.0f, 1.0f);
             return colour;
         }
-        // On the UI thread, once a frame while either setting is on.
         void LookOnUiThread()
         {
             const auto& s = GetSettings();
             g_inArmor = s.powerArmorColour && InPowerArmorNow();
             g_armorLaserOnly = s.laserPipboyArmorLaserOnly && InPowerArmorNow();
-            // [UI] sCloseMenus: a listed menu hidden through the UI message queue as it opens, once each time it's on the stack.
             static std::set<std::string> s_closing;
             auto* game = RE::UI::GetSingleton();
             if (!game) return;
@@ -219,10 +210,9 @@ namespace ngvr::panel
             }
             return GetSettings().uiMips && g_screenMips.tex ? g_screenMips.tex : g_screen.tex;
         }
-        // Each control's button, in Settings::map's order: in the mouse mode it sends the key its route has (input::Route: [Laser]'s keys,
-        // or with [Input] bMenuLayout the game's own key for the job).
+        // in Settings::map's order; in the mouse mode each sends the key its input::Route gives
         constexpr std::uint32_t kControlBit[12]{ kTrigger, kTrigger, kGrip, kGrip, kA, kB, kA, kB, kStickClick, kStickClick, kMenu, kMenu };
-        int            g_keyDown[12]{};           // the key each control's press sent down, till it's let go
+        int            g_keyDown[12]{};
         std::uint32_t  g_lastButtons[2]{};
         bool           g_haveButtons = false;
         struct Tap { int vk; std::chrono::steady_clock::time_point until; };
@@ -231,15 +221,11 @@ namespace ngvr::panel
         std::chrono::steady_clock::time_point g_lastUpdate{};
         std::string    g_lastMenus;
         bool           g_backdrop = true;
-        // [Laser] fHoverSlopPixels: whether the menus hear the laser this frame (UiLogic.h PassHover).
         ui::HoverGate  g_hover;
         std::string    g_hoverTop;                 // the menu in use when the gate last looked: a new one keeps its own choice
-        // [Laser] bPadAndLaser: the menus a click's press went to, which hear its release.
         std::vector<std::string> g_padDown;
-        std::string    g_padSaid;                  // what bLog last said about the menus the laser tells
-        // A press the menus hold back for a frame or two while the movie's mouse leaves and comes back (see the laser's down below).
+        std::string    g_padSaid;
         int            g_rehover = 0;
-        // [Laser] bFocusToList: the menu a click was released in, and when to look at its focus.
         std::string    g_focusMenu;
         int            g_focusLooks = 0;
         std::chrono::steady_clock::time_point g_focusAt{};
@@ -256,11 +242,7 @@ namespace ngvr::panel
             g_stepX = {}; g_stepY = {}; g_stepWheel = {};
         }
 
-        // The main menu's "Press any button to start" is waiting. MainMenu's OnButtonEvent (its BSInputEventUser at +0x10, 0x141070d80):
-        // while BSSteamSystemUtility (getter 0x1411c3f70) hasn't engaged a player (its +0x110 clear) and the splash is up (MainMenu
-        // +0x29b), the release of any button event, from any device, engages the player and takes the splash away. With the pad and
-        // laser the laser's clicks go into the movies, not the game's input, and the game may hold the pad unplugged: only a key worked
-        // (the play test of 2026-11-20).
+        // any button release ends the splash: MainMenu::OnButtonEvent 0x141070d80, BSSteamSystemUtility getter 0x1411c3f70 +0x110 clear, MainMenu +0x29b set
         bool SplashWaits()
         {
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) return false;
@@ -272,8 +254,7 @@ namespace ngvr::panel
             return steam && steam[0x110] == std::byte{ 0 } && reinterpret_cast<const std::byte*>(menu.get())[0x29b] != std::byte{ 0 };
         }
 
-        // [Input] bSplashAnyButton: while the splash waits, a press of any control is Shift held, its release Shift let go: a key the
-        // main menu's script and its keys leave alone (MainMenu.swf's onKeyUp takes only Enter), so it does nothing but end the splash.
+        // a press is Shift held because MainMenu.swf's onKeyUp takes only Enter, so Shift does nothing but end the splash
         void SplashKey(const Frame& a_frame)
         {
             static bool s_down = false, s_said = false;
@@ -288,7 +269,6 @@ namespace ngvr::panel
             }
         }
 
-        // Returns whether a stick stepped or scrolled: the laser's hover then stands aside till it moves.
         bool KeysFromControllers(const Frame& a_frame, float a_seconds)
         {
             bool stepped = false;
@@ -296,11 +276,10 @@ namespace ngvr::panel
             input::NoteMenuPresses(a_frame);   // the game doesn't poll the pad in this mode
             const route::Uses keys = input::MouseRoute();
             for (int i = 0; i < 12; ++i) {
-                const int hand = s.controlHand[i];   // the hand that control is on now ([Input] bRightASwaps and the rest)
+                const int hand = s.controlHand[i];
                 const bool now = (a_frame.hand[hand].buttons & kControlBit[i]) != 0;
                 const bool was = (g_lastButtons[hand] & kControlBit[i]) != 0;
-                // Only a press made in this mode counts: the one that opened the menu is still held when it arrives. The key that went down
-                // is the one let go, whatever the route says by then.
+                // the press that opened the menu is still held as it arrives, so only presses made in this mode count
                 if (now && !was && g_haveButtons && keys[i].via == route::Via::Key && keys[i].key != 0 && g_keyDown[i] == 0) {
                     PostKey(keys[i].key, true);
                     g_keyDown[i] = keys[i].key;
@@ -313,7 +292,7 @@ namespace ngvr::panel
             const auto now = std::chrono::steady_clock::now();
             std::erase_if(g_taps, [&](const Tap& a_tap) { if (now < a_tap.until) return false; PostKey(a_tap.vk, false); return true; });
             auto tap = [&](int a_vk) { PostKey(a_vk, true); g_taps.push_back({ a_vk, now + std::chrono::milliseconds(s.laserTapMs) }); };
-            const auto l = input::MenuStickWith(a_frame, input::StickRole::Move);   // the moving stick steps, the turning one scrolls
+            const auto l = input::MenuStickWith(a_frame, input::StickRole::Move);
             if (const int x = ui::StepFromStick(g_stepX, l.x, a_seconds); x != 0) { tap(x > 0 ? VK_RIGHT : VK_LEFT); stepped = true; }
             if (const int y = ui::StepFromStick(g_stepY, l.y, a_seconds); y != 0) { tap(y > 0 ? VK_UP : VK_DOWN); stepped = true; }
             if (const int w = ui::StepFromStick(g_stepWheel, input::MenuStickWith(a_frame, input::StickRole::Turn).y, a_seconds); w != 0) {
@@ -325,10 +304,7 @@ namespace ngvr::panel
             return stepped;
         }
 
-        // [Laser] fPerkChartStickSpeed: in the perk chart, the moving stick moves its grid. The chart's script (PerkGrid) takes the arrow
-        // keys only off a PC's platform, and the mouse mode is a PC's; there it scrolls only with the mouse at its edges or dragged with
-        // the right button (onUpdate, onKeyDown). So the stick, sending arrows, did nothing (the user's play test, 18 Nov, item 6). Its
-        // public MoveGrid(dx, dy, tween) moves the grid by pixels, kept to its bounds, as the pad's stick and the drag do.
+        // perk chart's PerkGrid ignores arrow keys on a PC's platform, which the mouse mode is, so the stick calls MoveGrid
         std::atomic<float> g_gridDx{ 0 }, g_gridDy{ 0 };
         void MovePerkGrid(const Frame& a_frame, float a_seconds, const Settings& a_s)
         {
@@ -336,7 +312,7 @@ namespace ngvr::panel
             const auto past = [&](float v) { return std::abs(v) <= a_s.stickDeadzone ? 0.0f : v; };
             const float x = past(l.x), y = past(l.y);
             if (x == 0 && y == 0) return;
-            // Pushed right shows what's to the right, so the grid moves left; pushed down shows the lower ranks, so it moves up.
+            // pushed right shows what's to the right, so the grid moves left; pushed down, it moves up
             g_gridDx = g_gridDx + -x * a_s.laserPerkChartStickSpeed * a_seconds;
             g_gridDy = g_gridDy + y * a_s.laserPerkChartStickSpeed * a_seconds;
             static std::atomic<bool> s_asked{ false };
@@ -370,9 +346,7 @@ namespace ngvr::panel
             });
         }
 
-        // Whether the element at a_path under a_at shows, it and each step to it visible and not see-through. A step "*" is any child of the
-        // one before (getChildAt): the Pip-Boy's page is an instance the movie names itself (pdg2: Menu_mc.instance105, a Pipboy_MapPage).
-        // On the UI thread.
+        // a step "*" is any child, as the Pip-Boy's page is an instance the movie names itself; UI thread only
         bool ShowsAlong(Scaleform::GFx::Value& a_at, std::string_view a_path)
         {
             using GV = Scaleform::GFx::Value;
@@ -404,13 +378,12 @@ namespace ngvr::panel
             return shows(next) && ShowsAlong(next, rest);
         }
 
-        // [Laser] sMouseMenus' menu.path entries: whether one of a_elements shows in a_menu's movie, as last looked at on the UI thread, a
-        // frame or two ago. False until the first look at this menu and these elements has come back. One look in flight at a time.
+        // a frame or two old: the UI thread's last look, false until the first comes back
         bool ElementsShow(const std::string& a_menu, const std::vector<std::string>& a_elements)
         {
             static std::atomic<bool> s_asked{ false };
             static std::mutex        s_lock;
-            static std::string       s_for;         // the menu and elements s_shows is for
+            static std::string       s_for;
             static bool              s_shows = false;
             if (a_elements.empty()) return false;
             std::string key = a_menu;
@@ -456,8 +429,7 @@ namespace ngvr::panel
             return path;
         }
 
-        // [Laser] bLog: what has the keyboard's focus in the menu in use (its stage.focus, as names up the display list), logged as it
-        // changes. Read on the UI thread, one look in flight at a time.
+        // read on the UI thread, one look in flight at a time
         void WatchFocus(const std::string& a_menu)
         {
             static std::atomic<bool> s_asked{ false };
@@ -480,13 +452,7 @@ namespace ngvr::panel
             });
         }
 
-        // [Laser] bFocusToList: after a click, whether the menu's keyboard focus is somewhere the stick can use, and if not, a list on
-        // show gets it. Scaleform gives a click's focus to what's under it if that can take focus, and a sub-tab's label on the Pip-Boy
-        // can. The page the click brings up doesn't take it back, as the stick's change of page does: STATUS to SPECIAL by a click left
-        // it on Header_mc.TabHeader_mc.AlphaHolder.RightOne.textField_tf, and the stick's up and down did nothing (lz9).
-        // Stranded is no focus, or focus on something off the stage, hidden, or a label (a TextField that isn't for typing). The list
-        // that gets it is the shown one under the movie's mouse, else the first shown in the display list's order; a list is what has
-        // entryList and selectedIndex, as BSScrollingList does. Run on the UI thread.
+        // a click leaves Scaleform's focus on a Pip-Boy sub-tab label the page never takes back, so the stick did nothing
         void FocusToList(const std::string& a_menu, bool a_log)
         {
             auto* task = F4SE::GetTaskInterface();
@@ -559,9 +525,6 @@ namespace ngvr::panel
             });
         }
 
-        // Tells a menu's movie where the laser is, u and v across the part of the window (or the Pip-Boy's screen) its buffer covers, in
-        // the viewport's own coordinates (see the Pip-Boy's below), and whether the trigger is down. Scaleform raises the movie's own
-        // mouse events from that. False if the menu isn't open.
         bool TellMovie(const std::string& a_menu, float a_u, float a_v, bool a_down)
         {
             auto* uiSingleton = RE::UI::GetSingleton();
@@ -577,15 +540,11 @@ namespace ngvr::panel
             return true;
         }
 
-        // [Laser] sHintClickMenus: the pad's button a clicked hint names, held for 0.12 s from when the UI thread found it (HintTap). The
-        // game's own code for those hints does nothing on a click: Book.swf's BookMenu.onTakeButton and onBackButton are empty, and the
-        // game takes the book on the pad's A (the user's play test of 2026-11-22c, 2101: "Pressing RT on the (A) TAKE option does nothing,
-        // but pressing A does take it").
+        // game ignores hint clicks (Book.swf's onTakeButton and onBackButton are empty), so a clicked hint holds its pad button 0.12 s
         std::atomic<std::uint32_t> g_hintBit{ 0 };
         std::atomic<std::int64_t>  g_hintUntil{ 0 };   // steady_clock ticks
 
-        // A hint's button as its BSButtonHint.ControllerButton names it (Book.swf's NameToTextMap), as Headset.h's pad bits with the
-        // triggers as 0x10000 (LT) and 0x20000 (RT); 0 for one the pad has no single button for (a d-pad pair, the sticks).
+        // names from Book.swf's NameToTextMap; triggers as 0x10000 (LT) and 0x20000 (RT), 0 for d-pad pairs and sticks
         std::uint32_t HintPadBit(std::string_view a_name)
         {
             static constexpr std::pair<std::string_view, std::uint32_t> kNames[] = {
@@ -593,7 +552,7 @@ namespace ngvr::panel
                 { "R2", 0x20000 }, { "L2_Alt", 0x10000 }, { "R2_Alt", 0x20000 }, { "L3", 0x0040 }, { "R3", 0x0080 }, { "Start", 0x0010 },
                 { "Select", 0x0020 },
             };
-            // The button bar's hints have the bare name: its TAKE was "A" (bkt1).
+            // the button bar's hints have the bare name: its TAKE was "A"
             for (const std::string_view pre : { "Xenon_", "PSN_", "" }) {
                 if (!a_name.starts_with(pre)) continue;
                 const auto rest = a_name.substr(pre.size());
@@ -602,8 +561,7 @@ namespace ngvr::panel
             return 0;
         }
 
-        // On the UI thread after a click let go: the hint the mouse is over in a_menus' movies (BSButtonHint.bMouseOver, which its own
-        // rollover sets from the laser's point, TellMovie) holds its button (g_hintBit). A hint hidden or greyed out presses nothing.
+        // on the UI thread after a click's release; BSButtonHint.bMouseOver comes from its own rollover at TellMovie's point
         void PressHintUnderLaser(const std::vector<std::string>& a_menus, bool a_log)
         {
             auto* task = F4SE::GetTaskInterface();
@@ -628,7 +586,6 @@ namespace ngvr::panel
                     auto* movie = menu ? menu->uiMovie.get() : nullptr;
                     GV root;
                     if (!movie || !movie->GetVariable(&root, "root") || !root.IsObject()) continue;
-                    // The hints: whatever has a ControllerButton and a bMouseOver, under the root, depth-first.
                     std::vector<GV> hints;
                     int looked = 0;
                     std::function<void(GV&, int)> look = [&](GV& a_obj, int a_depth) {
@@ -643,7 +600,6 @@ namespace ngvr::panel
                         }
                     };
                     look(root, 0);
-                    // For the log of a click on no hint: the movie's mouse and each hint's box in its stage, to aim a test's laser by (zbk16).
                     GV stage, mx, my;
                     const bool mouse = root.GetMember("stage", &stage) && stage.IsObject() && stage.GetMember("mouseX", &mx) && stage.GetMember("mouseY", &my) &&
                         mx.IsNumber() && my.IsNumber();
@@ -681,12 +637,7 @@ namespace ngvr::panel
             });
         }
 
-        // [Laser] bPipboyHideCursor: the game's cursor, CursorMenu, is drawn into the Pip-Boy's screen (its renderer is PipboyMenu's)
-        // at the window's cursor taken as the screen's pixels, and that cursor is kept to the flat game's screen rect, so the arrow
-        // sits in the screen's top left whatever the laser does: (451 445) put it at (453 446) of 1752x1400 (pmk0). Telling its movie
-        // the laser's point didn't move it (pmcc1, the arrow where it was). a_hide while the Pip-Boy is up in the mouse mode: its
-        // movie's root hidden on the UI thread, again every quarter second as the menu comes and goes with the mouse mode. After,
-        // shown again, every quarter second till it's done, so a cursor the console or the perk chart brings up isn't left hidden.
+        // the game's CursorMenu draws into the Pip-Boy's screen kept to the flat screen's rect, stuck top left, so it's hidden
         std::atomic<bool> g_cursorHidden{ false };   // as the UI thread last left CursorMenu's root
         void KeepGameCursor(bool a_hide)
         {
@@ -704,7 +655,7 @@ namespace ngvr::panel
                 auto* movie = menu ? menu->uiMovie.get() : nullptr;
                 Scaleform::GFx::Value root, shown(!a_hide);
                 const bool done = movie && movie->GetVariable(&root, "root") && root.IsObject() && root.SetMember("visible", shown);
-                // Not up: nothing's hidden, and the menu the game makes next starts out shown.
+                // not up: nothing's hidden, and the menu the game makes next starts out shown
                 const bool was = g_cursorHidden.exchange(a_hide && done);
                 if (changed || was != (a_hide && done))
                     REX::INFO("panel: the game's cursor {} ([Laser] bPipboyHideCursor)", a_hide ? (done ? "hidden on the Pip-Boy's screen" : "to be hidden, not up yet") : (done ? "shown again" : "not up, nothing to show"));
@@ -712,9 +663,7 @@ namespace ngvr::panel
         }
 
 
-        // [Laser] bConsolePick: the laser's line, a_from and a_along in tracking space, into the world, and the first thing on it within
-        // fConsolePickUnits as the console's selected reference. The ray goes as projectiles do (layer 6), which hit bodies; the player
-        // is passed over (Rays.h). The console runs prid from the game's task queue.
+        // layer 6 is the projectiles', which hits bodies; the console runs prid from the game's task queue
         void ConsolePick(const math::Vec3& a_from, const math::Vec3& a_along)
         {
             const auto& s = GetSettings();
@@ -746,24 +695,20 @@ namespace ngvr::panel
 
     namespace
     {
-        // [UI] fVideoPanelWidth: a video plays (PlayBinkMenu, the intro and the ending) and has its own width for the panel.
         bool VideoWidthNow(const Settings& a_s)
         {
             if (a_s.videoPanelWidth <= 0) return false;
             static const RE::BSFixedString& s_bink = Forever<RE::BSFixedString>("PlayBinkMenu");
             return menus::IsOpen(RE::UI::GetSingleton(), s_bink);
         }
-        // The panel's width now, in metres: fPanelWidth, or fVideoPanelWidth while a video plays.
         float WidthOf(const Settings& a_s, bool a_video) { return a_video ? a_s.videoPanelWidth : a_s.panelWidth; }
 
-        // [UI] fPanelCurve as the panel's arc: its width over the radius, fPanelDepth over the share.
         float CurveOf(const Settings& a_s, float a_width)
         {
             if (a_s.panelCurve <= 0) return 0;
             return std::min(a_width * a_s.panelCurve / std::max(a_s.panelDepth, 0.1f), math::Rad(300.0f));
         }
 
-        // Each strip of a_pose, one if it's flat, as clip corners for this eye with its share of the panel's u.
         template <class F>
         bool EachStrip(const ui::PanelPose& a_pose, const math::Vec3& a_headPos, const math::Mat3& a_headRot, const EyeInfo& a_e, F&& a_draw)
         {
@@ -794,9 +739,7 @@ namespace ngvr::panel
     void InstallMenuBlurPatch()
     {
         if (!GetSettings().noMenuBlur) { REX::INFO("panel: [UI] bNoMenuBlur=0, the world blurs behind menus"); return; }
-        // No name in CommonLibF4; Address Library 2284783, 0x141a83bc0 in 1.11.240. The UI calls it as a menu with kUsesBlurredBackground
-        // (1 << 22) goes on and off the stack (re/text.asm 0x141a81278 and 0x141a80b0a, each after testing that flag), and it sends the
-        // event UIBlurManager listens for (the only sink on that source). A return as its first instruction leaves the world sharp.
+        // id 2284783 at 0x141a83bc0, unnamed in CommonLibF4; called as kUsesBlurredBackground menus come and go (0x141a81278, 0x141a80b0a)
         const auto at = REL::Relocation<std::uintptr_t>{ REL::ID{ 2284783 } }.address();
         const std::uint8_t expected[]{ 0x48, 0x89, 0x74, 0x24, 0x10 };   // mov [rsp+0x10],rsi
         if (std::memcmp(reinterpret_cast<const void*>(at), expected, sizeof expected) != 0) {
@@ -815,14 +758,7 @@ namespace ngvr::panel
 
     namespace
     {
-        // [UI] bNoTestCard. The loading screen's two models (Interface/Objects/LoadScreen/LoadScreen02.nif, and
-        // LoadScreenTranslucent.nif, whose texture LoadScreen/Overlay01_d holds the test card: a grid with registration marks in its
-        // alpha) are kept by one object (0x143273960, built at 0x14099a250). Its show (0x14099a3f0: this, over the world, force)
-        // culls one model and shows the other, and turns on the 3D renderer that draws them as a flat screen does: over the whole
-        // picture. PauseMenu's constructor (0x140ad0aa0) shows it over the world; its ProcessMessage (0x140ad1c60) hides it
-        // (0x14099a470). In the headset that put the grid over both eyes, locked to the head, while paused (the play test of
-        // 2026-11-20, F10 13:08: "a grid texture locked to the headset"; the user: "It's the test card"). The main menu's own calls
-        // (its constructor's, and the opaque one with no world behind, 0x141066268) are left as they are.
+        // pause menu's constructor 0x140ad0aa0 calls the load screen's show 0x14099a3f0, a head-locked test card; the main menu's calls stay
         constexpr std::uint32_t kPauseShowSite = 0xad0cd4, kLoadScreenShow = 0x99a3f0;
         struct TestCardHook
         {
@@ -856,7 +792,7 @@ namespace ngvr::panel
     void Update(const Frame& a_frame, bool a_up, float a_aspect, int a_windowW, int a_windowH, const Screen* a_screen)
     {
         const auto& s = GetSettings();
-        // A look on the UI thread once a frame, one in flight at a time: [UI] bPowerArmorColour's power armor, [UI] sCloseMenus' menus.
+        // looked at on the UI thread once a frame, one look in flight at a time
         if (s.powerArmorColour || !s.closeMenus.empty() || s.laserPipboyArmorLaserOnly) {
             static std::atomic<bool> s_asked{ false };
             if (!s_asked.exchange(true)) {
@@ -878,7 +814,6 @@ namespace ngvr::panel
         g_up = a_up;
         ++g_updates;
         const bool headValid = a_frame.head.valid;
-        // [UI] fVideoPanelWidth: a video starting or ending with the panel up places it afresh at its width, where you're looking.
         static bool s_videoWas = false;
         const bool video = a_up && VideoWidthNow(s);
         const bool videoTurned = video != s_videoWas && g_placed && wasUp;
@@ -904,7 +839,6 @@ namespace ngvr::panel
             if (menus != g_lastMenus) {
                 g_lastMenus = menus;
                 REX::INFO("panel: menus now: {}", menus);
-                // [Laser] bLog: how each draws: its flags, its custom renderer (Interface3D's, if it has one) and its movie's visibility.
                 if (auto* ui = RE::UI::GetSingleton(); ui && s.laserLog) {
                     for (const auto& m : menus::Stack(ui)) {
                         if (!m) continue;
@@ -917,7 +851,6 @@ namespace ngvr::panel
             }
         }
 
-        // A menu the panel leaves alone because it takes no input ([UI] bPanelOnlyForInput), once a name: where it went.
         if (s.panelOnlyForInput && g_updates % 30 == 0) {
             static std::set<std::string> s_said;
             for (const auto& m : MenusUp()) {
@@ -925,8 +858,7 @@ namespace ngvr::panel
                 if (s_said.emplace(m.name).second) REX::INFO("panel: '{}' (flags {:#x}, input context {:#x}) takes no input, so it stays on the overlay with the HUD", m.name, m.flags, m.context);
             }
         }
-        // The Pip-Boy: its screen on the panel, or on the wrist with the laser reading from it. Only while it's the menu in use:
-        // with the pause menu over it, say, that menu has the panel and the laser.
+        // only while the Pip-Boy is the menu in use: a pause menu over it takes the panel and the laser
         g_screen = a_screen ? *a_screen : Screen{};
         g_paper = {};
         if (g_screen.drawOnly) std::swap(g_paper, g_screen);
@@ -936,17 +868,11 @@ namespace ngvr::panel
             if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : menus::Stack(ui)) { if (m) stack.emplace_back(m->menuName.c_str()); } }
             if (g_screen.tex && !ui::OnTopOfStack(stack, g_screen.menu, s.pipboyPassive)) g_screen = {};
             if (g_paper.drawOnly && !ui::OnTopOfStack(stack, g_paper.menu, s.pipboyPassive)) g_paper = {};
-            // [Book] bNoteOnUi: the note where the projected Pip-Boy's screen goes ([Pipboy] fProjectedTop, fProjectedHeight), its own shape.
             if (g_paper.drawOnly) g_paperShown = ui::CentredRect(s.pipboyTop, s.pipboyHeight, g_paper.aspect > 0 ? g_paper.aspect : 0.7f, a_aspect);
-            // A backdrop if anything's up that doesn't have to keep the world in view. [Looks] bThirdPerson: your character's in front
-            // of you in the Looks menu, not behind a dark panel (lkt1).
-            // [Book] bWorld: the book's in the world behind the panel, which keeps only its buttons: no backdrop over it (zbk1: the book
-            // greyed under it).
+            // no backdrop over the Looks menu's third-person character or a [Book] bWorld book: both are in the world behind it
             g_backdrop = ui::NeedsPanel(MenusUp(), terminal::WorldMenus(s.worldMenus) + "," + s.noBackdropMenus + (LooksHeld() ? ",LooksMenu" : "") +
                 (book::WorldShown() || g_paper.drawOnly ? ",BookMenu" : ""), s.panelOnlyForInput);
         }
-        // [UI] bConsoleSmallPanel: with only the console needing the panel, the panel is the console's part alone (sConsoleRegion,
-        // which bConsoleFromScreen brings over the menus' layer), where it is on the whole panel; the world shows round it.
         {
             ui::PanelRect part{};
             const float* f = s.consoleRegion;
@@ -956,8 +882,6 @@ namespace ngvr::panel
                 part = { f[0], f[1], std::min(1.0f, f[0] + f[2]), std::min(1.0f, f[1] + f[3]) };
                 which = "the console's part alone ([UI] bConsoleSmallPanel)";
             }
-            // [UI] sSmallPanelMenus: the same for other menus, each with its part of the screen. bSmallPanelFits: grown to hold what of
-            // the menu shows as last read, with fSmallPanelFitMargin round it.
             std::string partMenu;
             if (float p[4]; which.empty() && a_up && !g_screen.tex && !s.smallPanelMenus.empty() &&
                 ui::SmallPanelPart(s.smallPanelMenus, MenusUp(), s.worldMenus, s.panelOnlyForInput, p, which)) {
@@ -978,9 +902,7 @@ namespace ngvr::panel
             g_part = part;
             g_partMenu = std::move(partMenu);
         }
-        // The Pip-Boy blurs the world by an image-space modifier of its own, not the menu blur: triggered by name as it opens and when its
-        // shader comes back (re/text.asm 0x140b519b0 and 0x140b5209d, with the string the static initialiser at 0x140131210 gives
-        // the global at 0x1432901b8). Stopped as long as it's open.
+        // the Pip-Boy blurs by its own image-space modifier, not the menu blur: triggered at 0x140b519b0, 0x140b5209d, name in global 0x1432901b8
         if (a_screen && s.noMenuBlur) {
             static const RE::BSFixedString& imod = Forever<RE::BSFixedString>("PipboyMenuImod");
             RE::ImageSpaceModifierInstanceForm::Stop(imod);
@@ -993,7 +915,6 @@ namespace ngvr::panel
                 s_loggedW = td.Width;
                 REX::INFO("panel: the Pip-Boy's screen is {}x{}, format {}", td.Width, td.Height, static_cast<int>(td.Format));
             }
-            // [Pipboy] sPowerArmorCrop: the part of the texture shown, with its own shape; where the game has the screen, that part of it.
             const float* crop = g_screen.crop;
             const float screenAspect = td.Height ? static_cast<float>(td.Width) * (crop[2] - crop[0]) / (static_cast<float>(td.Height) * (crop[3] - crop[1])) : 1.25f;
             const float su0 = g_screen.u1 - g_screen.u0, sv0 = g_screen.v1 - g_screen.v0;
@@ -1001,12 +922,10 @@ namespace ngvr::panel
                                                : ui::CentredRect(s.pipboyTop, s.pipboyHeight, screenAspect, a_aspect);
             const auto& wristHand = a_frame.hand[s.pipboyHandAt];
             if (s.pipboyMode == "wrist" && g_screen.windowCursor && wristHand.tracked && wristHand.pose.valid) {   // the terminal's is always projected
-                // On the other wrist than its offsets were given for ([Pipboy] bHandSwaps, left-handed): mirrored there.
                 hands::Mount3 on{ { s.pipboyOffset[0], s.pipboyOffset[1], s.pipboyOffset[2] }, s.pipboyTurn[0], s.pipboyTurn[1], s.pipboyTurn[2] };
                 if (s.pipboyMirrored) on = hands::MirrorMount(on);
                 g_wristPose = ui::WristPanel(PosOf(wristHand.pose), MatOf(wristHand.pose), on.offset, on.pitch, on.yaw, on.roll, s.pipboyWidth, screenAspect);
                 g_wrist = true;
-                // [Pipboy] fWristGrow: bigger as it's brought into view, eased over fWristGrowSeconds.
                 if (s.pipboyWristGrow != 1.0f && headValid) {
                     const auto headRot = MatOf(a_frame.head);
                     const float target = ui::InViewShare(g_wristPose, PosOf(a_frame.head), math::Mul(headRot, math::Vec3{ 0, 0, -1 }), s.pipboyWristGrowNear, s.pipboyWristGrowFar);
@@ -1036,10 +955,8 @@ namespace ngvr::panel
             g_frameRect = ui::FrameRect(g_shown, g_frame.margin, a_aspect);
         }
 
-        // The left grip puts the panel where you're looking.
         if (a_up && g_placed && headValid && s.laserGripReplaces) {
             static bool s_gripWas = false;
-            // The left grip's, wherever [Input] bLeftGripSwaps has it; not a press [Input] bMenuLayout gives a menu (sMenuLeftGrip=None keeps it).
             const bool grip = (input::PlayButtons(s.controlHand[3], a_frame.hand[s.controlHand[3]].buttons) & kGrip) != 0;
             if (grip && !s_gripWas) {
                 const auto forward = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
@@ -1051,21 +968,15 @@ namespace ngvr::panel
             s_gripWas = grip;
         }
 
-        // The laser.
         const bool wasDown = g_clickDown;
         g_laserShows = false;
-        // Before any return: its Shift goes up as the controls are let go, whether the panel is up or the hand tracked then or not.
+        // before any return: its Shift goes up as the controls are let go, panel up or hand tracked or not
         SplashKey(a_frame);
         const int hand = s.laserHandAt;
         const auto& c = a_frame.hand[hand];
-        // The quick menu's wheel over the panel ([Quick] bFavouriteWheel) has the laser: none here meanwhile, nor under NGVR's keyboard
-        // ([Input] bOwnKeyboard). Nor while the hands work a lock ([Lockpick] bVR): its trigger turns the lock. Nor over a video or the
-        // credits ([Input] sTriggerPadMenus): either trigger is their button, and nothing there is pointed at.
+        // no laser where the trigger has other jobs: turning a VR lockpick, or a video's or the credits' button
         const bool triggerPad = input::TriggerPadMenuButton() != 0;
-        // A squeeze that was such a menu's isn't a click once the laser comes back: the credits close on the press, and the main menu's
-        // Credits, still under the laser, would have been clicked as the squeeze went on (bkH0: a container's row was). The trigger clicks
-        // again once it's let go. Seen here or by the pad's route, which takes the press while the menu is still up: here the credits were
-        // gone 0.02 s after it, before the panel saw the pull.
+        // the credits close on the press, so the held squeeze would click the main menu's Credits under the laser
         if ((c.buttons & kTrigger) == 0) g_padSqueeze = false;
         else if ((triggerPad || input::TriggerPadSqueeze(hand)) && !g_padSqueeze) {
             g_padSqueeze = true;
@@ -1087,7 +998,6 @@ namespace ngvr::panel
             g_haveCursor = false;
             g_movieDown = false;
             if (g_mouseMode) {
-                // Why, as the perk chart's mouse mode went off and on every second or so in the user's 18 Nov log (item 6).
                 REX::INFO("panel: mouse mode off: {}", !s.laserEnabled ? "the laser's off" : !a_up ? "the panel's down" : !g_placed ? "the panel isn't placed" :
                     !c.tracked || !c.pose.valid ? "the laser's hand isn't tracked" : menu::QuickOpen() ? "the quick wheel's open" :
                     menu::KeysOpen() ? "NGVR's keyboard is open ([Input] bOwnKeyboard)" : triggerPad ? "the triggers are the menu's ([Input] sTriggerPadMenus)" : "the hands work a lock");
@@ -1099,19 +1009,10 @@ namespace ngvr::panel
             if (!a_up) { g_hover = {}; g_hoverTop.clear(); g_focusLooks = 0; g_focusMenu.clear(); }
             return;
         }
-        // [Laser] bPadAndLaser: the pad stays connected, as the flat game's is with a controller plugged in, and the laser goes to the
-        // menus' movies itself. The flat game has one input at a time: "using the gamepad" is only whether it's connected
-        // (BSInputDeviceManager::QUsingGamepad, CommonLibF4 2268386, 0x141672660: the gamepad device's vfunc 3), and a menu that
-        // switches its cursor with it drops kUsesCursor and hides the cursor while it is (0x141b19500, which also tells the movie
-        // SetPlatform). MenuCursor ignores the mouse then, unless the menu allows an override (0x141b1da90). So with a pad the
-        // game's menus never hear a mouse; NotifyMouseState reaches the movie underneath all that, as the Pip-Boy's always has.
-        // [Laser] sMouseMenus: a menu that takes the mouse only on a PC's platform gets the mouse mode instead, while it's the one in
-        // use. The perk chart's script picks its input by uiPlatform (onVBMouseOver, onLeftStickInput): with the pad connected
-        // the laser's hover and click did nothing there (lz19), in the mouse mode they chose a perk (lz20).
-        const auto pointed = ui::PointedMenus(stack, s.pipboyPassive, terminal::WorldMenus(s.worldMenus));   // UiLogic.h
+        // with a pad connected (QUsingGamepad, id 2268386 at 0x141672660) menus drop the cursor (0x141b19500), so the laser calls NotifyMouseState
+        const auto pointed = ui::PointedMenus(stack, s.pipboyPassive, terminal::WorldMenus(s.worldMenus));
         const std::string top = pointed.empty() ? std::string{} : pointed.back();
-        // A menu.path entry puts it in the mouse mode only while that element shows: the Pip-Boy's map, dragged by the mouse only on a PC's
-        // platform (pdg0: with the pad connected the laser's drag didn't move it, and its release placed a marker; pdg1, the mouse mode: it moved).
+        // menu.path entries are for the Pip-Boy's map, which the mouse drags only on a PC's platform
         std::vector<std::string> mouseElements;
         const bool mouseWhole = !top.empty() && ui::MouseMenuEntries(s.laserMouseMenus, top, mouseElements);
         const bool mouseMenu = s.laserPadMenus && (mouseWhole || ElementsShow(top, mouseElements));
@@ -1128,9 +1029,7 @@ namespace ngvr::panel
             for (int h = 0; h < 2; ++h)
                 if (std::abs(a_frame.hand[h].stickX) > 0.5f || std::abs(a_frame.hand[h].stickY) > 0.5f) stepped = true;
         }
-        // Without the mouse mode the pad stays connected, and the game ignores the mouse in menus unless the cursor allows an override,
-        // and then only moves over a threshold (re/text.asm 0x141b1da90; iGamepadCursorMouseOverride:Interface, 1 by default).
-        // The cursor moves then, but most menus don't respond to it.
+        // with the pad connected, menus ignore the mouse unless the cursor allows an override (0x141b1da90, iGamepadCursorMouseOverride:Interface)
         if (!mouse && !padMenus) {
             if (auto* mc = RE::MenuCursor::GetSingleton()) mc->allowGamepadCursorOverride = true;
             if (static bool once = false; !once) {
@@ -1144,8 +1043,6 @@ namespace ngvr::panel
         if (!g_wrist) ui::FromPart(g_part, g_hit.u, g_hit.v);   // the whole panel's u and v from here on, as the window's
         g_laserTo = math::Add(g_laserFrom, math::Scale(dir, g_hit.hit ? g_hit.distance : s.laserMissLength));
         g_laserShows = true;
-        // [Laser] bHandStickSteps: a menu that takes input is up (its flags), not one the panel shows only because it isn't a world menu.
-        // [Laser] sStickPlayMenus: not while one of those is up, where the sticks keep their play roles (a conversation, which you walk in).
         bool playSticks = false;
         if (s.laserStickSteps && !s.laserStickPlayMenus.empty())
             if (auto* game = RE::UI::GetSingleton())
@@ -1154,7 +1051,6 @@ namespace ngvr::panel
         static bool s_playSaid = false;
         if (playSticks != s_playSaid) { s_playSaid = playSticks; REX::INFO("panel: {}", playSticks ? "a menu of [Laser] sStickPlayMenus is up: the sticks keep their play roles" : "no menu of sStickPlayMenus up"); }
         g_stickHand = s.laserStickSteps && !playSticks && ui::NeedsPanel(MenusUp(), terminal::WorldMenus(s.worldMenus), true) ? hand : -1;
-        // Where the window's cursor goes: under the laser, except that on the Pip-Boy's screen it goes where the game has that screen.
         float cursorU = g_hit.u, cursorV = g_hit.v;
         float su = 0, sv = 0;
         bool onScreen = false;
@@ -1167,7 +1063,7 @@ namespace ngvr::panel
                 sv = g_wrist ? g_hit.v : (g_hit.v - g_shown.v0) / (g_shown.v1 - g_shown.v0);
             }
             onScreen = su >= 0 && su <= 1 && sv >= 0 && sv <= 1;
-            // [Pipboy] sPowerArmorCrop: from the part shown to the whole texture, which is what the game's screen and its movie take.
+            // from the part shown to the whole texture, which is what the game's screen and its movie take
             su = g_screen.crop[0] + su * (g_screen.crop[2] - g_screen.crop[0]);
             sv = g_screen.crop[1] + sv * (g_screen.crop[3] - g_screen.crop[1]);
             if (onScreen) {
@@ -1175,20 +1071,15 @@ namespace ngvr::panel
                 cursorV = g_screen.v0 + sv * (g_screen.v1 - g_screen.v0);
             }
         }
-        const bool pulled = (c.buttons & kTrigger) != 0 && !g_padSqueeze;   // not a squeeze begun over a video or the credits, above
-        // [Laser] bConsolePick: a pull off the console's panel picks what the laser points at, as a PC's click in the world does.
+        const bool pulled = (c.buttons & kTrigger) != 0 && !g_padSqueeze;
         static bool s_pickPulled = false;
         if (pulled && !s_pickPulled && !g_hit.hit && !wasDown && s.laserConsolePick &&
             std::ranges::any_of(MenusUp(), [](const ui::MenuUp& a_m) { return a_m.name == "Console"; }))
             ConsolePick(g_laserFrom, dir);
         s_pickPulled = pulled;
         bool down = pulled && (g_hit.hit || wasDown);
-        // [Laser] fHoverSlopPixels with bPadAndLaser: a press while the gate holds the laser back. The movie's mouse is still where it
-        // last heard it, over a row the stick may since have moved the highlight from, and Scaleform raises a rollover only when the
-        // mouse moves onto something: pressed there, a list presses its highlighted row, not the one under the laser (lz7: a click on
-        // Endurance with Charisma highlighted left Charisma). So the movies hear the mouse leave, then come back, a frame each, and
-        // the press on the third: the row under the laser takes the highlight first, as a PC's mouse moving onto it would.
-        if (!down) g_rehover = 0;   // let go, or off the panel, before the press got there
+        // a list presses its highlighted row and Scaleform rolls over only on a move: the mouse leaves, returns, then presses
+        if (!down) g_rehover = 0;
         if (down && !wasDown) {
             if (g_rehover == 0 && padMenus && s.laserHoverSlop > 0 && g_hover.have && !g_hover.moving) {
                 g_rehover = 3;
@@ -1197,8 +1088,6 @@ namespace ngvr::panel
             if (g_rehover > 0 && --g_rehover > 0) down = false;
         }
         const bool rehoverOut = g_rehover == 2 && !down;
-        // [Laser] fHoverSlopPixels: whether the menus hear the laser this frame. A menu that comes up, or a stick's step, settles it
-        // where it is; a click is always heard, press to release.
         const float pixelScale = uisize::PixelsPerWindowPixel();   // the settings are in the window's pixels
         if (s.laserLog) WatchFocus(top);
         bool heard = true;
@@ -1215,27 +1104,16 @@ namespace ngvr::panel
             heard = ui::PassHover(g_hover, at, s.laserHoverSlop * pixelScale, seconds, s.laserHoverSettle) || down || wasDown || g_rehover > 0;
             if (s.laserLog && s.laserHoverSlop > 0 && wasMoving != g_hover.moving)
                 REX::INFO("panel: the laser {} at ({:.0f} {:.0f}){}", g_hover.moving ? "moves the highlight again" : "settles", at.x, at.y, stepped ? ", a stick stepped" : "");
-            // [Laser] bPipboyArmorLaserOnly: not over the armor's Pip-Boy screen, nor through a press that began there.
             const bool laserOnly = g_armorLaserOnly && (onScreen || g_clickWithheld);
-            // [Input] bKeyboard: not while the keyboard is up; a row the laser passes over would take the selection, and the bench's
-            // selection changing ends its name edit (ExamineMenu.InventorySelectionChange calls AbortTextEditing).
-            // [Terminal] bProjected: the terminal's movie hears the laser itself; the window's cursor isn't where the game has its screen.
+            // not with the keyboard up: a hovered row takes the selection, and ExamineMenu.InventorySelectionChange calls AbortTextEditing
             if (!padMenus && heard && !laserOnly && !keyboard::Up() && !(g_screen.tex && !g_screen.windowCursor)) PostCursor(static_cast<int>(at.x), static_cast<int>(at.y));
         } else {
             g_haveCursor = false;
         }
-        // The Pip-Boy's movie doesn't take the window's cursor when the camera isn't where the game's 3D screen expects it: it hears from
-        // the laser directly. Scaleform takes these as the mouse's state and raises the movie's own mouse events from them. The movie
-        // takes them in its viewport's coordinates, and the viewport is a part of the texture we're showing whole: a sweep along a
-        // row of the SPECIAL list put the row's edges where the texture has them only with the viewport's corner taken off.
+        // the movie hears the laser directly, in viewport coordinates: its viewport is only part of the texture shown whole
         if (onScreen || g_movieDown) {
             const bool buttonDown = onScreen && down;
-            // [Laser] bPipboyHeld: the screen's point under the window's cursor, smoothed and held through a click, not the laser's own.
-            // The map (Pipboy_MapPage, MapHolder.onUpdate) takes any move of its stage's mouse between a press and its release for a
-            // drag, and onMouseUpDetect places a marker only when there was none: a hand's tremor made every click a drag.
-            // Only on the screen: off it the window's cursor is the panel's point, not the screen's, and a press dragged off the
-            // screen goes on with the laser's own. Dragged off the panel altogether, the screen's point stays where it last was
-            // (without this the movie heard (-65 0), its corner, with the button down).
+            // held through a click: the map (MapHolder.onUpdate) takes any mouse move between press and release as a drag
             static float s_lastU = 0, s_lastV = 0;
             if (s.laserPipboyHeld && onScreen && g_haveCursor && g_screen.u1 > g_screen.u0 && g_screen.v1 > g_screen.v0 && a_windowW > 0 && a_windowH > 0) {
                 su = (at.x / static_cast<float>(a_windowW) - g_screen.u0) / (g_screen.u1 - g_screen.u0);
@@ -1257,10 +1135,8 @@ namespace ngvr::panel
                     const float x = rehoverOut ? -10000.0f : su * static_cast<float>(vp.bufferWidth) - static_cast<float>(vp.left);
                     const float y = rehoverOut ? -10000.0f : sv * static_cast<float>(vp.bufferHeight) - static_cast<float>(vp.top);
                     movie->NotifyMouseState(x, y, DryClick(buttonDown, "the Pip-Boy's movie") ? 1u : 0u, 0);
-                    const bool pressing = buttonDown || g_movieDown;   // a press, held, or its release this frame
+                    const bool pressing = buttonDown || g_movieDown;
                     g_movieDown = buttonDown;
-                    // With [Laser] bLog, every one from a press to its release too, so a click that the map takes for a drag shows
-                    // whether NGVR's own point moved (the map in power armor panned 335 pixels on a still click, pma3).
                     if (static int s_logged = 0; s_logged < 3 || g_updates % 600 == 0 || (s.laserLog && pressing)) {
                         ++s_logged;
                         auto* mc = RE::MenuCursor::GetSingleton();
@@ -1272,11 +1148,7 @@ namespace ngvr::panel
                 }
             }
         }
-        // [Laser] bPadAndLaser: the other menus under the laser hear it in their movies, in the window's u and v, which the panel
-        // shows whole: the menu in use (unless it's the Pip-Boy, done above) and the clickable decorations above it.
-        // Not while it's on the Pip-Boy's screen, which covers what's behind it, nor on the wrist, where nothing else is shown.
-        // [Input] bKeyboard: nor while the keyboard is up, as PostCursor above; exr5: the laser crossing the bench's list with the
-        // keyboard up took the next row and ended the name edit (its trigger is held from the game, its hover wasn't).
+        // never over the Pip-Boy's screen, which hides what's behind, nor with the keyboard up: a hovered row ends name edits
         static bool s_othersHeard = false;
         const bool others = padMenus && (g_hit.hit || wasDown) && !onScreen && !g_wrist && !keyboard::Up();
         if (s_othersHeard && !others && !wasDown) {   // the laser left them: their hover goes, as a mouse leaving the window's would
@@ -1306,16 +1178,13 @@ namespace ngvr::panel
             }
         }
         if (down != wasDown) {
-            // [Laser] bPipboyArmorLaserOnly: a press on the armor's Pip-Boy screen goes to its movie alone (NotifyMouseState above),
-            // and its release with it, wherever that is.
             const bool withhold = !padMenus && (down ? g_armorLaserOnly && onScreen : g_clickWithheld);
             if (!padMenus && !withhold) PostMouseFlags(down ? RI_MOUSE_LEFT_BUTTON_DOWN : RI_MOUSE_LEFT_BUTTON_UP);
             if (s.laserLog && withhold) REX::INFO("panel: the {} kept from the game: the Pip-Boy's screen hears the laser alone ([Laser] bPipboyArmorLaserOnly)", down ? "press" : "release");
             g_clickWithheld = down && withhold;
             g_clickDown = down;
             REX::INFO("panel: click {} at ({:.0f} {:.0f}), panel u {:.3f} v {:.3f}{}", down ? "down" : "up", g_cursor.x, g_cursor.y, g_hit.u, g_hit.v, padMenus ? ", into the menus' movies" : "");
-            // [Laser] bFocusToList: the menu the press went into, looked at twice after the release, once it has had time to act on
-            // the click (a page it brings up, say) and again in case that took a little longer.
+            // looked at twice after the release: once the click has acted, and again in case that took longer
             if (down) g_focusMenu = onScreen ? std::string(g_screen.menu) : top;
             if (!down && padMenus && !onScreen && !top.empty() && ui::NameInList(s.laserHintClickMenus, top)) PressHintUnderLaser(pointed, s.laserLog);
             else if (s.laserFocusToList && !g_focusMenu.empty()) { g_focusLooks = 2; g_focusAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(250); }
@@ -1324,7 +1193,6 @@ namespace ngvr::panel
             FocusToList(g_focusMenu, s.laserLog);
             if (--g_focusLooks > 0) g_focusAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
         }
-        // [Laser] bPadAndLaser: the laser's trigger is its click wherever it points, never the pad's trigger while a panel is up.
         g_clickHand = (g_hit.hit || g_clickDown || padMenus) ? hand : -1;
         if (g_updates % 600 == 0) {
             auto* mc = RE::MenuCursor::GetSingleton();
@@ -1343,18 +1211,15 @@ namespace ngvr::panel
         math::Vec3 corners[4];
         float clip[4][4];
         if (g_wrist) {
-            // Only the screen, on the wrist. The prompts it would have on the panel are on the buttons.
+            // only the screen on the wrist: the prompts it would have on the panel are on the buttons
             ui::PanelCorners(g_wristPose, corners);
             EyeClip(corners, headPos, headRot, e, clip);
             if (g_screen.tex && !blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, clip, false, a_clear, nullptr, 1.0f, false, ScreenTint())) return false;
         } else {
-            const ui::PanelPose pose = ui::SubPanel(g_pose, g_part);   // [UI] bConsoleSmallPanel's part, or the whole of it
-            // [UI] fPanelCurve: every draw below in strips along the curve, each with its share of what it draws; one strip when flat.
-            // Behind the Pip-Boy, only the screen's own black unless bFullBackdrop: the world shows round it, as in FO4VR.
+            const ui::PanelPose pose = ui::SubPanel(g_pose, g_part);
             if (a_blend && s.menuBackdrop > 0 && g_backdrop && (!g_screen.tex || s.pipboyFullBackdrop)) {
                 if (s.menuFrame && !g_screen.tex) {
-                    // [UI] bMenuFrame: the backdrop rounded and outlined in the HUD's colour, as the Pip-Boy's screen is, just outside the
-                    // panel so nothing of the menu is covered and the laser's panel is the same. Sizes in the panel's half-height.
+                    // just outside the panel, so nothing of the menu is covered and the laser's panel is unchanged; sizes in half-heights
                     const float outside = s.menuFrameGap + s.menuFrameBorder, scale = 1.0f + outside;
                     const float panelAspect = pose.height > 0 ? pose.width / pose.height : 1.0f;
                     const ui::PanelRect line = ui::FrameRect({ 0, 0, 1, 1 }, outside, panelAspect);
@@ -1402,8 +1267,6 @@ namespace ngvr::panel
                 }
             }
             if (g_paper.drawOnly) {
-                // [Book] bNoteOnUi: the note's paper with no light on it, then its text over it by the text's alpha; the menu's buttons,
-                // in the flat picture, over both.
                 const ui::PanelPose paper = ui::SubPanel(g_pose, g_paperShown);
                 const float* c = g_paper.crop;
                 for (ID3D11Texture2D* const t : { g_paper.tex, g_paper.over }) {
@@ -1413,8 +1276,7 @@ namespace ngvr::panel
                     const float tw = static_cast<float>(td.Width), th = static_cast<float>(td.Height);
                     const float part[4]{ c[0] * tw, c[1] * th, (c[2] - c[0]) * tw, (c[3] - c[1]) * th };
                     const bool blend = t == g_paper.over;
-                    // The paper's texture is sRGB (Note_d.dds, BC3 sRGB: ntV1's paper came out dark read as it is): encoded back, as the
-                    // eyes hold encoded colour.
+                    // the paper's texture (Note_d.dds) is sRGB and the eyes hold encoded colour, so it's encoded back
                     const bool srgb = td.Format == DXGI_FORMAT_BC1_UNORM_SRGB || td.Format == DXGI_FORMAT_BC2_UNORM_SRGB || td.Format == DXGI_FORMAT_BC3_UNORM_SRGB ||
                                       td.Format == DXGI_FORMAT_BC7_UNORM_SRGB || td.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || td.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
                     EachStrip(paper, headPos, headRot, e, [&](const float (*q)[4], float u0, float u1) {
@@ -1444,7 +1306,7 @@ namespace ngvr::panel
             ui::PanelPose dot = g_wrist ? g_wristPose : g_pose;
             dot.centre = g_laserTo;
             dot.curve = 0;
-            // The same size to the eye, near or far: a dot the size it is at the panel would cover half the wrist's screen.
+            // scaled by distance: at the panel's size the dot would cover half the wrist's screen
             dot.width = dot.height = s.laserDotSize * std::clamp(g_hit.distance / std::max(s.panelDepth, 0.1f), 0.05f, 2.0f);
             ui::PanelCorners(dot, corners);
             EyeClip(corners, headPos, headRot, e, clip);

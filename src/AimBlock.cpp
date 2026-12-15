@@ -11,29 +11,15 @@
 #include <cstdint>
 #include <string_view>
 
-// The game's aim is its SecondaryAttack user event (ControlMap: right mouse button, the pad's left trigger), handled by
-// AttackBlockHandler: with a gun out it raises the gun to its sights and narrows the view, with fists or a melee weapon it blocks.
-// In VR the gun is where the controller is, so raising it is wrong, and the narrower view also narrows the cull for a moment.
-// FO4VR has no aim button: its sights come from looking down the gun (bDoVrIronSightsCheck:VRInput and the
-// fHmdToWeaponAngleEnter...ConeDegrees settings in Fallout4VR.exe). So the event is kept from the handler while a gun is drawn.
-// [Melee] bBlocks=0 keeps it with fists or a melee weapon out too: the block raises the weapon, plays a sound and moves the view
-// (the user's play test, 2026-11-12).
-//
-// AttackBlockHandler's vtable in 1.11.240: 0x142571c50, from the address library (ID 1001789) and, independently, from its own RTTI
-// (the complete object locator before it names .?AUAttackBlockHandler@@, type descriptor 0x14300c640, RTTI ID 4849136). Its slots
-// follow BSInputEventUser (RE/B/BSInputEventUser.h): 8 is OnButtonEvent, 0x140ddf5a0.
+// in VR the gun is in the hand, so raising it to sights is wrong; FO4VR has no aim button
 namespace ngvr::aimblock
 {
     namespace
     {
         REL::THookVFT<void(RE::AttackBlockHandler*, const RE::ButtonEvent*)>* g_hook = nullptr;
-        // Drawing(): the steady clock's count at the player's last BeginWeaponDraw, 0 once its initiateStart (or a sheathe) comes.
         std::atomic<std::int64_t> g_drawSince{ 0 };
 
-        // [Melee] bLogBlock: the action AttackBlockHandler's SecondaryAttack step (2234892) asks the player to perform as the button goes down
-        // (its press step, 2234843, +0xAB: default object 0x21) and up (+0x208: 0x23), through the player's action call (2234796: the
-        // singleton, a default object's index, 2), and the answer.
-        // The index is into the game's default objects (4796209, a form each from +0x20), the action's form (re/text.asm 0x140308100).
+        // the player's action call (id 2234796) takes the singleton, a default object index (id 4796209, forms from +0x20), 2
         using PerformAction_t = bool(void*, std::uint32_t, std::uint32_t);
         REL::THook<PerformAction_t>* g_actHook[3]{};
         int g_actLogged = 0;
@@ -51,10 +37,7 @@ namespace ngvr::aimblock
             }
             return ok;
         }
-        // [Melee] bLogBlock: the player's animation graph events (its BSTEventSink<BSAnimationGraphEvent> at +0x38, slot 1, ProcessEvent),
-        // logged for 4 s from each SecondaryAttack press: which event the block's action brought, and which ended it. The game sets
-        // wantBlocking only for ActionLeftAttack's "blockStart" and clears it for ActionLeftRelease's "blockStop" (re/text.asm 0x140cecc82 to
-        // 0x140cecd98, the strings at 0x14256a3b0 and 0x14256a3c0).
+        // the game sets wantBlocking only on blockStart and clears it on blockStop (re/text.asm 0x140cecc82 to 0x140cecd98)
         using GraphEvent_t = std::uint32_t(void*, const RE::BSAnimationGraphEvent&, void*);
         GraphEvent_t* g_graphEventOld = nullptr;
         std::chrono::steady_clock::time_point g_graphLogUntil{}, g_graphLogFrom{};
@@ -73,12 +56,10 @@ namespace ngvr::aimblock
             static int s_logged = 0;
             if (GetSettings().logGraphEvents && s_logged < 3000) {
                 ++s_logged;
-                // With the gun's own graph's state where it has one (the Laser Musket's charge, reload::GunGraphState).
                 const auto gun = reload::GunGraphState();
                 REX::INFO("graph: '{}' ('{}'){} ([Debug] bLogGraphEvents)", a_event.tag.c_str(), a_event.payload.c_str(), gun.empty() ? std::string() : "; the gun's graph: " + gun);
             }
-            // [Hands] bSkipEquipAnimation: as a draw begins, the game's own instant-equip event to the player's graph, on the main thread
-            // after this event's handling (the console's "player.sae g_weapForceEquipInstant" 0.1 s into the draw: ready 6 ms after it, eqd1).
+            // the game's own instant-equip event, sent on the main thread after this event's handling
             if (GetSettings().skipEquipAnimation && std::string_view(a_event.tag.c_str()) == "BeginWeaponDraw")
                 if (auto* const task = F4SE::GetTaskInterface())
                     task->AddTask([] {
@@ -91,25 +72,21 @@ namespace ngvr::aimblock
                             REX::INFO("hands: the draw's equip animation skipped: g_weapForceEquipInstant {} ([Hands] bSkipEquipAnimation)", ok ? "taken" : "refused");
                         }
                     });
-            // [Hands] fEquipAnimationSpeed: the draw's animation faster from its start till the graph's 'initiateStart', which ends a draw
-            // with or without the skip (the M249's 1.53 s after BeginWeaponDraw either way, eqm1 and eqm2; the SG550's 0.52 s, eqg1).
+            // initiateStart ends a draw with or without the equip skip, so the faster draw ends there
             {
                 const std::string_view tag(a_event.tag.c_str());
                 if (tag == "BeginWeaponDraw") armorspeed::DrawFaster(true, "a draw begins");
                 else if (tag == "initiateStart") armorspeed::DrawFaster(false, "the draw is done ('initiateStart')");
                 else if (tag == "BeginWeaponSheathe") armorspeed::DrawFaster(false, "the weapon is being put away");
-                // Drawing(): the same window, for [Reload] bMeasureAfterDraw.
                 if (tag == "BeginWeaponDraw") g_drawSince = std::chrono::steady_clock::now().time_since_epoch().count();
                 else if (tag == "initiateStart" || tag == "BeginWeaponSheathe") g_drawSince = 0;
             }
-            // [Reload] bBoltHoldsShot: the game's bolt cycle's sounds and casing after a shot wait for the hand. This sink is the game's
-            // handling of the event for the player (0x140cab9a0: the reference's part first, 0x140528200, whose 0x140323090 plays a
-            // SoundPlay; then the actor's own), so a held event goes no further. 0: kContinue.
+            // this sink is the game's own handling (0x140cab9a0, SoundPlay via 0x140528200): a held event goes no further; 0 is kContinue
             if (reload::HoldsGraphEvent(a_event.tag.c_str(), a_event.payload.c_str())) return 0;
             return g_graphEventOld(a_this, a_event, a_source);
         }
 
-        // Once, at the first press: the player exists by then. Its vtable for that base is read off the object.
+        // the BSTEventSink<BSAnimationGraphEvent> at +0x38, ProcessEvent slot 1; hooked once the player exists
         void HookGraphEventsOf(RE::PlayerCharacter* a_player)
         {
             static bool s_tried = false;
@@ -126,12 +103,11 @@ namespace ngvr::aimblock
 
         bool ActionPress(void* a_this, std::uint32_t a_index, std::uint32_t a_how) { return LoggedAction(0, a_this, a_index, a_how); }
         bool ActionRelease(void* a_this, std::uint32_t a_index, std::uint32_t a_how) { return LoggedAction(1, a_this, a_index, a_how); }
-        // And the hold's (2234895 +0x89): held past fInitialPowerAttackDelay:Controls (0.3 s) it asks for a power attack.
+        // held past fInitialPowerAttackDelay:Controls (0.3 s), the hold step asks for a power attack
         bool ActionHold(void* a_this, std::uint32_t a_index, std::uint32_t a_how) { return LoggedAction(2, a_this, a_index, a_how); }
         Gate g_gate;
         int  g_logged = 0;
 
-        // A gun in the player's hands and out: not fists, a melee weapon or a grenade.
         bool GunDrawn(RE::PlayerCharacter* a_player)
         {
             if (!a_player || !a_player->GetWeaponMagicDrawn()) return false;
@@ -145,7 +121,6 @@ namespace ngvr::aimblock
                 const bool down = a_event->value != 0.0f;
                 const bool fresh = down && a_event->heldDownSecs == 0.0f;
                 const bool gun = GunDrawn(player);
-                // [Melee] bBlocks=0: with fists or a melee weapon out the event is the block, kept from the game as a gun's aim is.
                 const auto& set = GetSettings();
                 if (set.meleeLogBlock && fresh) {
                     HookGraphEventsOf(player);
@@ -155,21 +130,17 @@ namespace ngvr::aimblock
                 }
                 const bool drawn = player && player->GetWeaponMagicDrawn();
                 const bool swallow = Swallow(g_gate, down, fresh, gun ? set.blockAim : drawn && !set.meleeBlocks);
-                // What the game makes of the hold half a second in: its gun state (6 sighted, 8 firing sighted) is the proof either way.
+                // gun state 6 is sighted, 8 firing sighted: proof whether the game raised the gun
                 static bool s_loggedThisHold = false;
                 if (!down || fresh) s_loggedThisHold = false;
                 if (down && a_event->heldDownSecs >= 0.5f && !s_loggedThisHold && g_logged < 8 && player) {
                     s_loggedThisHold = true;
                     ++g_logged;
-                    // With fists or a melee weapon wantBlocking (ActorState 0C:04) is the console's "wants to block"; whether the player is
-                    // blocking is Actor::GetBlocking, the graph's IsBlocking, which [Melee] bLogBlock logs through the hold. The game's block
-                    // is a one-shot of about 0.72 s whatever is held (bks9 to bks12, and flat, bkf1): wantBlocking only follows a
-                    // "blockStart" event, which the player's graph never sends.
+                    // the game's block is a one-shot of about 0.72 s: wantBlocking follows only blockStart, which the player's graph never sends
                     REX::INFO("aim: SecondaryAttack held {:.2f} s, a gun {}, {}; the player's gun state {}, wants to block {}", a_event->heldDownSecs,
                         gun ? "drawn" : drawn ? "not drawn, fists or a melee weapon out" : "not drawn", swallow ? "kept from the game" : "passed to the game",
                         static_cast<int>(player->gunState), player->wantBlocking ? 1 : 0);
                 }
-                // [Melee] bLogBlock: the player's animation graph's blocking (Actor::GetBlocking, its graph variable) through the hold.
                 static float s_blockSaidAt = -1;
                 if (fresh) s_blockSaidAt = -1;
                 if (set.meleeLogBlock && player && down && a_event->heldDownSecs - s_blockSaidAt >= 0.25f && g_actLogged < 40) {
@@ -190,7 +161,7 @@ namespace ngvr::aimblock
     {
         const std::int64_t since = g_drawSince.load();
         if (since == 0) return false;
-        // At most 2 s: a draw whose graph never sends initiateStart isn't held to be one for ever.
+        // capped at 2 s, as a draw whose graph never sends initiateStart would otherwise last forever
         const auto age = std::chrono::steady_clock::now().time_since_epoch() - std::chrono::steady_clock::duration(since);
         return age < std::chrono::seconds(2);
     }

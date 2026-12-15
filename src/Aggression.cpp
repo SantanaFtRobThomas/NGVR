@@ -1,11 +1,4 @@
-// Aggression.cpp - [Grab] bAggression: PLANCK's NPCData::StateUpdate, its states and times (planck::StepAggression), without its lines:
-// Fallout 4 has none for it (docs/PLANCK.md, row 12). PLANCK's bump rebuilds Skyrim's GetBumpedEx; here it's the game's own
-// ActionBumpedInto, as bShove's fallback. The assault is the game's: Papyrus's Actor.SendAssaultAlarm, called as PLANCK calls Skyrim's,
-// and the forgiving Actor.StopCombatAlarm on the player.
-//
-// Who's counted: a living human, ghoul or synth (the race's ActorTypeNPC, PLANCK's test), not a child, not the player's teammate
-// (PLANCK's followersSkipAggression). Not ported: PLANCK's relationship rank, calmed and in-a-vehicle tests, the player swimming or
-// staggered, and its hand touches (bTouch's pushes count nothing).
+// after PLANCK's NPCData::StateUpdate (docs/PLANCK.md row 12); its states and times are PlanckLogic.h's
 #include "Aggression.h"
 #include "CallSite.h"
 #include "Config.h"
@@ -27,12 +20,12 @@ namespace ngvr::aggression
         {
             RE::ObjectRefHandle handle;
             planck::Aggression  state;
-            bool                held = false, shoved = false, knocked = false;   // since the last Update
+            bool                held = false, shoved = false, knocked = false;
             float               alarmAt = -1e9f;
         };
 
-        std::unordered_map<std::uint32_t, Tracked> g_tracked;   // by form id; the game's update thread only
-        std::unordered_set<std::uint32_t>          g_teammatesSaid;   // logged once each
+        std::unordered_map<std::uint32_t, Tracked> g_tracked;   // the game's update thread only
+        std::unordered_set<std::uint32_t>          g_teammatesSaid;
         float g_last = -1;
 
         const auto g_start = std::chrono::steady_clock::now();
@@ -50,7 +43,7 @@ namespace ngvr::aggression
             return "?";
         }
 
-        // Fallout4.esm's ActorTypeNPC (HumanRace, GhoulRace, the Gen 2 synths) and ActorTypeChild.
+        // keywords ActorTypeNPC (human, ghoul, Gen 2 synth races) and ActorTypeChild in Fallout4.esm
         constexpr RE::TESFormID kNpc = 0x00013794, kChild = 0x001157E8;
 
         bool Counted(const RE::Actor* a_actor)
@@ -59,13 +52,12 @@ namespace ngvr::aggression
             return race && race->HasKeywordID(kNpc) && !race->HasKeywordID(kChild);
         }
 
-        // The game's Papyrus natives, (vm, stack, self): neither of these reads the first two. Each is checked against what was read in
-        // 1.11.240 before it's called.
+        // papyrus natives (vm, stack, self): neither reads the first two, so nulls are safe; both checked against 1.11.240 first
         using Native_t = void(void*, std::uint32_t, RE::Actor*);
 
         Native_t* AssaultAlarm()
         {
-            // Actor.SendAssaultAlarm (2251635): 2229832 (self, the player, 0), then the process's 2231840.
+            // id 2251635 is Actor.SendAssaultAlarm: calls 2229832 (self, the player, 0), then the process's 2231840
             static Native_t* const fn = [] {
                 const bool ok = callsite::CallsTo(2251635, 0x16, 2229832) && callsite::CallsTo(2251635, 0x46, 2231840, 0xE9);
                 if (!ok) REX::WARN("aggression: Actor.SendAssaultAlarm isn't as expected, so bAggression assaults no one");
@@ -76,7 +68,7 @@ namespace ngvr::aggression
 
         Native_t* StopCombatAlarm()
         {
-            // Actor.StopCombatAlarm (2251667): 2234049 (the crime's singleton, self, 0), then self's virtual, then 2229876.
+            // id 2251667 is Actor.StopCombatAlarm: calls 2234049 (the crime's singleton, self, 0), self's virtual, then 2229876
             static Native_t* const fn = [] {
                 const bool ok = callsite::CallsTo(2251667, 0x16, 2234049) && callsite::CallsTo(2251667, 0x31, 2229876, 0xE9);
                 if (!ok) REX::WARN("aggression: Actor.StopCombatAlarm isn't as expected, so bAggression forgives no one");
@@ -85,7 +77,7 @@ namespace ngvr::aggression
             return fn;
         }
 
-        // Actor.IsPlayerTeammate (2251864) reads bit 26 of the actor's flags at +0x2D0.
+        // as Actor.IsPlayerTeammate (id 2251864) reads it: bit 26 of the flags at +0x2D0
         bool Teammate(const RE::Actor* a_actor)
         {
             static const bool ok = [] {
@@ -146,7 +138,7 @@ namespace ngvr::aggression
             g_tracked.clear();
             return;
         }
-        // PLANCK's canPlayerAggress: a hold counts only while no menu has the game paused and the player is on their feet.
+        // ported from PLANCK's canPlayerAggress
         const bool canAggress = ui && !ui->GameIsPaused() && player->knockState == 0;
         planck::AggressionSettings set;
         set.low = s.grabAggressionLowSeconds;
@@ -180,7 +172,7 @@ namespace ngvr::aggression
             in.shoved = t.shoved;
             in.ragdolled = t.knocked;
             in.distance = off.Length();
-            in.exempt = in.distance < 2;   // PLANCK's closeActorMinDistance: one sharing the player's place is in a scene
+            in.exempt = in.distance < 2;   // as PLANCK's closeActorMinDistance: one sharing the player's place is in a scene
             in.hostile = actor->GetHostileToActor(player);
             in.canBump = s.grabAggressionBump && !actor->GetGhost() && !actor->IsInCombat() && actor->knockState == 0;
             auto* const middle = actor->currentProcess ? actor->currentProcess->middleHigh : nullptr;
@@ -192,12 +184,12 @@ namespace ngvr::aggression
             if (out.bump) {
                 auto* const bump = RE::TESForm::GetFormByEditorID<RE::BGSAction>(RE::BSFixedString("ActionBumpedInto"));
                 const bool bumped = bump && actor->PerformAction(bump, player);
-                if (bumped) melee::PainGrunt(actor, "bumped");   // [Melee] bPainGrunts
+                if (bumped) melee::PainGrunt(actor, "bumped");
                 if (s.grabLog)
                     REX::INFO("aggression: {:08X} bumped ({}, {:.2f} s){}: {}", it->first, Name(t.state.mood), t.state.accumulated, out.bumpLeavesFurniture && in.inFurniture ? " in furniture" : "",
                         bumped ? "the game took it" : bump ? "refused" : "no ActionBumpedInto");
             }
-            if (out.assault && now - t.alarmAt >= 1) {   // NGVR's: once a second at most while the alarm doesn't take, where PLANCK sends it each frame
+            if (out.assault && now - t.alarmAt >= 1) {   // once a second at most while the alarm doesn't take, where PLANCK sends it each frame
                 t.alarmAt = now;
                 if (auto* const alarm = AssaultAlarm()) {
                     alarm(nullptr, 0, actor);
@@ -214,7 +206,6 @@ namespace ngvr::aggression
             if (s.grabLog && t.state.mood != was)
                 REX::INFO("aggression: {:08X} {} to {} at {:.2f} s (from {:.2f}){}{}", it->first, Name(was), Name(t.state.mood), t.state.accumulated, before,
                     in.shoved ? ", shoved" : in.ragdolled ? ", knocked down" : in.interacted ? ", held" : "", in.hostile ? ", hostile" : "");
-            // Back to nothing and left alone a while: forgotten, counted again from the next.
             if (t.state.mood == planck::Mood::kNormal && t.state.accumulated <= 0 && now - t.state.lastInteraction > set.stopDelay) {
                 it = g_tracked.erase(it);
                 continue;

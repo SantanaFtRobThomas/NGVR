@@ -1,5 +1,4 @@
-// DxvkConfig.h - [Game] sDxvkCachedResources: DXVK's d3d11.cachedDynamicResources added to the DXVK_CONFIG variable as the plugin
-// loads, before the game's first DXGI factory reads it, so the game folder's dxvk.conf needn't change.
+// set in DXVK_CONFIG at plugin load, before the game's first DXGI factory reads it, so dxvk.conf needn't change
 #pragma once
 
 namespace ngvr::dxvkconfig

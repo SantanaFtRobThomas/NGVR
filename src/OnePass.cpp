@@ -1,4 +1,3 @@
-// OnePass.cpp - see OnePass.h.
 #include "OnePass.h"
 #include "Config.h"
 #include "GpuTimer.h"
@@ -24,7 +23,6 @@ namespace ngvr::onepass
 {
     namespace
     {
-        // Why a frame's right eye drew its own G-buffer.
         enum Why { kNoBlocks, kNotMade, kOtherBind, kOtherDraw, kOtherBlock, kCopy, kNotReached, kCheck, kWhyCount };
         constexpr const char* kWhyNames[kWhyCount]{ "no camera blocks yet", "NGVR's targets not made yet", "a bind of some of the G-buffer's targets with others",
             "a draw into other targets", "a draw with another buffer 12", "a copy that failed", "the right eye's G-buffer not reached", "a check frame" };
@@ -37,47 +35,43 @@ namespace ngvr::onepass
             ID3D11Resource* gameDepth = nullptr;     // held
             std::array<DXGI_FORMAT, 8> viewFormat{}, texFormat{};
             DXGI_FORMAT depthFormat = DXGI_FORMAT_UNKNOWN;
-            std::array<ID3D11Texture2D*, 8> tex{};   // NGVR's, twice as wide
+            std::array<ID3D11Texture2D*, 8> tex{};
             std::array<ID3D11RenderTargetView*, 8> rtv{};
             ID3D11Texture2D* depth = nullptr;
             ID3D11DepthStencilView* dsv = nullptr;
-            ID3D11DepthStencilView* gameDsv = nullptr;   // NGVR's own view of the game's depth, written by the copies
-            std::vector<std::pair<void*, void*>> views;  // each of the game's views met in a bind (held), and NGVR's for it (null: not one of the set)
+            ID3D11DepthStencilView* gameDsv = nullptr;
+            std::vector<std::pair<void*, void*>> views;
         };
         Targets g_t;
 
-        // Before the targets are made: the game's last full G-buffer bind in the left eye's stage, to make them after. Not owned.
+        // not owned: the game's last full G-buffer bind, kept only to make NGVR's targets after
         ID3D11RenderTargetView* g_seenRtv[8]{};
         UINT g_seenCount = 0;
         ID3D11DepthStencilView* g_seenDsv = nullptr;
 
-        bool g_hooked = false;    // the draw and bind hooks were installed at the start (Stereo.cpp)
-        bool g_inLeft = false;    // the left eye's G-buffer stage is running
-        bool g_active = false;    // and drawing into NGVR's targets
-        bool g_bound = false;     // NGVR's are bound now, in place of the game's
-        bool g_rightOk = false;   // every draw so far was drawn again into the right half
-        bool g_waiting = false;   // the left half is in the game's targets, the right half waits for the right eye
-        bool g_ours = false;      // NGVR's own binds pass the hook as they are
-        bool g_drewOurs = false;  // this frame's left eye drew into NGVR's targets
-        bool g_strangers = false; // this frame's left eye bound a whole G-buffer set NGVR's weren't made after: the game's were remade
+        bool g_hooked = false;
+        bool g_inLeft = false;
+        bool g_active = false;
+        bool g_bound = false;
+        bool g_rightOk = false;
+        bool g_waiting = false;
+        bool g_ours = false;      // reentrancy guard: NGVR's own binds pass the hook as they are
+        bool g_drewOurs = false;
+        bool g_strangers = false;
         Why g_why = kWhyCount;
         ID3D11RenderTargetView* g_askedRtv[8]{};   // what the game last asked to bind; not owned
         UINT g_askedCount = 0;
         ID3D11DepthStencilView* g_askedDsv = nullptr;
 
-        // [Debug] iSinglePassCheck
         bool g_checking = false;
         int g_checkFrames = 0;
-        std::vector<std::vector<std::uint8_t>> g_putIn;   // the game's targets as the right half was put in, then the depth
+        std::vector<std::vector<std::uint8_t>> g_putIn;
         std::size_t g_putInPitch = 0;
         std::vector<float> g_wouldWrite;
 
-        // over 600 frames
         int g_frames = 0, g_onePass = 0, g_whyCount[kWhyCount]{};
         std::uint64_t g_replayed = 0;
-        // main-thread time by the processor's clock (__rdtsc, a few cycles: QueryPerformanceCounter may be a system call under Wine),
-        // scaled to milliseconds by QueryPerformanceCounter over the window: the left eye's G-buffer stage from its start to the copy
-        // back's end, of it the replays and the copy back, and the right eye's skipped stage
+        // timed with __rdtsc, a few cycles, as QueryPerformanceCounter may be a system call under Wine
         std::uint64_t g_tscStage = 0, g_tscReplay = 0, g_tscBack = 0, g_tscSkip = 0, g_tscStageStart = 0;
         std::uint64_t g_windowTsc = 0;
         LARGE_INTEGER g_windowQpc{};
@@ -99,7 +93,7 @@ namespace ngvr::onepass
             QueryPerformanceFrequency(&freq);
             if (g_windowTsc && g_timedFrames && qpc.QuadPart > g_windowQpc.QuadPart && freq.QuadPart) {
                 const double ms = 1000.0 * static_cast<double>(qpc.QuadPart - g_windowQpc.QuadPart) / static_cast<double>(freq.QuadPart);
-                const double perMs = static_cast<double>(tsc - g_windowTsc) / ms;   // processor clock ticks a millisecond
+                const double perMs = static_cast<double>(tsc - g_windowTsc) / ms;
                 const auto a = [&](std::uint64_t t) { return static_cast<double>(t) / perMs / g_timedFrames; };
                 REX::INFO("one pass: main thread a frame over {} frames gone one pass: the left eye's G-buffer {:.3f} ms, of it the right eye's draws {:.3f} and the copy back {:.3f}; the right eye's put in {:.3f}",
                     g_timedFrames, a(g_tscStage), a(g_tscReplay), a(g_tscBack), a(g_tscSkip));
@@ -197,7 +191,6 @@ namespace ngvr::onepass
             g_t = {};
         }
 
-        // NGVR's view for one of the game's, or null when it isn't a view of one of the G-buffer's targets as they were made after.
         void* ViewFor(void* a_view, bool a_depth)
         {
             for (const auto& [game, ours] : g_t.views) if (game == a_view) return ours;
@@ -219,7 +212,6 @@ namespace ngvr::onepass
             return ours;
         }
 
-        // One half of NGVR's targets (from x a_fromX) into the game's: the colours by region, depth and stencil by draws.
         bool CopyHalf(ID3D11DeviceContext* a_ctx, UINT a_fromX)
         {
             const D3D11_BOX box{ a_fromX, 0, 0, a_fromX + g_t.width, g_t.height, 1 };
@@ -228,7 +220,7 @@ namespace ngvr::onepass
                 static_cast<unsigned>(GetSettings().singlePassStencilBits) & 0xFF);
         }
 
-        // The game's G-buffer targets and depth read back, in its order (the depth last). Slow: check frames only.
+        // slow: check frames only
         bool ReadGame(ID3D11DeviceContext* a_ctx, std::vector<std::vector<std::uint8_t>>& a_out, std::size_t& a_pitch)
         {
             ID3D11Device* device = nullptr;
@@ -247,8 +239,6 @@ namespace ngvr::onepass
             return ok;
         }
 
-        // [Debug] iSinglePassCheck: the right eye's G-buffer as one pass put it in, against its own drawn right after; and the block
-        // written into buffer 12 against what the right eye's own last upload left.
         void LogCheck(const std::vector<std::vector<std::uint8_t>>& a_own, std::size_t a_depthPitch)
         {
             const int w = static_cast<int>(g_t.width), h = static_cast<int>(g_t.height);
@@ -325,7 +315,6 @@ namespace ngvr::onepass
         bool full = a_count >= 6 && a_dsv && a_rtvs;
         for (UINT i = 0; full && i < a_count; ++i) full = a_rtvs[i] != nullptr;
         if (full && (!g_t.made || !g_active)) {
-            // a whole G-buffer set: what NGVR's targets are made (or remade) after
             g_seenCount = a_count;
             for (UINT i = 0; i < 8; ++i) g_seenRtv[i] = g_askedRtv[i];
             g_seenDsv = a_dsv;
@@ -345,16 +334,13 @@ namespace ngvr::onepass
         }
         g_bound = mine && !other;
         if (!mine && full) {
-            // a whole set none of which NGVR's were made after: the game's targets were made again (a new size). Noted, for NGVR's to
-            // be made again after it at the stage's end.
+            // the game remade its targets (a new size); NGVR's are remade after them at the stage's end
             g_strangers = true;
             g_seenCount = a_count;
             for (UINT i = 0; i < 8; ++i) g_seenRtv[i] = g_askedRtv[i];
             g_seenDsv = a_dsv;
         }
         if (g_bound || !mine) return g_bound;   // all NGVR's, or other targets altogether (their draws are seen by AfterDraw)
-        // Some of the G-buffer's targets with others: from here the left eye's stage goes on in the game's own, its draws so far put in
-        // first; the right eye draws its own.
         g_ours = true;
         const bool copied = CopyHalf(a_ctx, 0);
         g_ours = false;
@@ -448,7 +434,7 @@ namespace ngvr::onepass
         gputimer::StageStamp(1, "sp.in");
         if (!copied) { Count(kCopy); return false; }
         if (checkFrame) {
-            // read back as put in; then the right eye's own G-buffer drawn from a cleared depth, as the game would, and read back at its end
+            // the right eye's own G-buffer is then drawn from a cleared depth, as the game would
             g_checking = ReadGame(a_ctx, g_putIn, g_putInPitch);
             g_wouldWrite = shaderswap::FinishRightBlocks(a_ctx, false, false);
             a_ctx->ClearDepthStencilView(g_t.gameDsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);

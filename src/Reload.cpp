@@ -1,10 +1,6 @@
-// Reload.cpp - magazines and slides by hand. See HANDOFF, "Manual reloads".
-//
-// The rules are ReloadLogic.h. How this reads them follows VRReload (the same author's FO4VR mod), with ROCK's weapon parts replaced by the scene graph. There's no animation to fight here:
-// with the game's reload stopped, nothing else moves a magazine.
-//
-// Threads, as Physics does it: the rules, the count and the sounds run on the game's update thread, from where the controllers have the hands. The nodes are written on the render thread once the hands are
-// placed, from what's published here, so what's in the left hand follows it exactly.
+// follows VRReload (the same author's FO4VR mod), with ROCK's weapon parts replaced by the scene graph
+
+// rules, count and sounds run on the game's update thread; nodes are written on the render thread from what's published
 #include "Reload.h"
 #include "Actions.h"
 #include "AimBlock.h"
@@ -48,159 +44,125 @@ namespace ngvr::reload
         constexpr float kGravity = 686.0f;       // 9.8 m/s^2 in units
         constexpr float kHiddenScale = 0.001f;
         std::atomic<bool> g_holdingMagazine{ false };
-        std::atomic<bool> g_holdingRound{ false };      // HoldingRound
-        std::atomic<bool> g_withholdTrigger{ false };   // WithholdsTrigger
-        std::atomic<bool> g_ejectLive{ false };         // Update reached the eject this frame: a gun out with its parts (OwnsEjectPress)
-        std::atomic<bool> g_ownsTrigger{ false };       // OwnsOffTrigger: [Reload] bOffTriggerWorks, the off hand's trigger on a slide or bolt
-        // [Reload] bHammerFlick: when the hammer last could be thumbed (steady clock, ms; 0 never), so a frame Update skips lets it lapse; and a
-        // thumb asked for by Input, for the next Update.
+        std::atomic<bool> g_holdingRound{ false };
+        std::atomic<bool> g_withholdTrigger{ false };
+        std::atomic<bool> g_ejectLive{ false };
+        std::atomic<bool> g_ownsTrigger{ false };
+        // kept as a time so a frame Update skips lets it lapse
         std::atomic<std::int64_t> g_hammerThumbableAt{ 0 };
-        std::atomic<std::int64_t> g_hammerDownAt{ 0 };   // HammerDownByHand
-        std::atomic<std::int64_t> g_hammerFellAt{ 0 };   // SinceHammerFell
-        // [Reload] fHammerThumbStillSeconds: the gun in the hand is cocked by hand and its thumb is held (bHammerThumbStill), and when the
-        // player's graph last said WeaponFire (steady clock, ms; 0 none): HammerFireThumbHeld.
+        std::atomic<std::int64_t> g_hammerDownAt{ 0 };
+        std::atomic<std::int64_t> g_hammerFellAt{ 0 };
         std::atomic<bool>         g_thumbHoldsFire{ false };
         std::atomic<bool>         g_hammerGunNow{ false };
         std::atomic<std::int64_t> g_hammerFireAt{ 0 };
         std::atomic<bool> g_hammerThumbAsked{ false };
-        // bHammerThumbStroke: when the last flick cocked the hammer (steady clock, ms; 0 none), and the hammer's spur on the gun's node as
-        // last drawn by hand (render thread, under g_spurMutex).
+        // the spur fields below are the render thread's, read and written under g_spurMutex
         std::atomic<std::int64_t> g_thumbStrokeAt{ 0 };
         std::mutex                g_spurMutex;
         m::Vec3                   g_spurOnGun{};
         bool                      g_spurKnown = false;
         std::int64_t NowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-        Lever g_lever;                                  // [Reload] bWorkLever: the wrist's stroke
-        Bolt g_bolt;                                    // [Reload] bWorkBolt: the bolt in the left hand
-        bool g_bolting = false;                         // this gun's bolt is worked after every shot
-        // [Reload] bBoltHoldsShot: the game's own bolt cycle after a shot, on a gun whose bolt the hand works, held back. g_holdShot: this
-        // gun's is (Update). g_shotAt: the steady clock (ns) of its last shot's weaponFire graph event, g_shotDone its cycle's reloadEnd (the
-        // thread the graph's events come on). g_spentCase: a shot's case still in the chamber, thrown as the hand draws the bolt back.
+        Lever g_lever;
+        Bolt g_bolt;
+        bool g_bolting = false;
+        // set on the thread the graph's events come on: g_shotAt (ns) and g_shotDone
         std::atomic<bool> g_holdShot{ false }, g_shotDone{ false };
-        std::atomic<bool> g_handWorksAction{ false };   // bWorkBolt's bolt action or bWorkPump's pump gun in the hands (Update)
+        std::atomic<bool> g_handWorksAction{ false };
         std::atomic<std::int64_t> g_shotAt{ 0 };
         bool g_spentCase = false;
         std::int64_t NowNs() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-        // bBoltHoldsShot: the game's bolt cycle after the last shot may still be playing ([Reload] fBoltHeldSeconds from its weaponFire).
         bool HoldingShotCycle()
         {
             if (!g_holdShot.load(std::memory_order_relaxed)) return false;
             const std::int64_t at = g_shotAt.load();
             return at != 0 && std::chrono::nanoseconds(NowNs() - at) < std::chrono::duration<float>(GetSettings().reloadBoltHeldSeconds);
         }
-        // bWorkBolt: how far each gun's bolt turns (signed, the game's way round) and comes back (units), from the game's own animation of it
-        // after a shot (PoseParts reads it before drawing the bolt where the hand has it). Per form, for the session.
         struct BoltMotion { float lift = 0, travel = 0; };
         std::unordered_map<std::uint32_t, BoltMotion> g_boltMotion;
         std::atomic<float> g_learnedLift{ 0 }, g_learnedTravel{ 0 };
         std::atomic<std::uint32_t> g_learnedSerial{ 0 };
-        // bHammers: a gun cocked by hand's hammer, where the hand took it (in the gun's axes), and the shots it's fallen for. How far each gun's
-        // falls is the game's own, from its fire animation: the render thread's widest since the gun appeared (g_hammerSeen, under g_mutex),
-        // kept per form for the session.
+        // the fall is the render thread's widest since the gun appeared, g_hammerSeen under g_mutex
         struct HammerFall { m::Vec3 axis{ 1, 0, 0 }; float degrees = 0; std::uint32_t serial = 0; };
         Hammer g_hammer;
         bool g_hammerGun = false;
-        bool g_nearEnough = false;   // [Reload] sNearEnoughWeapons: the gun in the hand seats its magazine when near, from any side
-        // [Reload] sCrankWeapons: charged by a crank turned by the left hand.
+        bool g_nearEnough = false;
         bool          g_crank = false;
         Crank         g_crankState;
-        std::uint64_t g_crankFor = 0;    // the gun the crank's state is for
-        int           g_crankLast = 0;   // the count as this last left it
-        float         g_crankSettle = 0; // drawn again: the game's refill is undone this long
+        std::uint64_t g_crankFor = 0;
+        int           g_crankLast = 0;
+        float         g_crankSettle = 0;
         m::Vec3 g_hammerGrab;
         std::uint32_t g_hammerShots = 0;
-        std::uint32_t g_boltShots = 0;   // bWorkBolt: shots fired, counted for the session; the render thread learns the bolt for a while after each
+        std::uint32_t g_boltShots = 0;
         HammerFall g_hammerSeen;
         std::unordered_map<std::uint32_t, HammerFall> g_hammerFall;
         constexpr float kSettleSeconds = 3.0f;   // how long after a draw the game may yet refill the gun
-        constexpr float kZeroedSeconds = 0.5f;   // how long a gun emptied at once is given to be put away
+        constexpr float kZeroedSeconds = 0.5f;
         constexpr int   kMeasureFrames = 10;
-        constexpr int   kGateWaitFrames = 400;   // bWatchAmmoGate: the longest a gun's measure waits for its gate node to be still
-        constexpr int   kMaxChambers = 8;        // bBreeches: a load in more chambers than this is taken as one     // the parts are measured this long after the gun appears, by when it's been placed
+        constexpr int   kGateWaitFrames = 400;
+        constexpr int   kMaxChambers = 8;
 
-        // PlayerControls::DoAction's actions, from DEFAULT_OBJECT.
+        // action ids for PlayerControls::DoAction, from DEFAULT_OBJECT
         constexpr int kActionFireEmpty = 0x75;
 
         struct Geometry;
 
-        // What the render thread found.
+        // filled by the render thread
         struct Parts
         {
             std::uint32_t serial = 0;
             bool          measured = false, complete = false;
             Xform         magazine, bolt;   // on the frame WorldWeapon gives: +y to the muzzle
-            // [Reload] bBoltGrabAtHandle: the bolt's handle, its knob (BoltHandle), in the bolt's own axes, if its shapes could be read.
             bool          boltHandleKnown = false;
             m::Vec3       boltHandle;
-            // [Reload] fSlideOffShapesUnits: where the hand reaches for the slide, on the gun, when its node's origin is off its shapes.
             bool          slideReachKnown = false;
             m::Vec3       slideReach{};
-            // [Reload] sBoltHandleShapes: a charging handle apart from the bolt, reached for at its shapes' middle on the gun, at its rest.
             bool          handleKnown = false;
             m::Vec3       handleReach{};
-            float         length = 8;       // the magazine's, from its origin to its bottom, from its bound
+            float         length = 8;
             m::Vec3       ownDown{ 0, 0, -1 };   // the way it runs out of the well in its own axes: -z, or bMagazineOnPlug's measured face
-            m::Vec3       heldAt{};              // [Reload] fHeldAtMiddleUnits: where its node's origin is taken from, in its axes: 0, or its box's middle
-            bool          cell = false;          // [Reload] sCellWeapons: the magazine is a cell, core or drum with no chamber behind it
-            bool          ammoModel = false;     // [Reload] sAmmoModelWeapons: single rounds, the round in the hand its ammo's model, no lever
-            bool          ammoWhole = false;     // sAmmoModelWeapons' "all": the one in the hand is as many as there's room for
-            bool          ammoAny = false;       // [Reload] bHandReloadAll: on no list, loaded so, taken anywhere near the gun
-            std::shared_ptr<const Geometry> geometry;   // bMeasureShapes: the parts and the magazine as boxes, if they could be had
-            // [Reload] bSingleRounds: a gun with a loading gate, a lever, a bolt and a round, by their node names. On the same frame.
+            m::Vec3       heldAt{};
+            bool          cell = false;
+            bool          ammoModel = false;
+            bool          ammoWhole = false;
+            bool          ammoAny = false;
+            std::shared_ptr<const Geometry> geometry;
             bool          single = false;
-            m::Vec3       gate;             // the gate's middle, where a round goes in
-            m::Vec3       leverGrab;        // the lever's middle, where the hand takes it
-            Xform         lever, round;     // the lever as it sits (it turns about its origin), the round as it sits
-            float         leverReach = 1;   // from the lever's origin to its middle, across the turn
-            // [Reload] sBoltFedWeapons: a bolt action loaded a round at a time through its open bolt: the gate (sBoltFedGateNode), the round
-            // and the bolt, no lever. gate and round as above.
+            m::Vec3       gate;
+            m::Vec3       leverGrab;
+            Xform         lever, round;
+            float         leverReach = 1;
             bool          boltFed = false;
-            // [Reload] bWorkPump: a gun on sPumpWeapons: single, its gate (sPumpGateNode) and round (sPumpRoundNode) as above, no lever,
-            // and leverGrab the middle of its bolt node, which carries the forend.
             bool          pump = false;
-            // [Reload] bBreeches: a gun opened to load, a revolver's crane: the opener (sBreechOpenerNode) on the gun, the middle of the load
-            // on it (the shapes sBreechLoadShapes names) on the opener's frame, and how long the load is along the barrel's line.
             bool          breech = false;
             Xform         opener;
             m::Vec3       loadMiddle;
             float         loadLength = 4;
-            // Its chambers (ChambersOf): 1 for a load of them all, the .44's moon clip; the double-barrel's 2 shells, loaded one a push. Each
-            // chamber's middle on the opener.
             int           chambers = 1;
             m::Vec3       chamberMiddle[kMaxChambers];
-            // [Reload] bHammers: a single-action revolver's hammer (sHammerNode), its node's place on the gun: its pivot.
             bool          hammer = false;
             Xform         hammerOn;
-            // [Reload] sCrankWeapons: the crank's node on the gun, its origin the pivot, and the axis it turns about, in its own axes.
             bool          crank = false;
             Xform         crankOn;
             m::Vec3       crankAxis{ 1, 0, 0 };
-            // [Reload] sLatches: the latch's node on the gun, its origin the hinge, the axis it turns about in its own axes, and how far.
             bool          latch = false;
             Xform         latchOn;
             m::Vec3       latchAxis{ 0, 0, 1 };
             float         latchDegrees = 0;
-            m::Vec3       latchFar{};   // the far end of its handle, in its own axes: twice its bound's centre from the hinge
+            m::Vec3       latchFar{};
         };
 
-        // Where the render thread is to put them.
         enum class Shown { kInPlace, kHidden, kHeld, kFalling };
 
-        // A magazine held in the left hand's grip ([Reload] bHeldInGrip): turned as the right hand holds the gun by its grip, mirrored, so
-        // it's upright, its rounds up and forward, and its origin fHeldDownUnits below and fHeldForwardUnits ahead of where the gun's frame
-        // would be in that hand, then moved by the hold learned for the weapon, if any. a_onGun: its place on the gun. Any frame, the hand's and the result alike. Its origin is its middle:
-        // the 10mm's runs 8 units down and 7.7 up from it (run shp6), so it's held there.
         Xform HeldInGrip(const Xform& a_hand, const Xform& a_onGun)
         {
             const auto& s = GetSettings();
-            const Xform gunInHand = hands::GunInHand(1 - GetSettings().gunHand);   // the hand that isn't the gun's: the left, or left-handed the right
+            const Xform gunInHand = hands::GunInHand(1 - GetSettings().gunHand);
             Xform inHand = hands::Compose(gunInHand, a_onGun);
             inHand.t = hands::Apply(gunInHand, m::Vec3{ 0, s.reloadHeldForward, -s.reloadHeldDown });
-            // bLearnedHolds: the hold saved for this weapon, a turn about the magazine's top and a move, in the hand's axes.
             const Xform learned = hands::MagazineHold();
             inHand.r = m::Mul(learned.r, inHand.r);
             inHand.t = m::Add(inHand.t, learned.t);
-            // bLog: where it's held, in the holding hand's axes, every 300th frame it's held: which hold took it is in the hands log.
             if (s.reloadLog) {
                 static std::atomic<int> s_calls{ 0 };
                 if (s_calls.fetch_add(1, std::memory_order_relaxed) % 300 == 0) {
@@ -216,8 +178,6 @@ namespace ngvr::reload
             return where;
         }
 
-        // HeldInGrip backwards, for [Reload] bLearnByHand: the move from where bHeldInGrip puts it, as MagazineHold gives it, that puts the
-        // magazine at a_want. a_hand and a_want in one frame; a_onGun its place on the gun.
         Xform HoldFor(const Xform& a_hand, const Xform& a_onGun, Xform a_want)
         {
             const auto& s = GetSettings();
@@ -232,8 +192,7 @@ namespace ngvr::reload
             return learned;
         }
 
-        // [Reload] bLearnByHand with the gun hidden: the gun's hand takes the held magazine with its grip, within fLearnGrabCm of it, and
-        // carries it, the hold following, so letting go leaves it where it was put. a_where: where the hold puts it now. Render thread.
+        // render thread only
         Xform LearnByHand(const Xform& a_left, const Xform& a_gunHand, const Xform& a_onGun, const Xform& a_where)
         {
             static bool s_carrying = false, s_gripWas = true, s_check = false;
@@ -242,7 +201,6 @@ namespace ngvr::reload
             const bool grip = (GetLatestFrame().hand[s.gunHand].buttons & kGrip) != 0;
             const bool pressed = grip && !s_gripWas;
             s_gripWas = grip;
-            // bLog: the frame after it's let go, where the hold now puts it against where it was put, in the hand's axes. Should be 0.
             if (s_check && !s_carrying) {
                 s_check = false;
                 const Xform now = hands::Compose(hands::Inverse(a_left), a_where);
@@ -269,8 +227,7 @@ namespace ngvr::reload
             return want;
         }
 
-        // [Reload] bLearnByHand: the gun hidden but for its magazine, by the app-culled flag on each branch that doesn't hold it. The parts'
-        // locals are written every frame here; the flag isn't. Only flags this set are cleared again. Render thread.
+        // render thread; only flags set here are cleared again, as the app-culled flag isn't rewritten each frame
         struct GunHide { RE::NiPointer<RE::NiAVObject> root; std::vector<RE::NiPointer<RE::NiAVObject>> culled; };
         GunHide& g_gunHide = Forever<GunHide>();
         bool Holds(const RE::NiAVObject* a_branch, const RE::NiAVObject* a_node)
@@ -278,7 +235,6 @@ namespace ngvr::reload
             for (const RE::NiAVObject* n = a_node; n; n = n->parent) if (n == a_branch) return true;
             return false;
         }
-        // Whether anything under a node is drawn: a shape, not only empty nodes.
         bool HoldsShapes(RE::NiAVObject* a_object)
         {
             if (a_object->IsGeometry()) return true;
@@ -286,8 +242,6 @@ namespace ngvr::reload
                 for (auto& child : node->children) if (child && HoldsShapes(child.get())) return true;
             return false;
         }
-        // [Reload] bBoltByShapeName: the first node of the gun's, not under a_skip, whose children are all shapes named as a bolt's
-        // ("bolt" in the name, any case), at least one; null for none.
         RE::NiAVObject* BoltByShapeName(RE::NiAVObject* a_object, const RE::NiAVObject* a_skip)
         {
             auto* const node = a_object ? a_object->IsNode() : nullptr;
@@ -303,7 +257,6 @@ namespace ngvr::reload
                 if (auto* const found = BoltByShapeName(child.get(), a_skip)) return found;
             return nullptr;
         }
-        // [Reload] sBoltCompanionShapes: a shape's name has one of the words and none of the -words (any case).
         bool CompanionShape(std::string_view a_name, std::string_view a_words)
         {
             std::string name(a_name);
@@ -323,8 +276,6 @@ namespace ngvr::reload
             }
             return any;
         }
-        // [Reload] iBoltCompanions: the nodes named WeaponExtra... (the bones the gun's animations move) under a_object whose children are
-        // all shapes named as sBoltCompanionShapes says, at least one, neither the bolt or the magazine nor holding or under either.
         void BoltCompanions(RE::NiAVObject* a_object, const RE::NiAVObject* a_bolt, const RE::NiAVObject* a_magazine, std::string_view a_words,
             std::vector<RE::NiAVObject*>& a_out)
         {
@@ -354,7 +305,7 @@ namespace ngvr::reload
         }
         void HideGun(RE::NiAVObject* a_gun, const RE::NiAVObject* a_magazine, bool a_hide)
         {
-            if (!a_hide || g_gunHide.root.get() != a_gun) {   // shown again, or another gun: what was culled comes back
+            if (!a_hide || g_gunHide.root.get() != a_gun) {
                 for (auto& n : g_gunHide.culled) if (n) n->SetAppCulled(false);
                 if (!g_gunHide.culled.empty()) REX::INFO("reload: learning by hand: the gun shown again ({} parts)", g_gunHide.culled.size());
                 g_gunHide.culled.clear();
@@ -366,22 +317,17 @@ namespace ngvr::reload
             REX::INFO("reload: learning by hand: the gun hidden but for its magazine ({} parts)", g_gunHide.culled.size());
         }
 
-        // [Reload] bSingleRounds: a round in the hand that isn't the gun's, turned as it would sit in a gun held by that hand, so it points
-        // ahead of it, its origin on the palm (fPalmUnits along the hand). a_onGun: its place on the gun.
         Xform HeldRound(const Xform& a_hand, const Xform& a_onGun)
         {
             const auto& s = GetSettings();
             Xform inHand = hands::Compose(hands::GunInHand(1 - s.gunHand), a_onGun);
             inHand.t = { s.reloadPalm, 0, 0 };
-            // bLearnedHolds: the round's hold saved for this weapon, a turn about the round's origin and a move, in the hand's axes.
             const Xform learned = hands::RoundHold();
             inHand.r = m::Mul(learned.r, inHand.r);
             inHand.t = m::Add(inHand.t, learned.t);
             return hands::Compose(a_hand, inHand);
         }
 
-        // bBreeches: an opener's turn about an axis of its own, as the game's own reload turns it: a_degrees as the node log's rows read it
-        // (AxisTurn), and its origin moved a_shift in its own axes, as the .44's crane drifts.
         Xform TurnOf(const m::Vec3& a_axis, float a_degrees, const m::Vec3& a_shift = {})
         {
             Xform t;
@@ -390,8 +336,6 @@ namespace ngvr::reload
             return t;
         }
 
-        // bBreeches: a load in the hand, as a round is held (HeldRound), then fBreechHeldUnits ahead along its rounds: at the palm the closed
-        // hand hid it all but a bullet's tip (bx2). a_openerOnGun: the opener's place on the gun, whose turn it takes.
         Xform HeldLoad(const Xform& a_hand, const Xform& a_openerOnGun)
         {
             Xform where = HeldRound(a_hand, a_openerOnGun);
@@ -399,13 +343,12 @@ namespace ngvr::reload
             return where;
         }
 
-        // [Reload] bLearnBreeches: the gun's sBreech from NGVR-Weapons.ini, if it has one that reads, and how it opens from it.
         bool LearnedBreech(const std::string& a_key, BreechRecord& a_out)
         {
             std::string text;
             bool fromPatch = false;
             if (a_key.empty() || !hands::SavedBreech(a_key, text, &fromPatch)) return false;
-            // A compatibility patch's sBreech gives way to the gun's sBreechWeapons entry, as the player's files win over a patch (Api.cpp).
+            // a patch's sBreech gives way to sBreechWeapons, as the player's files win over a patch (Api.cpp)
             if (Opening listed; fromPatch && OpeningOf(GetSettings().reloadBreechWeapons, a_key, listed)) return false;
             if (ParseBreech(text, a_out)) return true;
             REX::WARN("reload: '{}': its sBreech in NGVR-Weapons.ini doesn't read: {}", a_key, text);
@@ -420,7 +363,6 @@ namespace ngvr::reload
             return o;
         }
 
-        // The transform from a_node's frame into a_stop's, a_stop being one of its parents.
         Xform ChainTo(const RE::NiAVObject* a_node, const RE::NiAVObject* a_stop)
         {
             Xform chain;
@@ -428,20 +370,17 @@ namespace ngvr::reload
             return chain;
         }
 
-        // A shape drawn as part of a held round: it, its local as the gun has it, and where it sits on the round's frame.
         struct RoundShape
         {
             RE::NiAVObject* node = nullptr;
             RE::NiTransform rest;
             Xform chain;
-            // bBreeches: the load's chamber, where it sits on that chamber's frame (its middle), and whether it's a bullet (sBreechBulletShapes)
             int   chamber = 0;
             Xform inChamber;
             bool  bullet = false;
-            bool  ejector = false;   // a learned sBreech's ejector is it or above it: pushed as the load's thrown out
+            bool  ejector = false;
         };
 
-        // Every shape under a_node, a few levels down, each on a_top's frame.
         void CollectShapes(RE::NiAVObject* a_node, const RE::NiAVObject* a_top, std::vector<RoundShape>& a_out, int a_depth = 0)
         {
             if (!a_node || a_depth > 4) return;
@@ -453,8 +392,6 @@ namespace ngvr::reload
                 for (auto& child : node->children) CollectShapes(child.get(), a_top, a_out, a_depth + 1);
         }
 
-        // A tri shape's box in its own frame, from its vertices as the game keeps them on the CPU (ShapeLogic.h). Empty if they aren't
-        // there.
         shape::Box ShapeBox(RE::BSTriShape* a_shape)
         {
             auto* rd = a_shape ? static_cast<RE::BSGraphics::TriShape*>(a_shape->rendererData) : nullptr;
@@ -463,17 +400,13 @@ namespace ngvr::reload
             return shape::BoundsOf(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, a_shape->numVertices, shape::LayoutOf(a_shape->vertexDesc.desc));
         }
 
-        // [Reload] bMeasureShapes: the gun's parts as boxes in its frame, the held magazine's box in its own, from their meshes.
         struct Geometry
         {
             shape::Box              magazine;   // in WeaponMagazine's axes, about its origin
             std::vector<well::Box3> parts;      // in the weapon node's
-            int                     fromBounds = 0;   // parts whose points couldn't be read, taken as the sphere round them
+            int                     fromBounds = 0;
         };
 
-        // Each part under a_root, a_skip's left out, as a box in a_frame's axes: round its shape's points in that shape's own axes, or, if
-        // they can't be read, round its world bound.
-        // a_also: more to leave out (bHideMagazineCopies' copies, gone with the magazine).
         void MeasureParts(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, const RE::NiAVObject* a_skip, Geometry& a_out,
             const std::vector<RE::NiAVObject*>* a_also = nullptr, int a_depth = 0)
         {
@@ -500,7 +433,6 @@ namespace ngvr::reload
             ++a_out.fromBounds;
         }
 
-        // The box round every point of the shapes under a_magazine, in its axes.
         void MeasureMagazine(RE::NiAVObject* a_root, const RE::NiAVObject* a_magazine, shape::Box& a_out, int a_depth = 0)
         {
             if (!a_root || a_depth > 16 || a_root->GetAppCulled()) return;
@@ -516,8 +448,7 @@ namespace ngvr::reload
             shape::Box own;
             shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, shape->numVertices, shape::LayoutOf(shape->vertexDesc.desc),
                 [&](const m::Vec3& a_p) { own.Add(hands::Apply(to, a_p)); });
-            // [Reload] fMagazineShapeReachUnits: a shape wholly far from the magazine's node isn't the magazine (Combined Arms' M249's spent
-            // belt links, 60 and 240 units away, m249w).
+            // a shape far from the magazine's node isn't it: Combined Arms' M249's belt links lie 60 and 240 units away
             const auto& s = GetSettings();
             if (s.reloadMagazineShapeReach > 0 && !own.Empty() && own.Nearest() > s.reloadMagazineShapeReach) {
                 static int s_said = 0;
@@ -531,7 +462,6 @@ namespace ngvr::reload
             a_out.Merge(own);
         }
 
-        // Every point of the shapes under a_root, in a_part's axes, to a_out (Farthest: bHammerThumbStroke's spur).
         template <class Points>
         void MeasurePoints(RE::NiAVObject* a_root, const RE::NiAVObject* a_part, Points& a_out, int a_depth = 0)
         {
@@ -549,7 +479,6 @@ namespace ngvr::reload
                 [&](const m::Vec3& a_p) { a_out.Add(hands::Apply(to, a_p)); });
         }
 
-        // The middle of the shapes under a_node, on the frame a_chain carries a_node's into; its origin if they can't be read.
         m::Vec3 MiddleOnGun(RE::NiAVObject* a_node, const Xform& a_chain, shape::Box* a_box = nullptr)
         {
             shape::Box box;
@@ -559,7 +488,6 @@ namespace ngvr::reload
             return hands::Apply(a_chain, m::Scale(m::Add(box.lo, box.hi), 0.5f));
         }
 
-        // Both, or none if either can't be had.
         std::shared_ptr<const Geometry> Measure(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode, RE::NiAVObject* a_magazine, const Xform& a_seated, bool a_cell,
             const std::vector<RE::NiAVObject*>& a_copies)
         {
@@ -567,8 +495,7 @@ namespace ngvr::reload
             MeasureMagazine(a_magazine, a_magazine, out->magazine);
             MeasureParts(a_held, a_weaponNode, a_magazine, *out, &a_copies);
             const auto& mg = out->magazine;
-            // bSeatClearsParts: on a cell's gun, the parts it overlaps seated go. A box magazine's seat is inside the grip and receiver, so
-            // it would leave the 10mm 3 of its 7 parts (seatc3): those stay.
+            // cells only: a box magazine seats inside grip and receiver, so clearing would leave the 10mm 3 of 7 parts
             if (GetSettings().reloadSeatClearsParts && a_cell && !mg.Empty()) {
                 const well::Box3 seated = well::BoxOf(mg.lo, mg.hi, a_seated.r, a_seated.t, a_seated.s);
                 std::vector<well::Box3> gone;
@@ -594,9 +521,6 @@ namespace ngvr::reload
             return out;
         }
 
-        // [Reload] bHideMagazineCopies: the parts of the gun, not its magazine or under it and not its bolt, that are copies of the magazine
-        // where it sits (well::CopyOf), each the highest node all of whose shapes are, or a shape. a_toMagazine takes a_frame's axes into
-        // the magazine's, and a_seated is the magazine's box in its axes.
         struct BoxIn
         {
             Xform      to;
@@ -611,7 +535,7 @@ namespace ngvr::reload
             if (!Holds(a_object, a_magazine) && !Holds(a_object, a_bolt)) {
                 BoxIn in{ a_toMagazine, {} };
                 MeasurePoints(a_object, a_frame, in);
-                if (in.box.Empty()) return;   // nothing drawn under it
+                if (in.box.Empty()) return;
                 if (well::CopyOf(in.box.lo, in.box.hi, a_seated.lo, a_seated.hi, kCopySlackUnits)) {
                     a_out.push_back(a_object);
                     return;
@@ -622,11 +546,10 @@ namespace ngvr::reload
                     if (child) MagazineCopies(child.get(), a_frame, a_magazine, a_bolt, a_toMagazine, a_seated, a_out, a_depth + 1);
         }
 
-        // [Reload] bWorkBolt: the bolt drawn back a_pull units and turned a_degrees, from a_rest, its place on the gun, in the gun's frame.
-        // Turned about its own y as the game turns it: rows (c 0 -s) (0 1 0) (s 0 c), measured on the Hunting Rifle (bm1).
+        // turned about its own y as the game turns it, measured on the Hunting Rifle
         Xform BoltDrawn(Xform a_rest, float a_pull, float a_degrees)
         {
-            a_rest.t.y -= a_pull;   // +y is towards the muzzle
+            a_rest.t.y -= a_pull;   // the gun's +y points to the muzzle
             if (a_degrees != 0) {
                 const float a = m::Rad(a_degrees), c = std::cos(a), sn = std::sin(a);
                 RE::NiTransform turn;
@@ -638,21 +561,16 @@ namespace ngvr::reload
             return a_rest;
         }
 
-        // Where a held magazine goes for these hands and this gun, all in one frame. a_onGun: its place on the gun.
         Xform HeldBy(const Xform& a_left, const Xform& a_right, const Xform& a_gun, const Xform& a_onGun)
         {
             const auto& s = GetSettings();
             if (s.reloadHeldInGrip) return HeldInGrip(a_left, a_onGun);
-            // The old way: the gun's turn against the right hand, which a mirrored hand turns over, and its origin, its top, on the palm.
             Xform where = hands::Compose(a_left, hands::Compose(hands::Inverse(a_right), hands::Compose(a_gun, a_onGun)));
             where.t = hands::Apply(a_left, { s.reloadPalm, 0, 0 });
             where.t.z += s.reloadHeldLiftCm * kUnitsPerCm;
             return where;
         }
 
-        // How far a magazine goes from seated until it's clear of the well's mouth: fMagazineLengthUnits, or measured, its whole length
-        // along a_ownDown, the way it runs out (its origin can be anywhere in it), or from its bound. One answer for the collision and
-        // the eject.
         float WellLength(float a_bound, const Geometry* a_geometry, const m::Vec3& a_ownDown)
         {
             const auto& s = GetSettings();
@@ -662,8 +580,6 @@ namespace ngvr::reload
             return a_bound;
         }
 
-        // [Reload] bPullOut: a magazine being pulled out of the well, put back up the line from where the hand would hold it by
-        // well::PullBack, so it comes out from where it sat. a_held and a_gun in one frame, a_onGun on the gun's, a_ownDown in its own.
         Xform PulledBack(const Xform& a_held, const Xform& a_gun, const Xform& a_onGun, const m::Vec3& a_ownDown, float a_offset, float a_length)
         {
             if (a_offset == 0) return a_held;
@@ -674,11 +590,10 @@ namespace ngvr::reload
             return hands::Compose(a_gun, inGun);
         }
 
-        // sCellWeapons: the gun in hand is loaded with a cell, for AgainstGun on either thread (set by Discover).
+        // read by AgainstGun on either thread, set by Discover
         std::atomic<bool> g_cellGun{ false };
-        std::atomic<float> g_wellMouth{ 0 };   // [Reload] sWellMouths: this gun's mouth, 0 = not listed
+        std::atomic<float> g_wellMouth{ 0 };
 
-        // [Reload] bCollide: a held magazine against the gun (WellLogic.h). a_held and a_gun in one frame, a_onGun and a_line on the gun's.
         struct Against
         {
             Xform        where;
@@ -700,9 +615,9 @@ namespace ngvr::reload
             g.barrelRadius = s.reloadGunRadius;
             g.magazineRadius = s.reloadMagazineRadius;
             const bool cell = g_cellGun.load();
-            g.straightenRoll = s.reloadWellStraightensRoll && !cell;   // [Reload] bWellStraightensRoll: a box magazine, not a cell
-            g.straightAtOnce = cell && s.reloadCellGoesInStraight;     // [Reload] bCellGoesInStraight
-            g.fromAnySide = cell && s.reloadCellFromAnySide;           // [Reload] bCellFromAnySide
+            g.straightenRoll = s.reloadWellStraightensRoll && !cell;
+            g.straightAtOnce = cell && s.reloadCellGoesInStraight;
+            g.fromAnySide = cell && s.reloadCellFromAnySide;
             g.catchRadius = cell && s.reloadCellCatch > 0 ? s.reloadCellCatch : s.reloadWellCatch;
             g.alignDegrees = cell && s.reloadCellAlignDegrees > 0 ? s.reloadCellAlignDegrees : s.reloadWellAlignDegrees;
             g.seatedTurn = a_onGun.r;
@@ -712,12 +627,10 @@ namespace ngvr::reload
                 g.partCount = a_geometry->parts.size();
                 g.magazineLo = mg.lo;
                 g.magazineHi = mg.hi;
-                // From seated to its top out of the mouth: its whole length, origin anywhere in it.
                 g.length = WellLength(a_length, a_geometry, a_ownDown);
                 g.gap = s.reloadCollideGap;
                 g.step = std::clamp(std::min({ mg.Half().x, mg.Half().y, mg.Half().z }), 0.1f, 0.5f);
                 g.letGo = s.reloadLetGoCm * kUnitsPerCm;
-                // [Reload] bWellMouthAtParts: taken in from where the parts round its seat end, not from its whole length down.
                 if (s.reloadWellMouthAtParts && !mg.Empty()) {
                     const well::Box3 seated = well::BoxOf(mg.lo, mg.hi, a_onGun.r, a_onGun.t, a_onGun.s);
                     g.mouth = well::MouthAtParts(g.parts, g.partCount, seated, g.top, g.down, mg.lo, mg.hi, a_ownDown, a_onGun.s);
@@ -727,8 +640,6 @@ namespace ngvr::reload
                             g.mouth, g.length, g.mouth > 0 ? std::min(g.mouth, g.length) : g.length);
                 }
             }
-            // [Reload] sWellMouths: this gun's well taken in from that far down its line (CollideTurned's cameUp): the Flamer's tank, on
-            // the gun's side, is lowered onto the line 2.6 in front of its clip and slid back (its WPNReload.hkx), inside its length.
             if (const float mouth = g_wellMouth.load(); mouth > 0) {
                 g.mouth = mouth;
                 static std::atomic<float> s_said{ 0 };
@@ -738,7 +649,6 @@ namespace ngvr::reload
             Xform inGun = hands::Compose(hands::Inverse(a_gun), a_held);
             Against out;
             out.placed = well::CollideTurned(g, inGun.t, inGun.r, a_last);
-            // bCellEitherEnd: held end for end, a cell is tried turned about its middle, and taken that way if that goes in.
             if (cell && s.reloadCellEitherEnd && !out.placed.inWell && m::Dot(m::Mul(inGun.r, a_ownDown), g.down) < 0) {
                 const m::Vec3 middle = a_geometry && s.reloadMeasureShapes && !a_geometry->magazine.Empty() ? m::Scale(m::Add(a_geometry->magazine.lo, a_geometry->magazine.hi), 0.5f)
                                                                                                              : m::Scale(a_ownDown, 0.5f * g.length);
@@ -750,9 +660,6 @@ namespace ngvr::reload
                     inGun = turned;
                 }
             }
-            // bCellAnyRoll: a round cell (a tank or a core, sCellWeapons) looks the same at any roll about its length. Held at another,
-            // it's tried at the well's roll, and with bCellEitherEnd either end of its length to the muzzle, and taken that way if that
-            // goes in. The user's Flamer tank was turned 77 to 113 degrees from the well's line on every try (2026-11-22 23:35).
             static std::atomic<int> s_rolled{ 0 };
             int rolledNow = 0;
             if (cell && s.reloadCellAnyRoll && !out.placed.inWell && a_geometry && s.reloadMeasureShapes && !a_geometry->magazine.Empty()) {
@@ -787,73 +694,58 @@ namespace ngvr::reload
             Shown         magazine = Shown::kInPlace;
             Xform         falling;    // in the world, or with fallingOnGun on the gun: still in the well, on its way out
             bool          fallingOnGun = false;
-            float         pullOffset = 0;   // bPullOut: pulled from the well, PulledBack's offset (either way); 0 once it's out
-            float         pull = 0;   // how far back the slide is, in units; a single-round gun's bolt too
-            float         handlePull = 0;   // [Reload] sBoltHandleShapes: how far back the charging handle is, in units
-            bool          slideHeld = false;   // the slide's in the hand
-            float         lever = 0;  // bSingleRounds: how far the lever is swung down, 0 to 1
-            bool          byHand = false;   // bWorkLever, bWorkBolt: the action's worked by hand, so its parts are drawn every frame and the
-                                            // game's own cycling of them after a shot doesn't show
-            float         boltDegrees = 0;  // bWorkBolt: how far the bolt's turned up about the barrel's line, the way the game turns it
-            float         stroke = 0;       // bWorkLever: how far the wrist has the lever swung, 0 to 1 (LeverStroke)
-            bool          boltHeld = false; // bWorkBolt: the bolt's in the left hand (BoltHeld)
-            std::uint32_t boltShots = 0;    // bWorkBolt: g_boltShots, for fBoltLearnSeconds
-            std::uint32_t inserts = 0;      // bShowGunRound: rounds in by hand on a sAmmoModelWeapons gun so far, whatever the gun
-            bool          gunEmpty = false; // bHideEmptyGate: a sAmmoModelWeapons gun with nothing loaded
-            float         breech = 0;       // bBreeches: how far the opener's turned, in degrees about breechAxis of its own (TurnOf); magazine is the load
+            float         pullOffset = 0;
+            float         pull = 0;
+            float         handlePull = 0;
+            bool          slideHeld = false;
+            float         lever = 0;
+            bool          byHand = false;   // drawn every frame so the game's own cycling of the parts after a shot doesn't show
+            float         boltDegrees = 0;
+            float         stroke = 0;
+            bool          boltHeld = false;
+            std::uint32_t boltShots = 0;
+            std::uint32_t inserts = 0;
+            bool          gunEmpty = false;
+            float         breech = 0;
             m::Vec3       breechAxis{ 0, 1, 0 };
-            m::Vec3       breechShift;      // and how far its origin's moved
-            // bBreeches, the load's shapes by their chamber (bit N for chamber N): which are in place in the gun, which falling, and which
-            // one is in the hand (-1: the whole load, when magazine is kHeld). A load of them all sets every bit or none, as magazine has it.
-            // fallingFromHand: the falling chamber is a shell let go of, framed by its own middle as it was held; else they fall together,
-            // framed by the load's middle. chambersSpent: the chambers whose cases are spent, in place or thrown out, whose bullets
-            // (sBreechBulletShapes) aren't drawn.
+            m::Vec3       breechShift;
             std::uint8_t  chambersIn = 0xFF, chambersFalling = 0, chambersSpent = 0;
             int           chamberHeld = -1;
             bool          fallingFromHand = false;
-            float         ejector = 0;   // how far a learned ejector's pushed out, 0 to 1 of its push
-            // bHammers: the hammer drawn every frame, turned hammerDegrees x (1 - hammerShare) about hammerAxis (AxisTurn's) from its rest, so
-            // the game's own thumbing of it after a shot doesn't show. hammerShots counts the shots: the render thread watches the game's fall
-            // after each.
+            float         ejector = 0;
+            // drawn every frame so the game's own thumbing after a shot doesn't show
             bool          hammerByHand = false;
             float         hammerShare = 1;
             m::Vec3       hammerAxis{ 1, 0, 0 };
             float         hammerDegrees = 0;
             std::uint32_t hammerShots = 0;
-            // sCrankWeapons: the crank drawn turned crankDegrees about crankAxis of its own from its rest, every frame, over the game's.
             float         crankDegrees = 0;
             m::Vec3       crankAxis{ 1, 0, 0 };
-            // [Reload] bCoverOnEject: the cover drawn open as the eject button has it, not by the magazine.
             bool          coverOnEject = false;
             bool          coverOpen = false;
-            // [Reload] sLatches: the latch drawn turned latchAngle (CrankTurn's) from its rest, as the off hand has it.
             bool          latchOn = false;
             float         latchAngle = 0;
-            well::Memory  well;       // bCollide: where the game's thread last had the held magazine against the gun
+            well::Memory  well;
         };
 
         std::mutex        g_mutex;
         Parts&             g_parts = Forever<Parts>();
         Wanted            g_wanted;
         std::atomic<bool> g_block{ false }, g_owns{ false }, g_loading{ false };
-        std::atomic<bool> g_learnable{ false };          // bLearnBreeches: the gun's own reload is to be watched
-        std::atomic<std::uint32_t> g_learnAsk{ 0 };      // a reload of it started: the render thread watches from its next frame
+        std::atomic<bool> g_learnable{ false };
+        std::atomic<std::uint32_t> g_learnAsk{ 0 };
         std::atomic<int>  g_blocked{ 0 };
 
-        // The game thread's.
+        // game thread only
         struct KeptGun
         {
             Kept         kept;
             RE::TESAmmo* ammo = nullptr;
-            // bBreeches: how it was left: open or shut (a load in the hand goes back), its load in or out or about to fall, and the count
-            // when it was last closed, which says what's spent in its chambers. -1: not a breech.
             BreechPhase  breechPhase = BreechPhase::Closed;
             bool         loadIn = true, ejectPending = false;
             int          loadedAtClose = -1;
         };
-        // Kept per kind of gun, its ammo and its capacity: two copies of one gun built differently (the user's two Colt N99s, 30 November,
-        // 14: a 12-round .40 S&W and a 24-round .357 SIG) each keep their own. Keyed by the gun alone, each put away took the other's place,
-        // and the game filled the one drawn (22 to 24, 3 to 24).
+        // keyed by gun alone, two builds of one gun (a .40 and a .357 Colt N99) took each other's place
         using KeptKey = std::tuple<std::uint32_t, std::uint32_t, int>;
         std::map<KeptKey, KeptGun> g_kept;
         Gun           g_gun;
@@ -861,66 +753,58 @@ namespace ngvr::reload
         Hold          g_hold;
         Slide         g_slide;
         Fall          g_fall;
-        m::Mat3       g_fallTurn;          // a falling magazine's turn in the world, once it's out of the well
-        // [Reload] bDropLands: the floor under the falling magazine, by a ray from its top down, and its turn as it landed and lying flat.
+        m::Mat3       g_fallTurn;
         float         g_dropFloor = 0;
         std::uint32_t g_dropLayer = 0;     // what the ray hit, a COL_LAYER; 0xFFFFFFFF: nothing, the player's feet taken
         m::Mat3       g_landFrom, g_landTo;
-        float         g_pullOffset = 0;    // bPullOut: PulledBack's offset while a pulled magazine is still in the well
+        float         g_pullOffset = 0;
         bool          g_pulling = false;   // bPullOut: a magazine taken from the gun that hasn't left the well yet, so it doesn't seat again
         std::uint32_t g_serial = 0, g_form = 0;
-        std::vector<std::string> g_graphEvents;   // [Reload] sGraphEvents: this gun's, told to its own graph after a seat by hand
+        std::vector<std::string> g_graphEvents;
         RE::TESAmmo*  g_ammo = nullptr;
         int           g_capacity = 0;
         KeptKey KeptKeyNow() { return { g_form, g_ammo ? g_ammo->GetFormID() : 0u, g_capacity }; }
         bool          g_manual = false;
-        bool          g_single = false;    // bSingleRounds: this gun is loaded a round at a time
-        // [Reload] bCoverOnEject: this one-round gun's cover (sCovers) is opened and shut by the eject button, and is open now.
+        bool          g_single = false;
         bool          g_coverOnEject = false;
         bool          g_coverOpen = false;
-        // bCoverOnEject: the cover listed was found on the gun's model (the render thread's measure), so a misnamed one can't keep a round out.
+        // set by the render thread's measure, so a misnamed cover can't keep a round out
         std::atomic<bool> g_coverSeen{ false };
-        // [Reload] sLatches: the latch in the off hand or not, how far it's turned from shut (CrankTurn's sense about its axis), and the hand's
-        // angle round its hinge last frame.
         struct LatchState { bool held = false; float angle = 0, prev = 0; std::uint32_t serial = 0; };
         LatchState    g_latch;
         bool          g_latchOn = false;
-        bool          g_extraRound = true;   // bExtraRoundInChamber, unless the gun's ammo is on sNoExtraRoundAmmo
-        bool          g_cell = false;      // sCellWeapons: its magazine is a cell with no chamber
-        bool          g_gameCount = false; // sGameCountWeapons: a cell whose seated count is the game's own reload's (a fusion core's charge)
-        int           g_gameKept = -1;     // sGameCountWeapons: the count as the core came out, given back as it's seated
-        bool          g_ammoModel = false; // sAmmoModelWeapons: single rounds of the ammo's model, ready as each goes in
-        bool          g_nearGun = false;   // sGateNearGun: its round goes in within fGateCm of anywhere on the gun
-        float         g_gateCm = 0;        // sGateCmWeapons: this gun's fGateCm, 0 = fGateCm's
-        bool          g_ammoWhole = false; // sAmmoModelWeapons' "all": the one in the hand is as many as there's room for
-        std::uint32_t g_ammoInserts = 0;   // bShowGunRound: rounds in by hand on a sAmmoModelWeapons gun so far, for PoseParts
-        bool          g_pump = false;      // [Reload] bWorkPump: a pump gun, its forend drawn back by the off hand after every shot
-        // bWorkPump: the pump gun in the hand, for the graph's thread, and its pump sounds' names (sPumpHeldSounds) as its own graph plays them,
-        // the first heard first: back, then forward. Under g_pumpMutex.
+        bool          g_extraRound = true;
+        bool          g_cell = false;
+        bool          g_gameCount = false;
+        int           g_gameKept = -1;
+        bool          g_ammoModel = false;
+        bool          g_nearGun = false;
+        float         g_gateCm = 0;
+        bool          g_ammoWhole = false;
+        std::uint32_t g_ammoInserts = 0;
+        bool          g_pump = false;
+        // read on the graph's thread; g_pumpSounds under g_pumpMutex, first heard first: back, then forward
         std::atomic<bool> g_pumpGunNow{ false };
         std::mutex        g_pumpMutex;
         std::vector<std::string> g_pumpSounds;
-        bool          g_boltFed = false;   // sBoltFedWeapons: ...through its open bolt, which bWorkBolt works, not a lever
-        // bBreeches: this gun opens to load (sBreechWeapons), how, and where it is.
+        bool          g_boltFed = false;
         bool          g_breech = false;
         Opening       g_opening;
         Breech        g_breechState;
         Flick         g_flick;
-        Flick         g_coverFlick;   // [Reload] bCoverFlickShuts
-        float         g_breechShare = 0;       // how far open, 0 to 1
-        bool          g_loadIn = true;         // the gun shows a load in it, spent or live
-        bool          g_ejectPending = false;  // opened with a load in: it falls out once the opener's all the way open
-        std::uint32_t g_breechFor = 0;         // the serial the state above is for
-        int           g_breechLast = 0;        // the count on the last frame
+        Flick         g_coverFlick;
+        float         g_breechShare = 0;
+        bool          g_loadIn = true;
+        bool          g_ejectPending = false;
+        std::uint32_t g_breechFor = 0;
+        int           g_breechLast = 0;
         float         g_breechSettle = 0;
-        // bBreechChambers: this gun's load is in separate chambers, one a round, loaded one a push (ChambersNow); the count when it was last
-        // closed; and what's falling: the chambers thrown out together as it opened, their cases, or the one shell let go of from the hand.
         bool          g_perChamber = false;
         int           g_loadedAtClose = 0;
         std::uint8_t  g_fallChambers = 0xFF;
-        int           g_fallChamber = -1;      // the shell let go of, framed by its own middle as it was held; -1: thrown out together
-        bool          g_openedSpent = false;   // a load of them all opened with no live round in it: what's thrown out is cases
-        float         g_ejectorAge = -1;       // seconds since the load was thrown out, for the ejector's push; -1: not pushing
+        int           g_fallChamber = -1;
+        bool          g_openedSpent = false;
+        float         g_ejectorAge = -1;
         Sounds        g_sounds;
         std::uint32_t g_soundTake = 0;
         bool          g_gripWas = false, g_gripFromHeld = false, g_latched = false;
@@ -930,13 +814,11 @@ namespace ngvr::reload
 
         RE::BGSEquipIndex EquipIndex() { return equipped::GunIndex(); }   // what the game's own fire and reload paths pass
 
-        // The gun in the hand, as the player's process has it.
         equipped::Weapon EquippedGun(RE::PlayerCharacter* a_player) { return equipped::InHand(a_player); }
 
-        // The equipped gun as plugin|id, as NGVR-Weapons.ini and the [Reload] lists of guns name it; empty if there's none.
         std::string KeyOf(const RE::TESObjectWEAP* a_form) { return hands::FormKey(a_form); }
 
-        // As the game plays a weapon's dry fire: 0x1408288e0.
+        // as the game plays a weapon's dry fire at 0x1408288e0
         void Play(RE::BGSSoundDescriptorForm* a_sound)
         {
             auto* const audio = RE::BSAudioManager::GetSingleton();
@@ -946,9 +828,7 @@ namespace ngvr::reload
             if (GetSettings().reloadLog) REX::INFO("reload: sound {:X}: {}", a_sound->GetFormID(), played ? "playing" : "failed");
         }
 
-        // [Reload] bBoltHoldsShot: the game's own casing for the gun in the hand, as its EjectShellCasing animation event throws one. The
-        // event's handler (0x140e01390) reads the equipped instance and calls this (0x140476060, ID 2198917) with the actor, that instance
-        // and the equip index: the ammo's casing model (AMMO NAM1, the .308's Casing308.nif) thrown from the gun.
+        // as EjectShellCasing's handler 0x140e01390 calls 0x140476060 (id 2198917) with actor, instance and equip index
         void EjectCasing(RE::PlayerCharacter* a_player)
         {
             const auto equipped = EquippedGun(a_player);
@@ -960,7 +840,6 @@ namespace ngvr::reload
             if (GetSettings().reloadLog) REX::INFO("reload: the shot's case thrown out as the bolt came back, the game's own casing ([Reload] bBoltHoldsShot)");
         }
 
-        // [Reload] sSounds and sGunSounds: a sound named plugin|id, as the game has it in this load order.
         std::uint32_t LookupSound(std::string_view a_plugin, std::uint32_t a_id, void*)
         {
             auto* const handler = RE::TESDataHandler::GetSingleton();
@@ -977,7 +856,6 @@ namespace ngvr::reload
             Play(sound);
         }
 
-        // a_role: 1 the gun's hand, 0 the one that takes magazines; left-handed ([Hands] bLeftHanded) they're the other way round.
         void Pulse(int a_role, float a_share)
         {
             const auto& s = GetSettings();
@@ -985,17 +863,7 @@ namespace ngvr::reload
             if (auto* const headset = GetHeadset()) headset->Haptic(a_role == 1 ? s.gunHand : 1 - s.gunHand, s.reloadHapticSeconds, std::clamp(s.reloadHapticStrength * a_share, 0.0f, 1.0f));
         }
 
-        // There's something for the activate button to do: what the game's own activate reads (0x1409942b0, in DoAction and ReadyWeaponHandler).
-        // [Reload] bLoseDropped: a magazine's rounds out of the inventory as it leaves the gun or the shoulder, and back as it's seated,
-        // stowed or put away with the gun. Through the player's own RemoveItem and AddObjectToContainer, TESObjectREFR's slots 0x6D and
-        // 0x7A: 0x140500ba0 (ID 2200919, and that slot of TESObjectREFR's vtable 0x1424a4c28 in the exe) and 0x140509580 (that slot), each
-        // overridden by PlayerCharacter (vtable 0x14256c938): 0x140c9acd0 reads the items at +0x18 and the form at +0x20 of the data, as
-        // CommonLibF4's RemoveItemData has them; 0x140c7aa20 takes the form, the extra data, the count and the old container, and for the
-        // equipped gun's ammo calls on with the equip index (decompiled).
-        // [Reload] bQuietRounds: no "removed" or "added" on the HUD. The game's own scope for it, PlayerCharacter::
-        // ScopedInventoryChangeMessageContext (ID 2233292, 0x140d80440, and 2233293 to end it; CommonLibF4 has both): it counts up a
-        // thread-local at +0x8d4 that the HUD's handler of the change (ID 2220747, 0x1409d8940) reads first and returns on (decompiled).
-        // The game wraps its own quiet changes the same way, the message silenced and the sound not.
+        // slots 0x6D RemoveItem 0x140500ba0 (id 2200919), 0x7A AddObjectToContainer 0x140509580; quiet scope id 2233292 at 0x140d80440, ends 2233293
         void TakeRounds(RE::PlayerCharacter* a_player, int a_count)
         {
             if (a_count <= 0 || !g_ammo) return;
@@ -1009,8 +877,7 @@ namespace ngvr::reload
             const RE::PlayerCharacter::ScopedInventoryChangeMessageContext quiet{ GetSettings().reloadQuietRounds, false };
             a_player->AddObjectToContainer(g_ammo, nullptr, a_count, nullptr, RE::ITEM_REMOVE_REASON::kNone);
         }
-        // A gun leaving the hand with its magazine out: what was taken for it goes back, as if stowed, in the gun's own ammo. Not while a
-        // save loads: the inventory is the save's then.
+        // not while a save loads: the inventory is the save's then
         void ReturnRounds(const char* a_why)
         {
             auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -1034,10 +901,7 @@ namespace ngvr::reload
             s_target(*s_caster, reinterpret_cast<std::uint32_t*>(&handle));
             const auto ref = handle.get();
             if (!ref) return false;
-            // [Reload] bEjectAtEnemies: a living enemy isn't something to activate: the game's activate does nothing there (ejh2: two
-            // presses on a hostile raider, nothing). The AUG's eject went to the game twice, aimed at the test cell's raider 60 units off,
-            // and the third press ejected only once the line was off it (the user's play test of 4 December, 12:36:13.985 to 12:36:15.346);
-            // that raider is neutral, so the game offered Talk and still has the press. Sneaking it's left to the game, for a pocket to pick.
+            // the game's activate does nothing on a living enemy; sneaking it's left to the game, for a pocket to pick
             if (GetSettings().reloadEjectAtEnemies && ref->IsActor() && !ref->IsDead(false)) {
                 auto* player = RE::PlayerCharacter::GetSingleton();
                 auto* actor = static_cast<RE::Actor*>(ref.get());
@@ -1065,7 +929,6 @@ namespace ngvr::reload
             g_wanted = a_wanted;
         }
 
-        // What the gun in hand holds now, as it's kept as it's put away: false for a gun the game reloads itself, or one not yet known.
         bool KeptNow(KeptGun& a_out)
         {
             if (!g_manual || !g_serial) return false;
@@ -1099,16 +962,12 @@ namespace ngvr::reload
                     kept.ejectPending ? "about to fall" : kept.loadIn ? "in" : "out", kept.loadedAtClose);
         }
 
-        // The API's QueueGunMod (Loads of Ammo's ammo kinds): a weapon mod waiting for its gun's load, one per kind of gun; and the one
-        // sent to be made, with what the gun held, put back as the re-equip that makes it brings the gun back (the user's play test of
-        // 30 November, 8: "eject and stow the magazine, the next one drawn holds the new ammo"). Made at once, a mod change re-equips the
-        // gun and the game loads it full of the new kind, the magazine back in (b47p1: the 10mm's count 0 to 12 as it came back).
+        // made at once, the mod's re-equip has the game load the gun full of the new kind, magazine back in
         struct QueuedMod
         {
             std::uint32_t mod = 0;
             bool          attach = true;
         };
-        // A magazine dropped from the gun as the change is made: still drawn falling or lying where it fell, through the re-equip.
         struct KeptFall
         {
             Fall          fall;
@@ -1127,11 +986,11 @@ namespace ngvr::reload
         std::mutex                                   g_queueMutex;
         std::unordered_map<std::uint32_t, QueuedMod> g_queuedMods;   // by the gun's form; under g_queueMutex
         SentMod                                      g_sentMod;      // under g_queueMutex
-        float                                        g_queueReadyFor = 0;   // the game thread's: how long the gun's been as its mod waits for
-        float                                        g_unmeasuredFor = 0;   // the game thread's: a gun drawn whose parts aren't measured
-        std::atomic<std::uint32_t>                   g_modWaitsGun{ 0 };    // the gun in hand's form and what its queued mod would wait for, for QueueGunMod's line
+        float                                        g_queueReadyFor = 0;   // game thread only
+        float                                        g_unmeasuredFor = 0;   // game thread only
+        std::atomic<std::uint32_t>                   g_modWaitsGun{ 0 };
         std::atomic<std::uint8_t>                    g_modWaitsNow{ 0 };
-        constexpr float                              kQueuedModStill = 0.4f;   // seconds the gun's been as its mod waits for before it's made
+        constexpr float                              kQueuedModStill = 0.4f;
         constexpr float                              kQueuedModSentSeconds = 3.0f;
 
         const char* ModWaitsSaid(ModWaits a_waits)
@@ -1143,13 +1002,13 @@ namespace ngvr::reload
             }
         }
 
-        // The game thread's: a_mod sent to be made on a_form, the gun in hand, from F4SE's task queue as NGVR's other mod changes are.
+        // game thread only; made through F4SE's task queue as NGVR's other mod changes are
         void SendQueuedMod(std::uint32_t a_form, QueuedMod a_mod, const KeptGun* a_kept, const char* a_why)
         {
             {
                 std::scoped_lock l(g_queueMutex);
                 g_queuedMods.erase(a_form);
-                if (a_kept) g_sentMod = { a_form, a_mod.mod, true, false, *a_kept, { g_fall, g_fallTurn, g_landFrom, g_landTo, g_dropFloor, g_dropLayer }, 0 };   // its load put back as it comes again (TakeSentKept)
+                if (a_kept) g_sentMod = { a_form, a_mod.mod, true, false, *a_kept, { g_fall, g_fallTurn, g_landFrom, g_landTo, g_dropFloor, g_dropLayer }, 0 };
             }
             if (GetSettings().reloadLog)
                 REX::INFO("reload: the queued mod {:08X} for {:08X} sent to be made: {}{}", a_mod.mod, a_form, a_why,
@@ -1173,7 +1032,7 @@ namespace ngvr::reload
             });
         }
 
-        // The game thread's, each frame with a gun out and measured: a queued mod for it made once the gun's as it waits for.
+        // game thread only
         void UpdateQueuedMod(RE::PlayerCharacter* a_player, float a_dt)
         {
             const auto& s = GetSettings();
@@ -1198,8 +1057,7 @@ namespace ngvr::reload
             const bool magazineGun = !g_crank && !g_breech && g_gun.weapon == g_serial;
             const bool can = QueuedModCanBeMade(waits, magazineGun ? g_gun.phase : Phase::In, g_fall.active && !g_fall.free, count);
             g_queueReadyFor = can ? g_queueReadyFor + a_dt : 0;
-            // An empty gun waits a moment (a round may be on its way in); a magazine out of the gun and the hands is made at once, as the
-            // hand's next take at the shoulder waits for it (QueuedModHoldsTake).
+            // an empty gun waits, as a round may be coming; a magazine out goes at once, as the take waits
             if (!can || (waits == ModWaits::Empty && g_queueReadyFor < kQueuedModStill)) return;
             g_queueReadyFor = 0;
             KeptGun kept;
@@ -1208,9 +1066,7 @@ namespace ngvr::reload
                                                              waits == ModWaits::Empty ? "it's empty" : "its magazine's out of it and of the hands");
         }
 
-        // The game thread's: a magazine gun with its magazine out whose queued mod is still to be made, or made and not yet back as a new
-        // gun. The left grip is kept from its take at the shoulder meanwhile, so the magazine it takes is the new kind's: a grip still
-        // held as the gun comes back takes then (a few frames on).
+        // game thread only; the shoulder take waits so the magazine it takes is the new kind's
         bool QueuedModHoldsTake()
         {
             if (!GetSettings().reloadQueuedModsWait || !g_manual || g_crank || g_breech || g_single || g_gun.weapon != g_serial || g_gun.phase != Phase::Out)
@@ -1220,7 +1076,6 @@ namespace ngvr::reload
             return g_form && g_queuedMods.contains(g_form);
         }
 
-        // Each frame: a sent mod's wait for its gun to come back, given up after a while or as the change fails.
         void AgeSentMod(float a_dt)
         {
             std::scoped_lock l(g_queueMutex);
@@ -1232,8 +1087,6 @@ namespace ngvr::reload
             g_sentMod = {};
         }
 
-        // A queued mod for a gun drawn whose parts aren't measured (so NGVR doesn't know how it loads): made after a while, as for a gun the
-        // game reloads itself.
         void UnmeasuredQueuedMod(RE::PlayerCharacter* a_player, float a_dt)
         {
             g_unmeasuredFor += a_dt;
@@ -1252,7 +1105,6 @@ namespace ngvr::reload
             SendQueuedMod(form, queued, nullptr, "the gun's parts aren't measured");
         }
 
-        // A gun back as a new one, drawn after its queued mod was made: what it held then, to put back whatever its ammo now.
         bool TakeSentKept(std::uint32_t a_form, KeptGun& a_out, KeptFall* a_fall = nullptr)
         {
             std::scoped_lock l(g_queueMutex);
@@ -1345,10 +1197,8 @@ namespace ngvr::reload
             g_capacity = equipped.instance ? equipped.instance->ammoCapacity : 0;
             g_ammo = a_player->GetCurrentAmmo(EquipIndex());
             if (!g_ammo && equipped.instance) g_ammo = equipped.instance->ammo;
-            const std::string key = KeyOf(equipped.form);   // plugin|id, as NGVR-Weapons.ini has it
-            // [Reload] sCapacities: the Flare Gun holds 0 by the game's data, which leaves it to the game's own reload. A revolver holds
-            // a round a chamber, where WE2's rechambering scales its capacity (the Colt Python's .38 Special 6 to 7). Not over the 0 a mod
-            // gives (the legendary Never Ending: CapacityWith).
+            const std::string key = KeyOf(equipped.form);
+            // the Flare Gun's data holds 0, and WE2's rechambering scales a revolver's capacity; a mod's 0 still wins
             if (const int listed = CapacityOf(s.reloadCapacities, key); listed > 0) {
                 const int base = equipped.form ? static_cast<int>(equipped.form->weaponData.ammoCapacity) : 0;
                 const int capacity = CapacityWith(listed, equipped.instance ? g_capacity : base, base);   // no instance, no mod's 0
@@ -1359,22 +1209,17 @@ namespace ngvr::reload
             g_graphEvents.clear();
             GraphEventsOf(s.reloadGraphEvents, key, g_graphEvents);
             const bool listed = OnKeys(s.reloadSingleWeapons, key);
-            // sBoltFedWeapons: the bolt is how they're opened to load, so they need bWorkBolt too.
+            // bolt-fed guns open by the bolt to load, so they need bWorkBolt too
             const bool boltListed = OnKeys(s.reloadBoltFedWeapons, key);
             g_boltFed = s.reloadSingleRounds && s.reloadWorkBolt && a_parts.boltFed && !a_parts.complete && boltListed;
-            // sAmmoModelWeapons: single rounds with no lever, listed there rather than on sSingleWeapons.
             g_ammoModel = s.reloadSingleRounds && a_parts.ammoModel && !a_parts.complete && !g_boltFed;
             g_ammoWhole = g_ammoModel && a_parts.ammoWhole;
-            // bWorkPump: a pump gun's parts were found only with it on and the gun on sPumpWeapons; bSingleRounds needn't be on. The
-            // stroke is two hands' ([Hands] bTwoHand): without them the gun keeps the game's reload, else it'd fire once and only click.
+            // needs [Hands] bTwoHand: the stroke is two hands', and without it the gun would fire once and only click
             g_pump = a_parts.pump && !a_parts.complete && s.twoHand;
             g_single = (s.reloadSingleRounds && a_parts.single && !a_parts.complete && (listed || g_ammoModel)) || g_boltFed || g_pump;
-            // A learned sBreech, or sBreechWeapons: opened to load, by how its opener turns.
             Opening opening;
             BreechRecord record;
-            // A gun listed on sAmmoModelWeapons keeps that way over a learned sBreech: the listing is the user's, the learning NGVR's own.
-            // The Prototype Railway Rifle, off the user's list, was watched through the game's reload and learned its lid as an opener;
-            // listed after, the learned breech still took it (prt1, batch-1895; the user's play test of 30 November, answer 45).
+            // sAmmoModelWeapons wins over a learned sBreech: the listing is the user's, the learning NGVR's own
             const bool learnedAny = LearnedBreech(key, record);
             const bool learned = learnedAny && !g_ammoModel;
             if (learnedAny && !learned) REX::INFO("reload: '{}': its learned sBreech left aside: it's on sAmmoModelWeapons", key);
@@ -1383,7 +1228,6 @@ namespace ngvr::reload
             g_breech = s.reloadBreeches && a_parts.breech && !a_parts.complete && breechListed;
             g_opening = opening;
             if (g_breech) g_single = g_boltFed = g_ammoModel = g_pump = false;
-            // sCrankWeapons: charged by its crank, with nothing to load.
             g_crank = a_parts.crank && !a_parts.complete && !g_single && !g_breech;
             g_manual = s.reloadEnabled && (a_parts.complete || g_single || g_breech || g_crank) && g_capacity > 0 && g_ammo && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form, key);
             if (!g_manual) g_single = g_boltFed = g_breech = g_ammoModel = g_crank = g_pump = false;
@@ -1394,8 +1238,7 @@ namespace ngvr::reload
             if (g_ammoModel) REX::INFO("reload: '{}': loaded {} with its ammo's model (sAmmoModelWeapons), ready as it goes in", key,
                 g_ammoWhole ? "all at once, as many as there's room for" : "a round at a time");
             g_nearGun = g_ammoModel && (OnKeys(s.reloadGateNearGun, key) || a_parts.ammoAny);
-            // [Reload] bCoverOnEject: the Prototype Railway Rifle's lid, opened by the eject button before a spike goes in (the user's weapon
-            // test of 27 November: "the top doesn't open on A"). Not a bolt-fed gun's: its bolt is the way in.
+            // not on a bolt-fed gun: its bolt is the way in
             {
                 CoverEntry coverEntry;
                 g_coverOnEject = s.reloadCoverOnEject && g_single && !g_boltFed && CoverOf(s.reloadCovers, key, coverEntry);
@@ -1403,12 +1246,8 @@ namespace ngvr::reload
                 if (g_coverOnEject) REX::INFO("reload: '{}': its cover '{}' opened and shut by the eject button, a round in only while it's open, once it's found on the gun ([Reload] bCoverOnEject)", key, coverEntry.node);
             }
             if (g_nearGun) REX::INFO("reload: '{}': its round goes in near anywhere on the gun (sGateNearGun)", key);
-            // [Reload] sGateCmWeapons: two of the user's three Kids Rocket Launcher rockets went in after about 3 s of looking, held 15 to
-            // 22 cm from the gate meanwhile (the play test of 5 December: "make the snap in area more forgiving").
             g_gateCm = g_single ? PerGunNumber(s.reloadGateCmWeapons, key) : 0;
             if (g_gateCm > 0) REX::INFO("reload: '{}': its round goes in within {:.1f} cm of the gate (sGateCmWeapons), not fGateCm's {:.1f}", key, g_gateCm, s.reloadGateCm);
-            // [Reload] sNoExtraRoundAmmo: no round past the magazine's capacity for the energy weapons (the user's answer, 23 Nov: the
-            // Gauss Rifle held 8 of its 7 after a reload with a round left).
             const std::string ammoKey = g_ammo ? hands::FormKey(g_ammo) : std::string();
             g_extraRound = s.reloadExtraRound && !(g_ammo && OnKeys(s.reloadNoExtraRoundAmmo, ammoKey));
             if (g_manual && s.reloadExtraRound && !g_extraRound)
@@ -1418,21 +1257,17 @@ namespace ngvr::reload
             g_wellMouth = g_manual ? WellMouthOf(s.reloadWellMouths, key) : 0.0f;
             if (g_wellMouth > 0) REX::INFO("reload: '{}': its well taken in from {:.1f} down its line (sWellMouths)", key, g_wellMouth.load());
             if (g_cell) REX::INFO("reload: '{}': a cell with no chamber (sCellWeapons): it fires as soon as it's seated", key);
-            // sGameCountWeapons: the Gatling Laser's fusion core counts charge, not cores, so the rules' rounds aren't items: the game's own
-            // reload fills it, and nothing goes in or out of the inventory by the rules.
+            // a fusion core counts charge, not cores, so the game's own reload fills it and the inventory isn't touched
             g_gameCount = g_cell && OnKeys(s.reloadGameCountWeapons, key);
             g_gameKept = -1;
             if (g_gameCount) REX::INFO("reload: '{}': its count is the game's own reload's as it's seated (sGameCountWeapons)", key);
-            // bBreechChambers: a chamber a push only where there's a chamber for each round the gun holds.
             g_perChamber = g_breech && s.reloadBreechChambers && a_parts.chambers >= 2 && a_parts.chambers == g_capacity;
             if (s.reloadLog && g_breech && a_parts.chambers >= 2)
                 REX::INFO("reload: '{}': its load is in {} chambers{}", key, a_parts.chambers, g_perChamber ? ", loaded one a push, and only the spent come out"
                     : !s.reloadBreechChambers ? ", and bBreechChambers is off: all out and in at once" : std::format(", but it holds {}: all out and in at once", g_capacity));
-            // [Reload] sNearEnoughWeapons: its magazine or cell seats near its place from any side, as with bCollide off, though it's on.
             g_nearEnough = OnKeys(s.reloadNearEnoughWeapons, key);
             if (g_nearEnough) REX::INFO("reload: '{}': its magazine seats within {:.0f} cm of its place, from any side (sNearEnoughWeapons, fNearEnoughCm)", key,
                 std::max(s.reloadInsertCm, s.reloadNearEnoughCm));
-            // bHammers: a single-action revolver on sHammerWeapons, its hammer found: it falls with each shot and is cocked by hand.
             const bool hammerListed = s.reloadHammers && OnKeys(s.reloadHammerWeapons, key);
             g_hammerGun = g_breech && hammerListed && a_parts.hammer;
             g_hammer = {};
@@ -1447,11 +1282,11 @@ namespace ngvr::reload
             if (s.reloadLog && a_parts.breech) REX::INFO("reload: '{}' has an opener and a load{}", key, g_breech ? std::format(": opened by hand, {:.0f} degrees about ({:.2f} {:.2f} {:.2f}), shifting ({:.2f} {:.2f} {:.2f}), {}",
                 g_opening.degrees, g_opening.about.x, g_opening.about.y, g_opening.about.z, g_opening.shift.x, g_opening.shift.y, g_opening.shift.z, learned ? "as learned (sBreech)" : "from sBreechWeapons")
                 : !s.reloadBreeches ? std::string(", and bBreeches is off") : !breechListed ? std::string(", but isn't on sBreechWeapons") : std::string(", but isn't loaded by hand (see the next line)"));
-            // The instance's flags: WEAPON_FLAGS, the DNAM flags as xEdit lists them (bit 15 Automatic, bit 22 Bolt Action).
+            // the DNAM flags as xEdit lists them: bit 15 Automatic, bit 22 Bolt Action
             const std::uint32_t flags = equipped.instance ? equipped.instance->flags.underlying() : 0;
             REX::INFO("reload: weapon {:08X}: {} its parts, capacity {}, ammo {:08X}, equip index {}, flags {:08X} (automatic {}, bolt action {}): {}", g_form, a_parts.complete ? "has" : "lacks some of", g_capacity,
                 g_ammo ? g_ammo->GetFormID() : 0, EquipIndex().index, flags, (flags & 0x8000) != 0, (flags & 0x400000) != 0, g_manual ? "by hand" : "the game's reload");
-            // bWorkBolt: a gun with its magazine and bolt, flagged a bolt action. The lever-action rifle has the flag too, and keeps to its lever.
+            // the lever-action rifle has the bolt action flag too, and keeps to its lever
             g_bolting = s.reloadWorkBolt && g_manual && ((a_parts.complete && !g_single) || g_boltFed) && (flags & 0x400000) != 0;
             if (g_boltFed && !g_bolting) g_single = g_boltFed = g_manual = g_block = false;   // not flagged a bolt action: nothing would open it
             if (g_bolting) REX::INFO("reload: a bolt action: its bolt is worked by hand after every shot");
@@ -1470,11 +1305,10 @@ namespace ngvr::reload
             if (a_parts.complete) {
                 const auto& w = a_parts.magazine.t;
                 const auto& b = a_parts.bolt.t;
-                const m::Vec3 d = m::Mul(a_parts.magazine.r, a_parts.ownDown);   // the well's line, out of the gun, and how far its mouth is down it
+                const m::Vec3 d = m::Mul(a_parts.magazine.r, a_parts.ownDown);
                 REX::INFO("reload:   on the gun, the well's at ({:.1f} {:.1f} {:.1f}) and the slide at ({:.1f} {:.1f} {:.1f}); the well's line runs out ({:.3f} {:.3f} {:.3f}), the mouth {:.1f} down it",
                     w.x, w.y, w.z, b.x, b.y, b.z, d.x, d.y, d.z, WellLength(a_parts.length, a_parts.geometry.get(), a_parts.ownDown));
             }
-            // bLearnBreeches: the game's reload of a gun with nothing known about how it loads is watched, to learn its breech.
             g_learnable = (s.reloadEnabled && s.reloadLearnBreeches && !g_manual && !a_parts.complete && !a_parts.single && !a_parts.boltFed && !learned && g_capacity > 0
                 && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form, key)) || (s.reloadWatchGameReload && s.reloadLog && !g_manual);
             if (g_learnable && s.reloadLog) REX::INFO("reload: '{}' will be watched through the game's reload, to learn how it opens", key);
@@ -1486,9 +1320,6 @@ namespace ngvr::reload
             }
         }
 
-        // [Reload] sGraphEvents: the events to the gun's own animation graph, the one its biped slot's WeaponAnimationGraphManagerHolder
-        // forwards the player's graph's events to, on the main thread. Both the first-person and the third-person gun, every weapon slot
-        // that has one.
         void TellGunGraph(std::vector<std::string> a_events)
         {
             auto* const task = F4SE::GetTaskInterface();
@@ -1514,9 +1345,7 @@ namespace ngvr::reload
             });
         }
 
-        // The Laser Musket's effect graph (LaserMusketWeaponFXHKB): its GunFrontPartsSM states set fTarget (0 in FrontLowPowerState, 1 in
-        // FrontMidPowerState and FrontIdleState), and in its ChargingState a BSInterpValueModifier carries fPercent to fTarget, so these
-        // two say which state it's in and whether it charges.
+        // the Laser Musket's FX graph sets fTarget 0 in FrontLowPowerState, 1 in Mid and Idle; charging carries fPercent to it
         std::string GunGraphStateOf(RE::IAnimationGraphManagerHolder* a_holder)
         {
             if (!a_holder) return {};
@@ -1529,10 +1358,7 @@ namespace ngvr::reload
             return std::format("iWeaponCharge {} fPercent {:.2f} fTarget {:.2f}", c ? std::to_string(charge) : std::string("none"), p ? percent : -1.0f, t ? target : -1.0f);
         }
 
-        // [Reload] bCrankTellsGraph: the gun's own graph told its charge, then a_events, on the main thread as TellGunGraph. The Laser Musket's
-        // graph (Effects\EffectBehaviors\LaserMusketWeaponFXHKB) turns iWeaponCharge into its model's sequences with an
-        // EventsFromRangeModifier: MusketFXOff with none, MusketFXLowPower from 1 (lmv3, the game's own reload), then Mid and High. It refuses
-        // ReloadComplete outside the game's reload state.
+        // the Laser Musket's graph maps iWeaponCharge to its FX sequences and refuses ReloadComplete outside its reload state
         void TellGunGraphCharge(int a_charge, std::vector<std::string> a_events)
         {
             auto* const task = F4SE::GetTaskInterface();
@@ -1560,8 +1386,7 @@ namespace ngvr::reload
             });
         }
 
-        // ---- The game's reload ----
-        // Each of the places that starts one calls PlayerControls::DoAction (0x140dda940) with the reload action. See HANDOFF for which is which.
+        // every reload start calls PlayerControls::DoAction (0x140dda940) with the reload action; HANDOFF says which is which
         using DoActionFn = bool(void*, int, int);
 
         template <int N>
@@ -1579,7 +1404,7 @@ namespace ngvr::reload
             return true;
         }
 
-        // The last round's gone, and the game reloads by itself: straight away, or after a delay on a timer. These two go straight to the action (0x140dc0250), not through DoAction.
+        // the game's auto reload, at once or on a timer, goes straight to the action (0x140dc0250), not through DoAction
         using RunActionFn = bool(void*);
 
         template <int N>
@@ -1597,7 +1422,7 @@ namespace ngvr::reload
             return false;
         }
 
-        // The trigger on a gun with nothing in it. The game would reload: here it's the empty gun's click, as it is with no ammo at all.
+        // trigger on an empty gun: the game would reload, so it becomes the empty gun's click
         REL::THook<DoActionFn>* g_dry = nullptr;
         bool FireDry(void* a_controls, int a_action, int a_how)
         {
@@ -1689,7 +1514,7 @@ namespace ngvr::reload
 
     void OnLoadDone()
     {
-        g_kept.clear();   // what guns hold is now the save's; before the flag drops, as Update (the camera's thread) uses it once it has
+        g_kept.clear();   // before the flag drops: Update, on the camera's thread, uses it once it has
         g_loading = false;
     }
 
@@ -1722,8 +1547,7 @@ namespace ngvr::reload
                 if (std::tolower(static_cast<unsigned char>(a_tag[i])) != std::tolower(static_cast<unsigned char>(a_name[i]))) return false;
             return true;
         };
-        if (g_hammerGunNow.load(std::memory_order_relaxed) && is("weaponFire")) g_hammerFireAt = NowMs();   // fHammerThumbStillSeconds
-        // bWorkPump: the pump gun's own pump sounds by name, whenever its graph plays them (drawn, it pumps too), for the hand's stroke.
+        if (g_hammerGunNow.load(std::memory_order_relaxed) && is("weaponFire")) g_hammerFireAt = NowMs();
         const bool pumpGun = g_pumpGunNow.load(std::memory_order_relaxed);
         if (pumpGun && is("SoundPlay") && NameHasAny(a_payload, GetSettings().reloadPumpHeldSounds)) {
             std::scoped_lock l(g_pumpMutex);
@@ -1753,8 +1577,7 @@ namespace ngvr::reload
         if (!s.reloadEjectKeepsPress || !ButtonFrom(s.reloadEjectAt, eject) || eject.hand != a_hand || eject.bit != a_bit) return false;
         static bool s_down = false, s_taken = false;
         if (a_down && !s_down) {
-            // As Update's target: the game's activate target, unless the other hand's line has the pick ([Activate] bEitherHand).
-            // While a vertibird flies you it's the game's: right A is Land there, and it never landed (vbro).
+            // while a vertibird flies you the press is the game's: right A is Land, and it never landed
             s_taken = g_ejectLive && !actions::Flying() && !(SomethingToActivate() && !(hands::PickFound() && hands::PickHand() != s.gunHand));
             if (s_taken && s.reloadLog) REX::INFO("reload: the eject button's press kept from the game, nothing to activate ([Reload] bEjectKeepsPress)");
         }
@@ -1804,8 +1627,6 @@ namespace ngvr::reload
         for (auto slot = static_cast<std::uint32_t>(RE::BIPED_OBJECT::kWeaponHand); slot < static_cast<std::uint32_t>(RE::BIPED_OBJECT::kTotal); ++slot) {
             auto state = GunGraphStateOf(biped->object[slot].objectGraphManager.get());
             if (state.empty()) continue;
-            // What the graph drives on the model (the Laser Musket's NiControllerManager sequences MusketFXOff, MusketFXLowPower, Mid and
-            // High, and its core light): the sequences not inactive, with their time, and each light's dimmer.
             std::string model;
             const auto visit = [&](auto&& a_self, RE::NiAVObject* a_object) -> void {
                 if (!a_object) return;
@@ -1839,20 +1660,18 @@ namespace ngvr::reload
         g_ejectLive = false;
         g_holdShot = (g_bolting && s.reloadBoltHoldsShot) || g_pump;   // bWorkPump: a pump gun's own after-shot pump waits for the hand too
         g_handWorksAction = g_bolting || g_pump;
-        // [Reload] fHammerThumbStillSeconds: the gun's own WeaponFire, for the thumb. NGVR's count can miss the shot that lets the hammer
-        // fall (the user's weapon test of 27 November: the Pipe Revolver read 0 loaded for its first three shots), and the game's fire
-        // animation then thumbed the hammer back with no hand doing it.
+        // the count can miss the shot that drops the hammer (Pipe Revolver read 0 loaded), so WeaponFire is watched
         g_thumbHoldsFire = g_hammerGun && s.reloadHammerThumbStill && s.reloadHammerThumbStillSeconds > 0;
         g_hammerGunNow = g_hammerGun;
-        // [Hands] fEquipAnimationSpeed reads the draw's events too, with the skip off.
-        if ((s.logGraphEvents || s.skipEquipAnimation || s.equipAnimationSpeed > 1.0f || g_holdShot || g_thumbHoldsFire || (g_hammerGun && (s.reloadLog || s.reloadHammerFallsOnFire))) && player) aimblock::HookGraphEvents();   // [Debug] bLogGraphEvents; [Reload] bBoltHoldsShot
+        // fEquipAnimationSpeed reads the draw's events too, with the skip off
+        if ((s.logGraphEvents || s.skipEquipAnimation || s.equipAnimationSpeed > 1.0f || g_holdShot || g_thumbHoldsFire || (g_hammerGun && (s.reloadLog || s.reloadHammerFallsOnFire))) && player) aimblock::HookGraphEvents();
         static const RE::BSFixedString& s_loadingMenu = Forever<RE::BSFixedString>("LoadingMenu");
         AgeSentMod(dt);
         if (!s.reloadEnabled || !player || !ui || g_loading || menus::IsOpen(ui, s_loadingMenu) || !hands::GunOut()) {
             if (g_serial) Forget();
             return;
         }
-        // [Throw]: a throwable in the gun hand, the gun out of sight. The reload waits as it is, and leaves the off-hand's grip to the pin.
+        // a throwable in the gun hand: the reload waits and leaves the off hand's grip to the pin
         if (throwing::Active()) {
             g_owns = false;
             g_ownsTrigger = false;
@@ -1874,7 +1693,6 @@ namespace ngvr::reload
             g_withholdTrigger = false;
             g_ownsTrigger = false;
             Update(g_gun, Frame{});
-            // [Reload] bLog: a gun left to the game, its count and what's carried as the game changes them (the Flare Gun's capacity 0).
             if (s.reloadLog && g_ammo) {
                 static int s_count = -2, s_carried = -2;
                 static std::uint32_t s_gun = 0;
@@ -1888,18 +1706,13 @@ namespace ngvr::reload
             return;
         }
 
-        // The gun or a hand is between frames: everything stays as it is until they're back.
         Xform gunFrame, left, right;
         hands::WeaponLine line;
         const ngvr::Frame frame = GetLatestFrame();
-        // left: the hand that takes magazines, the one that isn't the gun's; right: the gun's. Left-handed ([Hands] bLeftHanded) they change places.
+        // left is the hand taking magazines, right the gun's; left-handed they change places
         const int gunSide = s.gunHand, offSide = 1 - gunSide;
         if (!hands::WorldWeapon(gunFrame, line) || !hands::WorldHand(offSide, left) || !hands::WorldHand(gunSide, right) || !frame.head.valid) return;
-        // Those have the camera root in them as the game left it, since this runs from the camera's update before the headset places it
-        // (Camera.cpp AfterUpdate), and the arms and the gun are drawn from where the headset put it: measured 8.5 units apart in height
-        // with the fake headset (ej2, ej3), and on the move the game's root trails the player. Only a magazine let go is drawn in the
-        // world rather than on the gun or in the hand, so they go onto the headset's root here, as it sat off the player at the last update.
-        // With [Physics] bHandsAtView, WorldHand and WorldWeapon have the shift in them already (hands::ViewShift).
+        // these frames have the game's camera root, as this runs before the headset places it; shifted onto the headset's root
         if (float off[3]; !s.handsAtView && HeadsetRootOffPlayer(off)) {
             if (auto* cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot) {
                 const auto& game = cam->cameraRoot->world.translate;
@@ -1911,53 +1724,41 @@ namespace ngvr::reload
         }
 
         const bool inMenu = ui->GameIsPaused();
-        g_ejectLive = true;   // OwnsEjectPress: from here a press of the eject button with nothing to activate ejects
+        g_ejectLive = true;
         Button eject;
-        ButtonFrom(s.reloadEjectAt, eject);   // the gun's hand's, left-handed with [Reload] bEjectSwaps
-        const bool button = !inMenu && (input::PlayButtons(eject.hand, frame.hand[eject.hand].buttons) & eject.bit) != 0;   // [Input] bMenuLayout
-        // Adjusting its hold, it stays in the hand. Taught by hand ([Reload] bLearnByHand) it goes in and out of the gun as in play, so only
-        // while it's in the hand: the grip has to be pressed again to take it out of the gun.
+        ButtonFrom(s.reloadEjectAt, eject);
+        const bool button = !inMenu && (input::PlayButtons(eject.hand, frame.hand[eject.hand].buttons) & eject.bit) != 0;
         const bool learning = hands::LearningByHand();
-        const bool gunHidden = learning && hands::LearnGunHidden();   // and nothing goes into a gun that isn't drawn
+        const bool gunHidden = learning && hands::LearnGunHidden();
         const bool keepHeld = hands::AdjustingMagazine() && (!learning || g_gun.phase == Phase::Held);
         const bool grip = keepHeld || (!inMenu && (input::PlayButtons(offSide, frame.hand[offSide].buttons) & kGrip) != 0);
         const bool gripPressed = grip && !g_gripWas;
         g_gripWas = grip;
-        // [Reload] bOffTriggerWorks: the off hand's trigger takes slides and bolts, and its grip only holds the gun and magazines.
         static bool s_offTriggerWas = false;
         const bool offTrigger = !inMenu && (input::PlayButtons(offSide, frame.hand[offSide].buttons) & kTrigger) != 0;
         const bool offTriggerPressed = offTrigger && !s_offTriggerWas;
         s_offTriggerWas = offTrigger;
         const bool works = s.reloadOffTriggerWorks ? offTrigger : grip;
         const bool worksPressed = s.reloadOffTriggerWorks ? offTriggerPressed : gripPressed;
-        // [Hands] bOffHandCarries: while the other hand carries the gun, the gun's hand works the bolt with its grip, though not with a press
-        // at the gun's grip, which takes the gun back.
         const bool carried = hands::Carried();
         static bool s_gunGripWas = false;
         const bool gunGrip = !inMenu && (input::PlayButtons(gunSide, frame.hand[gunSide].buttons) & kGrip) != 0;
         const bool gunGripPressed = gunGrip && !s_gunGripWas && !hands::InRetakeZone();
         s_gunGripWas = gunGrip;
-        // [Activate] bEitherHand: what the off hand's line meets isn't the gun hand's to activate.
-        // While a vertibird flies you it's the game's: Land, as in OwnsEjectPress.
+        // the off hand's pick isn't the gun hand's to activate; in a flying vertibird the press is the game's Land
         const bool target = button && (actions::Flying() || (SomethingToActivate() && !(hands::PickFound() && hands::PickHand() != gunSide)));
         if (button && !(s.reloadPullOut ? g_hold.down : g_tap.down) && s.reloadLog) REX::INFO("reload: the eject button, with {}", target ? "something to activate: it's the game's" : "nothing to activate");
 
-        // Where things are.
-        // The held magazine's top, which goes into the well: where it's drawn.
         m::Vec3 heldPoint = hands::Apply(left, { s.reloadPalm, 0, 0 });
         heldPoint.z += s.reloadHeldLiftCm * kUnitsPerCm;
-        // [Reload] sNearEnoughWeapons: not for a listed gun. The Heavy Incinerator's tank sits on the gun's right side, open above; held
-        // against the gun from that side it was pushed 4.4 to 6.0 units off the well's line and not taken, as it's taken only by the
-        // mouth, along the gun, and the user wanted it "accepted like the laser rifle, just from the side" (the weapon test of 27 November,
-        // 23:35:03 to 23:35:05).
         const bool collide = s.reloadCollide && parts.complete && !gunHidden && !g_nearEnough;
         static well::Memory s_well;   // the last frame's, so it goes in only by the mouth; the render thread draws from it too
         well::Placed placed;
         const float wellLength = WellLength(parts.length, parts.geometry.get(), parts.ownDown);
         const Xform wellWorld = hands::Compose(gunFrame, parts.magazine);
-        Xform heldWorld;          // where the held magazine is drawn
-        float heldFree = 1e9f;    // bPullOut: how far where the hand would hold one is from where the magazine sits in the gun
-        float heldAlong = 0;      // and how far out along the well's line from it
+        Xform heldWorld;
+        float heldFree = 1e9f;
+        float heldAlong = 0;
         if (g_single) {
             heldWorld = HeldRound(left, parts.round);
             heldPoint = heldWorld.t;
@@ -1975,20 +1776,14 @@ namespace ngvr::reload
                 placed = against.placed;
             }
         }
-        // Held, as the collision left it; loose in the gun, as it sits there, so the hand that takes it takes it up the well.
         s_well = collide && g_gun.phase == Phase::Held ? well::Remember(placed)
                : collide && g_gun.phase == Phase::Loose ? well::Seated(parts.magazine.t, parts.magazine.r) : well::Memory{};
-        if (g_gun.phase != Phase::Held || (collide && !placed.inWell)) g_pullOffset = 0;   // out of the mouth: the hand has it now
-        // [Reload] fNearEnoughCm: a gun on sNearEnoughWeapons seats a magazine this near, fInsertCm if that's further. The 28 Nov weapon test
-        // let the Minigun's 32 cm drum go at 13.1, 13.8 and 26.5 cm, seated at 10.8 under fInsertCm 11: "it needs to be FAR more forgiving".
+        if (g_gun.phase != Phase::Held || (collide && !placed.inWell)) g_pullOffset = 0;
         const float insertUnits = (g_nearEnough ? std::max(s.reloadInsertCm, s.reloadNearEnoughCm) : s.reloadInsertCm) * kUnitsPerCm;
         if (g_gun.phase != Phase::Held || (collide ? !placed.inWell : m::Length(m::Sub(heldPoint, wellWorld.t)) > insertUnits)) g_pulling = false;
         const Xform boltWorld = hands::Compose(gunFrame, parts.bolt);
-        // bSingleRounds: the gate stands for the well, and the lever for the slide: taken at its middle, swung down by the hand going down.
         const m::Vec3 gateWorld = hands::Apply(gunFrame, parts.gate);
         const float toWell = m::Length(m::Sub(heldPoint, g_single ? gateWorld : wellWorld.t));
-        // [Reload] sGateNearGun: the round goes in near anywhere on the gun, its box from its meshes standing for the gate: the Broadsider's
-        // barrel end was out of reach with the other hand on the grip, even with its place moved back (the user's weapon test, 23 Nov).
         float toNear = toWell;
         bool nearGun = false;
         if (g_single && g_nearGun) {
@@ -1998,19 +1793,15 @@ namespace ngvr::reload
                 toNear = std::min(toNear, off);
             }
         }
-        const bool leverGun = g_single && !g_boltFed && !g_ammoModel;   // the lever stands for the slide; a bolt-fed gun's bolt is worked as a bolt action's
-        // [Reload] sBoltHandleShapes: a charging handle apart from the bolt is what the hand takes, where it is at rest; the bolt locked
-        // back waits for it there.
+        const bool leverGun = g_single && !g_boltFed && !g_ammoModel;
         const bool handleGun = parts.handleKnown && !leverGun && !g_pump && !g_single;
         const float toBolt = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), leverGun ? hands::Apply(gunFrame, parts.leverGrab)
             : handleGun ? hands::Apply(gunFrame, parts.handleReach) : parts.slideReachKnown ? hands::Apply(gunFrame, parts.slideReach) : boltWorld.t));
-        // bWorkPump: the forend's travel, which the off hand draws back with it.
         const float pumpTravel = s.reloadPumpTravelCm * kUnitsPerCm;
         const float travel = g_pump ? pumpTravel : leverGun ? parts.leverReach * m::Rad(s.reloadLeverDegrees) : s.reloadSlideTravelCm * kUnitsPerCm;
         const m::Vec3 handInGun = hands::Apply(hands::Inverse(gunFrame), hands::Apply(left, { s.reloadPalm, 0, 0 }));
         const float handOnGun = leverGun && !g_pump ? handInGun.z : handInGun.y;
 
-        // The left controller from the headset, in centimetres.
         m::Mat3 hmd;
         std::memcpy(hmd.m, frame.head.rot, sizeof hmd.m);
         const auto& hand = frame.hand[offSide].pose;
@@ -2018,8 +1809,6 @@ namespace ngvr::reload
         const float fromRight = from.right, fromUp = from.up, fromForward = from.forward;
         const bool atShoulder = frame.hand[offSide].tracked && AtShoulder(fromRight, fromForward, fromUp, { s.reloadShoulderForwardCm, s.reloadShoulderBelowCm, s.reloadShoulderSideCm });
 
-        // [Reload] sCrankWeapons, the Laser Musket's way: the left grip takes the crank near its pivot and the hand going round its axis turns
-        // it, a whole turn a charge, from what's carried, up to the capacity. Nothing goes in or out, and the game's reload never runs.
         if (g_crank) {
             const RE::BGSEquipIndex index = EquipIndex();
             int count = static_cast<int>(player->GetCurrentAmmoCount(index));
@@ -2028,7 +1817,7 @@ namespace ngvr::reload
                 player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(a_count));
                 count = g_crankLast = g_said = a_count;
             };
-            static int s_graphCharge = -1;   // [Reload] bCrankTellsGraph: the charge the gun's graph was last told
+            static int s_graphCharge = -1;
             if (g_crankFor != g_serial) {
                 g_crankFor = g_serial;
                 g_crankState = {};
@@ -2037,7 +1826,7 @@ namespace ngvr::reload
                 g_zeroed = 0;
                 s_graphCharge = -1;
                 KeptGun sent;
-                const bool wasSent = TakeSentKept(g_form, sent);   // after its queued mod (QueueGunMod), whatever its ammo now
+                const bool wasSent = TakeSentKept(g_form, sent);
                 const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(KeptKeyNow());
                 if (const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() ? &found->second : nullptr) {
                     const int gave = count;
@@ -2052,7 +1841,7 @@ namespace ngvr::reload
                     setCount(g_crankLast);
                 }
             }
-            // Put away, it's emptied a frame or so before it's gone; a shot empties it too, all its charges at once. Waited out, it's a shot.
+            // putting a gun away empties it a frame before it goes, as does a shot: wait to tell them apart
             if (count == 0 && g_crankLast > 0 && g_zeroed < kZeroedSeconds) {
                 if (g_zeroed == 0 && s.reloadLog) REX::INFO("reload: emptied from {} at once: waiting to see if it's being put away", g_crankLast);
                 g_zeroed += dt;
@@ -2064,7 +1853,7 @@ namespace ngvr::reload
                 g_said = count;
             }
             g_crankLast = count;
-            // Round the crank on the gun, so the gun moving or turning doesn't turn it.
+            // measured on the gun, so the gun moving or turning doesn't turn the crank
             const m::Vec3 palm = hands::Apply(left, { s.reloadPalm, 0, 0 });
             const m::Vec3 pivot = hands::Apply(gunFrame, parts.crankOn.t);
             const float toCrank = m::Length(m::Sub(palm, pivot));
@@ -2093,7 +1882,7 @@ namespace ngvr::reload
             }
             if (cs.letGo) REX::INFO("reload: the crank let go, {:.0f} degrees past its last whole turn", g_crankState.turned);
             if (s.reloadCrankTellsGraph && count != s_graphCharge) {
-                // As the game's own reload: ReloadComplete with each charge the crank adds (its graph event after each turn, lmv1).
+                // as the game's own reload: ReloadComplete for each charge the crank adds
                 std::vector<std::string> events;
                 if (s_graphCharge >= 0 && count > s_graphCharge) events.emplace_back("ReloadComplete");
                 s_graphCharge = count;
@@ -2110,7 +1899,6 @@ namespace ngvr::reload
                 g_logClock += dt;
                 if (g_logClock >= 0.5f) {
                     g_logClock = 0;
-                    // Where the left controller would put the palm on the pivot, as the head has it: a fake hand's place for tests.
                     hands::FromHead toPivot;
                     const bool where = hands::GameMoveFromHead(m::Sub(pivot, palm), toPivot);
                     REX::INFO("reload: crank {}, turned {:.0f} in all and {:.0f} since its last whole turn, the hand at {:.0f}{}; {:.1f} cm from the pivot{}; count {}, carried {}; grip {} owns {}",
@@ -2122,8 +1910,6 @@ namespace ngvr::reload
             return;
         }
 
-        // [Reload] bBreeches, the user's NVVR way for revolvers: the eject button opens it and what's in it falls out; a load from over the
-        // shoulder goes into the open cylinder; a flick of the muzzle up, or the button again, closes it. The trigger waits while it's open.
         if (g_breech) {
             const RE::BGSEquipIndex index = EquipIndex();
             int count = static_cast<int>(player->GetCurrentAmmoCount(index));
@@ -2147,13 +1933,12 @@ namespace ngvr::reload
                 g_zeroed = 0;
                 int keptClose = -1;
                 KeptGun sent;
-                const bool wasSent = TakeSentKept(g_form, sent);   // after its queued mod (QueueGunMod), whatever its ammo now
+                const bool wasSent = TakeSentKept(g_form, sent);
                 const auto found = wasSent || !s.reloadKeepCount ? g_kept.end() : g_kept.find(KeptKeyNow());
                 if (const KeptGun* keptFrom = wasSent ? &sent : found != g_kept.end() ? &found->second : nullptr) {
                     const int gave = count;
                     setCount(std::min(Fill(keptFrom->kept.count, carriedNow()), g_capacity));
                     g_breechSettle = kSettleSeconds;
-                    // As it was put away: open, its load out or about to fall, the cases still in their chambers.
                     g_breechState.phase = keptFrom->breechPhase;
                     g_breechShare = g_breechState.phase == BreechPhase::Closed ? 0.0f : 1.0f;
                     g_loadIn = keptFrom->loadIn;
@@ -2162,8 +1947,7 @@ namespace ngvr::reload
                     REX::INFO("reload: {}: {} loaded, and the game gave it {}; {}, the load {}, closed with {}", wasSent ? "back after its queued mod" : "drawn again", count, gave,
                         g_breechState.phase == BreechPhase::Open ? "open" : "shut", g_ejectPending ? "about to fall" : g_loadIn ? "in" : "out", keptClose);
                 } else if (g_capacity > 0 && count > g_capacity) {
-                    // A gun new to NGVR comes filled to the game's capacity: That Gun's 6 in its 5 chambers (sCapacities). The rest stay
-                    // carried: what's loaded is counted in the inventory too.
+                    // a new gun comes filled to the game's capacity; the rest stay carried: loaded rounds count in the inventory
                     REX::INFO("reload: the game gave it {}, more than the {} it holds: {}", count, g_capacity, g_capacity);
                     setCount(g_capacity);
                     g_breechSettle = kSettleSeconds;
@@ -2181,15 +1965,14 @@ namespace ngvr::reload
                     setCount(g_breechLast);
                 }
             }
-            // Put away, it's emptied a frame or so before it's gone. That isn't a shot: from more than one, or from any while it's open, which
-            // can't fire (run ch9 put away the double-barrel open with one live shell). Shut with one, a shot can't be told from it.
+            // emptied a frame before put away; from more than one or while open it isn't a shot
             if (count == 0 && (g_breechLast > 1 || (g_breechLast > 0 && g_breechState.phase != BreechPhase::Closed)) && !newGun && g_zeroed < kZeroedSeconds) {
                 if (g_zeroed == 0 && s.reloadLog) REX::INFO("reload: emptied from {} at once: waiting to see if it's being put away", g_breechLast);
                 g_zeroed += dt;
                 return;
             }
             g_zeroed = 0;
-            // bHammers: a shot, fewer loaded with it shut, lets the hammer fall. setCount's changes aren't shots: they set g_said too.
+            // setCount's changes aren't shots: they set g_said too
             if (g_hammerGun && count < g_said && g_breechState.phase == BreechPhase::Closed) {
                 HammerFell(g_hammer);
                 g_hammerFellAt = NowMs();
@@ -2202,15 +1985,11 @@ namespace ngvr::reload
             }
 
             const bool tap = Eject(g_tap, button, target, dt, s.reloadTapSeconds);
-            // The muzzle's elevation, for the flick. The gun's frame has +y to the muzzle.
             const m::Vec3 muzzle = m::Normalized(m::Mul(gunFrame.r, m::Vec3{ 0, 1, 0 }));
             const float elevation = std::asin(std::clamp(muzzle.z, -1.0f, 1.0f)) * 57.29578f;
             const bool flicked = s.reloadFlickDegrees > 0 && StepFlick(g_flick, dt, elevation, s.reloadFlickSeconds, s.reloadFlickDegrees);
-            // bBreechChambers: which chambers have a live round and which a spent case, and the one the next push fills.
             const ChamberSets sets = g_perChamber ? ChambersNow(count, g_loadedAtClose, parts.chambers) : ChamberSets{};
             const int next = g_perChamber ? sets.next : -1;
-            // Where the load sits in the gun as it's open now, and where the hand holds one: by its middle, both. With chambers loaded one a
-            // push, the hand holds the next one's shell by that shell's middle, and it goes in at that chamber.
             const auto onOpenerAt = [&](const m::Vec3& a_on, float a_share) {
                 Xform at;
                 at.t = a_on;
@@ -2238,13 +2017,11 @@ namespace ngvr::reload
                 Pulse(1, 0.5f);
                 g_fallChamber = -1;
                 if (g_perChamber) {
-                    // Only the spent cases come out, together; the live rounds stay in their chambers and in the count.
                     g_fallChambers = sets.spent;
                     g_ejectPending = sets.spent != 0;
                     REX::INFO("reload: breech open: {} spent out, {} live staying in their chambers; count {}, carried {}", SpentSince(g_loadedAtClose, count), count, count, carriedNow());
                     g_loadedAtClose = count;
                 } else {
-                    // A load of them all comes out whole, as the game's own reload has it, live rounds and all.
                     const int live = count;
                     g_openedSpent = live == 0;
                     if (live > 0) {
@@ -2294,8 +2071,6 @@ namespace ngvr::reload
             }
 
             g_breechShare = Toward(g_breechShare, g_breechState.phase == BreechPhase::Closed ? 0.0f : 1.0f, dt, s.reloadBreechOpenSeconds);
-            // What was in it comes out once it's all the way open, back along the opener's own line (the barrels', tipped with them) and then
-            // falling; shut first, it falls from there.
             const Xform loadNow = loadAt(g_breechShare);
             if (g_ejectPending && (g_breechShare >= 1.0f || g_breechState.phase == BreechPhase::Closed)) {
                 g_ejectPending = false;
@@ -2311,9 +2086,6 @@ namespace ngvr::reload
                 REX::INFO("reload: the load clear of the gun after {:.3f} s", g_fall.age);
             if (g_fall.active && g_fall.age > s.reloadDropSeconds) g_fall.active = false;
 
-            // [Reload] bHammers, the user's NVVR design (Cock in nvvr-hands/src/Magazine.cpp): after a shot the hammer's down and the trigger
-            // only clicks; the left grip within fHammerReachCm of its pivot takes it, and drawn fHammerPullCm back or down, it's cocked. Not
-            // while it's open. How far it falls is the game's own, once its fire animation has shown it; sHammerTurn until then.
             HammerFall fall;
             bool hammerWants = false;
             const m::Vec3 palm = hands::Apply(left, { s.reloadPalm, 0, 0 });
@@ -2333,9 +2105,7 @@ namespace ngvr::reload
             if (g_hammerGun && fall.degrees > 0) {
                 const bool atHammer = toHammer <= s.reloadHammerReachCm * kUnitsPerCm && g_breechState.phase == BreechPhase::Closed;
                 if (!g_hammer.held) g_hammerGrab = handInGun;
-                // [Reload] bHammerFallsOnFire: the gun's own WeaponFire lets the hammer fall when the count wasn't seen to drop with it within
-                // 0.3 s. In the user's weapon test of 27 November the Pipe Revolver read 0 loaded through its first three shots, so its
-                // hammer stayed cocked by hand and the game's animation thumbed it back after each.
+                // the gun's WeaponFire drops the hammer if the count didn't within 0.3 s: the Pipe Revolver read 0 loaded
                 {
                     static std::int64_t s_fireSeen = 0;
                     static bool s_firePending = false;
@@ -2352,7 +2122,6 @@ namespace ngvr::reload
                     }
                 }
                 const bool wasDown = !g_hammer.cocked;
-                // bHammerFlick: the gun hand's thumb (its grip and a flick back of its stick, Input.cpp) cocks it at once.
                 if (g_hammerThumbAsked.exchange(false) && s.reloadHammerFlick && g_breechState.phase == BreechPhase::Closed && ThumbHammer(g_hammer)) {
                     if (const std::uint32_t sound = FormOf(s.reloadHammerSound); sound != 0) Play(sound);
                     else Play(g_sounds.boltClose);
@@ -2381,8 +2150,7 @@ namespace ngvr::reload
             const bool hammerDown = !g_hammer.cocked && count > 0;
             const bool withhold = g_breechState.phase != BreechPhase::Closed || hammerDown;
             g_withholdTrigger = withhold;
-            {   // The trigger while it's open, or the hammer's down: the game's own click for a gun with nothing to fire. Not the press that
-                // fired the shot that let the hammer fall.
+            {   // the game's own empty click, but not for the press that fired the shot that dropped the hammer
                 static bool s_was = false, s_withheldWas = false;
                 const bool pulled = (input::PlayButtons(s.controlHand[0], frame.hand[s.controlHand[0]].buttons) & kTrigger) != 0;   // not a menu's click
                 if (withhold && s_withheldWas && pulled && !s_was) {
@@ -2393,7 +2161,6 @@ namespace ngvr::reload
                 s_withheldWas = withhold;
             }
 
-            // A learned ejector pushes out and back as the load's thrown out, over fBreechEjectorSeconds: out in the first half, back in the second.
             float ejector = 0;
             if (g_ejectorAge >= 0) {
                 g_ejectorAge += dt;
@@ -2405,7 +2172,7 @@ namespace ngvr::reload
             out.ejector = ejector;
             out.hammerByHand = g_hammerGun && fall.degrees > 0;
             out.hammerShare = g_hammer.share;
-            if (const ThumbStroke st = StrokeNow(); st.on) out.hammerShare = std::min(out.hammerShare, st.hammer);   // bHammerThumbStroke: drawn back by the thumb
+            if (const ThumbStroke st = StrokeNow(); st.on) out.hammerShare = std::min(out.hammerShare, st.hammer);
             out.hammerAxis = fall.axis;
             out.hammerDegrees = fall.degrees;
             out.hammerShots = g_hammerShots;
@@ -2420,20 +2187,17 @@ namespace ngvr::reload
                 out.falling.s = gunFrame.s;
             } else out.magazine = g_loadIn ? Shown::kInPlace : Shown::kHidden;
             if (g_perChamber) {
-                // Each chamber: in place with a round or a case in it (the cases thrown out stay until they fall), the next in the hand.
                 const ChamberSets inGun = ChambersNow(count, g_loadedAtClose, parts.chambers);
                 out.chambersIn = static_cast<std::uint8_t>(inGun.live | inGun.spent | (g_ejectPending ? g_fallChambers : 0));
                 out.chamberHeld = g_breechState.phase == BreechPhase::Held ? next : -1;
                 out.chambersFalling = g_fall.active ? g_fallChambers : 0;
                 out.fallingFromHand = g_fall.active && g_fallChamber >= 0;
-                // Spent: the cases in the gun, and those thrown out, not a shell let go of from the hand.
                 out.chambersSpent = static_cast<std::uint8_t>(inGun.spent | (g_ejectPending || (g_fall.active && g_fallChamber < 0) ? g_fallChambers : 0));
             } else {
                 out.chambersIn = out.magazine == Shown::kInPlace ? 0xFF : 0;
                 out.chamberHeld = -1;
                 out.chambersFalling = out.magazine == Shown::kFalling ? 0xFF : 0;
                 out.fallingFromHand = false;
-                // A load of them all is spent shut with nothing left to fire, or opened with nothing live in it until it's thrown out.
                 const bool spent = out.magazine == Shown::kInPlace ? (g_breechState.phase == BreechPhase::Closed ? count == 0 : g_ejectPending && g_openedSpent)
                     : out.magazine == Shown::kFalling && g_openedSpent;
                 out.chambersSpent = spent ? 0xFF : 0;
@@ -2453,11 +2217,9 @@ namespace ngvr::reload
                         static_cast<int>(g_breechState.phase), g_breechShare, count, carriedNow(),
                         g_perChamber ? std::format("in chambers {:08b} live, {:08b} spent, next {}{}", sets.live, sets.spent, next, g_fall.active ? ", falling" : "") : std::string(g_loadIn ? "in" : g_fall.active ? "falling" : "out"), toLoad / kUnitsPerCm, elevation,
                         fromRight, fromForward, fromUp, atShoulder, button, grip, target, g_owns.load(), withhold);
-                    // Where the left controller would put a held load on its place in the open gun, as the head has it: a fake hand's place for tests.
                     hands::FromHead toPlace;
                     if (hands::GameMoveFromHead(m::Sub(onOpenerAt(placeOn, 1).t, held.t), toPlace))
                         REX::INFO("reload:   for the left controller: the load's place at {:.1f} right, {:.1f} up, {:.1f} forward of the head", fromRight + toPlace.right, fromUp + toPlace.up, fromForward + toPlace.forward);
-                    // And where it would put the palm on the hammer.
                     if (g_hammerGun) {
                         hands::FromHead toHammerFrom;
                         if (hands::GameMoveFromHead(m::Sub(hammerAt, palm), toHammerFrom))
@@ -2488,7 +2250,7 @@ namespace ngvr::reload
             }
         }
 
-        // Putting a gun away empties it a frame or so before it's gone. That isn't a shot: the rules wait a moment, and if the gun goes, it's kept as it was.
+        // putting a gun away empties it a frame early; wait, and if it goes it's kept as it was
         if (count == 0 && g_gun.last > 1 && !newGun && g_zeroed < kZeroedSeconds) {
             if (g_zeroed == 0 && s.reloadLog) REX::INFO("reload: emptied from {} at once: waiting to see if it's being put away", g_gun.last);
             g_zeroed += dt;
@@ -2500,27 +2262,21 @@ namespace ngvr::reload
         in.weapon = g_serial;
         in.manual = true;
         in.single = g_single;
-        in.cell = g_cell || g_ammoModel;   // sAmmoModelWeapons: no chamber, lever or bolt between a round and the count
+        in.cell = g_cell || g_ammoModel;
         in.whole = g_ammoWhole;
-        // [Reload] bWorkLever: each shot leaves the lever to be worked, by the wrist, not the left hand. bWorkPump: the pump, by the off hand.
         const bool cocking = leverGun && (g_pump || s.reloadWorkLever);
-        const bool bolting = g_bolting;   // bWorkBolt
+        const bool bolting = g_bolting;
         in.cocking = cocking || bolting;
         in.emptyCounts = s.reloadEmptyTubeCounts;
-        // [Reload] sLatches: the off hand's grip near the latch's hinge takes it, and the hand going round the hinge's axis turns it, from shut
-        // to its open, and back; let go, it stays. With it short of fLatchOpenShare open the magazine doesn't come out or go in. The user's
-        // weapon test of 27 November: "It would be nice if the player had to move the 'latch' out of the way of the fusion core slot when
-        // reloading. Same goes for the baseball gun".
         bool latchShut = false, atLatch = false;
         g_latchOn = parts.latch && !g_single;
         if (g_latchOn) {
             if (g_latch.serial != g_serial) g_latch = { false, 0, 0, g_serial };
             const m::Vec3 palm = hands::Apply(left, { s.reloadPalm, 0, 0 });
             const m::Vec3 pivot = hands::Apply(gunFrame, parts.latchOn.t);
-            // From the hinge along the handle to its far end, turned as it's drawn: the grip's nearest point on that.
             Xform turned = parts.latchOn;
             turned.r = m::Mul(turned.r, CrankTurn(parts.latchAxis, g_latch.angle));
-            const m::Vec3 far = s.reloadLatchHandle ? hands::Apply(gunFrame, hands::Apply(turned, parts.latchFar)) : pivot;   // [Reload] bLatchHandle
+            const m::Vec3 far = s.reloadLatchHandle ? hands::Apply(gunFrame, hands::Apply(turned, parts.latchFar)) : pivot;
             const m::Vec3 along = m::Sub(far, pivot);
             const float length2 = m::Dot(along, along);
             const float share = length2 > 1e-6f ? std::clamp(m::Dot(m::Sub(palm, pivot), along) / length2, 0.0f, 1.0f) : 0.0f;
@@ -2559,7 +2315,6 @@ namespace ngvr::reload
                 }
             }
             latchShut = std::fabs(g_latch.angle) < s.reloadLatchOpenShare * std::fabs(parts.latchDegrees);
-            // Where the left controller would put the palm on the hinge, as the head has it: a fake hand's place for tests.
             static float s_latchClock = 0;
             if (s.reloadLog && (s_latchClock += dt) >= 0.5f) {
                 s_latchClock = 0;
@@ -2574,15 +2329,12 @@ namespace ngvr::reload
             }
         }
         if (g_single) {
-            // The eject button does nothing on these, but open and shut a cover ([Reload] bCoverOnEject).
             if (Eject(g_tap, button, target, dt, s.reloadTapSeconds) && g_coverOnEject && g_coverSeen) {
                 g_coverOpen = !g_coverOpen;
                 g_coverFlick = {};
-                Play(g_coverOpen ? g_sounds.boltOpen : g_sounds.boltClose);   // silent before (the user's play test of 3 December, the Railway Rifle)
+                Play(g_coverOpen ? g_sounds.boltOpen : g_sounds.boltClose);
                 REX::INFO("reload: the cover {} by the eject button ([Reload] bCoverOnEject)", g_coverOpen ? "opened" : "shut");
             }
-            // [Reload] bCoverFlickShuts: an open cover shuts with a flick of the muzzle up too, as a breech does (fFlickDegrees within
-            // fFlickSeconds). "It should close with an upwards wrist flick" (the user's weapon test of 28 November, the Railway Rifle).
             if (g_coverOnEject && g_coverSeen && g_coverOpen && s.reloadCoverFlickShuts && s.reloadFlickDegrees > 0) {
                 const m::Vec3 muzzle = m::Normalized(m::Mul(gunFrame.r, m::Vec3{ 0, 1, 0 }));
                 const float elevation = std::asin(std::clamp(muzzle.z, -1.0f, 1.0f)) * 57.29578f;
@@ -2605,14 +2357,12 @@ namespace ngvr::reload
         in.loseDropped = s.reloadLoseDropped && !g_gameCount;   // sGameCountWeapons: a core's charge isn't rounds to take
         in.atMagazine = heldFree <= s.reloadPullReachCm * kUnitsPerCm;
         in.grip = grip && !g_latch.held;   // sLatches: the latch's grip isn't the magazine's
-        // A queued mod (bQueuedModsWait) to be made with the magazine out: the take waits for it.
         static bool s_heldSaid = false;
         if (in.grip && QueuedModHoldsTake()) {
             in.grip = false;
             if (!s_heldSaid && s.reloadLog) REX::INFO("reload: the grip's take waits for the queued mod");
             s_heldSaid = true;
         } else s_heldSaid = false;
-        // sLatches: with the latch shut the magazine stays in.
         if (latchShut && (in.eject || in.ejectHeld)) {
             static std::int64_t s_saidAt = 0;
             if (in.eject && NowMs() - s_saidAt > 1000) {
@@ -2622,13 +2372,8 @@ namespace ngvr::reload
             }
             in.eject = in.ejectHeld = false;
         }
-        // bTakeWithBoltOpen: a bolt-fed gun's round goes in only through the open bolt, so none is taken while it's shut.
         const bool boltShut = s.reloadTakeWithBoltOpen && g_boltFed && !g_bolt.back;
         in.atShoulder = atShoulder && !boltShut;
-        // [Reload] bBoltShutCue: the grip pressed over the shoulder then, with room in the gun, is answered: a long pulse in that hand and a
-        // line in the log. In the user's weapon test of 27 November (the Pipe Bolt-Action, 23:39:44 to 23:39:54) the bolt was worked, let go
-        // shut, and the grip pressed over the shoulder again and again, each refused with nothing to say so: "Nothing comes from over my
-        // shoulder".
         {
             static bool s_cueWas = false;
             const bool cue = s.reloadBoltShutCue && boltShut && atShoulder && grip && count < g_capacity;
@@ -2639,9 +2384,6 @@ namespace ngvr::reload
             }
             s_cueWas = cue;
         }
-        // [Reload] bMagazineInCue: on a magazine gun, the grip over the shoulder with the magazine still in is answered the same way. The
-        // user's play test of 2 December (the Remington Model 700, 18:29:20 to 18:29:39): eleven presses there, nine with the bolt left
-        // open, the empty magazine never ejected, each refused (Phase::In) with nothing to say so.
         {
             static bool s_inCueWas = false;
             const bool cue = s.reloadMagazineInCue && !g_single && g_gun.phase == Phase::In && atShoulder && grip;
@@ -2652,11 +2394,8 @@ namespace ngvr::reload
             }
             s_inCueWas = cue;
         }
-        // bCollide: only up the well, and nearly home. Otherwise near enough is in.
-        // sBoltFedWeapons: the way in is open only with the bolt back.
         in.atWell = g_single ? toNear <= (g_gateCm > 0 ? g_gateCm : s.reloadGateCm) * kUnitsPerCm && (!g_boltFed || g_bolt.back) && (!g_coverOnEject || !g_coverSeen || g_coverOpen)
                   : !g_pulling && !gunHidden && !latchShut && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= insertUnits);
-        // sLatches: a magazine that would have gone in but for the shut latch is answered, once a time it's there.
         {
             static bool s_latchRefusedWas = false;
             const bool refused = latchShut && g_gun.phase == Phase::Held && !g_pulling && !gunHidden &&
@@ -2676,19 +2415,18 @@ namespace ngvr::reload
             if (s.reloadLog) REX::INFO("reload: count {} to {}", g_said, count);
             g_said = count;
         }
-        const bool shot = g_gun.weapon == g_serial && count < g_gun.last;   // as Update reads one
+        const bool shot = g_gun.weapon == g_serial && count < g_gun.last;
         const Step step = Update(g_gun, in);
         if (shot && bolting) {
             ++g_boltShots;
-            g_spentCase = s.reloadBoltHoldsShot;   // bBoltHoldsShot: its case waits in the chamber for the hand
+            g_spentCase = s.reloadBoltHoldsShot;
         }
-        if (shot && g_pump) g_spentCase = true;   // bWorkPump: the shell's thrown out as the hand draws the forend back
+        if (shot && g_pump) g_spentCase = true;
         if (step.setCount >= 0) {
             player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(step.setCount));
             g_said = step.setCount;
         }
-        // sGameCountWeapons: the count the core had as it came out is kept, and as one's seated it's given back and the game's own reload
-        // (PlayerCharacter::ReloadWeapon, ID 2232907) loads the fullest core it carries, as its reload would: what the item's charge says.
+        // kept to give back as one's seated; the game's reload (PlayerCharacter::ReloadWeapon, id 2232907) loads the fullest core carried
         if (g_gameCount && (step.eject || step.loose)) g_gameKept = count;
         if (g_gameCount && step.insert) {
             const int kept = std::max(g_gameKept, 0);
@@ -2708,11 +2446,10 @@ namespace ngvr::reload
                 carriedBefore, g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0);
         }
         if (newGun) {
-            // As it was before its queued mod was made (QueueGunMod), whatever its ammo now; else as it was put away, in the same ammo.
             KeptGun sent;
             KeptFall fell;
             const bool wasSent = TakeSentKept(g_form, sent, &fell);
-            if (wasSent && fell.fall.active) {   // the magazine it dropped, still falling or lying where it fell
+            if (wasSent && fell.fall.active) {
                 g_fall = fell.fall;
                 g_fallTurn = fell.turn;
                 g_landFrom = fell.landFrom;
@@ -2727,8 +2464,7 @@ namespace ngvr::reload
                 player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(restored));
                 g_said = restored;
                 g_settle = kSettleSeconds;
-                // A grip held through the change, the take at the shoulder that waited for it (QueuedModHoldsTake), takes on the next frame:
-                // a new gun's first frame counts a grip already held as no press.
+                // a new gun's first frame counts a held grip as no press; cleared, the waiting take happens next frame
                 if (wasSent) g_gun.gripWas = false;
                 if (wasSent)
                     REX::INFO("reload: back after its queued mod: {} loaded of {:08X} (it was {:08X}), and the game gave it {}. Magazine {}, chambered {}, {} waiting", restored,
@@ -2738,7 +2474,6 @@ namespace ngvr::reload
             }
         }
 
-        // bLoseDropped: the rounds of a magazine out of the gun, out of the inventory and back.
         const auto carriedNow = [&] { return g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0; };
         if (step.removeRounds > 0 || step.addRounds > 0) {
             const int before = carriedNow();
@@ -2749,11 +2484,10 @@ namespace ngvr::reload
                 player->GetCurrentAmmoCount(index));
         }
 
-        // The magazine leaves the gun, or the hand. Out of the gun it slides out along the well first (fEjectSpeed), with the gun.
         const float ejectSpeed = s.reloadEjectSpeed * 100.0f * kUnitsPerCm;
         if (step.eject) g_fall = EjectFall(0, ejectSpeed);
         if (step.drop) {
-            if (collide && placed.inWell) g_fall = EjectFall(placed.depth, ejectSpeed);   // let go of part way up the well: out along it
+            if (collide && placed.inWell) g_fall = EjectFall(placed.depth, ejectSpeed);
             else {
                 g_fall = DropFall(heldWorld.t);
                 g_fallTurn = heldWorld.r;
@@ -2801,13 +2535,12 @@ namespace ngvr::reload
             else if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, chambered {}, {} waiting for the {} (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.chambered, g_gun.waiting, g_boltFed ? "bolt" : g_pump ? "pump" : "lever", g_capacity, carriedNow());
             else if (g_cell) REX::INFO("reload: seated {:.1f} cm from the well: count {}, a cell with no slide (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
             else REX::INFO("reload: seated {:.1f} cm from the well: count {}, {} waiting for the slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_gun.waiting, g_capacity, carriedNow());
-            if (!g_single && !g_ammoModel) TellGunGraph(g_graphEvents);   // [Reload] sGraphEvents
+            if (!g_single && !g_ammoModel) TellGunGraph(g_graphEvents);
         }
         if (step.restore) { g_fall.active = false; REX::INFO("reload: magazine put back without a reload"); }
         if (step.gameReload) REX::INFO("reload: the game's count rose by itself, to {}", count);
 
         const m::Vec3 wellDown = m::Normalized(m::Mul(wellWorld.r, parts.ownDown));
-        // [Reload] bDropLands: a magazine with a measured box (not a round, nor an ammo model) stops on what's under it and tips flat.
         const shape::Box* const dropBox = s.reloadDropLands && !g_single && !g_ammoModel && parts.geometry && !parts.geometry->magazine.Empty()
             ? &parts.geometry->magazine : nullptr;
         float floorZ = player->data.location.z;
@@ -2821,7 +2554,7 @@ namespace ngvr::reload
             floorZ = g_dropFloor - Corner(g_fallTurn, dropBox->lo, dropBox->hi, gunFrame.s, false);
         }
         if (StepFall(g_fall, dt, wellWorld.t, wellDown, wellLength, floorZ, kGravity)) {
-            g_fallTurn = wellWorld.r;   // out of the mouth: turned as it was as it left
+            g_fallTurn = wellWorld.r;
             if (s.reloadLog) REX::INFO("reload: the magazine out of the well after {:.3f} s, falling at {:.0f} cm/s", g_fall.age, m::Length(g_fall.velocity) / kUnitsPerCm);
         }
         if (dropBox && g_fall.active && g_fall.free) {
@@ -2833,7 +2566,7 @@ namespace ngvr::reload
                     g_fall.age, g_dropFloor, g_dropFloor - player->data.location.z,
                     g_dropLayer == 0xFFFFFFFFu ? std::string("nothing under it: at the player's feet") : std::format("on layer {}", g_dropLayer), s.reloadDropSettleSeconds);
             }
-            if (g_fall.landed) {   // tipping onto its flat side, its lowest corner kept on the floor
+            if (g_fall.landed) {
                 g_fall.landedAge += dt;
                 const float t = s.reloadDropSettleSeconds > 0 ? std::min(g_fall.landedAge / s.reloadDropSettleSeconds, 1.0f) : 1.0f;
                 g_fallTurn = m::MatOf(m::Slerp(m::QuatOf(g_landFrom), m::QuatOf(g_landTo), t));
@@ -2843,17 +2576,14 @@ namespace ngvr::reload
         }
         if (g_fall.active && g_fall.age > s.reloadDropSeconds) g_fall.active = false;
 
-        // The slide; a lever action's lever, swung down by the left hand, unless the wrist works it (bWorkLever).
         const bool wanted = !cocking && !bolting && SlideWanted(g_gun);
         const bool atSlide = toBolt <= s.reloadSlideReachCm * kUnitsPerCm;
-        // A grip pressed a moment before the hand reaches the slide still takes it, within the grace.
         if (worksPressed) { g_gripAge = 0; g_gripFromHeld = g_gun.phase == Phase::Held || (!s.reloadOffTriggerWorks && step.take); }
         else if (works) g_gripAge += dt;
         const bool tryTake = works && !g_gripFromHeld && g_gripAge <= s.reloadSlideGraceSeconds;
         if (!g_slide.held) g_slideGrabAt = handOnGun;
         if (worksPressed && wanted && !g_slide.held && g_gun.phase != Phase::Held && !atSlide) REX::INFO("reload: the grip missed the slide, {:.1f} cm from it", toBolt / kUnitsPerCm);
-        // A lever isn't held open by the last shot as a slide is: it hangs shut until it's worked.
-        // A charging handle starts forward though the bolt's locked: its pull is the handle's, from its rest.
+        // a lever isn't held open by the last shot, and a charging handle starts forward though the bolt's locked
         const SlideStep slid = StepSlide(g_slide, tryTake, works, atSlide, wanted, g_slideGrabAt - handOnGun, travel, g_gun.locked && !g_single && !handleGun, s.reloadRackShare);
         if (slid.grabbed) { Pulse(0, 0.5f); REX::INFO("reload: {} taken, {:.1f} cm from it", g_single ? "lever" : "slide", toBolt / kUnitsPerCm); }
         if (slid.reachedBack) { Play(g_sounds.boltOpen); Pulse(0, 0.7f); REX::INFO("reload: {}", g_single ? "lever down" : "slide back"); }
@@ -2867,13 +2597,9 @@ namespace ngvr::reload
             REX::INFO("reload: slide let go before it was back");
         }
 
-        // [Reload] bWorkLever, the user's NVVR design: both hands on the gun, the gun hand's wrist turned down fLeverWristDegrees and back up
-        // works the lever, after each shot and to bring up rounds fed into an empty gun. Until it's worked the trigger doesn't reach the game.
-        // [Reload] bWorkPump: the same stroke from the off hand drawn back fPumpTravelCm towards the gun hand and pushed home.
         float wrist = 0, pumpBack = 0;
         const bool twoHands = cocking && (g_pump ? hands::PalmBackOnTwoHands(pumpBack) : hands::WristOnTwoHands(wrist));
-        // The pump gun's own sounds (sPumpHeldSounds) as its graph has played them: back, then forward, by name as the graph's SoundPlay
-        // names them (BSAudioManager::GetSoundHandleByName; the forms keep no editor ids to look up). Until it has, sGunSounds' or sSounds'.
+        // by name via BSAudioManager::GetSoundHandleByName: the sound forms keep no editor ids to look up
         const auto pumpSound = [&](std::size_t a_which, std::uint32_t a_otherwise) {
             std::string name;
             { std::scoped_lock l(g_pumpMutex); if (a_which < g_pumpSounds.size()) name = g_pumpSounds[a_which]; }
@@ -2893,7 +2619,7 @@ namespace ngvr::reload
                 pumpSound(0, g_sounds.boltOpen);
                 Pulse(0, 0.7f);
                 REX::INFO("reload: pump back, the off hand drawn {:.1f} cm", pumpBack / kUnitsPerCm);
-                if (g_spentCase) {   // the shot's case, held back from the game's own pump
+                if (g_spentCase) {
                     g_spentCase = false;
                     EjectCasing(player);
                 }
@@ -2918,11 +2644,9 @@ namespace ngvr::reload
             }
         } else g_lever = {};
 
-        // [Reload] bWorkBolt, the user's NVVR design: the left grip at the bolt takes it; turned up about the barrel's line, drawn back, pushed
-        // home and turned down, it's worked. How far it turns and comes back is the game's own, once its animation has shown this gun's.
         BoltMotion motion{ s.reloadBoltLiftDegrees, s.reloadBoltTravelCm * kUnitsPerCm };
         bool atBolt = false;
-        m::Vec3 boltGrabWorld = boltWorld.t;   // where the grip takes the bolt, in the world: its origin, or bBoltGrabAtHandle's knob
+        m::Vec3 boltGrabWorld = boltWorld.t;
         if (bolting) {
             auto& known = g_boltMotion[g_form];
             if (g_learnedSerial == static_cast<std::uint32_t>(g_serial)) {
@@ -2936,18 +2660,16 @@ namespace ngvr::reload
             }
             if (std::fabs(known.lift) >= 10) motion.lift = known.lift;   // each once the animation has shown enough of it
             if (known.travel >= 1) motion.travel = known.travel;
-            // The hand that works it: the one that isn't the gun's, or the gun's while the other carries the gun.
             const Xform& boltHand = carried ? right : left;
             const m::Vec3 boltHandInGun = carried ? hands::Apply(hands::Inverse(gunFrame), hands::Apply(right, { s.reloadPalm, 0, 0 })) : handInGun;
             const bool boltGrip = carried ? gunGrip : works;
             const bool boltPressed = carried ? gunGripPressed : worksPressed;
             const bool boltTake = carried ? gunGripPressed : tryTake;
-            // The hand about the bolt's line, in the gun's axes: its angle up from the side it took hold on, and how far back it is.
             const m::Vec3 off = m::Sub(boltHandInGun, parts.bolt.t);
             const float theta = std::atan2(off.z, off.x) * 57.29578f;
             static float s_theta = 0, s_turned = 0, s_side = 1;
             if (!g_bolt.held) {
-                // The handle's side, from a hand that takes it shut; a bolt left turned up keeps the side it was turned from.
+                // a bolt left turned up keeps the side it was turned from
                 if (g_bolt.lift < 0.1f * std::fabs(motion.lift)) s_side = off.x >= 0 ? 1.0f : -1.0f;
                 s_turned = 0;
             } else {
@@ -2957,8 +2679,6 @@ namespace ngvr::reload
                 s_turned += d;
             }
             s_theta = theta;
-            // Within reach of the bolt where it is now, drawn back or not.
-            // [Reload] bBoltGrabAtHandle: at its handle's knob, turned and drawn back as the bolt's drawn; else at its origin.
             const m::Vec3 grabOnGun = s.reloadBoltGrabAtHandle && parts.boltHandleKnown
                 ? hands::Apply(BoltDrawn(parts.bolt, g_bolt.pull, (motion.lift < 0 ? -1.0f : 1.0f) * g_bolt.lift), parts.boltHandle)
                 : m::Sub(parts.bolt.t, m::Vec3{ 0, g_bolt.pull, 0 });
@@ -2973,7 +2693,7 @@ namespace ngvr::reload
                 Play(g_sounds.boltOpen);
                 Pulse(0, 0.7f);
                 REX::INFO("reload: bolt back");
-                if (g_spentCase) {   // bBoltHoldsShot: the shot's case, held back from the game's own bolt cycle
+                if (g_spentCase) {
                     g_spentCase = false;
                     EjectCasing(player);
                 }
@@ -2997,7 +2717,7 @@ namespace ngvr::reload
         const int countNow = static_cast<int>(player->GetCurrentAmmoCount(index));
         const bool withhold = TriggerWithheld(g_gun, countNow, cocking || bolting) || boltOpen;
         g_withholdTrigger = withhold;
-        {   // The trigger pulled before the lever's worked: the game's own click for a gun with nothing to fire.
+        {
             static bool s_was = false, s_withheldWas = false;
             const bool pulled = (input::PlayButtons(s.controlHand[0], frame.hand[s.controlHand[0]].buttons) & kTrigger) != 0;   // not a menu's click
             if (withhold && s_withheldWas && pulled && !s_was) {   // not the press that fired the shot that left it to be worked
@@ -3008,18 +2728,16 @@ namespace ngvr::reload
             s_withheldWas = withhold;
         }
 
-        // A guide for finding the well: ticks in the hand, quicker as it nears.
         if (g_gun.phase == Phase::Held && s.reloadGuideCm > 0) {
             g_guide -= dt;
             if (const float interval = GuideInterval(toWell / kUnitsPerCm, s.reloadGuideCm); interval > 0 && g_guide <= 0) { Pulse(0, 0.15f); g_guide = interval; }
         }
 
-        // What's drawn where.
         Wanted out;
         out.gunEmpty = g_ammoModel && countNow <= 0;
         out.pull = g_slide.pull;
         out.slideHeld = g_slide.held;
-        if (handleGun) {   // [Reload] sBoltHandleShapes: the bolt locked back till the handle's pulled it off the catch; then the two go together
+        if (handleGun) {
             out.handlePull = g_slide.pull;
             if (g_gun.locked) out.pull = std::max(travel, g_slide.pull);
         }
@@ -3033,13 +2751,11 @@ namespace ngvr::reload
             out.boltShots = g_boltShots;
         }
         if (leverGun) {
-            // The bolt goes back with the lever, as far as a slide would.
             out.lever = cocking ? g_lever.share : travel > 0 ? std::clamp(g_slide.pull / travel, 0.0f, 1.0f) : 0;
             out.pull = out.lever * s.reloadSlideTravelCm * kUnitsPerCm;
             out.stroke = cocking ? g_lever.share : 0.0f;
         }
         if (g_pump) {
-            // bWorkPump: the forend (the bolt node) back as far as the hand's drawn it, and no lever, nor the gun hand going with it.
             out.pull = g_lever.share * pumpTravel;
             out.lever = out.stroke = 0;
         }
@@ -3052,7 +2768,6 @@ namespace ngvr::reload
         } else if (g_gun.phase == Phase::Out) {
             out.magazine = g_fall.active ? Shown::kFalling : Shown::kHidden;
             if (g_fall.active && !g_fall.free) {
-                // Still in the well: on the gun, so it goes with it as it's drawn.
                 out.fallingOnGun = true;
                 out.falling = parts.magazine;
                 out.falling.t = m::Add(parts.magazine.t, m::Scale(m::Normalized(m::Mul(parts.magazine.r, parts.ownDown)), g_fall.out));
@@ -3064,10 +2779,7 @@ namespace ngvr::reload
         }
         Publish(out);
 
-        // Whose grip it is. Something already in the hand stays there. A bolt the gun's hand works while the other carries the gun
-        // ([Hands] bOffHandCarries) is that hand's, not this one's.
         const int spareFrom = g_gun.chambered ? 1 : 0;
-        // bOffTriggerWorks: the slide and bolt are the trigger's, from a press made at them, till it's let go; the grip's left to hold the gun.
         const bool onTrigger = s.reloadOffTriggerWorks;
         static bool s_triggerLatched = false;
         if (!onTrigger || !offTrigger) s_triggerLatched = false;
@@ -3099,15 +2811,12 @@ namespace ngvr::reload
                 else if (leverGun)
                     REX::INFO("reload:   two hands {} wrist {:.0f} degrees, lever {:.2f}{}; trigger withheld {}", twoHands, wrist, g_lever.share, g_lever.back ? " (down)" : "", withhold);
                 if (g_single && g_gun.phase == Phase::Held) {
-                    // The held round's place on the gun, against the gate's: for a test's left hand to bring it there.
                     const m::Vec3 on = hands::Apply(hands::Inverse(gunFrame), heldPoint);
                     REX::INFO("reload:   the round held at ({:.1f} {:.1f} {:.1f}) on the gun, the gate at ({:.1f} {:.1f} {:.1f})", on.x, on.y, on.z, parts.gate.x, parts.gate.y, parts.gate.z);
                 }
-                // Where the left controller would put the palm on the gate and on the bolt, as the head has them: a fake hand's place for tests.
                 static int s_fakeSaid = 0;
                 hands::FromHead toGate, toBoltHere, toHandle;
                 const m::Vec3 palmAt = hands::Apply(left, { s.reloadPalm, 0, 0 });
-                // A pump gun's forend (bWorkPump) for its bolt: the bolt node's middle.
                 const m::Vec3 boltHere = g_pump ? hands::Apply(gunFrame, parts.leverGrab) : boltWorld.t;
                 if ((g_single || bolting) && ++s_fakeSaid % 4 == 1 && hands::GameMoveFromHead(m::Sub(gateWorld, palmAt), toGate)
                     && hands::GameMoveFromHead(m::Sub(boltHere, palmAt), toBoltHere))
@@ -3115,13 +2824,10 @@ namespace ngvr::reload
                         fromRight + toGate.right, fromUp + toGate.up, fromForward + toGate.forward, g_pump ? "forend" : "bolt", fromRight + toBoltHere.right, fromUp + toBoltHere.up, fromForward + toBoltHere.forward,
                         bolting && parts.boltHandleKnown && s.reloadBoltGrabAtHandle && hands::GameMoveFromHead(m::Sub(boltGrabWorld, palmAt), toHandle)
                             ? std::format("; its handle at {:.1f}, {:.1f}, {:.1f}", fromRight + toHandle.right, fromUp + toHandle.up, fromForward + toHandle.forward) : std::string());
-                // [Reload] sBoltHandleShapes: where the left controller would put the palm on the charging handle, for tests.
                 static int s_handleSaid = 0;
                 if (handleGun && ++s_handleSaid % 4 == 1 && hands::GameMoveFromHead(m::Sub(hands::Apply(gunFrame, parts.handleReach), palmAt), toHandle))
                     REX::INFO("reload:   for the left controller: the charging handle at {:.1f} right, {:.1f} up, {:.1f} forward of the head; the palm {:.1f} cm from it",
                         fromRight + toHandle.right, fromUp + toHandle.up, fromForward + toHandle.forward, toBolt / kUnitsPerCm);
-                // A held magazine: where the left controller would have it seated, and lined up on the well's line its whole length below
-                // (the mouth bWellMouthAtParts doesn't use), as the head has them. For a test's left hand.
                 static int s_magazineSaid = 0;
                 if (!g_single && parts.complete && g_gun.phase == Phase::Held && ++s_magazineSaid % 4 == 1) {
                     const Xform heldNow = HeldBy(left, right, gunFrame, parts.magazine);
@@ -3133,7 +2839,6 @@ namespace ngvr::reload
                         REX::INFO("reload:   for the left controller: the magazine seated at {:.1f} right, {:.1f} up, {:.1f} forward of the head; {:.1f} units below it at {:.1f}, {:.1f}, {:.1f}",
                             fromRight + toSeat.right, fromUp + toSeat.up, fromForward + toSeat.forward, whole, fromRight + toBelow.right, fromUp + toBelow.up, fromForward + toBelow.forward);
                 }
-                // [Hands] bOffHandCarries: the same for the gun's controller, while the other hand carries the gun.
                 if (bolting && carried && s_fakeSaid % 4 == 1) {
                     const auto& gunPose = frame.hand[gunSide].pose;
                     const hands::FromHead g = hands::FromHeadCm({ frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] }, hmd, { gunPose.pos[0], gunPose.pos[1], gunPose.pos[2] });
@@ -3147,8 +2852,6 @@ namespace ngvr::reload
                 if (collide && g_gun.phase == Phase::Held)
                     REX::INFO("reload:   against the well's line: {:.1f} up it, {:.1f} off it, turned {:.0f} degrees{}; in it {}, pushed {:.1f}", placed.along, placed.aside, placed.degrees,
                         placed.inWell ? std::format(", rolled {:.0f}", placed.roll) : std::string(), placed.inWell, placed.pushed);
-                // bCellAnyRoll: a round cell's length against its length seated. Under 20 degrees or so, only its roll keeps it out of the
-                // well, which bCellAnyRoll takes away: for a test's hand to turn it about its length only.
                 if (collide && g_gun.phase == Phase::Held && g_cell && parts.complete && parts.geometry && !parts.geometry->magazine.Empty()) {
                     const auto& mg = parts.geometry->magazine;
                     if (const int round = well::RoundAxis(mg.lo, mg.hi, s.reloadCellRoundShare); round >= 0) {
@@ -3170,62 +2873,56 @@ namespace ngvr::reload
         static RE::NiAVObject* s_bolt = nullptr;
         static RE::NiTransform s_magazineRest, s_boltRest;
         static Xform s_magazineOnGun, s_boltOnGun;
-        // [Reload] iBoltCompanions: the gun's other parts that go back with the bolt, each with its rest and its place on the gun.
         struct BoltCompanion { RE::NiPointer<RE::NiAVObject> node; RE::NiTransform rest; Xform onGun; bool handle = false; bool moved = false; };
         static std::vector<BoltCompanion> s_boltCompanions;
         static bool s_companionsMoved = false;
-        // [Reload] bHideMagazineCopies: copies of the magazine where it sits, hidden while it's out, each with the scale it had.
         struct MagazineCopy { RE::NiPointer<RE::NiAVObject> node; float scale = 1; };
         static std::vector<MagazineCopy> s_magazineCopies;
         static bool s_copiesHidden = false;
         static m::Vec3 s_ownDown = well::kOwnDown;
-        static Xform s_fromNode;     // fHeldAtMiddleUnits: the magazine's frame (Parts' magazine) in its node's: heldAt, or nothing
+        static Xform s_fromNode;
         static float s_length = 8;
         static std::shared_ptr<const Geometry> s_geometry;
         static std::uint32_t s_serial = 0;
         static int s_frames = 0;
         static bool s_magazineMoved = false, s_boltMoved = false;
-        // bSingleRounds
         static bool s_single = false, s_leverMoved = false, s_pump = false, s_pumpShown = false;
-        static bool s_ammoModel = false;   // sAmmoModelWeapons: s_round is the ammo's model, shown only in the hand or falling
-        static RE::NiAVObject* s_gate = nullptr;   // and the gun's gate, shown again after a round goes in (bShowGunRound)
-        static RE::NiAVObject* s_boltGate = nullptr;   // sBoltFedWeapons: the gate, kept at its rest through the game's bolt cycle (bBoltHoldsShot)
+        static bool s_ammoModel = false;
+        static RE::NiAVObject* s_gate = nullptr;
+        static RE::NiAVObject* s_boltGate = nullptr;
         static RE::NiTransform s_boltGateRest;
         static std::uint32_t s_insertsSeen = 0;
         static bool s_insertsKnown = false;
-        static bool s_gateHidden = false;   // bHideEmptyGate culled s_gate: shown again when a round's in
+        static bool s_gateHidden = false;
         static RE::NiAVObject* s_round = nullptr;
         static RE::NiAVObject* s_lever = nullptr;
         static RE::NiTransform s_roundRest, s_leverRest;
         static Xform s_roundOnGun;
-        static std::vector<RoundShape> s_roundShapes;   // sBoltFedWeapons: the shapes drawn as the round, on its frame (s_roundOnGun)
-        // bBreeches: the opener, the shapes on it that turn with it, and the load's, each on the load's frame (the opener's, from its middle)
+        static std::vector<RoundShape> s_roundShapes;
         static bool s_breech = false, s_breechMoved = false;
         static RE::NiAVObject* s_opener = nullptr;
         static Xform s_openerOnGun;
         static std::vector<RoundShape> s_openerShapes, s_loadShapes;
         static int s_chambers = 1;
-        static m::Vec3 s_ejectorPush;   // a learned ejector's push, on the opener's frame
-        // bHammers: the hammer's node and its rest, cocked; what this last wrote to it; and the game's fall watched after each shot, its widest.
+        static m::Vec3 s_ejectorPush;
         static RE::NiAVObject* s_hammer = nullptr;
-        static Farthest s_hammerSpur;   // bHammerThumbStroke: its spur, in its axes
+        static Farthest s_hammerSpur;
         static RE::NiTransform s_hammerRest, s_hammerWritten;
         static bool s_hammerWrote = false, s_hammerMoved = false;
-        static RE::NiAVObject* s_crank = nullptr;   // sCrankWeapons: the crank's node, drawn turned every frame
+        static RE::NiAVObject* s_crank = nullptr;
         static RE::NiTransform s_crankRest;
-        static RE::NiAVObject* s_cover = nullptr;   // sCovers: the cover's node, drawn opened while the magazine's out
+        static RE::NiAVObject* s_cover = nullptr;
         static RE::NiTransform s_coverRest;
         static CoverEntry s_coverEntry;
-        static float s_coverShare = 0;              // how far open it's drawn, 0 to 1
+        static float s_coverShare = 0;
         static std::uint32_t s_hammerShots = 0;
         static float s_hammerWidest = 0, s_hammerPublished = 0;
         static m::Vec3 s_hammerWidestAxis{ 1, 0, 0 };
         static std::chrono::steady_clock::time_point s_hammerShotAt;
-        // bLearnBreeches: the gun's plugin|id and name, and each node under it as the game's reload moves it, from the reload's start.
         struct Watched
         {
             RE::NiPointer<RE::NiAVObject> node;
-            Xform rest, widest, last;   // its local when the reload began; its turn from there at its widest (Inverse(rest) after it), and at the end
+            Xform rest, widest, last;
             float turned = 0, travel = 0;
             m::Vec3 far;                // its origin's farthest from rest, in its parent's axes
         };
@@ -3241,14 +2938,13 @@ namespace ngvr::reload
         if (!s.reloadEnabled) return;
         if (a_held != s_held.get()) {
             HideGun(nullptr, nullptr, false);
-            // sCovers: a cover left open is shut on the gun it's on, which s_held still keeps, so a model drawn again doesn't measure its
-            // open turn as its rest.
+            // shut a cover left open, so a model drawn again doesn't measure its open turn as its rest
             if (s_cover && s_held) s_cover->local = s_coverRest;   // sLatches turns it without stepping s_coverShare
             for (auto& c : s_boltCompanions)   // put back on the model they're on, in case it's drawn again
                 if (c.node && c.moved) c.node->local = c.rest;
             s_boltCompanions.clear();
             s_companionsMoved = false;
-            for (auto& c : s_magazineCopies)   // shown again on the model they're on
+            for (auto& c : s_magazineCopies)
                 if (c.node && s_copiesHidden) c.node->local.scale = c.scale;
             s_magazineCopies.clear();
             s_copiesHidden = false;
@@ -3292,11 +2988,7 @@ namespace ngvr::reload
             for (RE::NiAVObject* n = a_node; n && n != a_weaponNode; n = n->parent) chain = hands::Compose(hands::ToXform(n->local), chain);
             return chain;
         };
-        // Measured at rest: not while the gun's being drawn or put away, nor while an animation moves WeaponMagazine. Equipped again from the
-        // console with the weapon out, the double-barrel was measured 0.08 s in, its barrels at (-5.7 4.5 3.0) on the gun and its shells on
-        // one spot (runs ch9, ch10), as the .44's equip animation has its crane (rm3), with the weapon state drawn all along. The frames
-        // count again from when the state's settled and that node has stopped. With bHammers, a listed gun's hammer node too: its rest is taken then,
-        // and the .44's was still a degree short of it at the end of the equip animation (run cm2).
+        // measured only once the weapon state settles and WeaponMagazine stops: an equip animation moves it after the state says drawn
         if (s_frames > 0) {
             static bool s_waiting = false;
             static RE::NiTransform s_was[3];
@@ -3304,27 +2996,18 @@ namespace ngvr::reload
             auto* const player = RE::PlayerCharacter::GetSingleton();
             const auto state = player ? player->weaponState : RE::WEAPON_STATE::kSheathed;
             bool moving = state != RE::WEAPON_STATE::kSheathed && state != RE::WEAPON_STATE::kDrawn;
-            // [Reload] bMeasureAfterDraw: nor inside a draw, BeginWeaponDraw till initiateStart. With [Hands] bSkipEquipAnimation the weapon
-            // state is drawn at once while the draw's animation plays on, and Combined Arms' AUG's starts with WeaponMagazine 115 units
-            // below the gun, held there long enough to be measured: its well was there, and no magazine seated (the user's weapon test of
-            // 10 December, 11:38: "mag won't seat in well"; tre7 measured 0.05 s into the draw; up to 8 December, before the skip, its well
-            // was at (0 4.2 -4.5), as the tree has it once the draw's done).
+            // bSkipEquipAnimation draws the state at once while the animation plays: the AUG's magazine sat 115 units below
             if (s.reloadMeasureAfterDraw && aimblock::Drawing()) moving = true;
-            // Equipped in the Pip-Boy, the game's paused and the equip animation waits for it to close, so WeaponMagazine holds still in
-            // the equip pose: every gun's cell and gate were measured at (-5.7 4.5 3.0) and missed (the user's play test, 2026-11-09).
-            // Nothing counts as still till the game runs.
+            // equipped in the Pip-Boy the paused equip pose holds still, so nothing counts as still till the game runs
             auto* const ui = RE::UI::GetSingleton();
             const bool paused = !ui || ui->GameIsPaused();
             if (paused) moving = true;
             static const RE::BSFixedString& s_watchName = Forever<RE::BSFixedString>("WeaponMagazine");
-            // Only a gun on sHammerWeapons: WeaponExtra1 is any gun's spare node, and one that moves all the time would never be measured.
+            // only listed guns: WeaponExtra1 is any gun's spare node, and one always moving would never be measured
             const auto* const gunForm = player ? EquippedGun(player).form : nullptr;
             const bool hammerGun = s.reloadHammers && !s.reloadHammerNode.empty() && gunForm && OnKeys(s.reloadHammerWeapons, KeyOf(gunForm));
             const RE::BSFixedString hammerName{ hammerGun ? s.reloadHammerNode.c_str() : "WeaponMagazine" };
-            // [Reload] bWatchAmmoGate: a gun on sAmmoModelWeapons waits till its gate node is still too. The Harpoon Gun's WeaponExtra1, where
-            // the harpoon sits, slides 33 units along the gun over 0.17 s after its model's put on with the weapon drawn, and was measured part
-            // way (wth5; the user's weapon test, 2026-11-22 23:41:11). For kGateWaitFrames at most, so a gate an animation keeps moving is
-            // measured anyway.
+            // capped at kGateWaitFrames so a gate an animation keeps moving is measured anyway (the Harpoon's slides 33 units)
             static int s_gateFrames = 0;
             static std::uint32_t s_gateFor = 0;
             if (s_gateFor != s_serial) { s_gateFor = s_serial; s_gateFrames = 0; }
@@ -3351,7 +3034,6 @@ namespace ngvr::reload
             } else if (s_waiting && s.reloadLog) REX::INFO("reload: '{}': still, measured in {} frames", a_held->name.c_str(), s_frames - 1);
             s_waiting = moving;
         }
-        // [Reload] sLogGunNode with bLog: that node of the gun, each time it moves (the Acid Soaker's LowerBone, its jar's level, for sGraphEvents).
         if (s.reloadLog && !s.reloadLogGunNode.empty()) {
             static const RE::BSFixedString& s_nodeName = Forever<RE::BSFixedString>(s.reloadLogGunNode.c_str());
             static m::Vec3 s_was{ 1e9f, 1e9f, 1e9f };
@@ -3372,27 +3054,19 @@ namespace ngvr::reload
             auto* magazine = a_held->GetObjectByName(s_magazineName);
             auto* const plug = a_held->GetObjectByName(s_plugName);
             auto* bolt = a_held->GetObjectByName(s_boltName);
-            // [Reload] bMagazineOnPlug: the magazine mod hung on P-Mag away from a WeaponMagazine with nothing to see, as on the Pipe guns (P-Mag
-            // on WeaponExtra3, run pp1 and magpose's pmag-facts.txt): P-Mag is what's moved. The Gauss, with its own magazine under
-            // WeaponMagazine, and the Harpoon Gun, with no WeaponMagazine, stay as they were.
             if (s.reloadMagazineOnPlug && magazine && plug && !Holds(magazine, plug) && !HoldsShapes(magazine) && HoldsShapes(plug)) {
                 if (s.reloadLog) REX::INFO("reload: '{}': nothing to see under WeaponMagazine, and P-Mag is on '{}': P-Mag is the magazine", a_held->name.c_str(),
                     plug->parent ? plug->parent->name.c_str() : "");
                 magazine = plug;
             }
-            // [Reload] bBoltByShapeName: nothing to see under WeaponBolt, and a node of the gun's whose shapes are all named as a bolt's: that
-            // node is the bolt worked and locked back. Weaponsmith Extended 2's All American hangs its 'TGunBolt:0' and 'M4Bolt' on
-            // WeaponExtra2 and leaves WeaponBolt empty (kam3), the Survivalist's Rifle too (bze1); with this both show their side handles
-            // locked back after the last shot (bze1, bze2). Before, the lock moved nothing to see (the weapon test of 8 December, 18:45: "if you
-            // work it, it acts properly, it's just visual").
+            // some guns leave WeaponBolt empty and hang the bolt elsewhere: WE2's All American on WeaponExtra2
             if (s.reloadBoltByShapeName && bolt && !HoldsShapes(bolt))
                 if (auto* const named = BoltByShapeName(a_held, magazine)) {
                     if (s.reloadLog) REX::INFO("reload: '{}': nothing to see under WeaponBolt, and '{}' holds only a bolt's shapes: '{}' is the bolt ([Reload] bBoltByShapeName)",
                         a_held->name.c_str(), named->name.c_str(), named->name.c_str());
                     bolt = named;
                 }
-            // [Reload] sCellWeapons: a gun listed with its cell's shape under WeaponMagazine has that shape moved as its magazine. The rest of
-            // WeaponMagazine stays: the Gatling Laser's arms and claws. A gun with no WeaponBolt (the Plasma) has no slide to work, nor needs one.
+            // the rest of WeaponMagazine stays: the Gatling Laser's arms and claws are under it
             CellEntry cellEntry;
             bool cell = false;
             if (!s.reloadCellWeapons.empty() && magazine)
@@ -3423,8 +3097,7 @@ namespace ngvr::reload
                 };
                 tree(tree, a_held, 0);
             }
-            // [Reload] sAmmoModelWeapons wins over a magazine: the Broadsider with its Multi Shot Canister has all three nodes, but what
-            // they'd move as its magazine is the barrels (run bdr5).
+            // sAmmoModelWeapons wins over a magazine: the Broadsider has all three nodes, but its magazine would be the barrels
             bool ammoListed = false;
             if (!cell && s.reloadSingleRounds && !s.reloadAmmoModelWeapons.empty())
                 if (auto* const player = RE::PlayerCharacter::GetSingleton())
@@ -3432,8 +3105,6 @@ namespace ngvr::reload
                         std::string unused;
                         ammoListed = AmmoModelOf(s.reloadAmmoModelWeapons, KeyOf(form), unused);
                     }
-            // [Reload] sMagazineWithoutPlug: a gun listed has WeaponMagazine taken out as its magazine with no P-Mag, as some mods' pistols
-            // and rifles with a box magazine have none (Weaponsmith Extended 2's Glock 20 and FN Five-seveN; the 2026-11-29 sweep, wsw).
             bool withoutPlug = false;
             if (!cell && magazine && !plug && bolt && !s.reloadMagazineWithoutPlug.empty())
                 if (auto* const player = RE::PlayerCharacter::GetSingleton())
@@ -3447,7 +3118,7 @@ namespace ngvr::reload
             parts.cell = cell;
             parts.complete = cell || (magazine && (plug || withoutPlug) && bolt && !ammoListed);
             if (cell && !bolt) bolt = magazine;   // no slide: where it would be is never wanted
-            g_learnedLift = 0;   // bWorkBolt: nothing seen of this gun's bolt yet
+            g_learnedLift = 0;
             g_learnedTravel = 0;
             g_learnedSerial = s_serial;
             if (s.reloadLog) REX::INFO("reload: '{}': magazine {}, plug {}, bolt {}", a_held->name.c_str(), magazine != nullptr, plug != nullptr, bolt != nullptr);
@@ -3458,15 +3129,10 @@ namespace ngvr::reload
                 s_boltRest = bolt->local;
                 s_magazineOnGun = parts.magazine = chainOf(magazine);
                 s_boltOnGun = parts.bolt = chainOf(bolt);
-                // [Reload] iBoltCompanions: what else goes back with the bolt (Weaponsmith Extended 2's Patriot: its WeaponBolt is the charging
-                // handle, and M4Bolt on WeaponExtra2 stayed shut on the lock, the weapon test of 10 December, 11:36: "no"; the FAL's left handle
-                // on WeaponExtra3 stayed put, 11:46-11:52).
                 if (s.reloadBoltCompanions > 0) {
                     std::vector<RE::NiAVObject*> found;
                     BoltCompanions(a_held, bolt, magazine, s.reloadBoltCompanionShapes, found);
                     for (auto* const c : found) {
-                        // [Reload] sBoltHandleShapes: a charging handle, every shape of it so named, which doesn't ride with the bolt (the
-                        // FAL's left handle, the user's answer of 10 December: the real way). Reached for where it is at rest.
                         bool handle = !s.reloadBoltHandleShapes.empty();
                         if (auto* const n = c->IsNode())
                             for (auto& k : n->children) if (k && !CompanionShape(k->name.c_str(), s.reloadBoltHandleShapes)) handle = false;
@@ -3494,10 +3160,6 @@ namespace ngvr::reload
                         }
                     }
                 }
-                // [Reload] fSlideOffShapesUnits: a slide whose node's origin is that far off its shapes is reached for at their box's middle.
-                // Weaponsmith Extended 2's Survivalist's Rifle has its bolt on WeaponExtra2 (bBoltByShapeName), whose origin is 16.1 units off
-                // its shapes' box, 8 under the gun: "it's visually right, but the place where I have to put my hand is below where it is
-                // visually" (the user's weapon test of 10 December, 11:40). Reached for at (-0.8 22.1 4.7) on the gun since (svx1).
                 if (s.reloadSlideOffShapes > 0) {
                     shape::Box box;
                     const m::Vec3 middle = MiddleOnGun(bolt, parts.bolt, &box);
@@ -3512,10 +3174,8 @@ namespace ngvr::reload
                             bolt->name.c_str(), off, parts.slideReachKnown ? std::format(": reached for at their middle, ({:.1f} {:.1f} {:.1f}) on the gun", middle.x, middle.y, middle.z) : std::string());
                     }
                 }
-                // Its bound is a sphere on its origin, its top, so the radius is about its length: 8 units on the 10mm (run mg2).
+                // the bound is a sphere on its origin at its top, so the radius is about its length
                 s_length = parts.length = magazine->worldBound.fRadius > 1 ? magazine->worldBound.fRadius : 8.0f;
-                // Measured for bLog too, so the log can say whether the capsules let it into the gun.
-                // [Reload] bHideMagazineCopies: a second magazine where the magazine sits, which the game's own reload swaps in.
                 std::vector<RE::NiAVObject*> copies;
                 if (s.reloadHideMagazineCopies) {
                     shape::Box seated;
@@ -3533,9 +3193,7 @@ namespace ngvr::reload
                     }
                 }
                 if (s.reloadCollide && (s.reloadMeasureShapes || s.reloadLog)) parts.geometry = s_geometry = Measure(a_held, a_weaponNode, magazine, s_magazineOnGun, cell, copies);
-                // fHeldAtMiddleUnits: an origin well outside the magazine's box (Combined Arms' AUG's, 15.6 units in front of it) is no place
-                // to hold it, turn it about or run it up the well from. Its box's middle stands in: the frame the reload keeps for it moves
-                // there and its box with it, and the node is put back by as much where it's drawn (PoseParts).
+                // an origin far off the box (the AUG's, 15.6 units ahead) is no place to hold it; PoseParts compensates
                 parts.heldAt = parts.geometry && !parts.geometry->magazine.Empty()
                     ? well::HeldPoint(s.reloadHeldAtMiddle, parts.geometry->magazine.lo, parts.geometry->magazine.hi) : m::Vec3{};
                 s_fromNode = Xform{};
@@ -3550,19 +3208,11 @@ namespace ngvr::reload
                         REX::INFO("reload: '{}': its origin is outside its magazine: its box's middle, ({:.2f} {:.2f} {:.2f}) in its axes, stands in for it ([Reload] fHeldAtMiddleUnits)",
                             a_held->name.c_str(), parts.heldAt.x, parts.heldAt.y, parts.heldAt.z);
                 }
-                // bMagazineOnPlug: P-Mag's magazine may load from the side, as the Pipe's does: it runs out to its box's farthest face. Any other
-                // magazine runs down -z, as every gun's proven so far does.
-                // sCellWeapons: a cell runs out the way listed, or to its box's farthest face as P-Mag's does.
+                // a P-Mag may load from the side, as the Pipe's; other magazines run down -z, as all proven so far
                 if (cell && cellEntry.way) parts.ownDown = cellEntry.down;
                 else if ((magazine == plug || cell) && parts.geometry && !parts.geometry->magazine.Empty())
                     parts.ownDown = well::FarthestFace(parts.geometry->magazine.lo, parts.geometry->magazine.hi);
-                // sMagazineWays: WeaponMagazine itself in another way, as listed. The Assault Rifle's goes in from its left: its standard
-                // magazine's box reaches 13.2 units out along its -x and 1.1 down its -z, and in up -z it slid up into the gun from below
-                // (the user's weapon test, 2026-11-22 23:06 and 23:07, the drum and the quick eject magazine: "it slides up rather than
-                // clicks in horizontally").
-                // An entry may name a magazine mod as well as a gun, and the mod's comes first: Combined Arms' M249 takes its box magazines and
-                // drum in from its left, 36 degrees below level, and its belt boxes from below (the user's weapon test of 8 December, 15:28:55,
-                // the drum: "should go in at 45 degrees, not straight from below").
+                // a magazine mod's entry comes before its gun's: the M249's boxes go in from the left, its belts from below
                 else if (magazine != plug && !cell && !s.reloadMagazineWays.empty()) {
                     auto* const player = RE::PlayerCharacter::GetSingleton();
                     auto* const form = player ? EquippedGun(player).form : nullptr;
@@ -3592,7 +3242,6 @@ namespace ngvr::reload
                         2 * magazine->worldBound.fRadius);
                 }
             }
-            // The [Reload] lists of guns name them plugin|id: the gun in the hand's. Only for a gun without a magazine.
             std::string key;
             s_key.clear();
             s_name.clear();
@@ -3610,11 +3259,10 @@ namespace ngvr::reload
                     }
             Opening opening;
             BreechRecord record;
-            // On sAmmoModelWeapons, a learned sBreech is left aside here as in Discover: the gun's loaded a round at a time (prt1, prt2).
+            // a learned sBreech gives way to sAmmoModelWeapons, as in Discover
             const bool learned = !parts.complete && !ammoListed && LearnedBreech(key, record);
             if (!parts.complete && (learned || OpeningOf(s.reloadBreechWeapons, key, opening))) {
-                // A learned sBreech, or sBreechWeapons, found with bBreeches off too, so Discover can say why it's the game's reload: the opener
-                // by name, and on it the load: the record's shapes by name, or sBreechWeapons' by parts of their names. The rest turn with it.
+                // found with bBreeches off too, so Discover can say why it's the game's reload
                 const RE::BSFixedString openerName{ learned ? record.opener.c_str() : s.reloadBreechOpenerNode.c_str() };
                 auto* const opener = a_held->GetObjectByName(openerName);
                 std::vector<RoundShape> all;
@@ -3626,7 +3274,7 @@ namespace ngvr::reload
                     return std::find(record.load.begin(), record.load.end(), std::string_view(a_name)) != record.load.end();
                 };
                 for (auto& r : all) (isLoad(r.node->name.c_str()) ? s_loadShapes : s_openerShapes).push_back(r);
-                // A load the gun keeps hidden by scale, as it might a speedloader it shows only in its own reload, is held and falls at full size.
+                // a load hidden by scale, like a speedloader shown only in the game's reload, is held at full size
                 for (auto& r : s_loadShapes) {
                     if (s.reloadLog) REX::INFO("reload:   the load: '{}', its scale {:.3f}, on the opener {:.3f}, in the world {:.3f}, culled {}", r.node->name.c_str(), r.rest.scale, r.chain.s, r.node->world.scale, r.node->GetAppCulled());
                     if (r.chain.s < 0.05f) r.chain.s = 1;
@@ -3637,7 +3285,6 @@ namespace ngvr::reload
                     parts.breech = s_breech = true;
                     s_opener = opener;
                     s_openerOnGun = parts.opener = chainOf(opener);
-                    // A learned ejector: the shapes turning with the opener that are under it, pushed along record.push (on the opener's frame).
                     s_ejectorPush = {};
                     if (learned && !record.ejector.empty()) {
                         const RE::BSFixedString ejectorName{ record.ejector.c_str() };
@@ -3650,8 +3297,7 @@ namespace ngvr::reload
                             if (s.reloadLog) REX::INFO("reload:   the ejector '{}': {} shapes on it, pushed ({:.2f} {:.2f} {:.2f}) on the opener", record.ejector, marked, record.push.x, record.push.y, record.push.z);
                         } else if (s.reloadLog) REX::INFO("reload:   the ejector '{}' isn't on the opener", record.ejector);
                     }
-                    // bHammers: a gun on sHammerWeapons, its hammer: sHammerNode, or the node holding a shape with "Hammer" in its name. As it
-                    // sits now, at rest, it's cocked (runs cm1, cm2).
+                    // at rest, as it sits now, the hammer is cocked
                     if (s.reloadHammers && OnKeys(s.reloadHammerWeapons, key)) {
                         RE::NiAVObject* hammer = s.reloadHammerNode.empty() ? nullptr : a_held->GetObjectByName(RE::BSFixedString{ s.reloadHammerNode.c_str() });
                         const char* how = "sHammerNode";
@@ -3689,7 +3335,6 @@ namespace ngvr::reload
                             }
                         } else if (s.reloadLog) REX::INFO("reload:   on sHammerWeapons, but no hammer: no '{}', nor a shape named with Hammer", s.reloadHammerNode);
                     }
-                    // Held, and found in the gun, by its middle; and in chambers, by where each shape's box is on the opener.
                     shape::Box box;
                     std::vector<LoadBox> boxes;
                     for (const auto& r : s_loadShapes) {
@@ -3703,7 +3348,7 @@ namespace ngvr::reload
                         box.Add(onOpener.hi);
                     }
                     const m::Vec3 middle = box.Empty() ? m::Vec3{} : m::Scale(m::Add(box.lo, box.hi), 0.5f);
-                    // Chambers in the order of their shapes' names (ShotgunShellL before ShotgunShellR), as NVVR orders them by number.
+                    // ordered by their shapes' names (ShotgunShellL before ShotgunShellR), as NVVR orders them by number
                     std::vector<int> chamber = ChambersOf(boxes, s.reloadBreechChamberGap);
                     int chambers = 0;
                     for (const int c : chamber) chambers = std::max(chambers, c + 1);
@@ -3749,9 +3394,7 @@ namespace ngvr::reload
                     }
                 }
             }
-            // [Reload] bWorkPump: a gun on sPumpWeapons, its gate (sPumpGateNode), the round its own reload shows (sPumpRoundNode) and its bolt,
-            // which carries the forend: the SPAS-12's Pump_Mesh and the China Lake's and Holorifle's pump are on WeaponBolt, which the game's
-            // own pump draws 5.87 and 6.68 units straight back (pmp0, pmp3, pmp4). No lever: the off hand draws the forend.
+            // the forend rides on WeaponBolt: the game's own pump draws the SPAS-12's and China Lake's straight back
             if (!parts.complete && !parts.breech && s.reloadWorkPump && s.twoHand && !ammoListed && OnKeys(s.reloadPumpWeapons, key)) {
                 const RE::BSFixedString gateName{ s.reloadPumpGateNode.c_str() }, roundName{ s.reloadPumpRoundNode.c_str() };
                 auto* const gate = a_held->GetObjectByName(gateName);
@@ -3765,8 +3408,7 @@ namespace ngvr::reload
                     s_round = round;
                     s_roundRest = round->local;
                     s_roundOnGun = parts.round = chainOf(round);
-                    // The round in the hand by its shapes' middle, as a bolt-fed gun's: the SPAS-12's shell is under WeaponMagazineChild1, 18
-                    // units back from WeaponMagazine's origin; the China Lake's grenade and the Holorifle's cell are straight under it.
+                    // held by its shapes' middle: the SPAS-12's shell is 18 units back from WeaponMagazine's origin
                     s_roundShapes.clear();
                     CollectShapes(round, round, s_roundShapes);
                     shape::Box all;
@@ -3782,7 +3424,7 @@ namespace ngvr::reload
                     const m::Vec3 middle = all.Empty() ? m::Vec3{} : m::Scale(m::Add(all.lo, all.hi), 0.5f);
                     for (auto& r : s_roundShapes) r.chain.t = m::Sub(r.chain.t, middle);
                     parts.gate = MiddleOnGun(gate, chainOf(gate));
-                    parts.leverGrab = MiddleOnGun(bolt, parts.bolt);   // the forend's middle
+                    parts.leverGrab = MiddleOnGun(bolt, parts.bolt);
                     if (s.reloadLog) {
                         const m::Vec3 size = all.Empty() ? m::Vec3{} : m::Sub(all.hi, all.lo);
                         REX::INFO("reload:   the gate on the gun at ({:.1f} {:.1f} {:.1f}), the forend's middle at ({:.1f} {:.1f} {:.1f}); the round {} shapes, ({:.1f} {:.1f} {:.1f}) across, held by its middle ({:.2f} {:.2f} {:.2f}) on '{}'",
@@ -3791,9 +3433,8 @@ namespace ngvr::reload
                     }
                 }
             }
-            // sAmmoModelWeapons wins over a lever gun's parts too: the Salvaged Assaultron Head has nodes by those names (run cse3).
+            // sAmmoModelWeapons wins over lever parts too: the Salvaged Assaultron Head has nodes by those names
             if (!parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && !ammoListed) {
-                // A gun loaded a round at a time: its gate, its lever and the round its own reload shows, by name, and its bolt.
                 const RE::BSFixedString gateName{ s.reloadGateNode.c_str() }, leverName{ s.reloadLeverNode.c_str() }, roundName{ s.reloadRoundNode.c_str() };
                 auto* const gate = a_held->GetObjectByName(gateName);
                 auto* const lever = a_held->GetObjectByName(leverName);
@@ -3825,21 +3466,16 @@ namespace ngvr::reload
                 }
             }
             if (!parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && OnKeys(s.reloadBoltFedWeapons, key)) {
-                // sBoltFedWeapons: loaded through the open bolt, no lever: where the round goes in, the round its own reload shows, the bolt.
                 const RE::BSFixedString gateName{ s.reloadBoltFedGateNode.c_str() }, roundName{ s.reloadRoundNode.c_str() };
                 auto* const gate = a_held->GetObjectByName(gateName);
                 auto* const round = a_held->GetObjectByName(roundName);
                 if (s.reloadLog) REX::INFO("reload: '{}': through the bolt: gate {}, round {}, bolt {}", a_held->name.c_str(), gate != nullptr, round != nullptr, bolt != nullptr);
                 if (gate && round && bolt) {
-                    parts.boltFed = s_single = true;   // drawn as a single-round gun's round, with a bolt action's bolt
+                    parts.boltFed = s_single = true;
                     s_bolt = bolt;
                     s_boltRest = bolt->local;
                     s_boltOnGun = parts.bolt = chainOf(bolt);
-                    // The round in the hand is the cartridge the gun shows in its chamber: every shape under the gate, its case and its bullet
-                    // (the Pipe Bolt-Action's PipeRifleCasing:0 and, under WeaponMagazineChild1, PipeRifleBullet:0). The bullet alone is 1.8 units
-                    // long and sat inside the palm, out of sight (runs br6 to br9; drawn six times its size in bs1, it was in the palm). The shapes
-                    // are moved, not their nodes: the game puts WeaponMagazineChild1 back at its rest every frame before this draws (br5), and
-                    // the shapes it leaves alone, as it does the bolt.
+                    // shapes are moved, not nodes: the game resets WeaponMagazineChild1 to its rest every frame before this draws
                     s_round = round;
                     s_roundRest = round->local;
                     s_roundOnGun = parts.round = chainOf(gate);
@@ -3847,8 +3483,7 @@ namespace ngvr::reload
                     s_boltGateRest = gate->local;
                     s_roundShapes.clear();
                     CollectShapes(gate, gate, s_roundShapes);
-                    // Held by its middle: the gate's origin is the case's mouth (the case runs 3.66 units back from it, the bullet 0.9 ahead,
-                    // run bc1), so the round sat mostly back inside the hand.
+                    // held by its middle: the gate's origin is the case's mouth, so the round sat back inside the hand
                     shape::Box all;
                     for (const auto& r : s_roundShapes) {
                         shape::Box box;
@@ -3873,17 +3508,11 @@ namespace ngvr::reload
                     parts.gate = MiddleOnGun(gate, chainOf(gate));
                 }
             }
-            // [Reload] sAmmoModelWeapons: what's loaded isn't in the gun's model, so the round in the hand is the ammo's own (its MODL), loaded
-            // once and copied onto the gate, where it sits when it goes in. There's no lever: each round is ready as it goes in. The bolt, if
-            // there is one, stays as it is.
             std::string ammoGate;
             bool ammoWhole = false;
-            bool ammoFromGun = false;   // the entry's "gun": the round is a copy of the gate as the gun's model has it
+            bool ammoFromGun = false;
             bool ammoTaken = !parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && AmmoModelOf(s.reloadAmmoModelWeapons, key, ammoGate, &ammoWhole, &ammoFromGun);
-            // [Reload] bHandReloadAll: a gun on no list that lacks what a reload by hand needs is loaded as an "all" entry is, at the first of
-            // sHandReloadAllGates it has, its ammo's model taken anywhere near the gun (as sGateNearGun). The user's play test of 4 December:
-            // "Everything that can use a hand reload, should"; five guns in the play logs had the game's reload.
-            // Never a gun on sCrankWeapons, read below: from 4 to 14 December this took the Laser Musket, whose crank then did nothing.
+            // never a sCrankWeapons gun: this took the Laser Musket, whose crank then did nothing
             bool ammoAny = false;
             CellEntry cranked;
             if (!ammoTaken && s.reloadHandReloadAll && !CellOf(s.reloadCrankWeapons, key, cranked) && !parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && !OnKeys(s.reloadSkipWeapons, key)) {
@@ -3913,12 +3542,11 @@ namespace ngvr::reload
                 const char* const path = ammo ? static_cast<RE::TESModel*>(ammo)->GetModel() : nullptr;
                 RE::NiAVObject* round = nullptr;
                 static const RE::BSFixedString& s_roundName = Forever<RE::BSFixedString>("NGVRAmmoRound");
-                // Hung on the gun's root, at the gate: the game hides the gate's own node once it's fired (the Fat Man's
-                // WeaponMagazineChild2), and a child of a hidden node isn't drawn (the user, 2026-11-09: the Fat Man's hand empty, run fm3).
+                // hung on the gun's root: the game hides the gate's node once fired, and a hidden node's child isn't drawn
                 auto* const holder = a_held->IsNode();
                 if (holder)
                     for (auto& child : holder->children)
-                        if (child && child->name == s_roundName) round = child.get();   // put there when this gun was last found
+                        if (child && child->name == s_roundName) round = child.get();
                 if (gate && holder && !round && (ammoFromGun || (path && *path))) {
                     RE::NiPointer<RE::NiNode> loaded;
                     auto error = RE::BSResource::ErrorCode::kNone;
@@ -3929,14 +3557,9 @@ namespace ngvr::reload
                         args.loadTextures = 1;
                         error = RE::BSModelDB::Demand(path, std::addressof(loaded), args);
                     }
-                    // The model database keeps the one it loaded for everyone: the round is a copy of it. With "gun", a copy of the gate
-                    // and what it holds: the Fat Man's WeaponMagazineChild2 has the MIRV's pack of nukes in it, where its ammo's model is
-                    // one mini nuke (the user's play test, 2026-11-11; run mv1's tree).
+                    // the model database shares its loaded model with everyone, so the round is a copy
                     auto* const copy = ammoFromGun ? static_cast<RE::NiAVObject*>(gate->Clone()) : loaded ? static_cast<RE::NiAVObject*>(loaded->Clone()) : nullptr;
-                    // With "gun", the copy's origin is the gate's, its shapes off it along the gun: the MIRV's pack 9 to 39 units ahead (mvg5),
-                    // where an ammo's model has its origin in its middle. A round's held by its origin (HeldRound), so the pack in the hand
-                    // was out past the fingers and not seen in mvg5's still, the hand empty. Its children move so the middle of its shapes is
-                    // its origin, and the copy moves back by as much, so on the gun it's where it was (mvg6: the pack in the hand).
+                    // a gate copy's shapes sit 9 to 39 units off its origin, out past the fingers, so they're centred
                     m::Vec3 middle{};
                     if (copy && ammoFromGun) {
                         const bool culled = copy->GetAppCulled();
@@ -3953,14 +3576,13 @@ namespace ngvr::reload
                     }
                     if (copy) {
                         copy->name = s_roundName;
-                        // CommonLibF4's NiMatrix3 starts all zeros: {} alone made the round a point, measured (0 0 0) and drawn in the hand
-                        // as nothing (the user's play test, 2026-11-09: the Broadsider's hand empty; run bsr5's rows all 0).
+                        // the NiMatrix3 of CommonLibF4 starts all zeros: {} alone made the round a point
                         copy->local = {};
                         copy->local.rotate.MakeIdentity();
                         Xform onGun = hands::Compose(hands::Inverse(hands::ToXform(holder->world)), hands::ToXform(gate->world));
                         onGun.t = m::Add(onGun.t, m::Scale(m::Mul(onGun.r, middle), onGun.s));
                         hands::FromXform(onGun, copy->local);
-                        // Without its collision: the round in the hand is only drawn, and the Fat Man's nuke has a body (run fm8).
+                        // collision stripped: the held round is only drawn, and the Fat Man's nuke has a body
                         int bodies = 0;
                         const auto strip = [&](auto&& a_self, RE::NiAVObject* a_object) -> void {
                             if (!a_object) return;
@@ -3997,7 +3619,7 @@ namespace ngvr::reload
                     s_roundOnGun = parts.round = chainOf(round);
                     s_roundShapes.clear();
                     shape::Box roundBox;
-                    // Measured shown: MeasureMagazine skips what's culled, and the round's culled till it's held, so it measured (0 0 0).
+                    // measured shown: MeasureMagazine skips culled nodes, and the round's culled till held
                     const bool roundCulled = round->GetAppCulled();
                     round->SetAppCulled(false);
                     parts.gate = MiddleOnGun(round, parts.round, &roundBox);
@@ -4006,8 +3628,6 @@ namespace ngvr::reload
                         const m::Vec3 size = roundBox.Empty() ? m::Vec3{} : m::Sub(roundBox.hi, roundBox.lo);
                         REX::INFO("reload:   the round ({:.1f} {:.1f} {:.1f}) in its own axes, its middle on the gun at ({:.1f} {:.1f} {:.1f})", size.x, size.y, size.z, parts.gate.x, parts.gate.y, parts.gate.z);
                     }
-                    // [Reload] sGateShifts: where the round goes in, away from where it sits: the Broadsider's ball sits inside the barrel,
-                    // and the user's had to be pushed through the gun to reach it; the Harpoon's goes in where the game's own reload brings it.
                     if (m::Vec3 shift; GateShiftOf(s.reloadGateShifts, key, shift)) {
                         parts.gate = m::Add(parts.gate, shift);
                         if (s.reloadLog) REX::INFO("reload:   the round goes in at ({:.1f} {:.1f} {:.1f}) on the gun, moved ({:.1f} {:.1f} {:.1f}) from its seat ([Reload] sGateShifts)",
@@ -4015,11 +3635,10 @@ namespace ngvr::reload
                     }
                 }
             }
-            // [Reload] sCovers: a cover by its node's name, opened about its own origin and the axis listed while the magazine's out.
             s_cover = nullptr;
             s_coverShare = 0;
             g_coverSeen = false;
-            std::string coverKey = key;   // key is only a gun's without a magazine; a cover is on one with
+            std::string coverKey = key;   // only set for guns without a magazine; a cover is on one with
             if (coverKey.empty() && (!s.reloadCovers.empty() || !s.reloadLatches.empty()))
                 if (auto* const player = RE::PlayerCharacter::GetSingleton())
                     if (auto* const form = EquippedGun(player).form) coverKey = KeyOf(form);
@@ -4034,7 +3653,6 @@ namespace ngvr::reload
                 if (s.reloadLog) REX::INFO("reload: '{}': on sCovers, its cover '{}' {}", a_held->name.c_str(), coverEntry.node, s_cover ? std::format("opens {:.0f} degrees about ({:.2f} {:.2f} {:.2f}) of its own while the magazine's out",
                     coverEntry.degrees, coverEntry.axis.x, coverEntry.axis.y, coverEntry.axis.z) : std::string("isn't there"));
             }
-            // [Reload] sLatches: a cover the off hand moves, found as sCovers' are; its place on the gun for the hand.
             if (CoverEntry latchEntry; !s_cover && CoverOf(s.reloadLatches, coverKey, latchEntry)) {
                 auto* const latch = a_held->GetObjectByName(RE::BSFixedString{ latchEntry.node.c_str() });
                 if (latch && latch != a_held && latch->parent) {
@@ -4045,8 +3663,6 @@ namespace ngvr::reload
                     parts.latchOn = chainOf(latch);
                     parts.latchAxis = latchEntry.axis;
                     parts.latchDegrees = latchEntry.degrees;
-                    // The handle's length: its bound's centre in its own axes, and as far again from the hinge. The 28 Nov weapon test's
-                    // grip on the Gatling Laser's handle was 17.4 cm from the hinge.
                     if (latch->worldBound.fRadius > 0) {
                         const Xform own = hands::Inverse(hands::ToXform(latch->world));
                         const m::Vec3 c = hands::Apply(own, { latch->worldBound.center.x, latch->worldBound.center.y, latch->worldBound.center.z });
@@ -4062,7 +3678,6 @@ namespace ngvr::reload
                         : std::string("isn't there"));
                 }
             }
-            // [Reload] sCrankWeapons: the crank by its node's name, turned about its own origin and the axis listed.
             s_crank = nullptr;
             if (CellEntry crankEntry; !parts.complete && !parts.single && !parts.breech && CellOf(s.reloadCrankWeapons, key, crankEntry)) {
                 auto* const crank = a_held->GetObjectByName(RE::BSFixedString{ crankEntry.shape.c_str() });
@@ -4079,7 +3694,6 @@ namespace ngvr::reload
                         parts.crankOn.t.x, parts.crankOn.t.y, parts.crankOn.t.z, axis.x, axis.y, axis.z) : std::string("isn't there"));
                 }
             }
-            // [Reload] bBoltGrabAtHandle: the bolt's handle, where the grip takes it.
             if (s.reloadBoltGrabAtHandle && ((parts.complete && !parts.cell) || parts.boltFed) && s_bolt && s_bolt != s_magazine) {
                 BoltHandle handle;
                 MeasurePoints(s_bolt, s_bolt, handle);
@@ -4096,9 +3710,6 @@ namespace ngvr::reload
             std::scoped_lock l(g_mutex);
             g_parts = parts;
         }
-        // bLearnBreeches: the game's own reload of this gun has begun (g_learnAsk). Every node under it is watched for fLearnSeconds against
-        // where it was then, and what turned and what travelled out and back (LearnBreech) is kept as its sBreech. Then the gun is found
-        // again, as if just drawn, so the breech is used from now on.
         if (const std::uint32_t ask = g_learnAsk; ask != s_learnAsk) {
             s_learnAsk = ask;
             if (!s_learning && !s_key.empty() && ((!s_breech && !s_single && !s_magazine) || s.reloadWatchGameReload)) {
@@ -4154,8 +3765,6 @@ namespace ngvr::reload
                     t.endTurn = AxisOfTurn(w.last.r, axis);
                 }
                 if (s.reloadWatchGameReload) {
-                    // Watched only: each node that turned 5 degrees or moved 0.2 units, the axis of its widest turn in its own frame and where
-                    // it went then, on its parent.
                     int said = 0;
                     for (std::size_t i = 0; i < s_watched.size() && said < 40; ++i) {
                         const auto& w = s_watched[i];
@@ -4186,7 +3795,6 @@ namespace ngvr::reload
                     return same == 1;
                 };
                 if (s.reloadLog || found.opener < 0) {
-                    // What moved, for a gun that didn't learn and for anyone checking one that did.
                     int said = 0;
                     for (std::size_t i = 0; i < s_watched.size() && said < 16; ++i) {
                         const auto& t = s_tracked[i];
@@ -4229,14 +3837,11 @@ namespace ngvr::reload
                 }
             }
         }
-        // The bolt where Update says, turned as bWorkBolt has it; and what the game's own animation does to it, learned. Both paths.
         const auto DrawBolt = [&](const Wanted& wanted, const Xform& gun, RE::NiUpdateData& data) {
-            // bWorkBolt: the game's own fire animation still turns the bolt and draws it back after each shot. What it has written since this drew
-            // the bolt last is how far this gun's bolt goes: the turn about the barrel's line (+y) against its rest, signed, and how far back.
+            // the game's fire animation still moves the bolt after each shot; what it wrote since is this gun's travel
             static RE::NiTransform s_boltWritten;
             static bool s_boltWrote = false;
-            // [Reload] fBoltLearnSeconds: only for a while after a shot. The game writes it at other times too: closing the Pip-Boy or taking a
-            // Stealth Boy put the Hunting Rifle's bolt in a pose read as -180 degrees and 17.7 cm (the user's play test, 2026-11-16; sbw1).
+            // only just after a shot: closing the Pip-Boy or a Stealth Boy also poses the bolt, read as -180 degrees
             static std::uint32_t s_boltShotsSeen = 0, s_boltShotsFor = 0;
             static std::chrono::steady_clock::time_point s_boltShotAt{};
             const auto boltNow = std::chrono::steady_clock::now();
@@ -4250,7 +3855,7 @@ namespace ngvr::reload
                 static auto s_skipSaid = std::chrono::steady_clock::time_point{};
                 const RE::NiMatrix3 turn = s_boltRest.rotate.Transpose() * s_bolt->local.rotate;
                 const float degrees = std::atan2(-turn.entry[0].z, turn.entry[0].x) * 57.29578f, back = s_boltRest.translate.y - s_bolt->local.translate.y;
-                if ((std::fabs(degrees) >= 10 || back >= 1) && boltNow - s_skipSaid > std::chrono::seconds(1)) {   // what would have been learned
+                if ((std::fabs(degrees) >= 10 || back >= 1) && boltNow - s_skipSaid > std::chrono::seconds(1)) {
                     s_skipSaid = boltNow;
                     REX::INFO("reload: the game wrote the bolt, turned {:.0f} and back {:.1f} units, not after a shot: not learned ([Reload] fBoltLearnSeconds)", degrees, back);
                 }
@@ -4262,8 +3867,7 @@ namespace ngvr::reload
                 if (std::fabs(degrees) > std::fabs(g_learnedLift.load())) g_learnedLift = degrees;
                 if (back > g_learnedTravel) g_learnedTravel = back;
             }
-            static bool s_lockSaid = false;   // bLog: the lock's slide said since it was last let go
-            // [Reload] iBoltCompanions: put back at their rests, or carried as the bolt is (its move on the gun, about its own origin).
+            static bool s_lockSaid = false;
             const auto restCompanions = [&] {
                 s_companionsMoved = false;
                 for (auto& c : s_boltCompanions)
@@ -4273,7 +3877,6 @@ namespace ngvr::reload
                         c.node->UpdateDownwardPass(data, 0);
                     }
             };
-            // One companion carried by a move of the bolt on the gun (target against its rest), or put back with no move.
             const auto carry = [&](BoltCompanion& c, const Xform* a_target) {
                 if (!c.node || !c.node->parent || (!a_target && !c.moved)) return;
                 c.moved = a_target != nullptr;
@@ -4295,8 +3898,6 @@ namespace ngvr::reload
                 const Xform target = BoltDrawn(s_boltOnGun, wanted.pull, wanted.boltDegrees);
                 hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_bolt->parent->world)), hands::Compose(gun, target)), s_bolt->local);
                 s_bolt->UpdateDownwardPass(data, 0);
-                // [Reload] iBoltCompanions: the bolt's companions as it moves (1: only in the hand); a charging handle (sBoltHandleShapes)
-                // as far back as its own pull, which a locked bolt doesn't have.
                 const bool ride = s.reloadBoltCompanions >= 2 || (s.reloadBoltCompanions == 1 && (wanted.byHand || wanted.slideHeld));
                 const Xform handleTarget = BoltDrawn(s_boltOnGun, wanted.handlePull, 0);
                 bool any = false;
@@ -4308,7 +3909,6 @@ namespace ngvr::reload
                 s_companionsMoved = any;
                 s_boltWritten = s_bolt->local;
                 s_boltWrote = wanted.byHand;
-                // bLog: the slide held back for the lock, once as it starts, with what's drawn under the bolt's node and how far it went.
                 if (!wanted.byHand && s.reloadLog && !s_lockSaid) {
                     const m::Vec3 moved = m::Sub(hands::ToXform(s_bolt->world).t, hands::Apply(gun, s_boltOnGun.t));
                     std::string under;
@@ -4329,21 +3929,17 @@ namespace ngvr::reload
                     if (const auto now = std::chrono::steady_clock::now(); now - s_said > std::chrono::milliseconds(500)) {
                         s_said = now;
                         const auto& l = s_bolt->local;
-                        const m::Vec3 palm = hands::Apply(hands::Inverse(hands::Compose(gun, target)), hands::Apply(a_leftHand, { s.reloadPalm, 0, 0 }));   // bHandOnBolt keeps it still
+                        const m::Vec3 palm = hands::Apply(hands::Inverse(hands::Compose(gun, target)), hands::Apply(a_leftHand, { s.reloadPalm, 0, 0 }));
                         REX::INFO("reload: the bolt drawn turned {:.0f} and back {:.2f} units: local ({:.2f} {:.2f} {:.2f}), first row ({:.2f} {:.2f} {:.2f}); the left palm at ({:.2f} {:.2f} {:.2f}) in its frame", wanted.boltDegrees, wanted.pull,
                             l.translate.x, l.translate.y, l.translate.z, l.rotate.entry[0].x, l.rotate.entry[0].y, l.rotate.entry[0].z, palm.x, palm.y, palm.z);
                     }
                 }
             }
         };
-        // [Reload] sCovers: the cover drawn open while the magazine's out of the gun (held, falling or gone), shut as it's seated, each over
-        // fCoverSeconds. The Alien Blaster's side cover swings out on its hinge as the game's reload opens it, so the cell isn't drawn
-        // through it (the user's weapon test, 23 Nov).
         if (s_cover && s_cover->parent) {
             Wanted wanted;
             { std::scoped_lock l(g_mutex); wanted = g_wanted; }
             const bool open = wanted.serial == s_serial && (wanted.coverOnEject ? wanted.coverOpen : wanted.magazine != Shown::kInPlace);
-            // sLatches: where the off hand has it, every frame it's off its rest.
             if (wanted.serial == s_serial && wanted.latchOn) {
                 static float s_latchDrawn = 0;
                 if (wanted.latchAngle != 0 || s_latchDrawn != 0) {
@@ -4370,7 +3966,6 @@ namespace ngvr::reload
                     s_cover->UpdateDownwardPass(data, 0);
                 }
                 if (s.reloadLog && (s_coverShare == 1) != (was == 1)) {
-                    // Where a point a little behind the hinge (the Alien Blaster's cover's middle in its rest is 1.8 behind it) is drawn on the gun.
                     const Xform onGun = hands::Compose(hands::Inverse(hands::ToXform(s_cover->parent->world)), hands::ToXform(s_cover->world));
                     const m::Vec3 middle = hands::Apply(onGun, hands::Apply(hands::Inverse(hands::ToXform(s_coverRest)), m::Vec3{ -3.85f, 4.75f, 2.54f }));
                     REX::INFO("reload: the cover '{}' drawn {}: the point at (-3.85 4.75 2.54) in its rest drawn at ({:.2f} {:.2f} {:.2f}) on its parent (sCovers)",
@@ -4378,7 +3973,7 @@ namespace ngvr::reload
                 }
             }
         }
-        // sCrankWeapons: the crank drawn as far round as the hand's turned it, every frame, so the game's own turning of it doesn't show.
+        // every frame, so the game's own turning of the crank doesn't show
         if (s_crank) {
             if (!s_crank->parent) return;
             Wanted wanted;
@@ -4398,9 +3993,7 @@ namespace ngvr::reload
             if (wanted.serial != s_serial) wanted = {};
             g_holdingRound = wanted.magazine == Shown::kHeld;   // the adjust mode moves its hold as a round's
             RE::NiUpdateData data;
-            // bHammers: the hammer as the game thread has it, drawn every frame while it's cocked by hand, over the game's own thumbing of it.
-            // And how far the game's fire animation drops it: its widest turn from rest in the second after each shot, read in a frame the game
-            // wrote it (it differs from what this wrote last), as bWorkBolt learns the bolt's. Given to the game thread as that second ends.
+            // the fire animation's drop is read only in frames the game wrote it: it differs from what this wrote
             if (s_hammer && s_hammer->parent) {
                 const auto now = std::chrono::steady_clock::now();
                 if (wanted.hammerShots != s_hammerShots) {
@@ -4428,10 +4021,9 @@ namespace ngvr::reload
                     s_hammer->UpdateDownwardPass(data, 0);
                     s_hammerWritten = s_hammer->local;
                     s_hammerWrote = s_hammerMoved = true;
-                    std::scoped_lock sl(g_spurMutex);   // bHammerThumbStroke: where the thumb goes
+                    std::scoped_lock sl(g_spurMutex);
                     g_spurKnown = s_hammerSpur.Found();
-                    // On the gun's node, from the locals just written: the nodes' worlds are the game's last pose of the gun, not where
-                    // NGVR draws it (the thumb's tip was 58 units from a spur placed by them, trx1).
+                    // from the locals just written: the nodes' worlds are the game's last pose, not where NGVR draws the gun
                     g_spurOnGun = hands::Apply(chainOf(s_hammer), s_hammerSpur.at);
                 } else {
                     s_hammerWrote = false;
@@ -4455,11 +4047,9 @@ namespace ngvr::reload
                 return;
             }
             s_breechMoved = true;
-            // The shapes are moved, not the opener: the game may put its animated nodes back after this, as it did the Pipe Bolt-Action's
-            // round (br5), and it leaves shapes alone. Each turns about the opener's origin, from where the nodes between have it now (the
-            // cylinder turns a chamber a shot).
+            // shapes are moved, not the opener: the game may reset its animated nodes after this, but leaves shapes alone
             const Xform turn = TurnOf(wanted.breechAxis, wanted.breech, wanted.breechShift);
-            // A learned ejector's shapes are pushed along the crane before it's turned, so a cylinder turned by a shot doesn't change the push.
+            // pushed before the turn, so a cylinder turned by a shot doesn't change the push
             Xform push;
             push.t = m::Scale(s_ejectorPush, wanted.ejector);
             const Xform pushedTurn = hands::Compose(turn, push);
@@ -4470,13 +4060,11 @@ namespace ngvr::reload
                 r.node->UpdateDownwardPass(data, 0);
             };
             for (auto& r : s_openerShapes) onOpener(r);
-            // Each of the load's shapes by its chamber: in the hand (by the load's middle, or by its own chamber's), falling, in place turned
-            // with the opener, or hidden.
             Xform heldWhere, fallWhere;
             if (wanted.magazine == Shown::kHeld) heldWhere = HeldLoad(a_leftHand, s_openerOnGun);
             if (wanted.magazine == Shown::kFalling) {
                 auto* const player = RE::PlayerCharacter::GetSingleton();
-                fallWhere = wanted.falling;   // the world, into first-person space
+                fallWhere = wanted.falling;
                 if (player) fallWhere.t = m::Sub(fallWhere.t, m::Vec3{ player->data.location.x, player->data.location.y, player->data.location.z });
             }
             const auto at = [&](RoundShape& r, const Xform& a_where, const Xform& a_onIt) {
@@ -4487,7 +4075,7 @@ namespace ngvr::reload
             int spentBullets = 0;
             for (auto& r : s_loadShapes) {
                 const std::uint8_t bit = static_cast<std::uint8_t>(1u << r.chamber);
-                const bool spentBullet = r.bullet && (wanted.chambersSpent & bit);   // the case is empty: its bullet isn't drawn
+                const bool spentBullet = r.bullet && (wanted.chambersSpent & bit);
                 spentBullets += spentBullet ? 1 : 0;
                 if (wanted.magazine == Shown::kHeld && (wanted.chamberHeld < 0 || wanted.chamberHeld == r.chamber))
                     at(r, heldWhere, wanted.chamberHeld < 0 ? r.chain : r.inChamber);
@@ -4500,7 +4088,7 @@ namespace ngvr::reload
                     r.node->UpdateDownwardPass(data, 0);
                 }
             }
-            {   // The ejector as drawn, on the opener, as its push passes half way out and as it's back.
+            {
                 static float s_ejectorWas = 0;
                 if (s.reloadLog && ((wanted.ejector >= 0.5f) != (s_ejectorWas >= 0.5f) || (wanted.ejector == 0 && s_ejectorWas > 0)))
                     for (const auto& r : s_openerShapes)
@@ -4515,7 +4103,6 @@ namespace ngvr::reload
                 static auto s_said = std::chrono::steady_clock::now();
                 if (const auto now = std::chrono::steady_clock::now(); now - s_said > std::chrono::milliseconds(500) && !s_openerShapes.empty()) {
                     s_said = now;
-                    // As the node log has the game's own: the turn's rows, of the first shape turning with the opener, against the opener.
                     const auto& r = s_openerShapes.front();
                     RE::NiTransform t;
                     hands::FromXform(turn, t);
@@ -4535,18 +4122,14 @@ namespace ngvr::reload
             g_holdingRound = wanted.magazine == Shown::kHeld;   // a round, not a magazine: the adjust mode moves its own hold
             RE::NiUpdateData data;
             const Xform gun = hands::ToXform(a_weaponNode->world);
-            // [Reload] bBoltHoldsShot: the game's bolt cycle after a shot throws the cartridge shown at the gate (sBoltFedGateNode) out of the
-            // gun and back by moving the gate node: the Pipe Bolt-Action's WPNBoltChargeReady and Sighted take WeaponMagazine 41 units out at
-            // 1.27 s and back by their end, 2.7 s. Held, it stays at its rest through the cycle; the hand drawing the bolt back throws the
-            // case (EjectCasing). Before the round's shapes are drawn, which are placed through the gate's frame.
+            // the game's bolt cycle moves the gate node 41 units out; held at rest, before the round's shapes use it
             if (s_boltGate && !s_lever && s_boltGate->parent && HoldingShotCycle() && std::memcmp(&s_boltGate->local, &s_boltGateRest, sizeof s_boltGateRest) != 0) {
                 s_boltGate->local = s_boltGateRest;
                 s_boltGate->UpdateDownwardPass(data, 0);
                 if (static int s_said = 0; s.reloadLog && s_said < 20 && ++s_said) REX::INFO("reload: the game's bolt cycle moved '{}': kept at its rest ([Reload] bBoltHoldsShot)", s_boltGate->name.c_str());
             }
-            // The round: where the gun's own reload keeps it, in the hand, or falling in the world.
             if (s_ammoModel) s_round->SetAppCulled(wanted.magazine != Shown::kHeld && wanted.magazine != Shown::kFalling);
-            // bShowGunRound: the game hides the gate as the gun fires and shows it in its own reload only. A round in by hand shows it.
+            // the game hides the gate as the gun fires and shows it only in its own reload
             if (s_ammoModel && s_gate && wanted.serial) {
                 if (!s_insertsKnown) { s_insertsKnown = true; s_insertsSeen = wanted.inserts; }
                 else if (wanted.inserts != s_insertsSeen) {
@@ -4557,9 +4140,6 @@ namespace ngvr::reload
                     }
                 }
             }
-            // [Reload] bHideEmptyGate: the game shows the gate (the round in the gun) till its own reload, unless the gun's fire hides it as the
-            // Fat Man's does. The Kids Rocket Launcher's doesn't: it still had its rocket in after the shot (the user's play test of 4 December).
-            // Hidden while the gun's empty; shown again as a round goes in, if hidden here.
             if (s_ammoModel && s_gate && wanted.serial && s.reloadHideEmptyGate) {
                 if (wanted.gunEmpty && !s_gate->GetAppCulled()) {
                     s_gate->SetAppCulled(true);
@@ -4573,9 +4153,7 @@ namespace ngvr::reload
                     }
                 }
             }
-            // bWorkPump: the round in the hand is shown though the game has it hidden: 1.2 to 1.3 s after each shot the China Lake's and
-            // Holorifle's graph culls WeaponMagazine for 0.4 s (CullBone, UncullBone), and a round taken then was nothing in the hand (pne1,
-            // pnf1, png1). Left shown after: the game's UncullBone comes at the end anyway, whether or not the round goes in.
+            // the graph culls WeaponMagazine for 0.4 s after a shot; left shown, as the game's UncullBone comes anyway
             if (s_pump && wanted.magazine == Shown::kHeld && s_round->GetAppCulled()) {
                 s_round->SetAppCulled(false);
                 if (s.reloadLog && !s_pumpShown) REX::INFO("reload: the round in the hand, '{}', hidden since the gun fired: shown ([Reload] bWorkPump)", s_round->name.c_str());
@@ -4605,7 +4183,7 @@ namespace ngvr::reload
                 if (wanted.magazine == Shown::kHeld) where = HeldRound(a_leftHand, s_roundOnGun);
                 else {
                     auto* const player = RE::PlayerCharacter::GetSingleton();
-                    where = wanted.falling;   // the world, into first-person space
+                    where = wanted.falling;
                     if (player) where.t = m::Sub(where.t, m::Vec3{ player->data.location.x, player->data.location.y, player->data.location.z });
                 }
                 if (s_roundShapes.empty()) {
@@ -4628,13 +4206,10 @@ namespace ngvr::reload
                     r.node->UpdateDownwardPass(data, 0);
                 }
             }
-            // sBoltFedWeapons: no lever; the bolt as a bolt action's. A pump gun (bWorkPump) has none either: its bolt, the forend, comes
-            // straight back as the lever gun's does.
             if (!s_lever && !s_pump) {
                 DrawBolt(wanted, gun, data);
                 return;
             }
-            // The lever turned down about its origin, the rear going down; the bolt back with it.
             if (s_lever && (wanted.lever > 0 || wanted.byHand)) {
                 s_leverMoved = true;
                 Xform lever = hands::ToXform(s_leverRest);
@@ -4659,8 +4234,6 @@ namespace ngvr::reload
                 hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_bolt->parent->world)), hands::Compose(gun, target)), s_bolt->local);
                 s_bolt->UpdateDownwardPass(data, 0);
             }
-            // bLog: a pump gun as drawn, twice a second: its forend's place on the gun against its rest, and the round in the hand and what
-            // above it is hidden (the game culls WeaponMagazine as it fires).
             if (s_pump && s.reloadLog) {
                 static auto s_at = std::chrono::steady_clock::time_point{};
                 if (const auto now = std::chrono::steady_clock::now(); now - s_at >= std::chrono::milliseconds(500)) {
@@ -4669,7 +4242,6 @@ namespace ngvr::reload
                     std::string hidden;
                     for (RE::NiAVObject* n = s_round; n && n != a_weaponNode->parent; n = n->parent)
                         if (n->GetAppCulled()) hidden += std::format(" '{}'", n->name.c_str());
-                    // The round's middle as drawn: its first shape's box, in that shape's frame, carried by the shape's world.
                     RE::NiAVObject* const shown = s_roundShapes.empty() ? s_round : s_roundShapes.front().node;
                     shape::Box box;
                     MeasureMagazine(shown, shown, box);
@@ -4690,7 +4262,6 @@ namespace ngvr::reload
         if (wanted.serial != s_serial) wanted = {};
         g_holdingMagazine = wanted.magazine == Shown::kHeld;
         HideGun(s_held.get(), s_magazine, hands::LearningByHand() && hands::LearnGunHidden());
-        // [Reload] bHideMagazineCopies: hidden while the magazine's anywhere but in the gun, every frame, as the magazine is.
         if (!s_magazineCopies.empty()) {
             const bool hide = wanted.magazine != Shown::kInPlace;
             if (hide || s_copiesHidden) {
@@ -4737,7 +4308,6 @@ namespace ngvr::reload
                 } else if (wanted.fallingOnGun) {
                     where = hands::Compose(gun, wanted.falling);   // still in the well, going out with the gun as it's drawn
                 } else {
-                    // The world, into first-person space, where this skeleton lives.
                     auto* const player = RE::PlayerCharacter::GetSingleton();
                     where = wanted.falling;
                     if (player) where.t = m::Sub(where.t, m::Vec3{ player->data.location.x, player->data.location.y, player->data.location.z });
@@ -4745,8 +4315,6 @@ namespace ngvr::reload
                 hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_magazine->parent->world)), hands::Compose(where, hands::Inverse(s_fromNode))), s_magazine->local);
             }
             s_magazine->UpdateDownwardPass(data, 0);
-            // bLog: a falling magazine against the gun's parts, drawn, each frame of its first 60: it should be in none once it's out of the
-            // well (in it, it's in the well's hole, which the boxes don't have).
             static int s_fallFrames = 0;
             if (wanted.magazine != Shown::kFalling) s_fallFrames = 0;
             else if (s.reloadLog && s_geometry && s_fallFrames < 60) {
@@ -4761,20 +4329,17 @@ namespace ngvr::reload
                     in, wanted.fallingOnGun ? ", in the well" : "");
             }
             if (s.reloadLog && wanted.magazine == Shown::kHeld) {
-                // Where it's drawn, read back from its node after the update: against the well's line, as the collision sees it.
                 static int s_said = 0;
                 if (++s_said % 20 == 0) {
                     const Xform drawn = hands::Compose(hands::Compose(hands::Inverse(gun), hands::ToXform(s_magazine->world)), s_fromNode);
                     const m::Vec3 down = m::Mul(s_magazineOnGun.r, s_ownDown), from = m::Sub(drawn.t, s_magazineOnGun.t);
                     const float up = m::Dot(from, down);
-                    // And how many of the gun's parts its box, as drawn, is in.
                     int in = -1;
                     if (s_geometry) {
                         in = 0;
                         const well::Box3 box = well::BoxOf(s_geometry->magazine.lo, s_geometry->magazine.hi, drawn.r, drawn.t, drawn.s);
                         for (const auto& part : s_geometry->parts) in += well::Overlap(box, part) ? 1 : 0;
                     }
-                    // And how far it's turned from how it sits seated.
                     const m::Mat3 by = m::Mul(m::Transpose(s_magazineOnGun.r), drawn.r);
                     const float turned = m::Deg(std::acos(std::clamp((by.m[0][0] + by.m[1][1] + by.m[2][2] - 1) * 0.5f, -1.0f, 1.0f)));
                     REX::INFO("reload: drawn: the magazine's top {:.1f} up the well's line and {:.1f} off it, at ({:.1f} {:.1f} {:.1f}) on the gun, turned {:.0f} degrees from seated, in {} of its parts{}", up,

@@ -18,7 +18,7 @@ namespace ngvr::lockpick
 {
     namespace
     {
-        // The menu's fields (0x14106b200 and the handlers it calls).
+        // offsets from 0x14106b200 and the handlers it calls
         constexpr std::ptrdiff_t kPick = 0x188;      // the pick's angle, degrees, 0 straight up, + to the left
         constexpr std::ptrdiff_t kLock = 0x18c;      // the lock's turn, degrees, 0 at rest
         constexpr std::ptrdiff_t kTurning = 0x1b2;   // the lock turned this frame (TurnLock sets it, AdvanceMovie's end clears it)
@@ -30,7 +30,7 @@ namespace ngvr::lockpick
         constexpr std::uintptr_t kLockRumbleCall = 0x106d602;    // the lock turning: channel 0x142f3ac68 to a constant
         constexpr std::uintptr_t kStrainRumbleCall = 0x106cda1;  // the pick's strain: channel 0x142f3ac6c to 1 - its health
 
-        // The bobby pins the player carries (form 0000000A).
+        // form 0000000A is the bobby pin
         std::uint32_t PinsCarried()
         {
             auto* player = RE::PlayerCharacter::GetSingleton();
@@ -60,22 +60,20 @@ namespace ngvr::lockpick
         float g_loggedPick = 1e9f, g_loggedLock = 1e9f;
         int   g_loggedTurning = -1;
         int   g_loggedSound = -1;
-        bool  g_turned = false;   // NGVR turned the lock on an earlier frame and hasn't let it go since
-        // [Lockpick] bWrists: each hand's turn as the menu opened (or as it was first tracked after), the eased pick and turn, the rolls
-        // last read (bLog), and the menu's last frame's time
+        bool  g_turned = false;
         float g_wristRef[2][3][3]{};
         bool  g_wristRefSet[2]{ false, false };
         float g_wristPick = 0, g_wristTurn = 0, g_twist[2]{ 0, 0 };
         std::int64_t g_wristAt = 0;
         std::uint32_t g_lastPins = 0;   // the bobby pins carried, last seen: they fall by one as a pin breaks
-        bool  g_wristWait = false; // [Lockpick] bWristsWaitAfterBreak: a pin broke and the lock hand hasn't rolled back since
-        bool  g_pressWait = false; // the same for the trigger or stick: a pin broke while it turned the lock, and it hasn't been let go since
+        bool  g_wristWait = false;
+        bool  g_pressWait = false;
         int   g_pinsBroken = 0;
-        std::atomic<bool> g_boxUp{ false };   // a message box over the lock, as its last frame saw
+        std::atomic<bool> g_boxUp{ false };
 
         REL::THookVFT<void(void*, const RE::ThumbstickEvent*)>* g_thumbstick = nullptr;
 
-        // [Lockpick] bWorld: the copies, the game's nodes they follow, and where the menu's scene stands in the world. The game's thread.
+        // [Lockpick] bWorld state, on the game's thread only
         constexpr std::ptrdiff_t kLockModel = 0x168, kPickModel = 0x170, kModelNode = 0x20;
         struct WorldPiece
         {
@@ -86,18 +84,15 @@ namespace ngvr::lockpick
         };
         WorldPiece                g_worldLock, g_worldPick;
         RE::NiPointer<RE::NiNode> g_worldParent;
-        hands::Xform              g_scene;            // the menu's scene in the world
+        hands::Xform              g_scene;
         bool                      g_scenePlaced = false;
         std::atomic<bool>         g_worldShown{ false };
-        std::atomic<bool>         g_worldFailed{ false };   // the world's cull never reached a copy: the lock's on the panel
-        bool                      g_clearedBG = false, g_clearedPause = false;   // the menu's freeze flags this took off
-        // [Lockpick] bSkip: the game's lock and pick culled while a skipped menu was up, and that menu's last frame
+        std::atomic<bool>         g_worldFailed{ false };
+        bool                      g_clearedBG = false, g_clearedPause = false;
         RE::NiPointer<RE::NiAVObject> g_skipHidden[2];
         std::atomic<std::int64_t>     g_lastSkipFrame{ 0 };
 
-        // The flat game stops drawing the world behind this menu (its freeze-frame flags: lkw1's world renders stayed at 2210 the whole
-        // time it was up). The flags off, and the UI's counts of menus with them taken back by one, as its close would: the close then
-        // finds them off and takes nothing. Each only while it's on, so a second call takes nothing.
+        // game freezes the world behind this menu; UI counts drop too, since its close then finds the flags off
         void ClearFreezeFlags(RE::IMenu* a_menu)
         {
             auto* const ui = RE::UI::GetSingleton();
@@ -120,15 +115,13 @@ namespace ngvr::lockpick
             return entry ? *reinterpret_cast<RE::NiAVObject**>(entry + kModelNode) : nullptr;
         }
 
-        // The game's tree's transforms and hidden flags onto the copy's, node for node (the copy is its clone, the same shape). The roots'
-        // hidden flags aren't: the game's root is hidden by NGVR, the copy's always shown.
+        // node for node, as the copy is a clone; root hidden flags skipped since NGVR hides the game's root
         void Match(const RE::NiAVObject* a_from, RE::NiAVObject* a_to, bool a_root = false)
         {
             if (!a_from || !a_to) return;
             a_to->local = a_from->local;
             if (!a_root && a_to->GetAppCulled() != a_from->GetAppCulled()) a_to->SetAppCulled(a_from->GetAppCulled());
-            // The copy's fade as the menu's: the lock's copy was made at fade 0 and the world never brought it up, so nothing of it drew
-            // but the pick (lkx1, lkx4: the lock's fade node 0.00, the pick's 1.00, the menu's 1.00).
+            // the lock's copy is made at fade 0 and the world never raises it, so it never drew
             if (auto* const ff = const_cast<RE::NiAVObject*>(a_from)->IsFadeNode()) {
                 if (auto* const tf = a_to->IsFadeNode()) {
                     tf->currentFade = ff->currentFade;
@@ -148,8 +141,6 @@ namespace ngvr::lockpick
             return false;
         }
 
-        // [Lockpick] bLog: each mesh of a copy, once: where it's drawn, its bound, hidden or not, and its skin's bones (in the copy, or
-        // still the game's in the menu's scene).
         void LogCopy(const RE::NiAVObject* a_root, const RE::NiAVObject* a_obj, int a_depth = 0)
         {
             if (!a_obj || a_depth > 12) return;
@@ -180,8 +171,7 @@ namespace ngvr::lockpick
                 for (auto& child : node->children) LogCopy(a_root, child.get(), a_depth + 1);
         }
 
-        // A copy out of the world and the game's own shown again (hidden while the copy stood in for it), in case its menu keeps it
-        // for the next lock.
+        // the game's own shown again in case its menu keeps it for the next lock
         void PutBack(WorldPiece& a_piece)
         {
             if (a_piece.copy && g_worldParent) g_worldParent->DetachChild(a_piece.copy.get());
@@ -202,23 +192,17 @@ namespace ngvr::lockpick
             if (g_worldShown.exchange(false)) REX::INFO("lockpick: the lock in the world taken away: {} ([Lockpick] bWorld)", a_why);
         }
 
-        // The lock's face, 6 units nearer than its root in the menu's scene once the intro's played (lkx5, 3 s in: 'lock:0' at y 64.1,
-        // the root at 70, the pick's node at 64.3; lkw10's 87.2 was the menu's first frame, the lock still flying in).
+        // measured after the intro: 'lock:0' at y 64.1, the root at 70; on the first frame it's still flying in
         constexpr float kFaceBeyondRoot = -5.9f;
 
-        // The menu's scene placed as FO4VR places its lock model (its fLockpickModelX/Y/Z:VRUI 0, 55, -2, under the headset, at
-        // fLockModelScale/fLockpickingScale 0.7, with the lock at its fLockPositionY:Interface -10 in it): the scene's origin
-        // fWorldAhead ahead of the eyes and fWorldDown below them along where they face (level), its +y away from them and +z up, at
-        // fWorldScale, the lock's root moved to fWorldLockDepth along +y in it. The flat game puts the lock at fLockPositionYWide
-        // (70) on a wide screen, and the pick and the screwdriver with it (the same root place).
+        // as FO4VR places its lock: fLockpickModelX/Y/Z:VRUI 0, 55, -2 under the headset, scale 0.7, fLockPositionY:Interface -10
         void PlaceScene(const RE::NiAVObject* a_lock)
         {
             const auto& s = GetSettings();
             auto* const cam = RE::PlayerCamera::GetSingleton();
             auto* const root = cam ? cam->cameraRoot.get() : nullptr;
             if (!root || !a_lock) return;
-            // Where the eyes look, level: the heading the headset's forward was laid onto, with the head's turn off that forward (in a
-            // menu the heading stays put and the head turns alone).
+            // in a menu the heading stays put and the head turns alone, so the head's turn is added
             float h = ngvr::PlayHeading();
             if (const Frame frame = GetLatestFrame(); frame.head.valid) {
                 math::Mat3 hmd;
@@ -229,17 +213,13 @@ namespace ngvr::lockpick
             const math::Vec3 eyes{ root->world.translate.x, root->world.translate.y, root->world.translate.z };
             const float scale = s.lockpickWorldScale;
             const math::Vec3 lock{ a_lock->local.translate.x, a_lock->local.translate.y, a_lock->local.translate.z };
-            // How far past the scene's origin the lock's face stands, along where you face.
             const float faceBeyond = scale * (s.lockpickWorldLockDepth + kFaceBeyondRoot);
-            // [Lockpick] fWorldClearance: nearer when what's being picked is closer than the lock's face (lkw7, lkw8: the face 72 units
-            // ahead, behind a barricade nearer than that). Rays from the eyes past the face, at its middle and four points round it,
-            // the nearest hit taken.
             float ahead = s.lockpickWorldAhead;
             float met = -1;
             if (s.lockpickWorldClearance >= 0) {
                 const math::Vec3 level = math::Add(eyes, math::Scale(up, -s.lockpickWorldDown + scale * lock.z));
                 const float reach = ahead + faceBeyond + s.lockpickWorldClearance + 5;
-                const float side = 8 * scale / 0.7f;   // round the lock's face
+                const float side = 8 * scale / 0.7f;
                 const math::Vec3 offsets[5]{ {}, math::Scale(right, side), math::Scale(right, -side), math::Scale(up, side), math::Scale(up, -side) };
                 for (const auto& o : offsets) {
                     const auto hit = rays::Cast(eyes, math::Add(math::Add(level, o), math::Scale(forward, reach)), rays::kSight);
@@ -253,7 +233,6 @@ namespace ngvr::lockpick
             const math::Vec3 origin = math::Add(eyes, math::Add(math::Scale(forward, ahead), math::Scale(up, -s.lockpickWorldDown)));
             g_scene.r = math::Mul(math::FromColumns(right, forward, up), hands::FromEulerDegrees(s.lockpickWorldTurn[0], s.lockpickWorldTurn[1], s.lockpickWorldTurn[2]));
             g_scene.s = scale;
-            // world(p) = origin + r * scale * (p + shift): the lock's root, and the pick's with it, at fWorldLockDepth along +y.
             const math::Vec3 shift{ 0, s.lockpickWorldLockDepth - lock.y, 0 };
             g_scene.t = math::Add(origin, math::Mul(g_scene.r, math::Scale(shift, scale)));
             g_scenePlaced = true;
@@ -281,11 +260,9 @@ namespace ngvr::lockpick
                     a_what, a_from->name.c_str(), a_from->local.translate.x, a_from->local.translate.y, a_from->local.translate.z, a_from->local.scale,
                     a_from->worldBound.fRadius * 2);
             }
-            // [Lockpick] bLog: the trees once the menu's intro has played (its first frame has the pick and the screwdriver where they fly
-            // in from: lkw10's tree log at the open had the pick 22 units ahead, the stills' disparity had it at the lock).
+            // waits for the intro: on the menu's first frame the pick and screwdriver are still flying in
             const bool fresh = a_piece.from.get() == a_from && !a_piece.logged && NowMs() - a_piece.madeAt > 3000;
             if (fresh && GetSettings().lockpickLog) {
-                // What the world left on the copy's root since the last frame, before it's matched again.
                 auto root = [](const char* a_which, RE::NiAVObject* a_o) {
                     auto* const fade = a_o->IsFadeNode();
                     REX::INFO("lockpick: {} root '{}' flags {:#x}{}", a_which, a_o->name.c_str(), a_o->flags.flags,
@@ -298,11 +275,7 @@ namespace ngvr::lockpick
             }
             Match(a_from, a_piece.copy.get(), true);
             if (a_piece.copy->GetAppCulled()) a_piece.copy->SetAppCulled(false);
-            // The menu draws its own lock into the UI's layer, which goes over the world with the HUD while the panel's away: the same
-            // picture in both eyes, at no depth (lkw6: the lock's pixels the same in each eye with [Stereo] bBorrowRightEye off, the sky
-            // 92 px apart). Hidden in the menu's scene, so only the world's copy shows. If the world's cull hasn't reached the copy half
-            // a second on (its fade node's frame count still 0, as lkx6's never drawn copy had), the lock goes back on the panel, as
-            // without bWorld, so there's always a lock (AfterAdvance).
+            // if the world's cull never reaches the copy, the lock returns to the panel so there's always a lock
             if (!g_worldFailed && NowMs() - a_piece.madeAt > 500) {
                 if (auto* const fade = a_piece.copy->IsFadeNode(); fade && fade->frameCounter == 0) {
                     g_worldFailed = true;
@@ -310,7 +283,6 @@ namespace ngvr::lockpick
                 }
             }
             if (!a_from->GetAppCulled()) a_from->SetAppCulled(true);
-            // Its place in the world: the menu's scene placed, then where the game has it in that scene.
             const hands::Xform parentWorld = hands::ToXform(g_worldParent->world);
             const hands::Xform world = hands::Compose(g_scene, hands::ToXform(a_from->local));
             hands::FromXform(hands::Compose(hands::Inverse(parentWorld), world), a_piece.copy->local);
@@ -340,7 +312,7 @@ namespace ngvr::lockpick
 
         int PickHand(const Settings& s) { return s.lockpickPickInGunHand ? s.gunHand : 1 - s.gunHand; }
 
-        // bVR: the pad's sticks don't turn the pick or the lock; the hands do (OnAdvance). Taken as the game takes them (+0x24 = 2).
+        // stick events marked taken as the game marks them (+0x24 = 2): with bVR the hands turn pick and lock
         void HookedThumbstick(void* a_user, const RE::ThumbstickEvent* a_event)
         {
             if (GetSettings().lockpickVR && a_event) {
@@ -409,7 +381,7 @@ namespace ngvr::lockpick
         const int ph = PickHand(s), lh = 1 - ph;
         const char* const pick = ph == 0 ? "left" : "right";
         const char* const lock = lh == 0 ? "left" : "right";
-        // As long as the game's own (DLSTRINGS 0x33ac8): the box is sized for it, and a longer text ran under its OK (lkb1).
+        // no longer than the game's own (DLSTRINGS 0x33ac8): the box is sized for it and longer text ran under OK
         std::string t = "LOCKPICKING\n";
         if (s.lockpickWrists && s.lockpickWristTurnsLock)
             t += std::format("Roll your {} wrist to turn the bobby pin.\n\nRoll your {} wrist {}, or press its trigger, to turn the screwdriver.\n\n", pick, lock,
@@ -427,7 +399,7 @@ namespace ngvr::lockpick
         const auto& s = GetSettings();
         if (!a_menu) return;
         const Frame f = GetLatestFrame();
-        // A menu just opened (no frame of one for a quarter second): a grip already held as it opens isn't a squeeze in it.
+        // no frame for a quarter second means a new menu: a grip already held as it opens isn't a squeeze
         if (const auto now = NowMs(); now - g_lastAdvance.exchange(now) > 250) {
             for (int h = 0; h < 2; ++h) {
                 g_gripDown[h] = (f.hand[h].buttons & kGrip) != 0;
@@ -447,9 +419,9 @@ namespace ngvr::lockpick
         }
         float& pick = Field(a_menu, kPick);
         const float lock = Field(a_menu, kLock);
-        // A message box over the lock, its tutorial the first time: the hands leave the lock alone while it's read (the laser's back for it).
+        // the game's tutorial box shows the first time; the hands leave the lock alone while it's read
         static const RE::BSFixedString& kBox = Forever<RE::BSFixedString>("MessageBoxMenu");
-        const bool box = s.lockpickTutorialText && menus::IsOpen(RE::UI::GetSingleton(), kBox);   // [Lockpick] bTutorialText
+        const bool box = s.lockpickTutorialText && menus::IsOpen(RE::UI::GetSingleton(), kBox);
         if (g_boxUp.exchange(box) != box)
             REX::INFO("lockpick: a message box {} the lock{}", box ? "over" : "gone from", box ? ": the hands leave the lock alone, the laser's back" : "");
         if (g_installed && !box) {
@@ -459,15 +431,13 @@ namespace ngvr::lockpick
             float turn = LockTurn(f.hand[lh].stickX, f.hand[lh].trigger, s.lockpickTurnDeadzone);
             float a = 0;
             bool pickWanted = false;
-            // A pin broke: the bobby pins carried fall by one. (The strain the game rumbles falls at a new turn too, lws0: not a break.)
+            // a break shows as fewer pins; the rumbled strain falls at a new turn too, which isn't a break
             if (const auto pins = PinsCarried(); pins < g_lastPins) {
                 ++g_pinsBroken;
-                // bWristsWaitAfterBreak: whichever was turning the lock waits to be let go. The trigger or stick only with bWrists, the
-                // roll only with bWristTurnsLock.
                 const bool waits = s.lockpickWrists && s.lockpickWristsWaitAfterBreak;
                 const bool rollWait = waits && s.lockpickWristTurnsLock && g_wristTurn >= s.lockpickTurnDeadzone;
                 const bool pressWait = waits && turn > 0;
-                if (rollWait) { g_wristWait = true; g_wristTurn = 0; }   // at once, not eased: the new pin isn't turned meanwhile (lws2: to 0.22 eased)
+                if (rollWait) { g_wristWait = true; g_wristTurn = 0; }   // at once, not eased: the new pin isn't turned meanwhile
                 if (pressWait) g_pressWait = true;
                 if (s.lockpickLog)
                     REX::INFO("lockpick: a pin broke ({} this lock, {} left){}{}", g_pinsBroken, pins,
@@ -478,8 +448,6 @@ namespace ngvr::lockpick
                 g_lastPins = pins;
             }
             if (s.lockpickWrists) {
-                // [Lockpick] bWrists: each hand's roll since the menu opened, eased; the pick hand's points the pick, the lock hand's turns
-                // the lock (the trigger and stick still do too).
                 const auto now = NowMs();
                 const float dt = g_wristAt ? static_cast<float>(now - g_wristAt) / 1000.0f : 0.0f;
                 g_wristAt = now;
@@ -491,7 +459,6 @@ namespace ngvr::lockpick
                     }
                     g_twist[h] = TwistDegrees(g_wristRef[h], f.hand[h].pose.rot, s.lockpickWristAxisPitch);
                 }
-                // The trigger or stick let go since a pin broke under it: it turns the lock again.
                 if (g_pressWait) {
                     if (turn > 0) turn = 0;
                     else {
@@ -499,8 +466,6 @@ namespace ngvr::lockpick
                         if (s.lockpickLog) REX::INFO("lockpick: the trigger or stick let go after the pin broke: it turns the lock again");
                     }
                 }
-                // bWristTurnsLock: the lock hand's roll turns the lock too. 0: only its trigger (or stick), the user's play test of
-                // 2026-11-22: "only the left wrist rolling is active, and the trigger turns the lock. It feels wrong on the right hand."
                 if (!s.lockpickWristTurnsLock) {
                     g_wristTurn = 0;
                     g_wristWait = false;
@@ -521,19 +486,15 @@ namespace ngvr::lockpick
             } else {
                 pickWanted = PickAngle(f.hand[ph].stickX, f.hand[ph].stickY, a);
             }
-            // The pick held still while the lock turns, as the game's own handler has it.
+            // the pick held still while the lock turns, as the game's own handler does
             if (turn == 0 && pickWanted && std::abs(pick - a) > 0.25f) rotatePick(a_menu, pick - a);
             if (turn > 0) turnLock(a_menu, turn);
-            // [Lockpick] bReleaseTurn: as the turn stops, the lock let go as the game's own trigger lets it go, TurnLock with 0
-            // (0x14106d836): the strain's sound stopped (its handle at +0x198), its rumble 0, the turning flag cleared, so the lock goes
-            // back. NGVR called it only while turning, and the user's lock stayed turned with the strain sounding on (play test of
-            // 2026-11-20, item 6 b and c).
+            // lets go as the game's trigger does, TurnLock 0 at 0x14106d836; else the lock stayed turned with the strain sounding
             if (turn == 0 && g_turned && s.lockpickReleaseTurn) {
                 turnLock(a_menu, 0.0f);
                 if (s.lockpickLog) REX::INFO("lockpick: the turn let go: the lock released ([Lockpick] bReleaseTurn)");
             }
             g_turned = turn > 0;
-            // bGripLeaves: a grip squeezed while the menu is up, and let go.
             if (s.lockpickGripLeaves)
                 for (int h = 0; h < 2; ++h) {
                     const bool down = (f.hand[h].buttons & kGrip) != 0;
@@ -545,8 +506,7 @@ namespace ngvr::lockpick
                     }
                     g_gripDown[h] = down;
                 }
-            // The game's rumble, as its pad would have it: the lock turning in the lock's hand, the pick's strain in both. Each call holds
-            // for a frame or so; the game calls them every frame they're on.
+            // each rumble call holds a frame or so, so like the game this calls them every frame they're on
             if (s.lockpickHapticStrength > 0)
                 if (auto* const headset = GetHeadset()) {
                     const auto now = NowMs();
@@ -560,7 +520,7 @@ namespace ngvr::lockpick
         }
         if (s.lockpickLog) {
             const int turning = *(reinterpret_cast<const std::uint8_t*>(a_menu) + kTurning);
-            // The strain's sound (BSSoundHandle at +0x198, which TurnLock with 0 stops): its id and state (1 playing).
+            // the strain's BSSoundHandle, which TurnLock with 0 stops: its id and state (1 playing)
             const auto* sound = reinterpret_cast<const std::uint8_t*>(a_menu) + kStrainSound;
             std::uint32_t soundId = 0;
             std::memcpy(&soundId, sound, 4);
@@ -588,8 +548,7 @@ namespace ngvr::lockpick
         auto* const pick = MenuModel(a_menu, kPickModel);
         if (!lock) return;   // its 3D not set up yet
         if (!g_worldParent) {
-            // Hung where the player's body hangs, a world node the cull visits each frame. Not the shadow scene node: its cull visits one
-            // more child past its own (slot 7; lkx6 the lock in its empty slot 4 never drew, lkx7 and lkx8 the pick in slot 8 never drew).
+            // not the shadow scene node: its cull visits one child past its own (slot 7), so copies there never drew
             auto* const player = RE::PlayerCharacter::GetSingleton();
             auto* const body = player ? player->Get3D(false) : nullptr;
             auto* const parent = body ? body->parent : nullptr;
@@ -603,7 +562,7 @@ namespace ngvr::lockpick
             }
         }
         if (!g_scenePlaced) {
-            // The world drawn behind the menu, or a lock in the world would never be drawn (ClearFreezeFlags).
+            // the world must draw behind the menu, or a lock in it would never be drawn
             auto* const ui = RE::UI::GetSingleton();
             const auto before = a_menu->menuFlags.underlying();
             ClearFreezeFlags(a_menu);
@@ -613,12 +572,11 @@ namespace ngvr::lockpick
             PlaceScene(lock);
         }
         if (!g_scenePlaced) return;
-        if (g_worldFailed) {   // the panel has it now (WorldShown), till the menu goes
+        if (g_worldFailed) {
             if (g_worldLock.copy || g_worldPick.copy) {
                 PutBack(g_worldLock);
                 PutBack(g_worldPick);
-                // The freeze flags back as the menu had them, and the UI's counts with them: without them the game draws its lock
-                // over the eyes' pictures, not on the panel (lkx22: the panel back, the lock still over everything).
+                // freeze flags and UI counts restored, or the game draws its lock over the eyes' pictures, not on the panel
                 if (auto* const ui = RE::UI::GetSingleton()) {
                     if (g_clearedBG) { a_menu->menuFlags.set(RE::UI_MENU_FLAGS::kFreezeFrameBackground); ++ui->freezeFrameMenuBG; }
                     if (g_clearedPause) { a_menu->menuFlags.set(RE::UI_MENU_FLAGS::kFreezeFramePause); ++ui->freezeFramePause; }
@@ -638,15 +596,13 @@ namespace ngvr::lockpick
     {
         if (!a_menu) return;
         g_lastSkipFrame = NowMs();
-        // Its movie (the hint bar, the lock's backdrop): with the panel away (Terminal.cpp WorldMenus) it would go over the eyes with the
-        // HUD. On the menu's own advance, the movie's thread; the movie goes with the menu, so nothing is put back.
+        // on the movie's thread; hidden since with the panel away it would cover the eyes with the HUD
         if (auto* const movie = a_menu->uiMovie.get()) {
             Scaleform::GFx::Value root, off(false);
             if (movie->GetVariable(&root, "root") && root.IsObject()) root.SetMember("visible", off);
         }
-        ClearFreezeFlags(a_menu);   // the world drawn behind it: frozen, the eyes went black with the panel (skl1)
-        // Its lock and pick, culled as bWorld culls them for its copies (ShowPiece). Not there till its 3D is set up (the game's first
-        // advance on the main thread), and gone once the success has torn it down (0x14106bd20 clears +0x168 and +0x170).
+        ClearFreezeFlags(a_menu);   // the world drawn behind it: frozen, the eyes went black with the panel
+        // null until the game's first advance sets up its 3D, and after success (0x14106bd20 clears +0x168 and +0x170)
         RE::NiAVObject* const models[2]{ MenuModel(a_menu, kLockModel), MenuModel(a_menu, kPickModel) };
         for (int i = 0; i < 2; ++i) {
             if (!models[i] || models[i]->GetAppCulled()) continue;
@@ -670,7 +626,7 @@ namespace ngvr::lockpick
     void WorldTick()
     {
         if (g_worldShown && NowMs() - g_lastAdvance.load() > 250) DropWorld("its menu's gone");
-        // [Lockpick] bSkip: the game's lock and pick shown again once the skipped menu's gone, in case the next menu is given them.
+        // the game's lock and pick shown again once the skipped menu's gone, in case the next menu reuses them
         if ((g_skipHidden[0] || g_skipHidden[1]) && NowMs() - g_lastSkipFrame.load() > 250) {
             for (auto& node : g_skipHidden) {
                 if (node && node->GetAppCulled()) node->SetAppCulled(false);

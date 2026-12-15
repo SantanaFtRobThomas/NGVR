@@ -1,9 +1,3 @@
-// OffPrompt.cpp - [Activate] bBothPrompts. Hands.cpp casts the other hand's line on each of the game's picks, before sHand's, and keeps
-// what it meets; this reads its name and the game's verb for it on the game's thread, Menu.cpp draws them into its picture, and the
-// prompt hangs on that hand. Input.cpp gives that hand's lower button to it while it shows.
-// [Activate] bCardPrompt: the game's own prompt as a card of the same kind, on the hand with the game's pick: what the game's pick
-// meets, read the same way, shown while the HUD shows its rollover for it (HandHud.cpp ReadRollover), and the HUD's rollover piece left
-// undrawn meanwhile. The game's Activate stays the game's.
 #include "OffPrompt.h"
 
 #include "Config.h"
@@ -36,27 +30,26 @@ namespace ngvr::offprompt
             std::mutex        mutex;
             Line              line;
             bool              has = false;
-            std::uint32_t     handle = 0;          // the reference line is for
+            std::uint32_t     handle = 0;
             Clock::time_point readAt{};
             std::uint64_t     serial = 0;
             std::atomic<bool> asked{ false };
             std::atomic<bool> up{ false };
-            bool              same = false;   // [Activate] bBothPromptsSameCard: the other hand's card is the game's
-            const char*       key;    // its setting, for the logs
-            const char*       what;   // whose, for the logs
+            bool              same = false;
+            const char*       key;
+            const char*       what;
         };
         Card g_other("[Activate] bBothPrompts", "the other hand's");
         Card g_game("[Activate] bCardPrompt", "the game's");
         Card& Of(Which a_which) { return a_which == Which::Game ? g_game : g_other; }
 
-        // [Activate] bCardPrompt: the HUD's rollover and the glyphs of the controls that press the pad's A and X, as the UI thread last
-        // read them.
+        // read on the UI thread, then copied out under g_shownMutex
         struct Shown
         {
             bool              read = false;
             handhud::Rollover rollover;
             glyphs::Glyph     activate = glyphs::Glyph::None, play = glyphs::Glyph::None;
-            bool              bench = false;   // [Activate] bCardBenches: the pick's on a workbench, its loot list's buttons the card's
+            bool              bench = false;
         };
         std::mutex        g_shownMutex;
         Shown             g_shown;
@@ -70,7 +63,6 @@ namespace ngvr::offprompt
             return handle.get();
         }
 
-        // The other hand's A control's glyph, as the controllers in your hands have it: X on Touch's left, the d-pad's down on the Frame's.
         glyphs::Glyph OtherGlyph(const Settings& a_s) { return prompts::AImage(a_s.gunHand == 1 ? 0 : 1); }
 
         void Clear(Card& a_card, const char* a_why)
@@ -85,7 +77,6 @@ namespace ngvr::offprompt
             if (GetSettings().logActivate) REX::INFO("offprompt: {} prompt gone: {} ({})", a_card.what, a_why, a_card.key);
         }
 
-        // A button's ButtonText, the translation key ("$PLAY", "$QuickContainerTransfer"), as the word: "Play", "Transfer".
         std::string Word(std::string a_key)
         {
             if (a_key.empty() || a_key[0] != '$') return a_key;
@@ -95,8 +86,6 @@ namespace ngvr::offprompt
             return a_key;
         }
 
-        // The game's card's second button, while a control presses X: the HUD's Play while it shows it, or a workbench's Transfer
-        // ([Activate] bCardBenches, the loot list's X); else empty.
         std::string PlayWord(const Shown* a_shown)
         {
             if (!a_shown || a_shown->play == glyphs::Glyph::None) return {};
@@ -105,8 +94,7 @@ namespace ngvr::offprompt
             return {};
         }
 
-        // [Activate] bCardBenches: whether a reference is a workbench (furniture with workbench data: weapons, armor, chemistry, power
-        // armor, cooking, robot), asked on the game's thread and kept for the last one asked as handle << 1 | bench. False till known.
+        // answered on the game's thread for the last reference asked; false till known
         std::atomic<std::uint64_t> g_bench{ 0 };
         std::atomic<bool>          g_benchAsked{ false };
         bool Bench(std::uint32_t a_handle)
@@ -133,8 +121,7 @@ namespace ngvr::offprompt
             return false;
         }
 
-        // On the game's thread: the reference's name and the game's activate text for it ("Search\nDesk" or "Search"). a_shown: the
-        // game's card's, what the HUD's rollover had, logged beside and taken when the game's text has nothing.
+        // on the game's thread
         void Read(Card& a_card, std::uint32_t a_handle, glyphs::Glyph a_glyph, const Shown* a_shown)
         {
             const auto& s = GetSettings();
@@ -146,8 +133,7 @@ namespace ngvr::offprompt
                     RE::BSString out;
                     if (base->GetActivateText(ref.get(), out) && out.c_str()) text = out.c_str();
                 }
-                // The game's text is the name, then the verb, then any more on lines of their own (obf1: "The locked wall
-                // terminal\nUnlock\n[Novice]"): the name over the button, the rest beside it on one line.
+                // the game's text is name, verb, then more lines ("The locked wall terminal\nUnlock\n[Novice]"); the rest joins on one line
                 const char* full = ref->GetDisplayFullName();
                 const auto nl = text.find('\n');
                 if (nl == std::string::npos) {
@@ -163,7 +149,6 @@ namespace ngvr::offprompt
                 line.verb2 = PlayWord(a_shown);
                 if (!line.verb2.empty()) line.glyph2 = a_shown->play;
                 line.glyph = a_glyph;
-                // [Activate] bCardWarnColour: the HUD shows the name red (a lock beyond the player, someone else's things); the card the same.
                 if (a_shown && a_shown->rollover.warned) {
                     line.warned = true;
                     std::copy(std::begin(a_shown->rollover.tint), std::end(a_shown->rollover.tint), line.tint);
@@ -192,9 +177,7 @@ namespace ngvr::offprompt
             if (!ok) Clear(a_card, "nothing to read");
         }
 
-        // [Activate] bBothPromptsSameCard: the other hand's line on what the game's card is up for, with its second line by X (a workbench's
-        // Transfer, a holotape's Play): the other hand's card is the game's, and not up as its own, so its lower button goes to the game,
-        // whose X that is wherever it's pressed. True while it is.
+        // the other hand shows the game's card but isn't up, so its lower button goes to the game's X
         bool SameCard(const Settings& a_s, std::uint32_t a_handle)
         {
             if (!a_s.pickBothSameCard) return false;
@@ -222,7 +205,7 @@ namespace ngvr::offprompt
             return true;
         }
 
-        // Read again as it changes, and twice a second while it stays (a container emptied, a door opened, changes the verb).
+        // reread twice a second even unchanged: emptying a container or opening a door changes the verb
         void Ask(Card& a_card, std::uint32_t a_handle, glyphs::Glyph a_glyph, std::optional<Shown> a_shown)
         {
             {
@@ -242,7 +225,6 @@ namespace ngvr::offprompt
             });
         }
 
-        // [Activate] bCardPrompt, once a frame: the game's pick's find, shown while the HUD's rollover shows it.
         void UpdateGame(const Settings& a_s)
         {
             std::uint32_t handle = 0;
@@ -255,8 +237,6 @@ namespace ngvr::offprompt
                     task->AddUITask([] {
                         Shown now;
                         now.read = handhud::ReadRollover(now.rollover);
-                        // The controls that press the pad's A (the game's Activate, on whichever hand has the pick) and X (Play), as
-                        // the hints show them; none where nothing presses it.
                         const auto glyph = [](std::string_view a_pad) {
                             const auto mark = prompts::MarkOfPad(a_pad);
                             return mark.hidden ? glyphs::Glyph::None : mark.glyph;
@@ -271,9 +251,7 @@ namespace ngvr::offprompt
             Shown shown;
             { std::scoped_lock l(g_shownMutex); shown = g_shown; }
             const auto& r = shown.rollover;
-            // [Activate] bCardBenches: at a workbench the game shows the loot list, its own buttons Craft and Transfer, which the HUD's
-            // target piece hung at the pick's point, in the bench (the user's F10 of 2026-11-22 12:29); the card takes it, as FO4VR puts
-            // its prompt on the controller. Without bCardPrompt, only there.
+            // a workbench's loot list buttons hung inside the bench with the HUD's target piece, so the card takes them
             shown.bench = shown.read && r.loot && a_s.pickCardBenches && Bench(handle);
             if (!a_s.pickCardPrompt && !shown.bench) { Clear(g_game, "not a workbench ([Activate] bCardBenches without bCardPrompt)"); return; }
             if (!shown.read || (!shown.bench && (!r.shows || !r.activate || r.loot))) {
@@ -289,8 +267,7 @@ namespace ngvr::offprompt
         const auto& s = GetSettings();
         UpdateGame(s);
         std::uint32_t handle = 0;
-        // [Activate] bBothPromptsNotInWorkshop: nothing there can be activated, and that button is the workshop's. The piece held to place
-        // is what the game's pick meets, wherever the hand points, so a bed's ghost had "(X) Sleep" over the left hand (wbz6).
+        // the workshop owns the button, and the pick meets the held piece: a bed's ghost showed "(X) Sleep"
         if (s.pickBothNotInWorkshop && workshop::InMode()) { Clear(g_other, "workshop mode ([Activate] bBothPromptsNotInWorkshop)"); return; }
         if (!s.pickEitherHand || !s.pickBothPrompts || !hands::OtherHandsRef(handle)) { Clear(g_other, "the other hand's line meets nothing of its own"); return; }
         if (SameCard(s, handle)) return;
@@ -343,10 +320,7 @@ namespace ngvr::offprompt
         if (a_which == Which::Game) {
             side = hands::PickHand();
             if (side < 0) side = gun;
-            // On the gun hand, where the HUD's rollover hung ([HandHud.Info] sMount: clear of the ammo count); on the other, where the
-            // other hand's card hangs, so it doesn't jump as the pick goes from one to the other.
-            // Only a piece on a hand: [HandHud.Loot] has the rollover too, but hangs it at the container (sOn=target), and its mount
-            // put on the hand sent the card out of sight (run crd2).
+            // only pieces on a hand: [HandHud.Loot]'s rollover hangs at the container, and its mount put the card out of sight
             if (side == gun)
                 for (const auto& piece : s.hudPieces)
                     if ((piece.on == "pick" || piece.on == "right" || piece.on == "left") &&

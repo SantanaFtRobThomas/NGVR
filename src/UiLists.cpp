@@ -12,21 +12,21 @@ namespace ngvr::uilists
 {
     namespace
     {
-        // The sites, each a call (or Disable's tail jump) whose target is checked before it's hooked.
+        // each site is a call, or Disable's tail jump, whose target is checked before it's hooked
         constexpr std::uintptr_t kWalkSite = 0xa3d054;      // in 0x140a3ce30: the walk of the renderer's attached root, its visitor adding glass shapes
         constexpr std::uintptr_t kWalkTarget = 0xa3f7d0;
         constexpr std::uintptr_t kRenderEmptySite = 0xa3d03a;   // in 0x140a3ce30: the render's own emptying, when the UI has no menus for it
-        constexpr std::uintptr_t kDisableEmptySite = 0xa3a759;  // Renderer::Disable's tail jump to the emptying
+        constexpr std::uintptr_t kDisableEmptySite = 0xa3a759;  // the tail jump in Renderer::Disable to the emptying
         constexpr std::uintptr_t kEmptyTarget = 0xa3ec30;
-        constexpr std::uintptr_t kCreateResetSite = 0xa3c1c0;   // Renderer::Create's reset (0x140a3c930: emptying, names, roots let go)
+        constexpr std::uintptr_t kCreateResetSite = 0xa3c1c0;   // the reset in Renderer::Create (0x140a3c930: emptying, names, roots let go)
         constexpr std::uintptr_t kDestroyResetSite = 0xa3c722;  // the renderer's destructor's
         constexpr std::uintptr_t kResetTarget = 0xa3c930;
 
         std::recursive_timed_mutex g_lock;
         bool                       g_guard = false;
         bool                       g_trace = false;
-        std::atomic<std::uint32_t> g_walkThread{ 0 };     // the thread inside a walk now, 0 for none
-        std::atomic<std::uint32_t> g_emptyThread{ 0 };    // the thread inside an emptying now
+        std::atomic<std::uint32_t> g_walkThread{ 0 };
+        std::atomic<std::uint32_t> g_emptyThread{ 0 };
         std::atomic<std::uint32_t> g_empties{ 0 }, g_walks{ 0 }, g_emptyDuringWalk{ 0 }, g_walkDuringEmpty{ 0 }, g_waitsGaveUp{ 0 };
 
         REL::THook<void(void*)>*                  g_renderEmpty = nullptr;
@@ -42,7 +42,7 @@ namespace ngvr::uilists
         }
         std::uint32_t CountOf(const void* a_renderer) { return *reinterpret_cast<const std::uint32_t*>(static_cast<const std::byte*>(a_renderer) + 0xa0); }
 
-        // Held for the walk or an emptying when [Stereo] bGuardUiLists is on; a bounded wait, so neither side can hang the game.
+        // a bounded wait, so neither the walk nor an emptying can hang the game
         struct Guard
         {
             bool held = false;

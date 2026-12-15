@@ -1,13 +1,3 @@
-// SubmitQueue.cpp - [Game] iSubmitThread: the immediate context's calls queued for a thread of NGVR's own (SubmitQueue.h).
-//
-// The render thread is the one that presents. Its calls that only set state, copy or draw are written into a command buffer as records,
-// their arguments copied and their objects held for the frame, and replayed in order on DXVK by whoever holds the context's lock: NGVR's
-// thread (stage 3), or the render thread itself when it next needs the queue empty (stage 2, for proving the replay). Calls that return
-// something empty the queue first and go straight to DXVK under the lock. So do calls from any other thread.
-//
-// Buffers mapped with DISCARD get memory of the queue's own, copied into DXVK's fresh memory when the queue reaches the unmap. A buffer
-// mapped with NO_OVERWRITE (the game's ring of vertices) is mapped on DXVK once, the queue empty, and DXVK's pointer is handed out after
-// that, as DXVK's own NO_OVERWRITE does; its DISCARD empties the queue and maps on DXVK, which moves the pointer.
 #include "SubmitQueue.h"
 #include "Config.h"
 
@@ -24,7 +14,7 @@ namespace ngvr::submitq
 {
     namespace
     {
-        constexpr int kSlots = 149;               // ID3D11DeviceContext4's vtable, d3d11_3.h's order
+        constexpr int kSlots = 149;               // vtable of ID3D11DeviceContext4, in d3d11_3.h's order
         constexpr int kRun = kSlots, kEpoch = kSlots + 1, kFull = kSlots + 2, kDirectWhy = kSlots + 8, kWhys = kSlots + 16;
         constexpr int kLogEvery = 600;
         constexpr const char* kNames[kSlots]{
@@ -64,18 +54,17 @@ namespace ngvr::submitq
         int g_stage = 0;
         ID3D11DeviceContext* g_ctx = nullptr;
         void* g_orig[kSlots]{};
-        DWORD g_render = 0;                       // the thread that presents
+        DWORD g_render = 0;
         int g_directDepth = 0;                    // the render thread's own
         int g_directWhy = kDirectWhy + 3;
         std::uint64_t g_frames = 0;
         std::int64_t g_tickHz = 1;
 
-        std::string Where(void* a_at);           // a code address as module+offset, the game's as its address
+        std::string Where(void* a_at);
         inline DWORD Tid() { return __readgsdword(0x48); }   // the TEB's thread id, as GetCurrentThreadId reads it
         inline std::int64_t Ticks() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
         template <class Fn> inline Fn Orig(int a_slot) { return reinterpret_cast<Fn>(g_orig[a_slot]); }
 
-        // The render thread's time in the queued calls by kind: every 16th call of each timed with the processor's counter, in the log.
         enum : int { kCostPlain, kCostArray, kCostShader, kCostBuffers1, kCostMap, kCostUnmap, kCostVb, kCostOm, kCostBlend, kCostHold, kCosts };
         constexpr const char* kCostNames[kCosts]{ "plain", "arrays", "shaders", "constant buffers 1", "map", "unmap", "vertex buffers", "targets", "blend", "hold" };
         std::uint64_t g_costSeen[kCosts]{}, g_costTimed[kCosts]{}, g_costCycles[kCosts]{};
@@ -91,8 +80,8 @@ namespace ngvr::submitq
             Timed& operator=(const Timed&) = delete;
         };
 
-        // ---- counts, the render thread's unless said
-        std::uint64_t g_calls[kWhys]{};           // a call to each slot, queued or not
+        // counts below are the render thread's, except the atomics
+        std::uint64_t g_calls[kWhys]{};
         std::uint64_t g_inDirect = 0;
         std::uint64_t g_inDirectBy[4]{};
         std::atomic<std::uint64_t> g_otherCalls[kSlots]{};
@@ -100,9 +89,9 @@ namespace ngvr::submitq
         std::atomic<std::uint64_t> g_otherTidCalls[8]{};
         std::uint64_t g_drains[kWhys]{};
         std::uint64_t g_drainTicks = 0, g_drainTicksBy[kWhys]{};
-        std::uint64_t g_behind = 0, g_behindBy[kWhys]{}, g_drainWaitTicks = 0;   // NGVR's thread at a drain: bytes of records not made yet, the wait for it to stop
+        std::uint64_t g_behind = 0, g_behindBy[kWhys]{}, g_drainWaitTicks = 0;
         std::uint64_t g_sinceDrain = 0;
-        std::uint64_t g_seg[7]{}, g_segCalls[7]{};   // stretches between drains of 0, 1-15, 16-63, 64-255, 256-1023, 1024-4095, more calls
+        std::uint64_t g_seg[7]{}, g_segCalls[7]{};
         std::uint64_t g_records = 0, g_bytes = 0, g_holds = 0, g_shadowMaps = 0, g_shadowBytes = 0, g_ringHits = 0, g_ringChecks = 0, g_ringMoved = 0;
         std::uint64_t g_bigDiscards = 0, g_otherMaps = 0, g_texUpdates = 0, g_bufUpdates = 0, g_notReady = 0;
         std::atomic<std::uint64_t> g_foreign{ 0 };
@@ -138,7 +127,6 @@ namespace ngvr::submitq
             }
         }
 
-        // ---- the queue
         struct Rec
         {
             void (*exec)(Rec*);
@@ -158,12 +146,12 @@ namespace ngvr::submitq
         alignas(64) std::atomic<int> g_sleeping{ 0 };
         alignas(64) std::atomic<bool> g_wantDrain{ false };
         alignas(64) std::atomic<std::uint64_t> g_endDone{ 0 };
-        // What both threads write sits on lines of its own, so neither thread's writes take the other's lines away on every record.
+        // each thread's writes sit on their own cache lines so neither steals the other's lines on every record
         struct alignas(64) ReadLine { std::uint64_t gen = 1, pos = 0; };   // under the lock: how far the queue's been made
         ReadLine g_read;
-        struct alignas(64) LockLine { SRWLOCK lock = SRWLOCK_INIT; std::atomic<DWORD> owner{ 0 }; };   // owner: DXVK's calls on itself from there go straight to it
+        struct alignas(64) LockLine { SRWLOCK lock = SRWLOCK_INIT; std::atomic<DWORD> owner{ 0 }; };   // the holder, so DXVK's calls on itself from there go straight to it
         LockLine g_lockLine;
-        struct alignas(64) ConsumerLine { std::atomic<std::uint64_t> ticks{ 0 }, batches{ 0 }, sleeps{ 0 }; };   // NGVR's thread's counts
+        struct alignas(64) ConsumerLine { std::atomic<std::uint64_t> ticks{ 0 }, batches{ 0 }, sleeps{ 0 }; };
         ConsumerLine g_cons;
         HANDLE g_thread = nullptr;
 
@@ -201,7 +189,7 @@ namespace ngvr::submitq
             ReleaseSRWLockExclusive(&g_lockLine.lock);
         }
 
-        // Under the lock: the records published so far, in order. a_yield: NGVR's thread, which stops early when the render thread wants them.
+        // under the lock; a_yield is NGVR's thread, which stops early when the render thread wants a drain
         void Consume(bool a_yield)
         {
             const std::uint64_t p = g_published.load(std::memory_order_acquire);
@@ -225,10 +213,9 @@ namespace ngvr::submitq
         }
 
         struct Pending { ID3D11Resource* res; void* data; UINT size; };
-        alignas(64) Pending g_pending[16]{};                  // buffers mapped with DISCARD into the arena, not unmapped yet
+        alignas(64) Pending g_pending[16]{};
         int g_pendingCount = 0;
-        // The game maps a few big rings so and a buffer of its own for each of some hundreds of things it draws (241 at Diamond City). Each is
-        // held while in the table, so its address can't come back as another buffer's; one not mapped for 600 frames is let go.
+        // each ring is held while in the table, so its address can't come back as another buffer's
         struct Ring { ID3D11Resource* res; D3D11_MAPPED_SUBRESOURCE m; std::uint64_t used; };
         constexpr std::size_t kRings = 1024;
         Ring g_rings[kRings]{};
@@ -277,7 +264,7 @@ namespace ngvr::submitq
         using MapFn = HRESULT(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT, D3D11_MAP, UINT, D3D11_MAPPED_SUBRESOURCE*);
         using UnmapFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT);
 
-        // Under the lock with the queue empty, now and then: a ring's pointer as DXVK has it, against the one handed out.
+        // under the lock, with the queue empty
         void CheckRing()
         {
             if (!g_ringCount) return;
@@ -294,7 +281,7 @@ namespace ngvr::submitq
             }
         }
 
-        // The render thread: the queue emptied, by NGVR's thread or this one, and left locked.
+        // render thread only; returns with the queue empty and the lock held
         void DrainLocked(int a_why, void* a_at)
         {
             const auto t0 = Ticks();
@@ -322,7 +309,7 @@ namespace ngvr::submitq
             ++g_directDepth;                      // a call DXVK makes on itself while this thread replays goes straight to it
             Consume(false);
             --g_directDepth;
-            ++g_gen;                              // empty: the buffers again from their start
+            ++g_gen;
             g_cmdPos = 0;
             if (!g_pendingCount) g_arenaPos = 0;
             CheckRing();
@@ -331,7 +318,6 @@ namespace ngvr::submitq
             g_drainTicksBy[a_why] += dt;
         }
 
-        // ---- holding the objects records name, once a frame each
         struct HoldSlot { IUnknown* p; std::uint32_t epoch; };
         HoldSlot g_hold[8192]{};
         std::uint32_t g_epoch = 1;
@@ -385,11 +371,9 @@ namespace ngvr::submitq
             return const_cast<T*>(d);
         }
 
-        // The render thread's call, to be queued: stage 2 or 3, not in a Direct scope.
         inline bool Queue(ID3D11DeviceContext* a_c) { return g_stage >= 2 && Tid() == g_render && !g_directDepth && a_c == g_ctx; }
 
-        // A call that goes straight to DXVK: counted; the render thread's empties the queue first, another thread's takes what's published
-        // to DXVK first; both under the lock until the call returns. a_drainKind (the census): a call that will empty the queue.
+        // another thread's call replays what's published first; both kinds hold the lock until the call returns
         struct Outside
         {
             bool locked = false, deep = false;
@@ -397,7 +381,7 @@ namespace ngvr::submitq
             {
                 if (g_stage < 1) return;
                 const DWORD t = Tid();
-                if (t == g_lockLine.owner.load(std::memory_order_relaxed)) return;   // DXVK calling itself: OMGetRenderTargets is its OMGetRenderTargetsAndUAVs
+                if (t == g_lockLine.owner.load(std::memory_order_relaxed)) return;   // reentry from DXVK: its OMGetRenderTargets calls its OMGetRenderTargetsAndUAVs
                 if (t != g_render) {
                     CountOther(a_slot, t);
                     if (g_stage >= 2) {
@@ -432,14 +416,12 @@ namespace ngvr::submitq
             Outside& operator=(const Outside&) = delete;
         };
 
-        // ---- hooks by kind
         template <class T> constexpr bool kValueOrObject = std::is_arithmetic_v<T> || std::is_enum_v<T> || (std::is_pointer_v<T> && std::is_base_of_v<IUnknown, std::remove_cv_t<std::remove_pointer_t<T>>>);
         template <class T> inline void HoldArg(T a_v)
         {
             if constexpr (std::is_pointer_v<T>) Hold(a_v);
         }
 
-        // Every argument a number or an object.
         template <int S, class M> struct Plain;
         template <int S, class C, class... A>
         struct Plain<S, void (C::*)(A...)>
@@ -463,7 +445,6 @@ namespace ngvr::submitq
             }
         };
 
-        // (start slot, count, objects)
         template <int S, class M> struct Array;
         template <int S, class C, class T>
         struct Array<S, void (C::*)(UINT, UINT, T* const*)>
@@ -489,7 +470,6 @@ namespace ngvr::submitq
             }
         };
 
-        // (shader, class instances, count): queued without class instances
         template <int S, class M> struct Shader;
         template <int S, class C, class T>
         struct Shader<S, void (C::*)(T*, ID3D11ClassInstance* const*, UINT)>
@@ -512,7 +492,6 @@ namespace ngvr::submitq
             }
         };
 
-        // (start slot, count, buffers, first constants, constant counts)
         template <int S, class M> struct Buffers1;
         template <int S, class C>
         struct Buffers1<S, void (C::*)(UINT, UINT, ID3D11Buffer* const*, const UINT*, const UINT*)>
@@ -540,7 +519,6 @@ namespace ngvr::submitq
             }
         };
 
-        // Straight to DXVK, the queue emptied first.
         template <int S, class M> struct Drain;
         template <int S, class C, class Ret, class... A>
         struct Drain<S, Ret (C::*)(A...)>
@@ -553,7 +531,6 @@ namespace ngvr::submitq
             }
         };
 
-        // ---- the rest, one by one
         bool IsBuffer(ID3D11Resource* a_r)
         {
             D3D11_RESOURCE_DIMENSION d{};
@@ -632,7 +609,7 @@ namespace ngvr::submitq
                         ++g_bigDiscards;
                     }
                 }
-                // A ring's first map or its DISCARD: DXVK's pointer, the queue empty, kept for the NO_OVERWRITE maps after.
+                // a ring's first map or DISCARD goes to DXVK with the queue empty; its pointer serves later NO_OVERWRITE maps
                 if (ring) ++g_ringDiscards;
                 else if (a_type == D3D11_MAP_WRITE_NO_OVERWRITE) ++g_ringFirsts;
                 HRESULT hr;
@@ -657,7 +634,7 @@ namespace ngvr::submitq
                 Outside o(14, at, true);
                 hr = Orig<MapFn>(14)(a_c, a_r, a_sub, a_type, a_flags, a_out);
             }
-            // A ring mapped in a Direct scope still moves DXVK's pointer.
+            // a ring mapped in a Direct scope still moves DXVK's pointer
             if (SUCCEEDED(hr) && a_r && a_out && write && Tid() == g_render)
                 if (Ring* ring = FindRing(a_r)) ring->m = *a_out;
             return hr;
@@ -693,7 +670,7 @@ namespace ngvr::submitq
             Orig<UnmapFn>(15)(a_c, a_r, a_sub);
         }
 
-        // End and GetData: with NGVR's thread, a query whose End the queue hasn't reached isn't ready, without emptying the queue.
+        // with NGVR's thread, GetData reports a query not ready until the queue reaches its End, avoiding a drain
         struct EndSlot { ID3D11Asynchronous* a; std::uint64_t seq; };
         EndSlot g_ends[512]{};
         std::uint64_t g_endSeq = 0;
@@ -745,7 +722,7 @@ namespace ngvr::submitq
             return Orig<GetDataFn>(29)(a_c, a_a, a_data, a_size, a_flags);
         }
 
-        // DiscardResource can move a ring's memory on DXVK.
+        // on DXVK, DiscardResource can move a ring's memory
         using DiscardFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*);
         void STDMETHODCALLTYPE HookDiscardResource(ID3D11DeviceContext* a_c, ID3D11Resource* a_r)
         {
@@ -874,7 +851,6 @@ namespace ngvr::submitq
             Orig<SoFn>(37)(a_c, a_n, a_pp, a_offsets);
         }
 
-        // (count, items): viewports 44, scissor rectangles 45
         template <int S, class T>
         struct Items
         {
@@ -896,7 +872,6 @@ namespace ngvr::submitq
             }
         };
 
-        // CopySubresourceRegion 46, and 115 with its flags
         template <int S, bool Flags>
         struct CopyRegion
         {
@@ -945,7 +920,6 @@ namespace ngvr::submitq
             }
         };
 
-        // UpdateSubresource 48, and 116 with its flags: buffers queued with their bytes, textures straight to DXVK
         template <int S, bool Flags>
         struct Update
         {
@@ -1005,7 +979,6 @@ namespace ngvr::submitq
             }
         };
 
-        // (view, four values): ClearRenderTargetView 50, ClearUnorderedAccessViewUint 51, ClearUnorderedAccessViewFloat 52
         template <int S, class V, class T>
         struct Clear4
         {
@@ -1086,7 +1059,6 @@ namespace ngvr::submitq
             Orig<DiscardView1Fn>(133)(a_c, a_view, a_rects, a_n);
         }
 
-        // SetMarkerInt 141, BeginEventInt 142: the label copied
         template <int S>
         struct Marker
         {
@@ -1108,7 +1080,7 @@ namespace ngvr::submitq
             }
         };
 
-        // The previous frame's held objects let go once the queue reaches this frame's start.
+        // held objects of the previous frame are released only once the queue reaches this frame's start
         struct EpochRec : Rec { std::uint32_t list; };
         void ExecEpoch(Rec* a_r)
         {
@@ -1121,7 +1093,6 @@ namespace ngvr::submitq
         static_assert(sizeof(RunRec) % 16 == 0);
         void ExecRun(Rec* a_r) { auto* r = static_cast<RunRec*>(a_r); r->call(r + 1); }
 
-        // ---- NGVR's thread
         DWORD WINAPI ConsumerMain(void*)
         {
             SetThreadDescription(GetCurrentThread(), L"NGVR submit");

@@ -1,5 +1,4 @@
-// Sight.cpp - the laser sight, drawn over each eye's picture while that eye's depth is still the game's. As light ([Sight] bGlow), it's
-// hidden where the gun, the hands or the world are in front of it (bDepthTest). Flat (bGlow=0), as the menu laser is, nothing hides it.
+// drawn over each eye's picture while that eye's depth is still the game's
 #include "Sight.h"
 
 #include "Blit.h"
@@ -25,8 +24,7 @@ namespace ngvr::sight
         SlotRing   g_rings[kRings];
         int        g_ringCount = 0;
 
-        // [Holsters] iShowSlots: a slot as a ring the size of its sphere as the eye sees it, at the sphere's near side, so the body it's on
-        // doesn't hide it (bShowDepthTest) where the hand, the gun or a wall in front of it do.
+        // drawn at the sphere's near side so the body it's on doesn't hide it, while things in front do
         void DrawRing(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, const SlotRing& a_ring, const math::Vec3& a_eyePos, const math::Vec3& a_headPos,
             const math::Mat3& a_headRot, const EyeInfo& a_info, const EyeDepth& a_depth)
         {
@@ -42,8 +40,7 @@ namespace ngvr::sight
             quad.right = facing.right;
             quad.up = facing.up;
             quad.width = quad.height = facing.width;
-            // bZones' square stays square to the head's own right, not the world's level: below and to the side, a world-upright one
-            // looked turned like a diamond (hzn2).
+            // kept square to the head's right, not world level: off to the side, a world-upright one looked like a diamond
             if (a_ring.square) {
                 const math::Vec3 n = math::Scale(toEye, 1.0f / distance);
                 const math::Vec3 headRight = math::Column(a_headRot, 0);
@@ -60,7 +57,7 @@ namespace ngvr::sight
             blit::GlowLook look;
             look.round = true;
             look.ring = true;
-            look.square = a_ring.square;   // [Holsters] bZones: a square's outline, a fifth of its width, as a grab target's marker
+            look.square = a_ring.square;
             look.coreShare = a_ring.square ? 0.2f : 0.08f;
             const float* c = a_ring.acts ? s.holstersShowActColor : s.holstersShowColor;
             for (int i = 0; i < 3; ++i) look.core[i] = look.halo[i] = c[i];
@@ -70,7 +67,6 @@ namespace ngvr::sight
             blit::DrawGlow(a_ctx, a_eye, clip, nullptr, look);
         }
 
-        // A dot square to the eye, a_degrees across as it sees it, over the picture.
         void DrawDot(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, const math::Vec3& a_at, const math::Vec3& a_eyePos, const math::Vec3& a_headPos, const math::Mat3& a_headRot,
             const EyeInfo& a_info, float a_degrees, const float a_color[4])
         {
@@ -87,11 +83,7 @@ namespace ngvr::sight
             blit::DrawSolid(a_ctx, a_eye, clip, a_color);
         }
 
-        // The beam and its spot as light ([Sight] bGlow), after NVVR's GlowBeam and RoundDot: a halo about half the core's strength,
-        // fading to 0.3 of it at the far end; a spot whose soft rim is 1.6 times its size, round a middle 0.45 times it, lighter. NVVR adds
-        // the spot's middle; here it covers what's behind, since red added to a bright bush barely showed (run lg4).
-        // The first-person pass (arms, gun) writes its depth into the bottom hundredth of the range, from a near plane of 1 unit:
-        // d = 0.01 * (1 - 1 / z). Measured in the dump of run lg2: the right hand 0.4 m out read 0.00964 to 0.00968, the world 0.96 up.
+        // first-person depth is d = 0.01*(1-1/z), measured: a hand 0.4 m out read 0.00964 to 0.00968
         constexpr float kFirstPersonTop = 0.01f, kFirstPersonNear = 1.0f;
 
         void DrawGlow(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, bool a_beam, bool a_hit, const math::Vec3& a_from, const math::Vec3& a_to,

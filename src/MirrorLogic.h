@@ -1,9 +1,5 @@
 #pragma once
-// MirrorLogic.h - [Hands] bMirrorByShape: something held in the right hand, held in the left as it looks in a mirror. The hands are mirror
-// images, but a model can't be one of itself: so its hold is reflected across the hands and then back in a plane the model is the same
-// either side of, which leaves a turn, and it looks in the left hand as it does in the right. Which plane that is comes from the model's own
-// triangles: of 103 melee models most are the same either side of their z, not the x NGVR had taken for all of them.
-// No game types; tested in tests/MirrorTests.cpp. tools/magpose/web/ngvrmath.js has a port, checked by tools/magpose/test/run.sh.
+// ported to tools/magpose/web/ngvrmath.js, which tools/magpose/test/run.sh checks
 #include "SideLogic.h"
 #include <algorithm>
 #include <array>
@@ -16,31 +12,30 @@ namespace ngvr::mirror
 {
     using math::Vec3;
 
-    // The points p with n.p = d, on the frame a hold places. Its x, through its origin: what a gun is the same either side of.
+    // defaults to x through the origin: what a gun is the same either side of
     struct Plane
     {
         Vec3  n{ 1, 0, 0 };
         float d = 0;
-        float off = 0;     // units the model is from its own reflection there (root mean square, what the sampling alone gives taken off)
+        float off = 0;
         bool  found = false;
     };
 
-    // A hold (a model's frame on one hand's bone) for the other hand's bone: across the bones, whose z run against each other
-    // (SideLogic.h, MirrorHandOnGun), and back in the model's plane. A turn, not a reflection, and its own inverse.
+    // a turn, not a reflection, and its own inverse: the bones' z run against each other (SideLogic.h MirrorHandOnGun)
     inline hands::Xform OtherHand(const hands::Xform& a_hold, const Plane& a_plane = {})
     {
         hands::Xform out = a_hold;
         const Vec3& n = a_plane.n;
         const auto across = [](const Vec3& v) { return Vec3{ v.x, v.y, -v.z }; };
         const auto reflected = [&](const Vec3& v) { return math::Sub(v, math::Scale(n, 2 * math::Dot(n, v))); };
-        // The columns of a_hold.r times the reflection, which is the same read by row or by column.
+        // a reflection matrix is symmetric, so its rows serve as its columns
         const Vec3 e[3]{ reflected({ 1, 0, 0 }), reflected({ 0, 1, 0 }), reflected({ 0, 0, 1 }) };
         out.r = math::FromColumns(across(math::Mul(a_hold.r, e[0])), across(math::Mul(a_hold.r, e[1])), across(math::Mul(a_hold.r, e[2])));
         out.t = across(hands::Apply(a_hold, math::Scale(n, 2 * a_plane.d)));
         return out;
     }
 
-    // A finger joint's turn on one hand, for the same joint on the other: the hands are mirror images across their bones' z.
+    // the hands are mirror images across their bones' z
     inline math::Mat3 OtherFinger(const math::Mat3& a_turn)
     {
         math::Mat3 out = a_turn;
@@ -57,11 +52,11 @@ namespace ngvr::mirror
         inline double Dot(const P& a, const P& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
         inline P      Unit(const P& a) { const double l = std::sqrt(Dot(a, a)); return l > 0 ? P{ a[0] / l, a[1] / l, a[2] / l } : P{ 1, 0, 0 }; }
 
-        // A symmetric 3x3's eigenvalues, least first, and their vectors (Jacobi's way).
+        // symmetric 3x3 only, eigenvalues least first (Jacobi's way)
         struct Eigen { double value[3]; P vector[3]; };
         inline Eigen EigenOf(std::array<P, 3> a)
         {
-            std::array<P, 3> v{ P{ 1, 0, 0 }, P{ 0, 1, 0 }, P{ 0, 0, 1 } };   // rows: the vectors
+            std::array<P, 3> v{ P{ 1, 0, 0 }, P{ 0, 1, 0 }, P{ 0, 0, 1 } };
             for (int sweep = 0; sweep < 12; ++sweep)
                 for (int p = 0; p < 2; ++p)
                     for (int q = p + 1; q < 3; ++q) {
@@ -79,13 +74,13 @@ namespace ngvr::mirror
             return e;
         }
 
-        // Points over the triangles, evenly by their area, the same ones every time, along the model's longest side so the nearest is found fast.
+        // sorted along the model's longest side so the nearest is found fast; seeded, so the same points every time
         struct Cloud
         {
             std::vector<P> points;
             int            along = 0;
 
-            // The point nearest a_p, and its distance squared.
+            // the distance comes back squared
             std::size_t Nearest(const P& a_p, double& a_far) const
             {
                 const auto from = static_cast<std::ptrdiff_t>(std::lower_bound(points.begin(), points.end(), a_p[along], [&](const P& x, double y) { return x[along] < y; }) - points.begin());
@@ -141,16 +136,13 @@ namespace ngvr::mirror
             return out;
         }
         inline P Reflected(const P& a_p, const P& a_n, double a_d) { const double k = 2 * (Dot(a_p, a_n) - a_d); return { a_p[0] - k * a_n[0], a_p[1] - k * a_n[1], a_p[2] - k * a_n[2] }; }
-        // How far a_few, reflected, are from a_many, root mean square: the few per cent a lever or a pin is of a grenade count, as a share of
-        // them within some distance wouldn't have them.
+        // root mean square so a grenade's few-per-cent lever or pin counts; a share within some distance would miss it
         inline double OffOf(const Cloud& a_few, const Cloud& a_many, const P& a_n, double a_d)
         {
             double sum = 0, far = 0;
             for (const P& p : a_few.points) { a_many.Nearest(Reflected(p, a_n, a_d), far); sum += far; }
             return std::sqrt(sum / static_cast<double>(std::max<std::size_t>(a_few.points.size(), 1)));
         }
-        // The plane near a_n, a_d that fits best: each point paired with the one nearest its reflection, the worst pairs left out, and the
-        // plane that suits the pairs, again.
         inline void Refine(const Cloud& a_few, const Cloud& a_many, P& a_n, double& a_d, int a_rounds)
         {
             struct Pair { double far; P p, q; };
@@ -174,16 +166,15 @@ namespace ngvr::mirror
         }
     }
 
-    constexpr double kEndsSwapped = 4;    // units of being off that a plane across the model's long way is charged: it would swap its two ends
-    constexpr double kAsGood = 0.05;      // units better than its own x a plane has to be to be taken
+    constexpr double kEndsSwapped = 4;    // charged to a plane across the model's long way, which would swap its two ends
+    constexpr double kAsGood = 0.05;
 
-    // The plane a model is most nearly the same either side of, from its triangles on the frame its hold places. Not found with no triangles.
     template <class Index>
     Plane PlaneOf(const std::vector<Vec3>& a_points, const std::vector<Index>& a_indices)
     {
         using namespace detail;
         Plane out;
-        std::vector<Index> kept;   // the triangles with corners to read
+        std::vector<Index> kept;
         kept.reserve(a_indices.size());
         Vec3 lo{ 1e9f, 1e9f, 1e9f }, hi{ -1e9f, -1e9f, -1e9f };
         for (std::size_t t = 0; t + 2 < a_indices.size(); t += 3) {
@@ -206,7 +197,7 @@ namespace ngvr::mirror
         const Cloud roughMany = Sample(a_points, kept, 500, 3, along), roughFew = Sample(a_points, kept, 90, 4, along);
         if (many.points.empty()) return out;
 
-        // Its middle, which any plane it's the same either side of goes through, and its long way, if it has one.
+        // any plane the model is the same either side of goes through its middle
         P mid{};
         for (const P& p : many.points) for (int i = 0; i < 3; ++i) mid[i] += p[i] / static_cast<double>(many.points.size());
         std::array<P, 3> spread{};
@@ -232,7 +223,7 @@ namespace ngvr::mirror
             }
         std::stable_sort(tries.begin(), tries.end(), [](const Try& x, const Try& y) { return x.cost < y.cost; });
         tries.resize(5);
-        double floor = 0, far = 0;   // how far apart the two samplings of the one surface are
+        double floor = 0, far = 0;
         for (const P& p : few.points) { many.Nearest(p, far); floor += far; }
         floor = std::sqrt(floor / static_cast<double>(few.points.size()));
         const auto cost = [&](const P& n, double d) { return OffOf(few, many, n, d) + charge(n); };

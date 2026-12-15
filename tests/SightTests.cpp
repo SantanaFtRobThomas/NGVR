@@ -1,4 +1,3 @@
-// SightTests.cpp - the laser sight's beam strip and spot size.
 #include "SightLogic.h"
 #include <cmath>
 #include <cstdio>
@@ -14,7 +13,7 @@ namespace
 int main()
 {
     using namespace ngvr;
-    {   // a beam straight ahead of an eye 0.1 m above it: as wide to the eye at both ends, so ten times wider at ten times the distance
+    {   // as wide to the eye at both ends, so ten times wider at ten times the distance
         sight::Strip s;
         const math::Vec3 eye{ 0, 0.1f, 0 }, from{ 0, 0, -0.3f }, to{ 0, 0, -10.0f };
         CHECK(sight::BeamStrip(from, to, eye, 1.0f, s));
@@ -30,8 +29,8 @@ int main()
         CHECK(!sight::BeamStrip(math::Vec3{ 0, 0, -1 }, math::Vec3{ 0, 0, -2 }, math::Vec3{ 0, 0, 0 }, 1.0f, s));
         CHECK(!sight::BeamStrip(from, from, eye, 1.0f, s));
     }
-    {   // down the sights: the muzzle 5 cm right of and below the eye, aiming straight ahead, nearly along the line from the eye.
-        // The strip still comes out, edge-on to nothing: its width runs square to the line from the eye at both ends.
+    {
+        // its width runs square to the line from the eye at both ends, so it's edge-on to nothing
         sight::Strip s;
         const math::Vec3 eye{ 0, 0, 0 }, from{ 0.05f, -0.05f, -0.3f }, to{ 0.05f, -0.05f, -20.0f };
         CHECK(sight::BeamStrip(from, to, eye, 0.6f, s));

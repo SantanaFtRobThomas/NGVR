@@ -27,7 +27,6 @@ namespace ngvr::gamefont
             return b;
         }
 
-        // a_name, such as Interface\fonts_en.swf, from a general BA2, inflated if it's packed.
         std::optional<font::Bytes> ReadArchived(const std::filesystem::path& a_archive, std::string_view a_name)
         {
             std::ifstream in(a_archive, std::ios::binary);

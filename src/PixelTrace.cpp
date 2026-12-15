@@ -1,9 +1,3 @@
-// PixelTrace.cpp - see PixelTrace.h.
-//
-// After each draw of the chosen eye and frame, the pixel of the first render target and of the depth buffer are copied out and compared with
-// what they held before. A change is logged with the draw's stage, size, shader and blending. A draw that moves depth and not colour shows up.
-// After each compute dispatch, the same pixel of each eye-sized texture bound as an unordered access view. Only targets of the eye's size,
-// the main depth's, are watched: shadow maps and the image-space's smaller targets aren't.
 #include "PixelTrace.h"
 
 #include "Config.h"
@@ -40,19 +34,19 @@ namespace ngvr::pixeltrace
         DispatchFn g_dispatch = nullptr;
 
         ID3D11Device* g_device = nullptr;
-        bool          g_ratioFloats = false;   // a sixth part of sPixelTrace, 1: each logged draw's constant buffers' ratio-like floats
-        INT           g_drawBase = 0;          // the draw's base vertex (indexed) or start vertex, for reading its vertices
+        bool          g_ratioFloats = false;
+        INT           g_drawBase = 0;
         UINT          g_drawFirstIndex = 0;    // an indexed draw's start index, -1 for none
         bool          g_drawIndexedNow = false;
         int  g_eye = 0;              // 0 left, 1 right, 2 both in the same frame
         UINT g_x = 0, g_y = 0;
         int  g_framesLeft = 0;
-        bool g_atDump = false;       // start at the first dump frame instead of after g_framesLeft
-        bool g_through = false;      // on through the eye's image-space pass
-        bool g_everySize = false;    // through = 2: targets of every size watched in the world too, not only the eye's
+        bool g_atDump = false;
+        bool g_through = false;
+        bool g_everySize = false;
         bool g_done[2]{};
         int  g_tracingEye = -1;
-        UINT g_w = 0, g_h = 0;       // the eye's size: only targets this size are watched
+        UINT g_w = 0, g_h = 0;
         bool g_on = false;
         bool g_tracing = false;
         std::uint32_t g_drawIndex = 0;
@@ -66,7 +60,7 @@ namespace ngvr::pixeltrace
             UINT x, y;   // the traced pixel, scaled to this texture's size
         };
         std::vector<Watched> g_colours, g_depths, g_reads;
-        bool g_inImagespace = false;   // through image-space, the eye's world done: targets of every size are watched, at the pixel scaled
+        bool g_inImagespace = false;
 
         UINT BytesPerPixel(DXGI_FORMAT a_format)
         {
@@ -159,9 +153,7 @@ namespace ngvr::pixeltrace
             REX::INFO("pixeltrace: dispatch {} in {}: {} x {} x {} groups, cs {:x}:{}", g_drawIndex, threadtrace::CurrentStage(), a_x, a_y, a_z, reinterpret_cast<std::uintptr_t>(shader) & 0xffffff, changed);
             if (shader) shader->Release();
         }
-        // The pixel shader's bound textures: slot, the resource's low bits, size and format, to tell one pass's inputs from another's.
-        // The floats a dynamic-resolution ratio or its inverse could be (0.25 to 0.75, 1.3 to 4) in each constant buffer the draw's vertex
-        // and pixel stages have bound, read back through a staging copy: "vs b2 384: +64 0.537 ...". To find a stale ratio (the scope's zoom).
+        // looks for a stale dynamic-resolution ratio (the scope's zoom): floats in 0.25-0.75 or 1.3-4, the ratio or its inverse
         std::string RatioFloats(ID3D11DeviceContext* a_ctx)
         {
             std::string text;
@@ -197,8 +189,7 @@ namespace ngvr::pixeltrace
                     b->Release();
                 }
             }
-            // Every bound vertex stream's first three vertices of the draw, as 16-bit words (the screen shapes are packed halves), through a
-            // boxed copy: the game's vertex buffers can be 128 MB. An indexed draw's indices are read first, then the vertices they name.
+            // 16-bit words as screen shapes are packed halves; a boxed copy, as the game's vertex buffers can be 128 MB
             UINT indices[3]{ 0, 1, 2 };
             if (g_drawIndexedNow) {
                 ID3D11Buffer* ib = nullptr;
@@ -290,9 +281,8 @@ namespace ngvr::pixeltrace
                     texture->GetDesc(&desc);
                     texture->Release();
                     text += std::format(" t{} {:x} {}x{} f{}", i, reinterpret_cast<std::uintptr_t>(resource) & 0xffff, desc.Width, desc.Height, static_cast<int>(desc.Format));
-                    // Its value at the traced pixel, scaled to its size: only a texture of one array slice and sample, not depth.
                     const bool depthFormat = desc.Format == DXGI_FORMAT_R24G8_TYPELESS || desc.Format == DXGI_FORMAT_R32G8X24_TYPELESS || desc.Format == DXGI_FORMAT_R32_TYPELESS || desc.Format == DXGI_FORMAT_R16_TYPELESS;
-                    // Block-compressed formats (BC1 to BC5, BC6H, BC7) can't be copied a texel at a time.
+                    // block-compressed formats (BC1 to BC5, BC6H, BC7) can't be copied a texel at a time
                     const bool blocks = (desc.Format >= DXGI_FORMAT_BC1_TYPELESS && desc.Format <= DXGI_FORMAT_BC5_SNORM) || (desc.Format >= DXGI_FORMAT_BC6H_TYPELESS && desc.Format <= DXGI_FORMAT_BC7_UNORM_SRGB);
                     if (g_w && desc.SampleDesc.Count == 1 && desc.ArraySize == 1 && !depthFormat && !blocks)
                         if (auto* watched = Find(g_reads, resource, desc, false)) {
@@ -427,8 +417,7 @@ namespace ngvr::pixeltrace
         g_through = got >= 5 && through != 0;
         g_everySize = got >= 5 && through == 2;
         g_ratioFloats = got == 6 && ratios != 0;
-        // ID3D11DeviceContext's vtable (d3d11.h's C interface order): DrawIndexed 12, Draw 13, DrawIndexedInstanced 20, DrawInstanced 21,
-        // Dispatch 41.
+        // slots in d3d11.h's C interface order: DrawIndexed 12, Draw 13, DrawIndexedInstanced 20, DrawInstanced 21, Dispatch 41
         auto** table = *reinterpret_cast<void***>(a_context);
         DWORD protect = 0;
         if (!VirtualProtect(table + 12, 30 * sizeof(void*), PAGE_READWRITE, &protect)) { REX::ERROR("pixeltrace: the vtable can't be written"); return; }

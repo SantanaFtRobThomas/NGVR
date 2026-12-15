@@ -37,11 +37,7 @@ namespace ngvr
 {
     namespace
     {
-        // [Scope] fUnstickFirstPersonSeconds: the first person's root culled for this long in plain play, the camera in first person, a
-        // weapon drawn and no scope menu up, is shown again, here on the game's thread. Twice the user's hands and gun went for good with
-        // that cull set and nothing clearing it, each time with a recon scope on the gun pointing at the floor ("first person: hidden at
-        // world render 50349; camera state 0, weapon state 3", 2026-11-17 23:38:34; again at 2026-11-22 23:08:39 with
-        // bHideFirstPersonBySwitch on, so not the scope render's own cull). Who sets it is unknown.
+        // workaround: the first-person root has stayed culled for good with nothing clearing it; who culls it is unknown
         void UnstickFirstPerson()
         {
             const float seconds = GetSettings().scopeUnstickFirstPersonSeconds;
@@ -65,9 +61,7 @@ namespace ngvr
                 REX::WARN("first person: its root was culled {:.1f} s in play with a weapon drawn: shown again ([Scope] fUnstickFirstPersonSeconds), {} times now", seconds, s_times);
         }
 
-        // [Camera] fDeathGreySeconds: the player's death, watched on the game's thread for the eyes' pass. The user died to their own
-        // grenade in a test and didn't see it: NGVR keeps the view in first person through the death camera (state 11), and the game
-        // went to its main menu with no save to load (2026-11-22, 23:20:47). They asked for the game to go black and white.
+        // first person stays through the death camera (state 11), so without the grey a death goes unseen
         std::atomic<float> g_deathGrey{ 0.0f };
         void WatchDeath()
         {
@@ -91,9 +85,7 @@ namespace ngvr
         bool       g_headsetRootKnown = false;
         Frame      g_frame;
 
-        // NiMatrix3 keeps the local axes as its rows (row-vector convention: world = local * M), seen in the game on
-        // 2026-11-04: the camera root's rows were (right, forward, up) and the NiCamera's (forward, up, right). MathLogic
-        // works with column vectors, so the stored matrix is transposed on the way in and out.
+        // the game's NiMatrix3 holds local axes as rows (world = local * M); MathLogic uses columns, hence the transpose
         math::Mat3 ToMat(const RE::NiMatrix3& m)
         {
             math::Mat3 r;
@@ -134,31 +126,26 @@ namespace ngvr
             }
         }
 
-        // Snap turn: a push of the turning stick ([Input] sRightStick=Turn by default) past fSnapTurnThreshold, further across than up or
-        // down, turns the player by iSnapTurnDegrees once; the stick has to come back under the threshold before the next. The camera
-        // follows through the heading below.
         bool g_snapArmed = true;
         void SnapTurn(const Frame& a_frame)
         {
             const auto& s = GetSettings();
             if (s.snapTurnDegrees <= 0) return;
-            // The stick rotates what's held in workshop mode ([Workshop] bStickRotates), and must come back before it turns again.
+            // in workshop mode the stick rotates what's held, so it must come back before it turns again
             if (workshop::StickRotates() || workshop::StickBrowses()) { g_snapArmed = false; return; }
             const auto turn = input::StickWith(a_frame, input::StickRole::Turn);
             const float x = turn.x;
             if (input::StepSnap(g_snapArmed, turn.x, turn.y, s.snapTurnThreshold) == 0) return;
             auto* player = RE::PlayerCharacter::GetSingleton();
             if (!player) return;
-            // The engine's heading is clockwise from north; stick right turns right (clockwise).
+            // the engine's heading is clockwise from north; stick right turns right
             player->data.angle.z += math::Rad(static_cast<float>(s.snapTurnDegrees)) * (x > 0 ? 1.0f : -1.0f);
             while (player->data.angle.z > math::kPi) player->data.angle.z -= 2 * math::kPi;
             while (player->data.angle.z < -math::kPi) player->data.angle.z += 2 * math::kPi;
             REX::DEBUG("camera: snap turn {} to heading {:.1f}", x > 0 ? "right" : "left", math::Deg(player->data.angle.z));
         }
 
-        // Smooth turn: the right stick turns the player at up to fSmoothTurnSpeed, by the real time since the last update, so it's the same
-        // speed whatever the frame rate. Not while a menu pauses the game: the stick is the menu's then. The camera follows through the
-        // heading, as with a snap.
+        // real time, not frames, so the speed holds at any frame rate; a pausing menu owns the stick
         std::chrono::steady_clock::time_point g_turnLast{};
         void SmoothTurn(const Frame& a_frame)
         {
@@ -176,7 +163,6 @@ namespace ngvr
             player->data.angle.z = math::WrapPi(player->data.angle.z + step);
         }
 
-        // The play space (MathLogic.h). The yaw follows the head while bHeadingFollowsHead turns the player with it.
         math::PlayAnchor  g_anchor;
         bool              g_anchorSet = false;
         std::atomic<bool> g_recentre{ false };
@@ -185,7 +171,6 @@ namespace ngvr
         std::atomic<float> g_playYaw{ 0 };
         std::atomic<float> g_playHeading{ 0 };
 
-        // Both stick clicks held: recentre. Once per hold.
         void RecentreChord(const Frame& a_frame)
         {
             const auto& s = GetSettings();
@@ -198,72 +183,57 @@ namespace ngvr
             if (!s_fired && std::chrono::duration<float>(now - s_since).count() >= s.recentreHoldSeconds) { s_fired = true; g_recentreWhenWorn = false; g_recentre = true; }
         }
 
-        std::atomic<std::uint64_t> g_cameraSerial{ 0 };   // the frame the camera was last placed from
-        std::atomic<std::uint64_t> g_poseGeneration{ 0 };   // [VR] bLatePoseWait: SetLatestPoses' count
-        std::uint64_t              g_cameraPoseGeneration = 0;   // the count PlaceCameraFromNewestPose last placed the camera at
+        std::atomic<std::uint64_t> g_cameraSerial{ 0 };
+        std::atomic<std::uint64_t> g_poseGeneration{ 0 };
+        std::uint64_t              g_cameraPoseGeneration = 0;
         std::atomic<std::uint64_t> g_cameraUpdates{ 0 };
-        float g_updateHeading = 0;   // the heading the last update left, with this frame's turn of the head in it
-        // [VATS] bKeepHeading. VATS turns the player to face its target (21.3 to 25.3 degrees in vx0) while the game has the camera
-        // disabled, so no update follows; with [VATS] bLeaveView the view stays where it was through VATS. The first update after, the
-        // game's first-person camera takes up the new heading and the view jumped by the turn (vx0: 31 px in the still as VATS closed).
-        // Set while the camera's updates are skipped in VATS; the first update after puts the heading and pitch back as the view had them.
+        float g_updateHeading = 0;
+        // in VATS the game turns the player with the camera disabled, so the next update jumps the view
         std::atomic<bool> g_vatsHeld{ false };
-        float g_updatePitch = 0;     // the player's pitch at the last update, for the same
-        // [Camera] bUnwrittenRootKeepsHeading: the camera root's turn as NGVR last wrote it, from either thread, to tell whether the game has
-        // written its own since.
+        float g_updatePitch = 0;
+        // written from either thread; compared to tell whether the game has turned the root itself since
         std::mutex       g_rootWroteMutex;
         RE::NiMatrix3    g_rootWrote;
         bool             g_rootWroteSet = false;
 
         void PlaceCamera(RE::PlayerCamera* a_cam, const Frame& a_frame, float a_heading, bool a_fromUpdate);
 
-        // [Camera] sFirstPersonStates: where the view's held, taken as a listed state begins: the player's place and the heading the last
-        // update left. Fixed, not followed: at a death the body's flung (dth3: 286 units and from 134 to 357 degrees in 2 s), and the
-        // view went with it. Written on the update's thread before g_heldOn.
+        // fixed, not followed: a death flings the body; written on the update's thread before g_heldOn
         struct HeldPlace { float x = 0, y = 0, z = 0, heading = 0; };
         HeldPlace         g_held;
         std::atomic<bool> g_heldOn{ false };
-        // [Camera] sFollowStates: the place and the body's head as the state began; the view goes as far as the head has since.
         HeldPlace    g_followFrom;
         RE::NiPoint3 g_followHead;
         bool         g_followHeadSeen = false;
 
-        // [Terminal] bKeepPlace. Activating a terminal puts the player in it as furniture: in the one frame the sit state leaves 0 the game
-        // has moved the player onto the terminal's spot and turned them to it (run tmd5: 400 -1560 heading 0 to 343 -1433 heading 60, the
-        // sit state 1 then 2, 3 as TerminalMenu comes up 0.7 s later), and it stays 1 to 4 until the way out ends at 0, the player left
-        // there. So the place is the one from the update before. All on the camera update's thread.
+        // the sit state's first frame has already moved the player onto the terminal, so the update before's place is kept
         struct TerminalHold
         {
-            HeldPlace          view;            // where the view's kept and the heading it keeps
-            float              angle = 0;       // the player's own heading then, to put back
-            RE::TESObjectCELL* cell = nullptr;  // the cell then
+            HeldPlace          view;
+            float              angle = 0;
+            RE::TESObjectCELL* cell = nullptr;
         };
-        TerminalHold      g_free;              // the last update out of a terminal
+        TerminalHold      g_free;
         bool              g_freeSeen = false;
-        TerminalHold      g_term;              // the one kept
+        TerminalHold      g_term;
         std::atomic<bool> g_termOn{ false };
-        RE::NiPoint3      g_written{};   // [Debug] bLogCamera: where PlaceCamera last put the root (WatchRenderCamera)
-        math::Vec3        g_lean{};      // and the head's lean it added
-        std::atomic<std::int64_t> g_keepEndedMs{ 0 };   // [Debug] bLogCameraAtKeep: when the last keep ended
-        std::atomic<std::uint32_t> g_keepVisits{ 0 };   // and how many have begun
+        RE::NiPoint3      g_written{};
+        math::Vec3        g_lean{};
+        std::atomic<std::int64_t> g_keepEndedMs{ 0 };
+        std::atomic<std::uint32_t> g_keepVisits{ 0 };
         std::int64_t NowMs()
         {
             return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         }
         bool              g_termRestoring = false;
-        // [Terminal] bKeepBeforeWalk: the game's walking the player, perhaps to a terminal or bench: the view's kept, not yet known for one.
         bool              g_termPending = false;
         bool              g_pendingWalkEnded = false;
-        bool              g_walkLetGo = false;   // a walk's keep let go while the game still walks the player: not kept again till it stops
+        bool              g_walkLetGo = false;
         std::chrono::steady_clock::time_point g_pendingAt{}, g_walkEndedAt{};
         std::chrono::steady_clock::time_point g_termRestoreAt{};
-        int               g_termLogUpdates = 0;   // [Debug] bLogCamera: updates after the release still to log the view's yaw for
+        int               g_termLogUpdates = 0;
 
-        // The furniture the player's in whose place NGVR keeps, from the way in to the end of the way out: 1 a terminal ([Terminal]
-        // bKeepPlace), 2 a workbench other than the power armor station ([UI] bBenchKeepPlace: TESFurniture's bench type, set for every
-        // bench, none for a chair or a bed), 3 any other furniture but a power armor frame (its keyword FurnitureTypePowerArmor, 0x3430B,
-        // as ArmorSpeed reads it) or the power armor station ([Camera] bKeepPlaceInFurniture): Vault 118's door console, whose Pip-Boy plug
-        // animation moved the view 12 units into it (the user's play test of 30 November, F10 22:17:30), a chair, a bed. 0 for none.
+        // power armor keyword 0x3430B as ArmorSpeed reads it; bench type is set for every bench, none for chairs or beds
         int KeptFurniture(RE::PlayerCharacter* a_player)
         {
             if (a_player->DoGetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal) return 0;
@@ -280,7 +250,7 @@ namespace ngvr
             auto* const keywords = base->As<RE::BGSKeywordForm>();
             return keywords && keywords->HasKeywordID(kFurnitureTypePowerArmor) ? 0 : 3;
         }
-        int g_termKind = 1;   // the kept furniture's, for the logs
+        int g_termKind = 1;
 
         bool Keeps(int a_kind)
         {
@@ -290,10 +260,6 @@ namespace ngvr
         const char* KeptKey(int a_kind) { return a_kind == 2 ? "[UI] bBenchKeepPlace" : a_kind == 3 ? "[Camera] bKeepPlaceInFurniture" : "[Terminal] bKeepPlace"; }
         const char* KeptName(int a_kind) { return a_kind == 2 ? "bench" : a_kind == 3 ? "furniture" : "terminal"; }
 
-        // [Camera] bSeatMovesView: the player is sitting, getting into or out of a seat: kind 3 furniture whose base has any of
-        // [Camera] sSeatKeywords, keyword editor ids or form ids in hex. Fallout4.esm marks 155 of its furniture (chairs, stools,
-        // couches, benches, picnic tables) FurnitureClassRelaxation, and two more chairs only AnimFurnChairSitAnims. Vault 118's door console (NPCPipBoyPlugin:
-        // AnimFurnPipBoyPlugin, FurnitureForce1stPerson) and the beds (IsSleepFurniture) have neither, so those stay kept.
         bool IsSeat(RE::PlayerCharacter* a_player)
         {
             const auto& s = GetSettings();
@@ -321,16 +287,13 @@ namespace ngvr
             }
             return false;
         }
-        // [Camera] bKeepPlaceInFurniture: furniture that carries the player off (a vertibird's seat) lets the view go once it has moved them
-        // this far from where it sat them, and isn't kept again till they're out of it.
+        // a vertibird's seat carries the player off: past this from where it sat them, the view's let go
         constexpr float kFurnitureRideUnits = 50.0f;
         RE::NiPoint3 g_seatedAt{};
         bool g_seatedSeen = false;
         bool g_rideLetGo = false;
 
-        // [Terminal] bKeepPlace and [UI] bBenchKeepPlace, once an update before the view's placed. A bench puts the player at its spot on the
-        // way in as a terminal does, and its way out stands them up and moves them after about half a second with the controls locked
-        // (the user's play test of 2026-11-21: "the player physically moves... That shouldn't happen").
+        // once an update, before the view's placed
         void KeepPlaceAtTerminal(RE::PlayerCharacter* a_player)
         {
             const auto& s = GetSettings();
@@ -339,11 +302,9 @@ namespace ngvr
             const bool in = kind != 0;
             if (!in) g_rideLetGo = false;
             if (!in && !g_termOn) {
-                // [Debug] bLogCameraAtKeep: the player moved, out of any kept furniture: how the game has them then, so a way in that moves
-                // them before the keep is seen (tkk3: from 29 units away the player slid to the terminal before it). 40 lines a keep.
                 static int s_movedLines = 0;
-                static std::uint32_t s_movedLinesVisit = 0;   // a new keep, a new 40
-                // Only the game's moves: its pathing, or seated. The player's own walking isn't logged (it spent the 40, tkk6).
+                static std::uint32_t s_movedLinesVisit = 0;
+                // only the game's moves: the player's own walking spent the 40 lines
                 const bool gamesMove = g_freeSeen && s.logCameraAtKeep && s_movedLines < 40 &&
                                        (a_player->IsPathing() || a_player->DoGetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal);
                 if (gamesMove) {
@@ -359,12 +320,10 @@ namespace ngvr
                     }
                 }
                 if (g_keepVisits.load() != s_movedLinesVisit) { s_movedLinesVisit = g_keepVisits.load(); s_movedLines = 0; }
-                // [Terminal] bKeepBeforeWalk: the game walking the player (its pathing; the player's own stick never is, tkk6): kept from
-                // where they stood, before the walk's first step moves the view.
+                // the player's own stick never counts as pathing, so it's the game walking them
                 const bool pathing = a_player->IsPathing();
                 if (!pathing) g_walkLetGo = false;
-                // bKeepPlace's alone: only a terminal's way in is such a walk (a bench's, a chair's and power armor's weren't: bnq, chr, pak),
-                // and with bKeepPlace off a terminal's view is the game's, which a hold let go at its way in would break.
+                // only a terminal's way in walks the player; with bKeepPlace off a hold let go would break the game's view
                 if (s.terminalKeepBeforeWalk && s.terminalKeepPlace && g_freeSeen && a_player->parentCell == g_free.cell &&
                     pathing && !g_walkLetGo) {
                     g_term = g_free;
@@ -412,7 +371,6 @@ namespace ngvr
                     return;
                 }
                 if (!g_pendingWalkEnded) { g_pendingWalkEnded = true; g_walkEndedAt = now; }
-                // Sitting in something not kept (a chair, a bed, power armor): released at once, not a second on.
                 if (a_player->DoGetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) { release("the walk was to furniture not kept"); return; }
                 if (now - g_walkEndedAt > std::chrono::duration<float>(s.terminalWalkEndSeconds))
                     release(std::format("the walk ended {:.1f} s ago in no terminal or bench ([Terminal] fWalkEndSeconds)", s.terminalWalkEndSeconds));
@@ -447,9 +405,7 @@ namespace ngvr
                 return;
             }
             if (!in && !g_termRestoring) {
-                // Out of it: put the player back where the view is, facing as they faced, by the console's setpos and setangle (as the
-                // harness places the player in every run), on the game's thread after this update. Not from another cell or from further
-                // than fKeepPlaceMostUnits: then the view's the game's again where the player is.
+                // put back by console setpos and setangle, the way the harness places the player in every run
                 if (a_player->parentCell != g_term.cell || off > s.terminalKeepPlaceMostUnits) {
                     g_termOn = false;
                     g_keepEndedMs = NowMs();
@@ -475,7 +431,6 @@ namespace ngvr
                 return;
             }
             if (g_termRestoring) {
-                // The view stays until the player's back and facing as before, or a second on.
                 const bool back = off < 2.0f && std::fabs(math::WrapPi(a_player->data.angle.z - g_term.angle)) < math::Rad(1.0f);
                 if (back || std::chrono::steady_clock::now() - g_termRestoreAt > std::chrono::seconds(1)) {
                     g_termOn = false;
@@ -488,10 +443,7 @@ namespace ngvr
             }
         }
 
-        // [Camera] sHideInFurniture: while the view's kept (a terminal, a bench, furniture), the game's animation objects named there are
-        // hidden. They hang from the game's animated body, no longer where the view is: Vault 118's door console hangs its Pip-Boy cable,
-        // NiNode 'AnimObjects\pipboyPlugAnimObject.nif', straight on the first-person root for the plug (vpc1 against vpc2, batch-1928),
-        // and it crossed the view (the user's play test of 30 November, F10 22:17:30). On both roots; hidden till the game takes it off.
+        // these anim objects hang from the animated body, not where the kept view is, so they can cross it
         void HideInFurniture(RE::PlayerCharacter* a_player)
         {
             static std::string s_list = "\x01";
@@ -540,9 +492,7 @@ namespace ngvr
                         REX::INFO("camera: [Camera] sHideInFurniture: '{}' on the {} root hidden while the view's kept", o->name.c_str(), first ? "first-person" : "body");
                         still.push_back(o);
                     } else if (mine) {
-                        // Kept hidden till the game takes it off: the way out ends the keep while the plug's still hung (vph1: shown
-                        // again at the put-back, the anim object still there). The game hangs it culled and shows it a moment later
-                        // (vph3's tree at 9.5 s), so a show of its own after this one is undone too.
+                        // hidden till taken off: the keep ends while it's hung, and the game shows it a moment after hanging it
                         if (!o->GetAppCulled()) o->SetAppCulled(true);
                         still.push_back(o);
                     }
@@ -551,11 +501,7 @@ namespace ngvr
             s_hidden = std::move(still);
         }
 
-        // [UI] bBenchQuickStand. A bench's menu closed leaves the player in its way out, the camera "animated" (state 7) and the controls
-        // locked, for about a second (the user's play log of 2026-11-21, 10:36:50.45 to 51.45: "I'm still prevented from moving for about a
-        // second"). As its menu closes, the game's own quick stop of the furniture (Actor::StopInteractingQuick, 0x140cdbfa0, ID 2231227,
-        // which the game uses for an actor whose chair unloads) ends it at once: sit state 0, so [UI] bBenchKeepPlace puts the player back
-        // the same update. Its second argument, which moves the actor to the furniture's way out, is off: the put-back places them.
+        // id 2231227 at 0x140cdbfa0; its second argument, the move to the way out, is off: the put-back places them
         void QuickStand(RE::PlayerCharacter* a_player)
         {
             static bool s_wasOpen = false;
@@ -582,47 +528,37 @@ namespace ngvr
         struct SeatView
         {
             bool       on = false;
-            float      standHeight = 145.0f;   // the head over the feet as the seat began
+            float      standHeight = 145.0f;
             seat::Glide glide;
-            math::Vec3 shown{};                // the feet shown
-            bool       latched = false;        // the way in's last feet, against the player's place, for the seated time
+            math::Vec3 shown{};
+            bool       latched = false;
             math::Vec3 latch{};
-            bool       seated = false;         // seated in first person once: the way out's state 9 is after it
-            bool       turned = false;         // bSeatTurnsView done
-            int        fade = 0;               // bFadeIntoSitting: 0 none, 1 out into the seat, 2 back in, 3 out of it, 4 back in
+            bool       seated = false;         // set once seated in first person: the way out's state 9 comes after it
+            bool       turned = false;
+            int        fade = 0;
             std::chrono::steady_clock::time_point fadeAt{}, lastAt{};
         };
         SeatView           g_seatView;
         HeldPlace          g_seat;             // the feet and heading PlaceCamera takes while g_seatOn; written before it
         std::atomic<bool>  g_seatOn{ false };
         std::atomic<float> g_seatFade{ 0 };
-        std::atomic<bool>  g_seatWayInBlack{ false };   // fade 1 or 3: SeatWayInBlack
-        // [Camera] bFadeIntoSitting with [Looks] bThirdPerson: the looks menu closed in the seat it opened from (Doc Crocker's chair), the
-        // seat's way out asked to fade, and the menu's view held till it's black.
+        std::atomic<bool>  g_seatWayInBlack{ false };
         std::atomic<bool>  g_looksSeatFadeAsked{ false };
         bool               g_looksFadeHeld = false;
         std::chrono::steady_clock::time_point g_looksFadeHeldAt{};
 
         bool BodyHeadAt(RE::PlayerCharacter* a_player, RE::NiPoint3& a_out);
-        // [Looks] bThirdPerson: while LooksMenu is up (the mirror, the barber, the surgeon, showlooksmenu), the game's third-person
-        // camera, which draws the head as it should (in first person the flat game draws it as a bald pointed skull, the play test of
-        // 2026-11-20, item 4), and the view in front of the player facing them, as FO4VR's Game.PlaceHMDCharGen puts it (48 units ahead
-        // of the player's furniture, turned round). The user's answer to Q2 of 2026-11-21: "Go with option a". The camera update's thread.
+        // in first person the flat game draws the head as a bald pointed skull; camera update's thread only
         HeldPlace         g_looks;
         std::atomic<bool> g_looksOn{ false };
-        bool              g_looksForced = false;   // the menu found the camera in first person: put back to it as it closes
-        // [Looks] fSettleSeconds: the player's place and heading g_looks was last placed from, when they last moved, and how often the
-        // view has followed them since the menu came up.
+        bool              g_looksForced = false;
         RE::NiPoint3      g_looksFrom;
         float             g_looksFromHeading = 0;
         std::chrono::steady_clock::time_point g_looksMovedAt{};
         int               g_looksFollowed = 0;
         bool              g_looksSettleSaid = false;
 
-        // The view in front of the player facing them. Seated ([Camera] bSeatMovesView), at the seat's feet, the body's head less its height
-        // over the feet as the seat began, which put your eyes at the seated head: at the player's, the view was at a standing head over the
-        // seated one in Doc Crocker's chair (the user's play test of 6 December). The seat's own view may not be there yet in
-        // bFadeIntoSitting's black.
+        // seated, from the seat's feet: the player's place put the view at a standing head over the seated one
         void PlaceLooks(RE::PlayerCharacter* a_player)
         {
             const auto& at = a_player->data.location;
@@ -635,7 +571,6 @@ namespace ngvr
             g_looksFromHeading = h;
         }
 
-        // [Looks] fSettleSeconds, with [Camera] bFadeIntoSitting: the looks view has had the player still that long.
         bool LooksSettled()
         {
             const float settle = GetSettings().looksSettleSeconds;
@@ -650,9 +585,7 @@ namespace ngvr
             const bool up = s.looksThirdPerson && ui && menus::IsOpen(ui, name);
             auto* const task = F4SE::GetTaskInterface();
             const bool first = a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson;
-            // The menu gone with the camera forced: the view stays in front of the character till the game's camera is first person
-            // again (lkt3: one update in third person after the close held the view at the player facing the Looks view's way, 180
-            // degrees off), at most a second.
+            // the view waits in front till first person returns: a third-person update after the close faced it 180 degrees off
             static bool s_leaving = false;
             static std::chrono::steady_clock::time_point s_leftAt{};
             if (up && s_leaving) {
@@ -677,7 +610,6 @@ namespace ngvr
                     std::chrono::duration_cast<std::chrono::milliseconds>(now - s_leftAt).count(), first ? "" : ", still not in first person");
                 return;
             }
-            // Held for the seat's fade: let go once it's black, out of the seat, or after fSitFadeMostSeconds.
             if (g_looksFadeHeld) {
                 const float held = std::chrono::duration<float>(std::chrono::steady_clock::now() - g_looksFadeHeldAt).count();
                 if (up) { g_looksFadeHeld = false; return; }
@@ -689,10 +621,7 @@ namespace ngvr
                 }
                 return;
             }
-            // [Looks] fSettleSeconds: the menu up, the view follows the player while the game still moves them. Doc Crocker's chair opens
-            // the menu mid-sit: the view was placed from (1076.5 -707.0) heading 118.3, and the player sat at (1104.9 -673.9) heading
-            // 147.3 0.6 s later, so the view looked at the chair 48 degrees off its own way (the user's play test of 6 December, F10 19:43).
-            // Only till they've been still that long: after that the menu's own turning of the character leaves the view where it is.
+            // a chair opens the menu mid-sit and moves the player after; once still, the menu's turning mustn't move the view
             if (up && g_looksOn && s.looksSettleSeconds > 0 && !g_looksSettleSaid) {
                 const auto& at = a_player->data.location;
                 const float dx = at.x - g_looksFrom.x, dy = at.y - g_looksFrom.y, dz = at.z - g_looksFrom.z;
@@ -742,18 +671,16 @@ namespace ngvr
             REX::INFO("camera: [Looks] bThirdPerson: LooksMenu gone: the view's the player's again");
         }
 
-        // [Camera] sFollowStates: the game's camera is in a state listed there, other than first person.
         bool FollowsBody(const RE::PlayerCamera* a_cam)
         {
             const auto& s = GetSettings();
-            if (g_looksOn) return false;   // [Looks] bThirdPerson
+            if (g_looksOn) return false;
             if (armorspeed::Active()) return false;   // [Camera] fPowerArmorTransitionSpeed: held, as a sped-up follow lurches
             if (s.followStates.empty() || !a_cam->currentState) return false;
             const auto state = a_cam->currentState->id.get();
             return state != RE::CameraState::kFirstPerson && math::CameraStateListed(s.followStates, static_cast<int>(state));
         }
 
-        // The third-person model's head bone, where the animation has it.
         bool BodyHeadAt(RE::PlayerCharacter* a_player, RE::NiPoint3& a_out)
         {
             static const RE::BSFixedString& s_head = Forever<RE::BSFixedString>("Head");
@@ -764,14 +691,6 @@ namespace ngvr
             return true;
         }
 
-        // [Camera] bSeatMovesView: in a seat (IsSeat) the view goes where the body's head goes. The way in walks the body from where the
-        // game put it, turns it and sits it (camera state 9; fur0: the head from 145 units over the feet to 104.6 in 3.4 s), and the way
-        // out stands it up. The feet under the view are the head's place less the head's height over the feet as the seat began. Seated,
-        // in first person, the third-person head isn't updated (fur0: left 38 units from the seat), so the feet the way in ended on are
-        // kept against the player's place. The game's jumps (the way in's first frame moved the player and body 48 units at once, the way
-        // out's first frame had the stale head) go into an offset eased out at fSeatGlideUnitsPerSecond (SeatLogic.h), and so does the
-        // step back to the player's own place once out. bSeatTurnsView: seated, the view faces the way the seat does, turned at once
-        // as a snap turn is. bFadeIntoSitting: still while it fades out, moved in the black, faded back in; the same standing up.
 
         void UpdateSeat(const RE::PlayerCamera* a_cam, RE::PlayerCharacter* a_player)
         {
@@ -787,7 +706,7 @@ namespace ngvr
                 v = {};
                 v.on = true;
                 v.lastAt = now;
-                // Where the view was: the last update out of furniture, as the way in's first frame has already moved the player.
+                // the way in's first frame has already moved the player, so start from the last update out of furniture
                 v.shown = g_freeSeen ? math::Vec3{ g_free.view.x, g_free.view.y, g_free.view.z } : here;
                 g_seat.heading = g_freeSeen ? g_free.view.heading : g_updateHeading;
                 if (RE::NiPoint3 head; BodyHeadAt(a_player, head) && head.z - at.z > 60.0f && head.z - at.z < 250.0f) v.standHeight = head.z - at.z;
@@ -804,7 +723,7 @@ namespace ngvr
             }
             const float dt = std::min(0.1f, std::chrono::duration<float>(now - v.lastAt).count());
             v.lastAt = now;
-            // The feet the body gives: its head's, outside first person; seated in first person, the way in's last, with the player.
+            // seated in first person the third-person head isn't updated, so the way in's last feet are kept
             math::Vec3 target = here;
             RE::NiPoint3 head;
             if (isSeat && !first && BodyHeadAt(a_player, head)) {
@@ -818,7 +737,6 @@ namespace ngvr
                 v.seated = true;
                 REX::INFO("camera: seated ([Camera] bSeatMovesView): the feet at ({:.1f} {:.1f} {:.1f}), {:.1f} under the player's", target.x, target.y, target.z, here.z - target.z);
             }
-            // bSeatTurnsView: once seated, the way the game sits the player (at once, or in the black of bFadeIntoSitting).
             const auto turn = [&] {
                 if (!s.seatTurnsView || v.turned || !v.seated) return;
                 v.turned = true;
@@ -827,7 +745,6 @@ namespace ngvr
             };
             bool jumped = false;
             const math::Vec3 glided = seat::Step(v.glide, target, v.shown, dt, s.seatGlideUnitsPerSecond, &jumped);
-            // The looks menu gone in this seat (LooksPlace): the way out fades from here, timed from now.
             if (g_looksSeatFadeAsked.exchange(false) && v.fade != 1 && v.fade != 3) {
                 v.fade = 3;
                 v.fadeAt = now;
@@ -836,7 +753,7 @@ namespace ngvr
             const float fadeFor = std::chrono::duration<float>(now - v.fadeAt).count();
             const auto phase = [&](int a_to) { v.fade = a_to; v.fadeAt = now; };
             switch (v.fade) {
-            case 1:   // into the seat: still till black and seated, then there at once
+            case 1:
                 if (!isSeat) { v.glide = {}; seat::Step(v.glide, here, here, 0, 1); v.shown = here; phase(4); break; }
                 if (fadeFor >= s.sitFadeSeconds && v.seated) {
                     v.glide = {};
@@ -845,9 +762,7 @@ namespace ngvr
                     phase(2);
                     REX::INFO("camera: seated in the black: the view moved there, fading back in ([Camera] bFadeIntoSitting)");
                 } else if ((g_looksOn && LooksSettled()) || fadeFor >= s.sitFadeMostSeconds) {
-                    // Never seated in first person: Doc Crocker's chair opens the looks menu in camera state 9 (the user's play test of
-                    // 5 December, black till they left). The menu's view once the player's still in it ([Looks] fSettleSeconds: the sit
-                    // still moved them 0.6 s after the menu came up, 6 December), or the seat's at the time limit.
+                    // never seated in first person: a chair opening the looks menu in camera state 9 stayed black till left
                     v.glide = {};
                     v.shown = seat::Step(v.glide, target, target, 0, 1);
                     phase(2);
@@ -855,7 +770,7 @@ namespace ngvr
                         static_cast<int>(sit), g_looksOn ? "" : ", fSitFadeMostSeconds");
                 }
                 break;
-            case 3:   // out of the seat: still till black and out, then at the player's place
+            case 3:
                 if (fadeFor >= s.sitFadeSeconds && !isSeat) {
                     v.glide = {};
                     v.shown = seat::Step(v.glide, here, here, 0, 1);
@@ -873,7 +788,6 @@ namespace ngvr
                 if (jumped) REX::INFO("camera: the seat's feet jumped to ({:.1f} {:.1f} {:.1f}): eased out at {:.0f} units a second ([Camera] fSeatGlideUnitsPerSecond)",
                     target.x, target.y, target.z, s.seatGlideUnitsPerSecond);
                 turn();
-                // bFadeIntoSitting: the way out begins (the camera leaves first person, or the sit state moves on): fade out where seated.
                 if (s.fadeIntoSitting && v.seated && v.fade != 4 && (!first || !isSeat || sit != RE::SIT_SLEEP_STATE::kIsSitting)) {
                     phase(3);
                     REX::INFO("camera: the way out of the seat: fading out ([Camera] bFadeIntoSitting)");
@@ -881,11 +795,11 @@ namespace ngvr
                 if (v.fade == 2 && fadeFor >= s.sitFadeSeconds) v.fade = 0;
                 break;
             }
-            const float inPhase = std::chrono::duration<float>(now - v.fadeAt).count();   // since a phase set above, if one was
+            const float inPhase = std::chrono::duration<float>(now - v.fadeAt).count();
             if (v.fade == 4 && inPhase >= s.sitFadeSeconds) v.fade = 0;
             g_seatFade = seat::FadeAlpha(v.fade, inPhase, s.sitFadeSeconds);
             g_seatWayInBlack = v.fade == 1 || v.fade == 3;
-            // Out of the seat, eased back to the player's place and not fading: over. The player's heading is the view's, so it doesn't turn.
+            // the player takes the view's heading, so the view doesn't turn as the seat ends
             if (!isSeat && v.fade == 0 && math::Length(v.glide.offset) == 0) {
                 v.on = false;
                 g_seatOn = false;
@@ -908,7 +822,6 @@ namespace ngvr
             }
         }
 
-        // [Camera] sFirstPersonStates: the game's camera is in a state listed there, other than first person; or in sFollowStates.
         bool HeldOverPlayer(const RE::PlayerCamera* a_cam)
         {
             const auto& s = GetSettings();
@@ -925,7 +838,7 @@ namespace ngvr
         {
             ++g_cameraUpdates;
             armorspeed::Update(a_cam);   // [Camera] fPowerArmorTransitionSpeed, before the hold below reads Active()
-            {   // each change of the game's camera state, for the logs
+            {
                 static int s_state = -2;
                 const int state = a_cam->currentState ? static_cast<int>(a_cam->currentState->id.get()) : -1;
                 if (state != s_state) {
@@ -933,8 +846,7 @@ namespace ngvr
                     s_state = state;
                 }
             }
-            {   // Furniture, for the logs: each change of the player's sit or sleep state, or of the camera's while in furniture, then every
-                // quarter second for 6 s: the furniture, where the player and the body's head are, and whether the body is culled.
+            {
                 static int s_sit = 0, s_cam = -2;
                 static std::chrono::steady_clock::time_point s_until{}, s_next{};
                 if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
@@ -969,12 +881,12 @@ namespace ngvr
             if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
                 QuickStand(player);
                 KeepPlaceAtTerminal(player);
-                HideInFurniture(player);   // [Camera] sHideInFurniture
-                UpdateSeat(a_cam, player);   // [Camera] bSeatMovesView
+                HideInFurniture(player);
+                UpdateSeat(a_cam, player);
                 LooksPlace(a_cam, player);
             }
-            {   // [Camera] sFirstPersonStates: in those states the view's held over the player (PlaceCamera), so the player's own body isn't
-                // drawn, as in first person: the game shows it outside first person, a body seen from 230 units at a death (run dth2).
+            {
+                // the view's held over the player, but the game shows the body outside first person, so it's hidden
                 static bool s_hidden = false;
                 auto* const player = RE::PlayerCharacter::GetSingleton();
                 auto* const third = player ? player->Get3D(false) : nullptr;
@@ -988,10 +900,7 @@ namespace ngvr
                 } else if (!held && g_heldOn) {
                     g_heldOn = false;
                 }
-                // [Camera] sFollowStates: the view goes as far as the body's head has since the state began, in all three; the heading
-                // stays, turned only by your own head. The player's place doesn't move through the way into power armor: the game
-                // snaps it about (the user's log of 16:54:03: 300 units off, then where the armor is at the end) while the body's
-                // animation carries the head.
+                // the view goes by the body's head, not the player's place, which the game snaps about entering power armor
                 if (follows && g_heldOn && player) {
                     RE::NiPoint3 head;
                     if (BodyHeadAt(player, head)) {
@@ -1022,8 +931,7 @@ namespace ngvr
                 }
             }
             const Frame frame = GetLatestFrame();
-            // In adjust mode the sticks move the grip (Hands.cpp), not the player; nor with [Laser] bHandStickSteps while the laser works a
-            // menu, when the laser hand's stick steps the menu, even one that doesn't pause the game. The stick has to come back before a snap.
+            // in adjust mode or a laser-worked menu the stick isn't the player's; it must come back before a snap
             if (hands::Adjusting()) g_turnLast = {};
             else if (panel::StickHand() >= 0) { g_turnLast = {}; g_snapArmed = false; }
             else if (s.smoothTurn) SmoothTurn(frame);
@@ -1036,9 +944,7 @@ namespace ngvr
 
             math::Mat3 hmd;
             std::memcpy(hmd.m, pose.rot, sizeof hmd.m);
-            // [Camera] bRecentreWhenWorn: a recentre asked for while the runtime says the headset isn't worn waits until it is. The 28 Nov
-            // play: a load recentred on the headset in standby, 0.9 m from where it was then worn and turned 34 degrees, and a held turn
-            // swung the view round a point "0.5m off my right".
+            // a recentre waits till the headset's worn: one in standby anchored 0.9 m and 34 degrees off
             static bool s_recentreWaitSaid = false;
             const bool waitForWorn = s.recentreWhenWorn && frame.headsetOff && g_anchorSet && g_recentre.load() && g_recentreWhenWorn.load();
             if (waitForWorn && !s_recentreWaitSaid) {
@@ -1046,8 +952,7 @@ namespace ngvr
                 REX::INFO("camera: a recentre waits until the headset is worn ([Camera] bRecentreWhenWorn)");
             }
             if (!g_anchorSet || (!waitForWorn && g_recentre.exchange(false))) {
-                // The first anchor can't wait: there's none to draw by. Taken with the headset off, it's taken again once it's worn.
-                // The user's 17:37 load set its first anchor during the load with the headset in standby (no earlier one).
+                // the first anchor can't wait, there's none to draw by; one taken with the headset off is retaken once worn
                 const bool provisional = !g_anchorSet && s.recentreWhenWorn && frame.headsetOff;
                 g_anchor = math::AnchorAt(pose.pos[0], pose.pos[2], hmd);
                 g_anchorSet = true;
@@ -1070,11 +975,8 @@ namespace ngvr
                 }
                 g_updatePitch = player->data.angle.x;
             }
-            // The game's own look direction this frame gives the heading the headset's forward is laid onto.
             const math::Mat3 gameRot = ToMat(root->world.rotate);
             float gameHeading = keptFromVats ? g_updateHeading : math::HeadingOf(math::Mul(gameRot, math::AxisVec(axes.forward)));
-            // [Debug] bLogCamera: how far the game's root is turned off the player's own heading, as it changes, with the weapon's
-            // state: a draw's or a reload's animation turning the first-person camera shows here (play-test item 6, 2026-11-20).
             if (s.logCamera) {
                 if (auto* const player = RE::PlayerCharacter::GetSingleton(); player && a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson) {
                     static float s_off = 0;
@@ -1085,10 +987,7 @@ namespace ngvr
                     }
                 }
             }
-            // [Camera] bHeadingFromPlayer: in first person, the player's own heading, the root's turn off it taken out up to
-            // fHeadingFromPlayerMaxDegrees: a draw's or a reload's animation turns the first-person camera a little off the player (0.15
-            // degrees and back over 0.6 s for the 10mm, wsd1), and that turn came into the view. A turn past that still turns the view, less
-            // those degrees, so nothing jumps where it crosses them.
+            // draw and reload animations turn the root off the player; past the cap only the excess turns the view
             if (s.headingFromPlayer && !keptFromVats && !g_termOn && !g_looksOn && !g_heldOn && !g_seatOn) {
                 auto* const player = RE::PlayerCharacter::GetSingleton();
                 if (player && a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson) {
@@ -1108,10 +1007,7 @@ namespace ngvr
                     }
                 }
             }
-            // [Camera] bUnwrittenRootKeepsHeading: on an update where the game hasn't turned the root itself, its turn is still the one NGVR
-            // wrote, with the head's turn off the anchor in it. While the heading doesn't follow the head (a menu's open) the anchor stays,
-            // so reading that back as the game's adds the head's turn again each such update: as a locker's menu opened with the head
-            // turning, frames swung up to 78 degrees and back (lkrf, play-test item 27). The heading the last update used is the game's.
+            // an unwritten root holds NGVR's own turn, head included; taken as the game's, it adds the head's turn again
             if (s.unwrittenRootKeepsHeading && !g_termOn && !g_looksOn && !g_heldOn && !g_seatOn) {
                 bool unwritten;
                 { std::scoped_lock l(g_rootWroteMutex); unwritten = g_rootWroteSet && std::memcmp(&g_rootWrote, &root->local.rotate, sizeof g_rootWrote) == 0; }
@@ -1133,8 +1029,6 @@ namespace ngvr
                 }
             }
             PlaceCamera(a_cam, frame, g_looksOn ? g_looks.heading : g_seatOn ? g_seat.heading : g_termOn ? g_term.view.heading : g_heldOn ? g_held.heading : gameHeading, true);
-            // [Debug] bLogCamera, [Terminal] bKeepPlace: the view's yaw in the world (the heading with the head's turn off the anchor)
-            // and the player's heading, while the player's being put back and for ten updates after: the hand back from the kept heading.
             if (s.logCamera && (g_termRestoring || g_termLogUpdates > 0)) {
                 if (g_termLogUpdates > 0) --g_termLogUpdates;
                 auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -1144,8 +1038,7 @@ namespace ngvr
             }
         }
 
-        // Puts the head on the camera. From the game's update, a turn of the head also turns the player and the anchor, and that's kept. From the
-        // render thread it's only for this picture, and the next update takes up the same turn itself.
+        // from the render thread only this picture turns; the next update takes up the same head turn itself
         void PlaceCamera(RE::PlayerCamera* a_cam, const Frame& a_frame, float a_heading, bool a_fromUpdate)
         {
             const auto& s = GetSettings();
@@ -1159,15 +1052,11 @@ namespace ngvr
             float heading = a_heading;
             math::PlayAnchor anchor = g_anchor;
 
-            // Turning the head turns the player, and the anchor turns with it, so the view doesn't move for it: the game's forward is
-            // where you look. Only walking around in first person: a menu or a scene has the heading to itself.
+            // a head turn turns the player and the anchor with it, so the game's forward is where you look
             auto* player = RE::PlayerCharacter::GetSingleton();
             const bool firstPerson = a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson;
-            // [Terminal] bKeepPlace, [UI] bBenchKeepPlace, [Looks] bThirdPerson: the kept heading stays, turned only by your own head, as in
-            // a menu.
             const bool kept = g_termOn || g_looksOn;
             const HeldPlace& keptView = g_looksOn ? g_looks : g_term.view;
-            // [Camera] bSeatMovesView: the seat's feet and heading, the heading turned only by your own head, as kept.
             const bool seated = g_seatOn && !kept;
             if (s.headingFollowsHead && player && firstPerson && !panel::HoldsPlayer() && !kept && !seated) {
                 const float headYaw = math::TrackingYaw(hmd);
@@ -1190,19 +1079,16 @@ namespace ngvr
             gz.right = math::Mul(turn, gz.right);
             const math::Mat3 world = math::CameraRotation(gz, axes);
 
-            // world = parentWorld * local
+            // as world = parentWorld * local
             math::Mat3 local = world;
             if (root->parent) local = math::Mul(math::Transpose(ToMat(root->parent->world.rotate)), world);
             FromMat(local, root->local.rotate);
             { std::scoped_lock l(g_rootWroteMutex); g_rootWrote = root->local.rotate; g_rootWroteSet = true; }
-            // Height: the headset's height above the floor plus fHeightOffset, over the player's feet (the game's own
-            // eye height otherwise). The root's parent has no offset here (its world equals its local).
+            // the root's parent has no offset here: its world equals its local
             const float units = math::kUnitsPerMetre * s.worldScale;
             if (s.heightFromHeadset && player) {
                 const float armorNow = s.powerArmorHeightOffset != 0 && RE::PowerArmor::ActorInPowerArmor(*player) ? s.powerArmorHeightOffset : 0.0f;
-                // [Camera] bPowerArmorHeightHeld: a held view keeps the armor's height from as its hold began. The way out of the armor
-                // has the player out of it on the frame the camera goes to state 9, or one before, so the height seen in the last 0.3 s
-                // is the one taken.
+                // out of armor by camera state 9 or a frame earlier, so the height comes from the last 0.3 s
                 float armor = armorNow;
                 {
                     static float s_armorSeen = 0, s_armorHeld = 0;
@@ -1220,9 +1106,7 @@ namespace ngvr
                     s_wasHeld = heldNow;
                     if (armorNow != 0) { s_armorSeen = armorNow; s_armorSeenAt = armorAt; }
                 }
-                // [Camera] fSneakDropCm: lowered while sneaking, eased in and out over about a fifth of a second. Actor::IsSneaking
-                // (2207655, 0x140666050) reads the actor state's stance, [actor+0x134] & 0x3800 == 0x800, as CommonLibF4's ActorState
-                // has it (stance at +0x0C bit 11, the state at +0x128).
+                // id 2207655 at 0x140666050, Actor::IsSneaking: [actor+0x134] & 0x3800 == 0x800, as CommonLibF4's ActorState has it
                 static float s_drop = 0;
                 static auto s_dropAt = std::chrono::steady_clock::now();
                 const auto dropNow = std::chrono::steady_clock::now();
@@ -1236,25 +1120,21 @@ namespace ngvr
                 }
                 const float feet = seated ? g_seat.z : kept ? keptView.z : g_heldOn && HeldOverPlayer(a_cam) ? g_held.z : player->data.location.z;
                 root->local.translate.z = feet + (pose.pos[1] + s.heightOffset + armor - s_drop) * units;
-                // A lift changed while playing (the Calibrate page's steps): the eyes' new height over the feet, as written.
                 static float s_lift = s.heightOffset;
                 if (s.heightOffset != s_lift) {
                     s_lift = s.heightOffset;
                     REX::INFO("camera: fHeightOffset {:.2f}: the eyes {:.2f} m over the feet", s.heightOffset, (root->local.translate.z - player->data.location.z) / units);
                 }
             }
-            // Leaning: the head's offset from the anchor. If the game hasn't set the root's position since we last did, the old offset is
-            // still in it, so it comes off first.
+            // unless the game set the root since, NGVR's old lean is still in it, so it comes off first
             if (s.positionalTracking) {
                 static RE::NiPoint3 s_written;
                 static math::Vec3 s_applied;
                 auto& at = root->local.translate;
                 if (at.x == s_written.x && at.y == s_written.y) { at.x -= s_applied.x; at.y -= s_applied.y; }
-                // Walking, the game has the root some way behind the player (23 units at a run in 1.11.240), and swaying with its animation:
-                // fine on a flat screen, but the view has to be over the body. In a scene or VATS, the game's place stands, unless
-                // [Camera] sFirstPersonStates holds that state over the player too.
-                if (seated) { at.x = g_seat.x; at.y = g_seat.y; }   // [Camera] bSeatMovesView
-                else if (kept) { at.x = keptView.x; at.y = keptView.y; }   // [Terminal] bKeepPlace, [Looks] bThirdPerson
+                // the game's root trails the player (23 units at a run) and sways; the view must be over the body
+                if (seated) { at.x = g_seat.x; at.y = g_seat.y; }
+                else if (kept) { at.x = keptView.x; at.y = keptView.y; }
                 else if (player && firstPerson) { at.x = player->data.location.x; at.y = player->data.location.y; }
                 else if (g_heldOn && HeldOverPlayer(a_cam)) { at.x = g_held.x; at.y = g_held.y; }
                 s_applied = math::OffsetInWorld(anchor, pose.pos[0], pose.pos[2], heading, units);
@@ -1266,7 +1146,7 @@ namespace ngvr
             if (s.skipCameraUpdatePass) return;
             RE::NiUpdateData data;
             root->UpdateDownwardPass(data, 0);
-            // The render camera may not hang off the root: set it as well.
+            // the render camera may not hang off the root, so it's set as well
             if (auto* worldCam = RE::Main::WorldRootCamera(); worldCam && worldCam->parent != root) {
                 FromMat(world, worldCam->world.rotate);
                 worldCam->UpdateWorldData(&data);
@@ -1283,11 +1163,11 @@ namespace ngvr
             slowwork::Timed whole("the camera update's work, all of it");
             slowwork::Run("physics::Update", [] { physics::Update(); });
             slowwork::Run("physics::KeepCasingsFromShots", [] { physics::KeepCasingsFromShots(); });
-            // [Camera] bTreeEditsBetweenRenders: Throw and Reload change the first-person tree, so not while the world's drawn; Grab with
-            // them, as Throw decides first whether a grip is a grab.
+            // throw and reload change the first-person tree, so not while the world's drawn; grab runs with them
             if (treeguard::BeginEdit(GetSettings().treeEditsBetweenRenders)) {
                 slowwork::Run("throwing::Update", [] { throwing::Update(); });   // before Grab's: a grip behind the back, or on a throwable, isn't a grab
-                slowwork::Run("grab::Update", [] { grab::Update(); });     // reads last frame's reload::OwnsOffHand, which is fine: the reload wants the grip from where the hand is, before any press
+                // reads last frame's reload::OwnsOffHand, which is fine: the reload wants the grip from where the hand is, before any press
+                slowwork::Run("grab::Update", [] { grab::Update(); });
                 slowwork::Run("reload::Update", [] { reload::Update(); });
             }
             treeguard::EndEdit();
@@ -1302,7 +1182,7 @@ namespace ngvr
             slowwork::Run("questmarkers::Update", [] { questmarkers::Update(); });
             slowwork::Run("stealth::Update", [] { stealth::Update(); });
             slowwork::Run("holotape::Update", [] { holotape::Update(); });
-            fpcull::Update();   // [Game] bGuardFirstPersonCull, [Debug] bLogFirstPersonCull: the root taken up, its SetAppCulled hooked
+            fpcull::Update();
             UnstickFirstPerson();
             WatchDeath();
             slowwork::Run("vats::Update", [] { vats::Update(); });
@@ -1316,9 +1196,6 @@ namespace ngvr
                         root->local.translate.y - p->data.location.y, p->data.location.x, p->data.location.y, math::Deg(p->data.angle.z));
                 }
             }
-            // [Debug] bLogCamera: the player's furniture as it changes (its sit state, the reference it occupies and that one's form type,
-            // its interacting state), with the place and heading: a terminal's way in moves the player onto its spot 0.65 s before
-            // TerminalMenu comes up (run trm4).
             if (GetSettings().logCamera) {
                 if (auto* p = RE::PlayerCharacter::GetSingleton()) {
                     auto* const middle = p->currentProcess ? p->currentProcess->middleHigh : nullptr;
@@ -1357,11 +1234,7 @@ namespace ngvr
         void HookedCallA(RE::PlayerCamera* a_cam) { (*g_callHookA)(a_cam); ++g_viaA; AfterUpdate(a_cam); }
         void HookedCallB(RE::PlayerCamera* a_cam) { (*g_callHookB)(a_cam); ++g_viaB; AfterUpdate(a_cam); }
 
-        // [VATS] bKeepUpdating. In VATS the game disables the player's camera (TESCamera::enabled, +0x30), so its per-frame update
-        // (ID 2248327, 0x141025e20, which holds call site A) returns at once, and AfterUpdate with it. The player's camera step (ID 2232922,
-        // 0x140d5a670) still calls it each frame, at +0xc9, on the thread AfterUpdate runs on in play (ven7: 120 to 143 calls a second in
-        // VATS, each one returning early, the camera's disabled). That call is hooked: when the update it makes doesn't reach
-        // AfterUpdate, the hands' work runs there instead.
+        // update id 2248327 (0x141025e20) returns early in VATS; step id 2232922 (0x140d5a670) still calls it, on AfterUpdate's thread
         REL::THook<void(RE::PlayerCamera*)>* g_stepUpdateHook = nullptr;
         std::atomic<std::uint32_t> g_stepUpdateCalls{ 0 }, g_skippedSteps{ 0 };
 
@@ -1373,14 +1246,13 @@ namespace ngvr
                 static const RE::BSFixedString& kVats = Forever<RE::BSFixedString>("VATSMenu");
                 if (auto* const ui = RE::UI::GetSingleton(); ui && menus::IsOpen(ui, kVats)) g_vatsHeld = true;
             }
-            // Only while the trigger fires in VATS ([VATS] bFire): the flat VATS's playback is another case, not looked at.
+            // only while the trigger fires in VATS: the flat VATS playback is another case, not looked at
             const bool run = s.vatsKeepUpdating && vats::TriggerFires();
             if (s.vatsLog && (skipped == 1 || skipped % 600 == 0))
                 REX::INFO("camera: the camera's update returned early ({}): {} so far, {} updates; the hands' work {}",
                     a_cam && !a_cam->enabled ? "the camera's disabled" : "its target didn't resolve", skipped, g_frames, run ? "run here" : "not run");
             if (!run) return;
-            // AfterUpdate's, in its order, but for melee (a hit by hand in VATS takes no AP, so it would be a free hit in slow time) and the
-            // workshop (not in VATS). The camera itself is placed from the headset at the render, as it is whenever this update is late.
+            // as AfterUpdate, but no melee: a hand hit in VATS takes no AP, so it'd be a free slow-time hit
             physics::Update();
             physics::KeepCasingsFromShots();
             if (treeguard::BeginEdit(s.treeEditsBetweenRenders)) {
@@ -1417,8 +1289,7 @@ namespace ngvr
             REX::INFO("camera: the camera step's call of the camera's update hooked: {}", update.Enable() ? "installed" : "FAILED");
         }
 
-        // The game's vanity camera orbits the player in third person, after two minutes with no input (a moving headset isn't
-        // input) or whenever bForceAutoVanityMode is set. It's off for good, not a setting: the user's decision.
+        // off for good, not a setting, by the user's decision: a moving headset isn't input to its idle timer
         void RefuseVanityCamera(RE::PlayerCamera*)
         {
             static std::atomic_flag logged;
@@ -1426,11 +1297,6 @@ namespace ngvr
         }
     }
 
-    // [Debug] bLogCamera: the left eye's camera as each frame renders it (Stereo.cpp CameraPlaced), against the frame before: a move of
-    // more than 0.4 units or 0.5 degrees in one frame is logged, with where NGVR last put the root and whether a terminal or bench keeps
-    // the view. For the lurch the user saw entering and leaving terminals (the play test of 2026-11-21, item 8): the stills, every half
-    // second, can't show a few frames' move. A slower drift (the game's turn toward a terminal, under half a degree a frame: tka0) is
-    // logged once it adds up to 2 units or 2 degrees since the last line, with how many frames it took.
     void WatchRenderCamera(RE::NiAVObject* a_root)
     {
         const auto& settings = GetSettings();
@@ -1439,14 +1305,14 @@ namespace ngvr
         static float s_yawWas = 0, s_driftYaw = 0;
         static bool s_seen = false;
         static int s_said = 0, s_driftFrames = 0;
-        // Every frame's move and turn, logged or not, so a jump as a keep begins is seen: the last second's (bLogCameraAtKeep).
+        // kept for every frame, logged or not, so a jump as a keep begins can be seen
         struct Step { std::int64_t at; float moved, turned; };
         static Step s_steps[256]{};
         static int s_next = 0;
         const auto now = NowMs();
         const auto& p = a_root->world.translate;
         const auto& r = a_root->world.rotate;
-        // The root's forward (its y axis, as the camera axes have it by default) on the ground: its heading.
+        // the root's forward is its y axis, as the camera axes have it by default
         const float yaw = math::Deg(std::atan2(r.entry[0][1], r.entry[1][1]));
         float moved = 0, turned = 0, dx = 0, dy = 0, dz = 0;
         if (s_seen) {
@@ -1461,8 +1327,6 @@ namespace ngvr
         s_yawWas = yaw;
         const bool wasSeen = s_seen;
         s_seen = true;
-        // [Debug] bLogCameraAtKeep: logged only while a terminal or bench keeps the view and a second after, its own lines each visit, the
-        // second after its own too; each watch ends with the most it moved and turned in a frame, kept and after, logged or not.
         static std::uint32_t s_visit = 0;
         static bool s_wasWatching = false;
         static float s_keptMoved = 0, s_keptTurned = 0, s_afterMoved = 0, s_afterTurned = 0;
@@ -1500,7 +1364,6 @@ namespace ngvr
             mostMoved = std::max(mostMoved, moved);
             mostTurned = std::max(mostTurned, turned);
         }
-        // While kept, 120 lines a visit; the second after, 60 of its own; bLogCamera alone, 300.
         int& said = atKeep && !kept ? s_saidAfter : s_said;
         const int cap = atKeep ? (kept ? 120 : 60) : 300;
         if (wasSeen && said >= cap && (moved > 0.4f || turned > 0.5f)) ++s_unsaid;
@@ -1596,14 +1459,13 @@ namespace ngvr
 
     bool InstallCameraHook()
     {
-        // TESCamera's virtual table: 0 dtor, 1 SetCameraRoot, 2 SetEnabled, 3 Update (RE/T/TESCamera.h).
+        // slot 3 is Update, per RE/T/TESCamera.h (0 dtor, 1 SetCameraRoot, 2 SetEnabled)
         static REL::THookVFT<void(RE::PlayerCamera*)> hook{ "PlayerCamera::Update", REL::Offset{ RE::VTABLE::PlayerCamera[0].offset() }, 3, &HookedUpdate };
         g_updateHook = &hook;
         hook.Init();
         bool ok = hook.Enable();
         REX::INFO("camera: PlayerCamera::Update vtable hook {}", ok ? "installed" : "FAILED");
-        // The game also calls PlayerCamera::Update (0x140827c80 in 1.11.240, the vtable's slot 3) directly, bypassing the
-        // vtable, from two places in PlayerCamera's own code: re/text.asm `call 0x140827c80` at 0x141026035 and 0x1410273a6.
+        // in 1.11.240 the game also calls Update (0x140827c80) directly, bypassing the vtable, from 0x141026035 and 0x1410273a6 (re/text.asm)
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
             static REL::THook<void(RE::PlayerCamera*)> callA{ "PlayerCamera::Update call A", REL::Offset{ 0x1026035 }, 0, &HookedCallA };
             static REL::THook<void(RE::PlayerCamera*)> callB{ "PlayerCamera::Update call B", REL::Offset{ 0x10273a6 }, 0, &HookedCallB };
@@ -1614,8 +1476,7 @@ namespace ngvr
             const bool a = callA.Enable(), b = callB.Enable();
             REX::INFO("camera: direct call hooks A {} B {}", a ? "installed" : "FAILED", b ? "installed" : "FAILED");
             ok = ok && a && b;
-            // 0x14102b4a0 sets CameraStates::kAutoVanity. It has these two callers (re/text.asm, Ghidra's references): the camera's
-            // idle-input event, whose flag allowAutoVanityMode comes from the save, and PlayerCamera's update, on bForceAutoVanityMode.
+            // 0x14102b4a0 sets kAutoVanity; its two callers (re/text.asm, Ghidra) are the idle-input event and the update on bForceAutoVanityMode
             static REL::THook<void(RE::PlayerCamera*)> vanityIdle{ "vanity camera, idle input", REL::Offset{ 0x1026554 }, 0, &RefuseVanityCamera };
             static REL::THook<void(RE::PlayerCamera*)> vanityForced{ "vanity camera, forced", REL::Offset{ 0x1025ec8 }, 0, &RefuseVanityCamera };
             vanityIdle.Init();

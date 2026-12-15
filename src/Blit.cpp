@@ -24,19 +24,14 @@ namespace ngvr::blit
     {
         const char* kHlsl = R"(
 Texture2D    tex : register(t0);
-Texture2D    refTex : register(t2);   // opts.y 4: the picture a_src is told apart from; 5: the target's copy a_src goes under
-Texture2D    ownTex0 : register(t3);  // PSScope's own reticle layers ([Scope] sReticleShapes)
+Texture2D    refTex : register(t2);
+Texture2D    ownTex0 : register(t3);
 Texture2D    ownTex1 : register(t4);
-Texture2D    gameTex : register(t5);  // PSScope's game overlay ([Scope] bGameReticle)
+Texture2D    gameTex : register(t5);
 SamplerState smp : register(s0);
 cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; float4 frame; float4 frame2; float4 frameColour;
                                 float4 glow; float4 glowQ; float4 glowCore; float4 glowDepth; float4 glowDepth2; float4 grade;
                                 float4 scopeWin; float4 own[6]; float4 game; }
-// scopeWin, own, game: PSScope's window, its own reticle's layers and the game's overlay.
-// opts.x: 1 = encode sRGB; opts.y: keep alpha; opts.z: alpha times this; uvRect: source rect in uv. frame, frame2, frameColour: PSFramed's, with
-// glow its texture's part (FrameLook::texRect), or PSScope's with glow.xy.
-// glow, glowQ, glowCore, glowDepth, glowDepth2, colour: PSGlow's.
-// grade, PSMain's and PSSharpen's, with w over 0: the picture x of the way to its grey, then times y ([Camera] fDeathGreySeconds).
 
 float3 Graded(float3 c)
 {
@@ -44,12 +39,12 @@ float3 Graded(float3 c)
     return c;
 }
 
-struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; float units : TEXCOORD1; };   // units: a quad's distance along the eye's view
+struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; float units : TEXCOORD1; };
 
 VSOut VSMain(uint id : SV_VertexID)
 {
     VSOut o;
-    float2 uv = float2((id << 1) & 2, id & 2);          // 0,0  2,0  0,2
+    float2 uv = float2((id << 1) & 2, id & 2);
     o.pos = float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
     o.uv = uvRect.xy + uv * uvRect.zw;
     o.units = 0;
@@ -67,15 +62,11 @@ VSOut VSQuad(uint id : SV_VertexID)
 
 float4 PSSolid(VSOut i) : SV_Target { return colour; }
 
-// A laser's light. glowQ: each corner's half-width. Across a strip whose ends differ, the share of the way across is the offset over the
-// width there, which isn't linear over the quad; both are, so the rasteriser carries u times the width and the width, and the pixel
-// divides. glow.x: 1 = a spot; glow.y: the core's share; glow.z: the halo's strength at the far end. colour: the halo; glowCore: the core.
+// share across isn't linear over a strip whose ends differ; u times width and width are, so the pixel divides
 struct VSGlowOut { float4 pos : SV_Position; float3 uq : TEXCOORD0; float metres : TEXCOORD1; };
 Texture2D<float> sceneDepth : register(t1);
 
-// How far the eye's own picture has something at this pixel, in metres along the view, from its depth. glowDepth: x = 1 to test, y and z
-// the world's d = y + z / units; w = units per metre. glowDepth2: x, y = the share of the depth drawn over the target's size; z = the top of the first-person pass's
-// range, below which d = z * (1 - w / units).
+// depth below glowDepth2.z is the first-person pass's range, so it converts to distance separately from the world's
 float SceneMetres(float2 a_pixel)
 {
     uint w, h;
@@ -98,12 +89,12 @@ VSGlowOut VSGlow(uint id : SV_VertexID)
 
 float4 PSGlow(VSGlowOut i) : SV_Target
 {
-    float2 uv = float2(i.uq.x / i.uq.z, i.uq.y);   // across 0 to 1; along, 0 at the far end
+    float2 uv = float2(i.uq.x / i.uq.z, i.uq.y);
     if (glowDepth.x > 0.5 && i.metres * 0.99 > SceneMetres(i.pos.xy)) discard;   // behind something; a spot on a surface stays on it
     float share = glow.y;
-    if (glow.x > 1.5) {   // a ring ([Holsters] iShowSlots): glow.y wide at the rim in glowCore, the inside in colour, both over
+    if (glow.x > 1.5) {
         float2 d = abs(uv * 2 - 1);
-        float r = glow.x > 2.5 ? max(d.x, d.y) : length(uv * 2 - 1);   // 3: a square's ([Holsters] bZones)
+        float r = glow.x > 2.5 ? max(d.x, d.y) : length(uv * 2 - 1);
         float aa = max(fwidth(r), 1e-4);
         float inside = saturate((1 - r) / aa + 0.5);
         float band = inside * saturate((r - (1 - share)) / aa + 0.5);
@@ -121,7 +112,7 @@ float4 PSGlow(VSGlowOut i) : SV_Target
     float aa = max(fwidth(x), 1e-4);
     float halo = colour.a * saturate(1 - x) * lerp(glow.z, 1, saturate(uv.y));
     float core = glowCore.a * saturate((share - x) / aa + 0.5);
-    return float4(colour.rgb * halo + glowCore.rgb * core, core);   // the halo added, the core over
+    return float4(colour.rgb * halo + glowCore.rgb * core, core);
 }
 
 float3 EncodeSrgb(float3 c)
@@ -149,11 +140,7 @@ float4 PSSharpen(VSOut i) : SV_Target
     return float4(saturate(Graded((e + (b + d + f + g) * lobe) * rcp(1.0 + 4.0 * lobe))), 1);
 }
 
-// The Pip-Boy's screen in FO4VR's frame. frame: the screen's aspect, the quad's margin, the sides' bow, the corners' radius; frame2.x: the
-// outline's width, frame2.y: how dark the screen's black is over the world. All in the screen's half-height, as ui::Frame (UiLogic.h) has
-// them, which works the laser out the same way. Premultiplied out: the screen's picture adds to the world it darkens.
-// How far p is past the frame's outer edge, under 0 inside it, and the frame's half-sizes at p (h). Rounded corners of a_radius; each
-// side bowed out by a_bulge at its middle, none at the corners.
+// same shape and units as ui::Frame (UiLogic.h), which works the laser out the same way
 float FrameDistance(float2 p, float aspect, float bulge, float radius, out float2 h)
 {
     float2 t = clamp(float2(p.x / aspect, p.y), -1, 1);
@@ -170,13 +157,11 @@ float4 PSFramed(VSOut i) : SV_Target
     float d = FrameDistance(p, aspect, bulge, radius, h);
     float aa = max(fwidth(d), 1e-4);
     float outer = saturate(0.5 - d / aa), inner = saturate(0.5 - (d + border) / aa);
-    float3 c = tex.Sample(smp, glow.xy + glow.zw * (0.5 + 0.5 * p / (h - border))).rgb;   // glow: FrameLook's texRect
+    float3 c = tex.Sample(smp, glow.xy + glow.zw * (0.5 + 0.5 * p / (h - border))).rgb;   // in PSFramed the glow slot holds FrameLook's texRect
     if (colour.a > 0) c = dot(c, float3(0.2126, 0.7152, 0.0722)) * colour.rgb;
     return float4(lerp(frameColour.rgb, c, inner) * outer, lerp(1, frame2.y, inner) * outer);
 }
 
-// [UI] bMenuFrame: the same frame with no picture, for a menu drawn over it: its outline in frameColour and, inside, black frame2.y dark
-// over the world. Premultiplied out.
 float4 PSFrameLine(VSOut i) : SV_Target
 {
     float aspect = frame.x, margin = frame.y;
@@ -188,21 +173,10 @@ float4 PSFrameLine(VSOut i) : SV_Target
     return float4(frameColour.rgb * (1 - inner) * outer, lerp(1, frame2.y, inner) * outer);
 }
 
-// [Scope] bDraw: the scope's picture on its eyepiece as an eye sees it through a real scope: ScopeLogic.h's SampleDisc, line for line, so
-// the tests hold for it. The quad is the disc's square, uv 0,0 its top left. frame: x the crosshair's thin line's half-width in the field
-// stop's radius, y the rim's share of that radius, z how dark the rim gets, w the field stop's tangent; frame2: the eye on the scope's
-// frame (x right, y up, z behind the eyepiece), w the disc's radius; frameColour: x the exit pupil's distance behind the eyepiece, y its
-// radius, z its edge's width; glow: x, y the picture's half extents as tangents at the eye; colour: the crosshair, its strength in alpha.
-// Off the disc nothing; on it, outside the field or the pupil, black. The picture is already sRGB. Premultiplied out.
-)"   // MSVC takes at most 16380 characters in one literal: the shader in two, joined
+// the scope pass (PSScope) mirrors ScopeLogic.h's SampleDisc line for line, so the tests hold for it
+)"   // split in two because MSVC takes at most 16380 characters in one literal
         R"(
-// scopeWin.x 1: a window ([Scope] sEyepieces' five numbers), scopeWin.y by scopeWin.z, in place of the disc: no field stop but the
-// picture's own edge, no rim, and past that edge or off the pupil clear rather than black, so the sight's own window shows. scopeWin.w: how many of the
-// scope's own reticle layers ([Scope] sReticleShapes), each own[3k] its half sizes and how far in front of the eyepiece, own[3k+1] the
-// colour its texture is multiplied by, own[3k+2].x 1 to encode the sample to sRGB: ScopeLogic.h's SampleReticle. own[3k+2].y ([Scope]
-// fReticleSpreadPixels): each pixel takes the strongest of the texture within that many of the eye's pixels, 3 by 3 taps, each at the
-// mip whose texel is a tap's spacing, so a line thinner than a pixel (See-Through Scopes' crosses: 8 texels of 512, under a pixel)
-// comes out solid rather than averaged faint. Every line grows by about twice it. 0 = the texture's own mips. rdx, rdy: ray's ddx, ddy.
+// max of 3x3 taps so sub-pixel lines (See-Through Scopes' crosses) stay solid rather than averaged faint; mirrors SampleReticle
 float4 OwnLayer(Texture2D t, float2 ray, float2 rdx, float2 rdy, int k)
 {
     float d = frame2.z + own[3 * k].z;
@@ -213,7 +187,7 @@ float4 OwnLayer(Texture2D t, float2 ray, float2 rdx, float2 rdy, int k)
     [branch] if (spread > 0) {
         uint w, h;
         t.GetDimensions(w, h);
-        float2 ux = rdx * sc * spread, uy = rdy * sc * spread;   // a tap's step in the texture
+        float2 ux = rdx * sc * spread, uy = rdy * sc * spread;
         float lod = log2(max(max(length(ux * float2(w, h)), length(uy * float2(w, h))), 1));
         [unroll] for (int a = -1; a <= 1; ++a)
             [unroll] for (int b = -1; b <= 1; ++b) {
@@ -230,10 +204,7 @@ float4 OwnLayer(Texture2D t, float2 ray, float2 rdx, float2 rdy, int k)
     if (own[3 * k + 2].x > 0.5) c = EncodeSrgb(saturate(c));
     return float4(saturate(c), saturate(s.a * own[3 * k + 1].a));
 }
-// [Scope] bGameReticle (game.x 1): the game's scope overlay (ScopeMenu's frame, GameReticle.cpp), a square round its movie's middle as
-// tall as the movie, with mipmaps, premultiplied as Scaleform drew it onto nothing: its clear circle, game.y of the square's half
-// ([Scope] fGameReticleAperture), on the field stop. f, fdx, fdy: the ray in the field stop's radius, and its ddx, ddy. game.z: [Scope]
-// fReticleSpreadPixels, as OwnLayer's.
+// the game's overlay is premultiplied, as Scaleform drew it onto nothing
 float4 GameLayer(float2 f, float2 fdx, float2 fdy)
 {
     float2 sc = 0.5 * game.y * float2(1, -1);
@@ -260,11 +231,9 @@ float4 GameLayer(float2 f, float2 fdx, float2 fdy)
 }
 float4 PSScope(VSOut i) : SV_Target
 {
-    // Hidden where the eye's depth has something more than glowQ.x units nearer ([Scope] bScreenDepth for a recon screen, bEyepieceDepth
-    // for a round eyepiece; glowDepth as PSGlow's, in units): the scope's own rim over a screen's edge, a hand.
+    // in units, not metres: PSScope's glowDepth.w is 1, so SceneMetres returns units
     if (glowDepth.x > 0.5 && i.units - glowQ.x > SceneMetres(i.pos.xy)) discard;
-    // frameColour.w 1: the quad is a recon screen (sScreenShapes), and the picture fills it as a display, whatever the eye: glow.zw the
-    // shares of its half extents shown (ScopeLogic.h's SampleScreen), the crosshair at its middle in the shorter half's share.
+    // a recon screen shows the picture as a display, whatever the eye, as ScopeLogic.h's SampleScreen does
     [branch] if (frameColour.w > 0.5) {
         float3 sc = tex.Sample(smp, 0.5 + (i.uv - 0.5) * glow.zw).rgb;
         float2 e = glow.zw * glow.xy;
@@ -275,29 +244,29 @@ float4 PSScope(VSOut i) : SV_Target
         return float4(lerp(sc, colour.rgb, max(sacross, sdown) * colour.a), 1);
     }
     bool win = scopeWin.x > 0.5;
-    float2 p = (i.uv * 2 - 1) * float2(1, -1) * (win ? scopeWin.yz : frame2.ww);   // the point on the disc: right and up of its middle
+    float2 p = (i.uv * 2 - 1) * float2(1, -1) * (win ? scopeWin.yz : frame2.ww);
     float pr = length(p);
     float onDisc;
     [branch] if (win) {
         float2 e = scopeWin.yz - abs(p), ea = max(fwidth(p), 1e-5);
         onDisc = saturate(e.x / ea.x + 0.5) * saturate(e.y / ea.y + 0.5);
     } else onDisc = saturate((frame2.w - pr) / max(fwidth(pr), 1e-5) + 0.5);
-    float2 t = (p - frame2.xy) / frame2.z;                       // SampleDisc's tx, ty
+    float2 t = (p - frame2.xy) / frame2.z;                       // as SampleDisc's tx, ty
     float2 tdx = ddx(t), tdy = ddy(t);                           // for OwnLayer's spread, out of its branches
     float2 uv = float2(0.5 + 0.5 * t.x / glow.x, 0.5 - 0.5 * t.y / glow.y);
-    float2 f = t / frame.w;                                      // in the field stop's radius
+    float2 f = t / frame.w;
     float fr = length(f);
     float inField;
     [branch] if (win) {
         float2 g = glow.xy - abs(t), ga = max(fwidth(t), 1e-6);
         inField = saturate(g.x / ga.x + 0.5) * saturate(g.y / ga.y + 0.5);
     } else inField = saturate((1 - fr) / max(fwidth(fr), 1e-5) + 0.5);
-    float2 c = frame2.xy + t * (frame2.z - frameColour.x);       // where the ray crosses the exit pupil's plane
+    float2 c = frame2.xy + t * (frame2.z - frameColour.x);
     float lit = saturate((frameColour.y - length(c)) / max(frameColour.z, 1e-4) + 0.5);
     float3 col = tex.Sample(smp, uv).rgb * (win ? 1 : 1 - frame.z * smoothstep(1 - frame.y, 1, fr));
     float2 q = abs(f), aa = max(fwidth(f), 1e-5);
-    float across = saturate(((q.x < 0.5 ? 1 : 3) * frame.x - q.y) / aa.y + 0.5);   // the horizontal line
-    float down = saturate(((q.y < 0.5 ? 1 : 3) * frame.x - q.x) / aa.x + 0.5);     // the vertical one
+    float across = saturate(((q.x < 0.5 ? 1 : 3) * frame.x - q.y) / aa.y + 0.5);
+    float down = saturate(((q.y < 0.5 ? 1 : 3) * frame.x - q.x) / aa.x + 0.5);
     col = lerp(col, colour.rgb, max(across, down) * colour.a);
     [branch] if (scopeWin.w > 0.5) { float4 o = OwnLayer(ownTex0, t, tdx, tdy, 0); col = lerp(col, o.rgb, o.a); }
     [branch] if (scopeWin.w > 1.5) { float4 o = OwnLayer(ownTex1, t, tdx, tdy, 1); col = lerp(col, o.rgb, o.a); }
@@ -309,19 +278,13 @@ float4 PSMain(VSOut i) : SV_Target
 {
     float4 t = tex.Sample(smp, i.uv);
     float3 c = t.rgb;
-    if (colour.a > 0) c = dot(c, float3(0.2126, 0.7152, 0.0722)) * colour.rgb;   // a tint: its brightness in this colour
+    if (colour.a > 0) c = dot(c, float3(0.2126, 0.7152, 0.0722)) * colour.rgb;
     c = Graded(c);
     if (opts.x > 0.5) c = EncodeSrgb(c);
-    // opts.y: 0 opaque, 1 straight alpha, 2 premultiplied (the colour already carries its alpha, as ImGui's picture over a clear target
-    // does), so the alpha multiplier scales the colour too; 3 keyed: straight alpha that's solid wherever the source isn't black, for a
-    // target cleared to black whose alpha the game leaves at 0 (ExamineMenu's model in render target 25); 4 told apart: solid where the
-    // source differs by 6 of 255 or more both from refTex and from refTex at frame.x of its brightness; where it matches the shaded one,
-    // black at 1 - frame.x, and where it matches refTex, clear (the flat screen against the world before its UI, which the console's
-    // backdrop halves inside its box).
+    // premultiplied colour already carries its alpha, so the alpha multiplier scales the colour too
     if (opts.y > 1.5 && opts.y < 2.5) c *= opts.z;
     float a = opts.y > 2.5 ? saturate(max(t.r, max(t.g, t.b)) * 255) : opts.y > 0.5 ? t.a : 1;
-    // opts.y 5, under: keyed as 3, but under refTex, a copy of the target with straight alpha, as the flat screen draws its UI over
-    // the model: the copy's own colour over the model by its alpha, written with no blending.
+    // the target's copy goes over, as the flat screen draws its UI over the model; written unblended
     [branch] if (opts.y > 4.5) {
         const float4 l = refTex.Sample(smp, i.uv);
         const float o = l.a + a * (1 - l.a);
@@ -330,27 +293,21 @@ float4 PSMain(VSOut i) : SV_Target
     }
     [branch] if (opts.y > 3.5) {
         const float3 r = refTex.Sample(smp, i.uv).rgb;
-        // frame.y 1: any even darkening from frame.x to none is the backdrop, its share fitted here: the soft band at the top of the
-        // console's box takes the world from 0.96 to 0.5 over 14 rows (cst1), which matched neither and showed as the flat world.
+        // fitted because the console box's soft top band dims the world 0.96 to 0.5 over 14 rows, matching neither
         const float k = frame.y > 0.5 ? clamp(dot(t.rgb, r) / max(dot(r, r), 1e-6), frame.x, 1) : frame.x;
         const float3 dw = abs(t.rgb - r), ds = abs(t.rgb - r * k);
         const float notWorld = saturate(max(dw.r, max(dw.g, dw.b)) * 42.5), notShaded = saturate(max(ds.r, max(ds.g, ds.b)) * 42.5);
-        const float ui = min(notWorld, notShaded);   // neither the world as it was nor the world under the shade
-        const float shade = (1 - k) * notWorld;   // outside the backdrop the world is as it was: nothing over it
+        const float ui = min(notWorld, notShaded);
+        const float shade = (1 - k) * notWorld;
         a = ui + (1 - ui) * shade;
         c *= ui / max(a, 1e-4);
     }
     return float4(c, a * opts.z);
 }
 )";
-        // Compiled after kHlsl, as its own source: a mistake in it leaves the other passes as they were.
+        // its own compile, so a mistake in it leaves the other passes as they were
         const char* kAntialiasHlsl = R"(
-// [Stereo] bEdgeAntialias: smoothed edges for each eye when nothing else antialiases it: DLSS off, the game's TAA off in stereo, and its
-// FXAA among the image-space effects that run after the eye's picture is taken. Written from the published outline of FXAA's quality
-// path (Lottes, NVIDIA, 2009 to 2011), not its code: where the perceptual brightness steps by more than its surroundings, tell a step
-// across rows from one across columns, walk along it both ways to its ends, and sample across it by how near the nearer end is; and
-// by how far the pixel stands out of its 3x3 neighbourhood, for steps thinner than a pixel. Pixels with no step are sharpened as
-// PSSharpen has them (opts.w), from the same four neighbours.
+// written from the published outline of FXAA's quality path (Lottes, NVIDIA, 2009 to 2011), not its code
 static const float kEdgeSteps[10] = { 1, 1, 1, 1, 1.5, 2, 2, 4, 8, 8 };
 float LumaOf(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 float3 EyeAt(float2 uv) { return EncodeSrgb(tex.SampleLevel(smp, uv, 0).rgb); }
@@ -364,10 +321,10 @@ float4 PSAntialias(VSOut i) : SV_Target
     float2 uv = (float2(p) + 0.5) * px;
     int2 lo2 = max(p - 1, 0), hi2 = min(p + 1, int2(w - 1, h - 1));
     float3 e = EncodeSrgb(tex.Load(int3(p, 0)).rgb);
-    float3 b = EncodeSrgb(tex.Load(int3(p.x, lo2.y, 0)).rgb);   // above
-    float3 d = EncodeSrgb(tex.Load(int3(lo2.x, p.y, 0)).rgb);   // left
-    float3 f = EncodeSrgb(tex.Load(int3(hi2.x, p.y, 0)).rgb);   // right
-    float3 g = EncodeSrgb(tex.Load(int3(p.x, hi2.y, 0)).rgb);   // below
+    float3 b = EncodeSrgb(tex.Load(int3(p.x, lo2.y, 0)).rgb);
+    float3 d = EncodeSrgb(tex.Load(int3(lo2.x, p.y, 0)).rgb);
+    float3 f = EncodeSrgb(tex.Load(int3(hi2.x, p.y, 0)).rgb);
+    float3 g = EncodeSrgb(tex.Load(int3(p.x, hi2.y, 0)).rgb);
     float lm = LumaOf(e), lu = LumaOf(b), ll = LumaOf(d), lr = LumaOf(f), ld = LumaOf(g);
     float lo = min(lm, min(min(lu, ld), min(ll, lr)));
     float hi = max(lm, max(max(lu, ld), max(ll, lr)));
@@ -381,11 +338,10 @@ float4 PSAntialias(VSOut i) : SV_Target
         return float4(saturate(Graded((e + (b + d + f + g) * lobe) * rcp(1.0 + 4.0 * lobe))), 1);
     }
     float lul = LumaAt(lo2), lur = LumaAt(int2(hi2.x, lo2.y)), ldl = LumaAt(int2(lo2.x, hi2.y)), ldr = LumaAt(hi2);
-    // A step across rows (a horizontal edge) bends the columns' brightness; one across columns bends the rows'.
+    // a step across rows (a horizontal edge) bends the columns' brightness; one across columns bends the rows'
     float acrossRows = abs(lul + ldl - 2 * ll) + 2 * abs(lu + ld - 2 * lm) + abs(lur + ldr - 2 * lr);
     float acrossCols = abs(lul + lur - 2 * lu) + 2 * abs(ll + lr - 2 * lm) + abs(ldl + ldr - 2 * ld);
     bool rows = acrossRows >= acrossCols;
-    // The step lies toward the neighbour across it that differs more.
     float l1 = rows ? lu : ll, l2 = rows ? ld : lr;
     float g1 = abs(l1 - lm), g2 = abs(l2 - lm);
     bool toLow = g1 >= g2;
@@ -394,7 +350,6 @@ float4 PSAntialias(VSOut i) : SV_Target
     float enough = 0.25 * max(g1, g2);
     float2 along = rows ? float2(px.x, 0) : float2(0, px.y);
     float2 onStep = uv + (rows ? float2(0, 0.5 * across) : float2(0.5 * across, 0));
-    // Walk both ways until the brightness along the step's line leaves the step's own by a quarter of the step.
     float2 uvN = onStep - along, uvP = onStep + along;
     float dN = LumaOf(EyeAt(uvN)) - stepLuma, dP = LumaOf(EyeAt(uvP)) - stepLuma;
     bool endN = abs(dN) >= enough, endP = abs(dP) >= enough;
@@ -405,7 +360,7 @@ float4 PSAntialias(VSOut i) : SV_Target
     float distN = rows ? uv.x - uvN.x : uv.y - uvN.y;
     float distP = rows ? uvP.x - uv.x : uvP.y - uv.y;
     bool nearN = distN < distP;
-    // Sample across only where the nearer end turns the other way from this pixel: that end is where the step begins.
+    // sample across only where the nearer end turns the other way from this pixel, where the step begins
     bool turns = ((nearN ? dN : dP) < 0) != (lm < stepLuma);
     float edgeShare = turns ? 0.5 - min(distN, distP) / (distN + distP) : 0;
     float avg = (2 * (lu + ld + ll + lr) + lul + lur + ldl + ldr) / 12.0;
@@ -433,7 +388,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         ID3D11BlendState*        g_blend = nullptr;
         ID3D11BlendState*        g_blendAlpha = nullptr;
         ID3D11BlendState*        g_blendPremul = nullptr;
-        ID3D11BlendState*        g_blendMax = nullptr;     // DrawMax: each channel the larger of the two
+        ID3D11BlendState*        g_blendMax = nullptr;
         ID3D11Device*       g_device = nullptr;
         bool                g_ready = false;
         bool                g_failed = false;   // no retry: Init is called for each eye every frame, so a failure would log and leak each time
@@ -486,7 +441,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         if (g_ready) return true;
         if (g_failed) return false;
         g_device = a_device;
-        // d3dcompiler_47 is a Windows system DLL; Proton has its own. Loaded by hand so a missing one is a log line, not a crash.
+        // loaded by hand so a missing d3dcompiler_47 is a log line, not a crash; Proton ships its own
         auto* lib = REX::W32::LoadLibraryW(L"d3dcompiler_47.dll");
         auto compile = lib ? reinterpret_cast<D3DCompileFn>(REX::W32::GetProcAddress(lib, "D3DCompile")) : nullptr;
         if (!compile) { REX::ERROR("blit: d3dcompiler_47.dll / D3DCompile not found; the headset can't get converted frames"); g_failed = true; return false; }
@@ -512,8 +467,7 @@ float4 PSAntialias(VSOut i) : SV_Target
                   SUCCEEDED(a_device->CreatePixelShader(po->GetBufferPointer(), po->GetBufferSize(), nullptr, &g_psScope)) &&
                   SUCCEEDED(a_device->CreatePixelShader(pl->GetBufferPointer(), pl->GetBufferSize(), nullptr, &g_psFrameLine));
         for (auto* b : { vs, ps, vq, pc, pz, pf, vg, pg, po, pl }) b->Release();
-        // [Stereo] bEdgeAntialias's pass on its own, made whether the key is on or not, so the menu can turn it on: without it the
-        // eyes go as before.
+        // made whether bEdgeAntialias is on or not, so the menu can turn it on later
         {
             const std::string source = std::string(kHlsl) + kAntialiasHlsl;
             if (auto* pa = shader::Compile(compile, source.c_str(), "ngvr_blit_aa", "PSAntialias", "ps_5_0", "blit")) {
@@ -548,7 +502,7 @@ float4 PSAntialias(VSOut i) : SV_Target
         bld.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
         bld.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
         ok = ok && SUCCEEDED(a_device->CreateBlendState(&bld, &g_blendAlpha));
-        bld.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;   // premultiplied
+        bld.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
         ok = ok && SUCCEEDED(a_device->CreateBlendState(&bld, &g_blendPremul));
         bld.RenderTarget[0].SrcBlend = bld.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
         bld.RenderTarget[0].SrcBlendAlpha = bld.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
@@ -564,30 +518,30 @@ float4 PSAntialias(VSOut i) : SV_Target
     {
         struct Job
         {
-            ID3D11Texture2D* src = nullptr;   // null: a solid colour
+            ID3D11Texture2D* src = nullptr;
             ID3D11Texture2D* dst = nullptr;
             bool srgb = false, clear = false, blend = false;
-            bool premultiplied = false;       // with blend: the source's colour already carries its alpha
-            bool keyed = false;               // with blend: solid wherever the source isn't black, its own alpha unread
-            bool under = false;               // with ref, a copy of the target: keyed, but under that copy (no blending)
-            bool max = false;                 // with blend and premultiplied: each channel the larger of source and target (DrawMax)
-            ID3D11Texture2D* ref = nullptr;   // with a source of its size: written solid where the source differs from it, clear where not
-            float refShade = 1.0f;            // with ref: the share of it the source has where nothing's drawn over it
-            bool refAnyShade = false;         // with ref: any share from refShade to 1 counts as the backdrop's
+            bool premultiplied = false;
+            bool keyed = false;
+            bool under = false;
+            bool max = false;
+            ID3D11Texture2D* ref = nullptr;
+            float refShade = 1.0f;
+            bool refAnyShade = false;
             const float* rect = nullptr;
             const float* srcRect = nullptr;
-            const float* shapeUv = nullptr;   // with frame: the part of the frame's quad these corners are, {u, v, width, height}
-            const float (*corners)[4] = nullptr;   // a quad in clip space, rather than the fullscreen triangle
+            const float* shapeUv = nullptr;
+            const float (*corners)[4] = nullptr;
             const float* colour = nullptr;
-            const float* tint = nullptr;      // with a source: its brightness in this colour (rgb, a > 0)
-            const FrameLook* frame = nullptr; // with a source and corners: the Pip-Boy's frame, premultiplied over the target
-            const GlowLook* glow = nullptr;   // with corners and no source: a laser's light, premultiplied over the target
-            const float* halfWidth = nullptr; // with glow: each corner's half-width
-            const ScopeLook* scope = nullptr; // with a source and corners: the scope's picture on its eyepiece, premultiplied over the target
+            const float* tint = nullptr;
+            const FrameLook* frame = nullptr;
+            const GlowLook* glow = nullptr;
+            const float* halfWidth = nullptr;
+            const ScopeLook* scope = nullptr;
             float alpha = 1.0f;
             float sharpen = 0.0f;   // over 0: contrast adaptive sharpening, which needs a source the size of the target
-            bool antialias = false; // PSAntialias: edges smoothed, the rest sharpened by sharpen; a source the size of the target
-            const float* grade = nullptr;   // with a source, PSMain or PSSharpen: {share of the way to grey, brightness}
+            bool antialias = false; // needs a source the size of the target; pixels with no edge are sharpened by sharpen
+            const float* grade = nullptr;
         };
         bool Run(ID3D11DeviceContext* a_ctx, const Job& a_job);
     }
@@ -718,7 +672,6 @@ float4 PSAntialias(VSOut i) : SV_Target
         a_dst->GetDesc(&dd);
         if (a_src) a_src->GetDesc(&sd);
 
-        // Save what we touch.
         ID3D11RenderTargetView* oldRtv[8]{}; ID3D11DepthStencilView* oldDsv = nullptr;
         a_ctx->OMGetRenderTargets(8, oldRtv, &oldDsv);
         UINT nvp = 1; D3D11_VIEWPORT oldVp{}; a_ctx->RSGetViewports(&nvp, &oldVp);
@@ -743,7 +696,6 @@ float4 PSAntialias(VSOut i) : SV_Target
         ID3D11DepthStencilState* oldDepth = nullptr; UINT oldStencilRef = 0; a_ctx->OMGetDepthStencilState(&oldDepth, &oldStencilRef);
         ID3D11BlendState* oldBlend = nullptr; float oldBlendFactor[4]{}; UINT oldSampleMask = 0; a_ctx->OMGetBlendState(&oldBlend, oldBlendFactor, &oldSampleMask);
 
-        // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
             float params[96]{ a_srgbEncode ? 1.0f : 0.0f, a_job.under ? 5.0f : a_job.ref ? 4.0f : a_blend ? (a_job.keyed ? 3.0f : a_job.premultiplied ? 2.0f : 1.0f) : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
@@ -758,7 +710,7 @@ float4 PSAntialias(VSOut i) : SV_Target
                 params[40] = o->tanX; params[41] = o->tanY;
                 params[39] = o->screen ? 1.0f : 0.0f; params[42] = o->cropX; params[43] = o->cropY;
                 params[64] = o->window ? 1.0f : 0.0f; params[65] = o->halfWidth; params[66] = o->halfHeight;
-                // [Scope] sReticleShapes: the scope's own reticle's layers, a texture whose view decodes sRGB encoded again, as the picture is.
+                // an sRGB view decodes on sampling, so its layer is encoded again to match the picture
                 int layers = 0;
                 for (int k = 0; k < 2 && k < o->ownCount; ++k) {
                     if (!o->own[k].texture) break;
@@ -774,8 +726,8 @@ float4 PSAntialias(VSOut i) : SV_Target
                     }
                 }
                 params[67] = static_cast<float>(layers);
-                if (o->game) { params[92] = 1.0f; params[93] = o->gameAperture; params[94] = o->ownSpread; }   // [Scope] bGameReticle
-                if (o->depth) {   // PSScope's depth test, in units: unitsPerMetre 1
+                if (o->game) { params[92] = 1.0f; params[93] = o->gameAperture; params[94] = o->ownSpread; }
+                if (o->depth) {   // for PSScope's depth test in units: unitsPerMetre 1
                     params[44] = o->depthMargin;
                     const float depth[8]{ 1.0f, o->p22, o->p32, 1.0f, o->drawnX / static_cast<float>(dd.Width), o->drawnY / static_cast<float>(dd.Height), o->firstTop, o->firstNear };
                     std::memcpy(params + 52, depth, sizeof depth);
@@ -784,7 +736,7 @@ float4 PSAntialias(VSOut i) : SV_Target
             if (const auto* f = a_job.frame) {
                 const float look[12]{ f->aspect, f->margin, f->bulge, f->corner, f->border, f->backdrop, 0, 0, f->colour[0], f->colour[1], f->colour[2], f->colour[3] };
                 std::memcpy(params + 28, look, sizeof look);
-                std::memcpy(params + 40, f->texRect, 4 * sizeof(float));   // PSFramed's glow
+                std::memcpy(params + 40, f->texRect, 4 * sizeof(float));   // the glow slot, which PSFramed reads as FrameLook's texRect
             }
             if (const auto* g = a_job.glow) {
                 std::memcpy(params + 24, g->halo, 4 * sizeof(float));
@@ -834,7 +786,6 @@ float4 PSAntialias(VSOut i) : SV_Target
         a_ctx->OMSetBlendState(a_job.max ? g_blendMax : a_job.frame || a_job.glow || a_job.scope || (a_blend && a_job.premultiplied) ? g_blendPremul : a_blend ? g_blendAlpha : g_blend, blendFactor, 0xffffffff);
         a_ctx->Draw(a_job.corners ? 4 : 3, 0);
 
-        // Restore.
         a_ctx->PSSetShaderResources(0, 1, &nullSrv);
         if (depthSrv) a_ctx->PSSetShaderResources(1, 1, &nullSrv);   // before the game's depth goes back as a target
         a_ctx->OMSetRenderTargets(8, oldRtv, oldDsv);

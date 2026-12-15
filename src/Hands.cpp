@@ -71,10 +71,10 @@ namespace ngvr::hands
         namespace m = math;
 
         std::atomic<bool> g_active{ false };
-        m::Mat3 g_armBody;                         // this frame's first-person arms were laid with this body and fold, for LayArmsOnBody
+        m::Mat3 g_armBody;
         bool g_armFold = false;
         float             g_head[3]{};
-        const char*       g_exit = "not run";       // [Debug] iTraceAfterPause: how the last Update ended
+        const char*       g_exit = "not run";
 
         struct Bones
         {
@@ -82,11 +82,10 @@ namespace ngvr::hands
             int boneCount = 0;
             Arm arm[2];
             int camera = -1, weapon = -1;
-            int pipboy = -1;   // PipboyBone, the Pip-Boy's place on LArm_ForeArm3
-            int finger[2][5][3];   // a side's thumb to little finger, base to tip; -1 if it's not there
+            int pipboy = -1;
+            int finger[2][5][3];
         };
 
-        // The bones of this skeleton, found once. A new skeleton comes with a new tree (a load, power armor).
         Bones& BonesOf(RE::BSFlattenedBoneTree* a_tree)
         {
             static Bones s;
@@ -114,7 +113,6 @@ namespace ngvr::hands
             return s;
         }
 
-        // A controller in first-person space, with the grip's own adjustment.
         Xform ControllerNow(const Controller& a_hand, const Pose& a_head, const m::Vec3& a_headAt, float a_yaw, float a_heading)
         {
             const float units = m::kUnitsPerMetre * GetSettings().worldScale;
@@ -127,11 +125,7 @@ namespace ngvr::hands
             return x;
         }
 
-        // [Hands] bUntrackedAtSide: the hand drawn for a controller that has lost tracking. It holds where it was for fUntrackedHoldSeconds,
-        // then goes down to hang at the body's side (ArmLogic.h HangingPose) over fUntrackedDropSeconds, and is back on its controller as
-        // soon as that's tracked again. Left alone, the hand fell back to the game's own first-person animation, palms up before the face
-        // (the user's play test of 2026-11-27, F10s 18:37 and 18:49). Only the drawing: what reads a_frame's hands still sees it untracked.
-        // Render thread, from the hands' placing. a_out holds it when it's made; otherwise the frame's own controller comes back.
+        // render thread only; what reads a_frame's hands still sees it untracked
         const Controller& HandShown(const Frame& a_frame, int a_side, Controller& a_out)
         {
             const auto& s = GetSettings();
@@ -175,7 +169,6 @@ namespace ngvr::hands
             return a_out;
         }
 
-        // Where the gun's own frame (x right, y along the barrel, z up) sits on the right controller, or the left mirrored.
         Grip GunGripDefault()
         {
             const auto& s = GetSettings();
@@ -187,38 +180,33 @@ namespace ngvr::hands
             return { s.meleePitch, s.meleeYaw, s.meleeRoll, s.meleeX, s.meleeY, s.meleeZ };
         }
 
-        // ---- A grip for each weapon, saved by plugin and id in NGVR-Weapons.ini --------------------------------------
         std::mutex g_gripMutex;
-        // The muzzle on the weapon node, by the gun's own nodes, for WorldMuzzle; kept each frame a gun's drawn. Under g_gripMutex.
+        // under g_gripMutex
         Xform g_muzzleChain;
         bool  g_muzzleChainOk = false;
-        Grip g_heldGrip;                           // the weapon in hand now
-        // [Hands] bTurnsAtWrist: how far a drawn gun is moved on its own axes so the hand its animation draws on it is where its controller
-        // has the hand (HandOnGun): that place less the animation's hand on the gun, from the hold once it has settled. 0 for anything else.
+        Grip g_heldGrip;
         m::Vec3 g_gunWrist{};
-        // [Reload] bLearnedHolds: how its magazine and a round for it sit in the hand that isn't the gun's, from where the reload puts them.
-        // A set (HeldPoseLogic.h): sMagazine with magpose's sMagazineRight, its fingers, and a fitted magazine mod's own set; the same for sRound.
         struct HeldHolds
         {
             HoldSet     set;
-            std::string mod;   // the magazine mod whose set it is, plugin|id; empty for the gun's own
+            std::string mod;
         };
         HeldHolds g_heldMagazine;                  // under g_gripMutex
         HeldHolds g_heldRound;                     // under g_gripMutex
-        std::atomic<bool> g_adjustingMagazine{ false };   // the adjust mode has the left hand's magazine or round
-        std::atomic<bool> g_learningByHand{ false };     // [Reload] bLearnByHand: that, the magazine's, placed by hand
-        std::atomic<bool> g_learnGunHidden{ false };     // and the gun hidden, so the gun's hand can take the magazine and place it
-        TwoHand g_twoHand;                         // both hands on it, under g_gripMutex
-        TwoHand g_twoMelee;                        // [Hands] bTwoHandMelee: both hands on something swung, under g_gripMutex
-        bool g_twoHandSlideTaken = false;          // [Hands] bTwoHandSlideFollows 0: the slide taken for this hold (the hands' thread)
-        std::atomic<bool> g_laserHidden{ false };  // [Laser] bHideWeaponInMenus and the rest: the weapon's node culled while a laser shows
-        Carry g_carry;                             // [Hands] bOffHandCarries: the other hand carrying it, under g_gripMutex
-        std::atomic<bool> g_carried{ false };      // Carried
-        std::atomic<bool> g_inRetake{ false };     // InRetakeZone
+        std::atomic<bool> g_adjustingMagazine{ false };
+        std::atomic<bool> g_learningByHand{ false };
+        std::atomic<bool> g_learnGunHidden{ false };
+        TwoHand g_twoHand;                         // under g_gripMutex
+        TwoHand g_twoMelee;                        // under g_gripMutex
+        bool g_twoHandSlideTaken = false;          // the hands' thread only
+        std::atomic<bool> g_laserHidden{ false };
+        Carry g_carry;                             // under g_gripMutex
+        std::atomic<bool> g_carried{ false };
+        std::atomic<bool> g_inRetake{ false };
         std::atomic<bool> g_leftGripOnGun{ false };
-        std::atomic<bool> g_twoHandsOn{ false };      // WristOnTwoHands
+        std::atomic<bool> g_twoHandsOn{ false };
         std::atomic<float> g_wristDown{ 0.0f };
-        std::atomic<float> g_palmBack{ 0.0f };        // PalmBackOnTwoHands
+        std::atomic<float> g_palmBack{ 0.0f };
         std::atomic<bool> g_adjusting{ false };
         Targets g_targets;                         // render thread only
 
@@ -228,36 +216,33 @@ namespace ngvr::hands
         struct Support
         {
             bool  ok = false;
-            Xform inWeapon;                        // the left hand in the Weapon bone's axes
-            m::Mat3 finger[5][3];                  // the left fingers' local turns
+            Xform inWeapon;
+            m::Mat3 finger[5][3];
             bool  fingerOk[5][3]{};
         };
         Support g_support;                         // this frame's, render thread only
-        Xform g_leftHandWrote, g_leftFingerWrote;  // what was last written to the left hand and its index finger's first bone, for bLogGrip
-        // Left-handed, the weapon's node is written here, so its local isn't always the animation's: the animation's, kept from when it
-        // last differed from what was written, and what was.
+        Xform g_leftHandWrote, g_leftFingerWrote;
+        // left-handed NGVR writes the weapon node, so its local isn't always the animation's; kept from when they last differed
         Xform g_animWeapon, g_weaponWrote;
-        // [Hands] sGunHandPlaces: the held gun's own place for its hand, on its node, and the model it's for (compared, not held).
-        m::Vec3 g_gunHandPlace{};          // on the gun; g_gunHandPlaceInHold is it in the animation's hold, the right hand's, mirrored left-handed
+        m::Vec3 g_gunHandPlace{};
         m::Vec3 g_gunHandPlaceInHold{};
-        bool g_gunHandPlaceSwapped = false;   // [Hands] bLeftHandedSwapsPlaces: the left hand on sTwoHandGrips' place, the right on this gun's own
+        bool g_gunHandPlaceSwapped = false;
         const RE::NiAVObject* g_gunHandPlaceFor = nullptr;
-        KeptHold g_keptHold;                    // [Hands] fGunHoldMostUnits: the last near hold
-        float    g_holdLive = 0, g_holdUsed = 0; // [Debug] iTraceAfterPause: how far the animation's hold and the one used are from the hand
-        // [Hands] bSwungHolds: what's swung in the hand now, held where its sSwungHold says (on the hand bone, as the animation's hold is).
+        KeptHold g_keptHold;
+        float    g_holdLive = 0, g_holdUsed = 0;
         Xform    g_swungSaved;
-        Xform    g_swungPlace;                   // where NGVR puts something swung on the hand: g_swungSaved or the animation's, turned by fSwungTurn*
-        Xform    g_animLive;                     // the animation's own hold of the weapon node, as it last wrote it (not NearHold's)
+        Xform    g_swungPlace;
+        Xform    g_animLive;
         bool     g_swungSavedOn = false;
         bool  g_wroteWeapon = false;
-        bool  g_holdForShot = false;   // [Reload] bHammerHoldStill: the hold kept for a shot, or going back over from it to the animation's
-        bool  g_wroteForShot = false;  // the weapon's node was last written for that, not for the left hand or a ride
+        bool  g_holdForShot = false;
+        bool  g_wroteForShot = false;
         bool g_leftWrote = false;
-        std::atomic<int> g_dampLogStart{ 0 };      // [Debug] bLogHandDamping: frames to log the drawn right hand for, set when its controller jumps
-        m::Vec3           g_gunPush{};             // under g_gripMutex: how far a wall has the gun back, in the game's axes
-        Xform             g_bipodDelta;            // under g_gripMutex: [Physics] bBipod, the rested gun in the frame of the gun as the controllers have it
-        Xform             g_stabDelta;             // under g_gripMutex: [Melee] bStab, the stuck blade in the frame of the weapon as the controllers have it
-        // [Melee] bStab: a blade gone in, from the game's thread (StickBlade) to the render thread's posing, which holds it.
+        std::atomic<int> g_dampLogStart{ 0 };
+        m::Vec3           g_gunPush{};             // under g_gripMutex
+        Xform             g_bipodDelta;            // under g_gripMutex
+        Xform             g_stabDelta;             // under g_gripMutex
+        // handed from the game's thread (StickBlade) to the render thread's posing
         struct NewStab
         {
             bool                          fresh = false;
@@ -266,39 +251,36 @@ namespace ngvr::hands
         };
         std::mutex        g_stabMutex;
         NewStab&           g_newStab = Forever<NewStab>();               // under g_stabMutex
-        std::atomic<bool> g_bladeStuck{ false };   // stuck, or on its way back to the hand
-        std::atomic<float> g_bladeShare{ -1.0f };   // the stuck blade's depth, a share of its most; -1 with none in
-        std::atomic<bool> g_bipodOwnsClick{ false };   // the barrel rests on something or it's latched: the gun hand's lone stick click is the bipod's
-        std::atomic<int>  g_bipodClicks{ 0 };      // those clicks, from Input.cpp's poll, as each starts
-        WeaponLine&        g_weaponLine = Forever<WeaponLine>();            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
-        m::Vec3           g_heldLo, g_heldHi;      // under g_gripMutex: [Stereo] bBorrowEdgeParts, the box round what's held on the weapon node's frame
+        std::atomic<bool> g_bladeStuck{ false };
+        std::atomic<float> g_bladeShare{ -1.0f };
+        std::atomic<bool> g_bipodOwnsClick{ false };
+        std::atomic<int>  g_bipodClicks{ 0 };
+        WeaponLine&        g_weaponLine = Forever<WeaponLine>();            // under g_gripMutex
+        m::Vec3           g_heldLo, g_heldHi;      // under g_gripMutex
         bool              g_heldBoxed = false;
-        m::Vec3           g_drawnWeaponAt;         // under g_gripMutex: DrawnWeaponAt
+        m::Vec3           g_drawnWeaponAt;         // under g_gripMutex
         bool              g_drawnWeaponKnown = false;
         std::atomic<bool> g_swungDrawn{ false };
-        std::atomic<bool> g_fistsDrawn{ false };   // drawn with nothing in the weapon node: bare fists
-        // The pick's point and the way from the game's world to tracking space, as the last frame had them (PickPoint, TrackFromWorld).
+        std::atomic<bool> g_fistsDrawn{ false };
         constexpr float kPickReachUnits = 500.0f;
         struct ToTrack { bool ok = false; m::Vec3 player, headAt, head; float yaw = 0, heading = 0, units = 1; };
         std::mutex g_pickMutex;
         bool       g_pickMet = false;
-        // The game's own pick's last word for its filter. Not a layer: the call site (2233116 +0x12d) passes the player's collision group
-        // (or 6), which the pick puts in the filter's top 16 bits, leaving the layer 0. Taken as a layer it was 8 (biped) after a start, and
-        // nonsense after a load (1388, the user's 2026-11-14 log), when the target piece hung from under the floor. [HandHud] iTargetLayer.
+        // not a layer: call site 2233116 +0x12d passes the player's collision group (or 6), the filter's top 16 bits
         std::atomic<std::int32_t> g_pickLayer{ -1 };
         m::Vec3    g_pickAt{};
         ToTrack    g_toTrack;
-        std::atomic<bool> g_gunDrawn{ false };     // a gun is out, so the pick goes along its barrel; a bat's adjusted grip doesn't move the pick
+        std::atomic<bool> g_gunDrawn{ false };
         std::atomic<bool> g_blockPad{ false };     // adjusting or NGVR's menu, or a button pressed for it still down: it mustn't reach the game when it stops
-        std::atomic<bool> g_adjustAsked{ false };  // NGVR's menu's button for adjusting the grip, taken on the next update
+        std::atomic<bool> g_adjustAsked{ false };
         std::map<std::string, Grip> g_savedGrips;
-        std::map<std::string, Grip> g_savedMagazines;   // [Reload] bLearnedHolds: a magazine's hold for each weapon, from the adjust mode
-        std::map<std::string, Grip> g_savedRounds;      // and a round's, for a gun loaded a round at a time
+        std::map<std::string, Grip> g_savedMagazines;
+        std::map<std::string, Grip> g_savedRounds;
         std::map<std::string, std::string> g_savedNames;
-        std::map<std::string, std::vector<std::string>> g_savedOther;   // the file's settings SaveGrips doesn't make, such as magpose's, as written
+        std::map<std::string, std::vector<std::string>> g_savedOther;
         std::mutex g_otherMutex;   // g_savedOther's writes, and its reads off the render thread (SavedWeaponValue from Throw's update)
         std::mutex g_breechMutex;                       // the reload's thread reads g_savedBreeches
-        std::map<std::string, std::string> g_savedBreeches;   // [Reload] bLearnBreeches: an opening breech learned from the game's reload, as text
+        std::map<std::string, std::string> g_savedBreeches;
 
         void LoadGrips()
         {
@@ -308,7 +290,6 @@ namespace ngvr::hands
             const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             config::Values values;
             values.parse(text);
-            // Each section's name line ("; 10mm" under its header), so writing the file again keeps it.
             {
                 std::string section;
                 std::size_t at = 0;
@@ -381,9 +362,6 @@ namespace ngvr::hands
             REX::INFO("hands: {} saved grips, {} magazine holds, {} round holds, {} breeches and {} other settings written to {}", g_savedGrips.size(), g_savedMagazines.size(), g_savedRounds.size(), g_savedBreeches.size(), other, path.string());
         }
 
-        // The adjust mode's save: the hold as it's kept for the hand that holds (HeldPoseLogic.h, StoredHold), to its key. sMagazine and sRound
-        // are LoadGrips' own; a right hand's own or a magazine mod's is the weapon's kept line, set in place, so SaveGrips writes it back.
-        // Returns "key=value", for the log.
         std::string SaveHeldHold(bool a_round, const std::string& a_weapon, const HeldHolds& a_held, int a_side)
         {
             const std::string key = ShownHoldKey(a_held.set, a_side, a_round, a_held.mod);
@@ -393,14 +371,7 @@ namespace ngvr::hands
             return key + "=" + text;
         }
 
-        // Where the weapon's own node says which form it is, so nothing depends on the layout of the process data.
-        // [Hands] bStrayWeaponInHand: a weapon's model whose NiStringExtraData 'Prn' names a parent the skeleton hasn't got (the 2076 World
-        // Series bat's is "WeaponUnyielding = 0") is hung by the game on the skeleton's root, on the floor at the player's feet. Moved onto
-        // a_bone, else the skeleton's "Weapon" bone. Only the equipped weapon's (a_equipped), and only if the bone hasn't its model already;
-        // never [Holsters] bShow's copy of a weapon put away, on the body's root and named as the model is. The user's play test of 5
-        // December (15:18:30): the weapon desk swapped the Chinese Greatsword, put away and shown at the side, for the 2076 World Series bat;
-        // the side's copy of the greatsword was taken for a stray and hung on the empty Weapon bone, and the bat's own, the bone no longer
-        // empty, stayed on the floor.
+        // the game hangs a model whose 'Prn' parent is missing on the skeleton's root; [Holsters] bShow's copies there aren't strays
         void RehangStrayWeapon(RE::NiAVObject* a_root, RE::NiAVObject* a_bone, std::uint32_t a_equipped, const char* a_which)
         {
             auto* const root = a_root ? a_root->IsNode() : nullptr;
@@ -456,8 +427,6 @@ namespace ngvr::hands
             return key;
         }
 
-        // The mods on the player's equipped copy of a_form (its BGSObjectInstanceExtra), named as weapons are (plugin|id), for a fitted
-        // magazine mod's own holds (HeldPoseLogic.h, MagazineSetFor).
         std::vector<std::string> FittedModKeys(RE::TESForm* a_form)
         {
             std::vector<std::string> keys;
@@ -496,7 +465,7 @@ namespace ngvr::hands
             const m::Mat3 turned = FromEulerDegrees(a_grip.pitch, a_grip.yaw, a_grip.roll);
             grip.r = m::Mul(turned, m::FromColumns({ 1, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 }));   // the gun's x, y, z in the controller's axes: right, -z, up
             if (a_side == 0) {
-                // Across the controller's x: the mirror image keeps a right-handed frame by also reversing the gun's x.
+                // mirrored across the controller's x; the gun's x reversed as well so the frame stays right-handed
                 grip.t.x = -grip.t.x;
                 const m::Vec3 flipX{ -1, 1, 1 };
                 const auto mirror = [&](const m::Vec3& v) { return m::Vec3{ v.x * flipX.x, v.y * flipX.y, v.z * flipX.z }; };
@@ -505,8 +474,7 @@ namespace ngvr::hands
             return grip;
         }
 
-        // How the hand bone sits on a pistol's frame with the animation's ready pose (RArm_Hand against Weapon, measured in 1.11.240): the bone's x along the
-        // barrel, y to the gun's right, z down, the frame's origin 7 units away. The left hand mirrors it: its axes run the same way round in a mirrored skeleton.
+        // measured in 1.11.240: RArm_Hand against Weapon, a pistol's ready pose; bone x along the barrel, y right, z down
         Xform HandOnGun(int a_side)
         {
             Xform weaponInHand;
@@ -516,23 +484,14 @@ namespace ngvr::hands
             return a_side == 0 ? MirrorHandOnGun(handInGun) : handInGun;   // the left hand: the bone's z reversed as well as the mirror (SideLogic.h)
         }
 
-        // [Hands] bTurnsAtWrist: what NGVR turns a held weapon about (two hands, a gun's kick), in the weapon's axes on this controller: the
-        // hand's wrist where its controller has it, or the weapon node's origin. a_wrist: the drawn gun's move (g_gunWrist), 0 for the rest.
         m::Vec3 TurnPivot(int a_side, const m::Vec3& a_wrist = {}) { return GetSettings().turnsAtWrist ? m::Sub(HandOnGun(a_side).t, a_wrist) : m::Vec3{}; }
-        // Where two hands turn a gun about, on the gun (HeldByTwo's a_pivot). [Hands] bTwoHandTurnsAtGrip: the point the fGrip keys put a
-        // gun's node at on the controller, wherever bTurnsAtWrist has moved the gun from it (a_wrist), as every gun turned before 3 December.
-        // About the wrist, 7 units behind that point and 3 under the barrel, the barrel's line ran from the wrist to the palm, not from that
-        // point: the user's F10s of 6 December replayed (that and the whole move) aimed the Combat Rifle 10 to 14 degrees higher for the same
-        // hands (ukn0 -2.9 to -6.3 degrees; ukn2 and the 29 November build -16.2 to -17.5).
         m::Vec3 TwoHandPivot(int a_side, const m::Vec3& a_wrist) { return GetSettings().twoHandTurnsAtGrip ? m::Scale(a_wrist, -1.0f) : TurnPivot(a_side, a_wrist); }
-        // Where its controller has the hand, on a drawn gun moved by a_wrist (g_gunWrist): HandOnGun, less the move.
         Xform HandOnHeldGun(int a_side, const m::Vec3& a_wrist)
         {
             Xform h = HandOnGun(a_side);
             h.t = m::Sub(h.t, a_wrist);
             return h;
         }
-        // A weapon on its controller by a_grip, then moved on its own axes by a_wrist (g_gunWrist for a drawn gun, else 0).
         Xform GunOn(const Xform& a_controller, int a_side, const Grip& a_grip, const m::Vec3& a_wrist)
         {
             Xform moved;
@@ -540,14 +499,12 @@ namespace ngvr::hands
             return Compose(Compose(a_controller, GunOnController(a_side, a_grip)), moved);
         }
 
-        // Where the palm is, for a controller, for holding a gun with both hands.
         m::Vec3 PalmOn(const Xform& a_controller, int a_side)
         {
             const Xform hand = Compose(Compose(a_controller, GunOnController(a_side, GunGripDefault())), HandOnGun(a_side));
             return Apply(hand, m::Vec3{ GetSettings().twoHandPalm, 0, 0 });
         }
 
-        // [Reload] bHeldFingers: the curls saved for a_side's hand holding the weapon's magazine (or a round), and the key they came from.
         bool HeldFingers(bool a_round, int a_side, std::array<float, 15>& a_out, std::string& a_key)
         {
             std::scoped_lock l(g_gripMutex);
@@ -559,14 +516,11 @@ namespace ngvr::hands
             return true;
         }
 
-        // The hand's fingers from the controller, as whole poses: the game's animation moves underneath, so a turn from what it left would never open the hand.
         std::mutex                            g_fingerTipMutex;
         m::Vec3                               g_fingerTip[2]{};
-        m::Vec3                               g_knuckle[2]{};   // and the middle finger's knuckle
+        m::Vec3                               g_knuckle[2]{};
         std::chrono::steady_clock::time_point g_fingerTipAt[2]{};
 
-        // [Hands] bMirrorByShape: the right hand's fingers as the animation has them, on what's swung, for the left hand holding it; and as
-        // NGVR last put them on the right, left-handed the off hand, which the animation hasn't written over while it's still.
         struct AnimFingers
         {
             m::Mat3 turn[5][3]{}, wrote[5][3]{};
@@ -598,21 +552,17 @@ namespace ngvr::hands
             const float wanted[5]{
                 ThumbCurl((b & (kA | kATouch)) != 0, (b & (kB | kBTouch)) != 0, (b & (kStickClick | kStickTouch)) != 0, s.thumbCurlA, s.thumbCurlB, s.thumbCurlStick),
                 FingerCurl(a_hand.trigger, (b & kTriggerTouch) != 0, s.fingerTouchCurl), grip, grip, grip };
-            // The fingers round a magazine or a round, in the hand that isn't the gun's: the right one left-handed. The thumb keeps to its control.
             const bool holdingRound = reload::HoldingRound();
             const bool holdingHere = a_side == 1 - s.gunHand && (holdingRound || reload::HoldingMagazine());
             const float holding = holdingHere ? s.reloadHeldCurl : 0.0f;
-            // [Reload] bHeldFingers: or each joint to the curl magpose saved for it, the thumb too.
             std::array<float, 15> saved{};
             std::string savedKey;
             bool posed = holdingHere && s.reloadHeldFingers && HeldFingers(holdingRound, a_side, saved, savedKey);
-            // [Throw] bSavedFingers: or each joint to the throwable's own sThrowFingers, in the hand that holds it.
             const bool throwPosed = !posed && !holdingHere && throwing::SavedFingers(a_side, saved);
             if (throwPosed) {
                 posed = true;
                 savedKey = "sThrowFingers";
             }
-            // And the thumb root's turn past its curl, its sThrowThumb, eased in and out as the curls are (the last one kept to ease out).
             static float s_thumbTurn[2]{};
             static m::Quat s_thumbTurnBy[2]{};
             float thumbDegrees[3]{};
@@ -624,7 +574,6 @@ namespace ngvr::hands
                 REX::INFO("hands: the {} hand's fingers {}", a_side == 1 ? "right" : "left", posed ? "from " + savedKey : std::string{ "from its controller" });
             s_posed[a_side] = posed;
             s_throwPosed[a_side] = throwPosed;
-            // [Grab] bFingersClose: or each finger, the thumb too, closed till it meets the bounds of the loose thing the hand holds, grip or no.
             Xform box;
             m::Vec3 boxLo, boxHi;
             const bool closing = !holdingHere && !posed && (grab::FingerBox(a_side, box, boxLo, boxHi) || throwing::FingerBox(a_side, box, boxLo, boxHi));
@@ -665,7 +614,6 @@ namespace ngvr::hands
                     middle.x, middle.y, middle.z);
             }
             if (!closing) s_closingSaid[a_side] = 0;
-            // [Grab] bFingerHint: a little curl on what a press would take, the thumb too, as HIGGS does.
             const float hint = grab::FingerHint(a_side);
             static bool s_hintSaid[2]{};
             if ((hint > 0) != s_hintSaid[a_side] && s.grabLog)
@@ -687,7 +635,6 @@ namespace ngvr::hands
                     if (a_side == 1) { g_animFingers.wrote[f][j] = local.r; g_animFingers.posed = true; }
                 }
             }
-            // [Throw] bLog: the curls put on the bones from sThrowFingers, once they've had a second to get there.
             static int s_throwPosedFrames[2]{};
             if (!throwPosed) s_throwPosedFrames[a_side] = 0;
             else if (s.throwLog && ++s_throwPosedFrames[a_side] == 90) {
@@ -698,7 +645,6 @@ namespace ngvr::hands
                 if (thumbTurned) REX::INFO("hands: the {} hand's thumb root turned past its curl by {:.2f},{:.2f},{:.2f} from sThrowThumb, {:.0f}% in",
                     a_side == 1 ? "right" : "left", thumbDegrees[0], thumbDegrees[1], thumbDegrees[2], s_thumbTurn[a_side] * 100);
             }
-            // The forefinger's tip as posed now, in the hand bone's frame, for [Workshop] bPalette's poke.
             Xform tip;
             bool bones = true;
             for (int j = 0; j < 3 && bones; ++j) {
@@ -706,8 +652,6 @@ namespace ngvr::hands
                 bones = bone >= 0;
                 if (bones) tip = Compose(tip, LocalOf(a_tree, bone));
             }
-            // And the middle finger's knuckle, for [Throw] bPinInFingers: out is away from the joints either side of it, or from where the next
-            // bone curls to when the finger's straight.
             m::Vec3 knuckle{};
             if (const int a = a_bones.finger[a_side][2][0], b2 = a_bones.finger[a_side][2][1], c = a_bones.finger[a_side][2][2]; a >= 0 && b2 >= 0 && c >= 0) {
                 const Xform first = LocalOf(a_tree, a), second = Compose(first, LocalOf(a_tree, b2)), third = Compose(second, LocalOf(a_tree, c));
@@ -725,7 +669,6 @@ namespace ngvr::hands
             }
         }
 
-        // The node a shot leaves from, under the weapon node, or null when this isn't a gun.
         RE::NiAVObject* FireNode(RE::BSFlattenedBoneTree* a_tree, int a_weapon)
         {
             if (a_weapon < 0) return nullptr;
@@ -735,9 +678,7 @@ namespace ngvr::hands
             return node->GetObjectByName(s_name);
         }
 
-        // [Hands] fMuzzleAwayDegrees: the way a shot leaves, a_muzzle's forward (+y), unless that's turned more than the setting from
-        // a_weapon's own forward: then a_weapon's. Weaponsmith Extended 2's M82a3 AMR hangs its ProjectileNode under a receiver node turned
-        // 90 degrees, so its +y points up the gun and NGVR's laser went straight up (the user's weapon test of 8 December, 15:32:08).
+        // the M82a3 AMR (Weaponsmith Extended 2) hangs its ProjectileNode turned 90 degrees, its +y up the gun
         m::Vec3 ShotAlong(const Xform& a_muzzle, const Xform& a_weapon)
         {
             const m::Vec3 along = m::Normalized(m::Column(a_muzzle.r, 1)), forward = m::Normalized(m::Column(a_weapon.r, 1));
@@ -770,7 +711,6 @@ namespace ngvr::hands
             RE::NiAVObject* projectile;   // 18
         };
 
-        // Calls a_do(flash nodes) for the player's gun's muzzle flash, under the equipped items' lock, if it has one.
         template <class F>
         void WithMuzzleFlash(RE::PlayerCharacter* a_player, F&& a_do)
         {
@@ -787,7 +727,6 @@ namespace ngvr::hands
             }
         }
 
-        // bLogShots: what hangs under the flash, a line a node.
         void LogFlashTree(RE::NiAVObject* a_obj, const m::Vec3& a_from, int a_depth)
         {
             if (!a_obj || a_depth > 6) return;
@@ -798,14 +737,12 @@ namespace ngvr::hands
                 for (auto& c : n->children) LogFlashTree(c.get(), a_from, a_depth + 1);
         }
 
-        // [Debug] sCullNodes: whether a_name is one of the ','-separated names in a_list.
         bool Named(std::string_view a_name, std::string_view a_list)
         {
             for (auto part : std::views::split(a_list, ','))
                 if (std::string_view{ part.begin(), part.end() } == a_name && !a_name.empty()) return true;
             return false;
         }
-        // [Debug] sCullNodes over the weapon's subtree: each named node left undrawn, for finding which part draws what.
         void CullNamed(RE::NiAVObject* a_object, std::string_view a_list, int a_depth)
         {
             if (!a_object || a_depth > 32) return;
@@ -817,10 +754,7 @@ namespace ngvr::hands
                 for (auto& child : node->children) CullNamed(child.get(), a_list, a_depth + 1);
         }
 
-        // [Hands] sWeaponParticlesLocal: a particle system in the held weapon's model (a weapon on that list) that simulates in the world (the Ripper's steam,
-        // SuperSpraySteam001 in its Blade nifs) is set to simulate on the weapon. The game updates it, and emits its puffs, where its
-        // animation holds the weapon in front of the view, before the hand moves it: they stayed there, tied to the headset (the user's
-        // F10s of 2026-11-22 17:11, "smoke effect is tied to the headset"). On the weapon, they go where the hand takes it.
+        // simulated in the world, the puffs come where the animation holds the weapon, before the hand moves it
         void LocalParticles(RE::NiAVObject* a_object, int a_depth, int& a_changed)
         {
             if (!a_object || a_depth > 32) return;
@@ -834,18 +768,11 @@ namespace ngvr::hands
                 for (auto& child : node->children) LocalParticles(child.get(), a_depth + 1, a_changed);
         }
 
-        // [Hands] bWeaponLightsFollow: the held weapon's lights shine from the weapon as it's drawn. In first person the game lights the arms
-        // and the gun with the third-person body's copy of the weapon's lights (the first-person copy's are culled: dimming that one changed
-        // nothing, dimming the body's took the glow away, mgf5), and by the time each eye is drawn the game has put them where its own
-        // animation holds the first-person gun, at the grip: the Minigun's overheat glow (ADDN MPSlightGunLgOverheat, a point light on
-        // AddOnNode159 30.9 units down the barrel, dimmer up to 100) lit the gun hand and the gun's back instead of the barrels (the user's
-        // play test of 30 November, "instead of the barrel glowing, the hands glow"; mgf1, mgf19). Each frame every light under the body's
-        // weapon node is paired with the first-person one by the same names down from the weapon node, and put at that one's place on the
-        // drawn weapon just before each eye (NoteBeamsAtEye), with the barrels lit and the hand not (mgf16, mgf17).
+        // the game lights the first-person gun with the body's copy of its lights, placed at the animation's grip
         struct LightPair { RE::NiPointer<RE::NiAVObject> body, drawn; };
         struct LightPlace { RE::NiPointer<RE::NiAVObject> light; RE::NiPoint3 at; };
         std::mutex              g_lightMutex;
-        std::vector<LightPlace> g_lightPlaces;   // this frame's, for the eyes
+        std::vector<LightPlace> g_lightPlaces;
         void PairLights(RE::NiAVObject* a_body, RE::NiAVObject* a_drawn, int a_depth, std::vector<LightPair>& a_out)
         {
             if (!a_body || !a_drawn || a_depth > 32) return;
@@ -868,7 +795,6 @@ namespace ngvr::hands
             return false;
         }
 
-        // Puts the flash where the projectile node is now (a_place), and logs where it was (a_log).
         void PlaceMuzzleFlash(RE::PlayerCharacter* a_player, RE::NiAVObject* a_fireNode, bool a_place, bool a_log)
         {
             WithMuzzleFlash(a_player, [&](MuzzleFlashNodes& a_nodes) {
@@ -890,11 +816,7 @@ namespace ngvr::hands
             });
         }
 
-        // [Hands] bPlaceBeams: the player's live beams, as BeamProjectile::UpdateImpl last saw them on the game's thread. A beam's update
-        // puts it on its shooter's projectile node as the animation poses it (the decompile of 0x140e1e600, vtable 0x14257b2f0 slot 0xCF:
-        // CommonLibF4's VTABLE::BeamProjectile, ID 700255, and the vtable's own RTTI, .?AVBeamProjectile@@; it looks up the shooter by the
-        // handle at +0x1A8, Projectile::shooter), so it's drawn from in front of the body. PlaceBeams moves each onto the drawn muzzle,
-        // after the gun is posed, as NVVR's PlaceBeams (Sight.cpp, the user's design) does for New Vegas.
+        // beam update 0x140e1e600, vtable 0x14257b2f0 (id 700255) slot 0xCF, shooter handle +0x1A8: it starts beams at the animation's muzzle
         struct LiveBeam
         {
             RE::ObjectRefHandle                   ref;
@@ -904,8 +826,6 @@ namespace ngvr::hands
         std::array<LiveBeam, 16>                                  g_beams{};
         REL::THookVFT<void(RE::BeamProjectile*, float)>*         g_beamHook = nullptr;
         std::uint64_t                                             g_beamsMoved = 0;
-        // The drawn muzzle as PlaceBeams last had it, in the first-person tree's frame (the world less the player's place):
-        // NoteBeamsAtEye measures against it.
         m::Vec3                                                   g_beamMuzzle{};
         std::uint64_t                                             g_beamShotsSeen = 0;
         int                                                       g_beamEyeFrames = 0;
@@ -927,16 +847,10 @@ namespace ngvr::hands
             *slot = { me, now };
         }
 
-        // [Hands] bPlaceFlames. The Cryolator's stream is a flame projectile (Fallout4.esm's CryolatorStream, PROJ type 8), not a beam. Its
-        // spray stayed in front of the head with the gun aimed elsewhere, and moving its 3D onto the drawn muzzle, on the render thread or
-        // in its update, didn't move it (fl2, fl4, fl5): those moved it without turning it. Here, in its update on the game's thread, it's
-        // moved by the gun's whole move, turn included, from the muzzle as the game's animation holds it to the muzzle as drawn.
-        // [Debug] sCullNodes leaves a flame's root undrawn by its name. With bLogShots, the first flames' place and turn against both muzzles.
-        // FlameProjectile::UpdateImpl: slot 0xCF of CommonLibF4's VTABLE::FlameProjectile (ID 407784, 0x14257d158, whose RTTI in the exe is
-        // .?AVFlameProjectile@@), 0x140e2fd30.
+        // flame update 0x140e2fd30: slot 0xCF of vtable 0x14257d158 (id 407784); the spray needs the gun's turn, not only its move
         REL::THookVFT<void(RE::FlameProjectile*, float)>* g_flameHook = nullptr;
         std::mutex                                         g_flameMutex;
-        Xform                                              g_flameGame, g_flameDrawn;   // the first-person tree's frame: the world less the player's place
+        Xform                                              g_flameGame, g_flameDrawn;
         std::chrono::steady_clock::time_point              g_flameSeen{};
         void HookedFlameUpdate(RE::FlameProjectile* a_this, float a_delta)
         {
@@ -957,9 +871,7 @@ namespace ngvr::hands
                 game = g_flameGame;
                 drawn = g_flameDrawn;
             }
-            // The game puts the root on its parent, which follows the muzzle as the animation holds it, and doesn't set the root's local
-            // again: what's written here stays, and moved again it went 28, 52, 74 and more units off (fl9). So the game's own local is
-            // kept per root, and used while the root still holds what was written.
+            // the game never sets the root's local again, so moving it each update compounded (28, 52, 74 units off)
             struct Locals { RE::NiTransform game, written; std::uint64_t seen; };
             static std::unordered_map<RE::NiAVObject*, Locals> s_locals;
             static std::uint64_t s_updates = 0;
@@ -985,11 +897,10 @@ namespace ngvr::hands
                 }
             }
             if (!s.placeFlames) return;
-            // Only where the game has it on its muzzle: a new flame's first update has it at the launch, already the drawn muzzle (fl8, fl9).
+            // a new flame's first update is at the launch, already the drawn muzzle
             if (m::Length(m::Sub(here.t, game.t)) >= m::Length(m::Sub(here.t, drawn.t))) return;
             Xform moved = Compose(Compose(drawn, Inverse(game)), here);
-            // Moved whole, its y stayed 13 degrees off the drawn muzzle's, as it was off the game's (fl11, fl12): the spray went below the
-            // laser. Shots leave along the drawn muzzle's y (bAimFromMuzzle), so the spray is turned onto that line, the least turn.
+            // unturned, its y stayed 13 degrees off the drawn muzzle's, the line shots leave along (bAimFromMuzzle)
             moved.r = m::Mul(m::TurnFromTo(m::Column(moved.r, 1), m::Column(drawn.r, 1)), moved.r);
             moved.t = m::Add(moved.t, place);
             FromXform(Compose(Inverse(ToXform(root->parent->world)), moved), root->local);
@@ -1008,8 +919,7 @@ namespace ngvr::hands
             }
         }
 
-        // Moves each live beam of the player's, whole, so its root is on the muzzle as drawn now. A beam not updated for 0.25 s is gone.
-        // The first-person tree's world is the game's less the player's place (the shot log's "drawn muzzle"); a beam's is the game's.
+        // the first-person tree's world is the game's less the player's place; a beam's is the game's own
         void PlaceBeams(const RE::PlayerCharacter* a_player, const RE::NiAVObject* a_muzzle, bool a_log)
         {
             std::array<LiveBeam, 16> beams;
@@ -1035,12 +945,7 @@ namespace ngvr::hands
                     continue;
                 }
                 world.t = muzzle;
-                // [Hands] bTurnBeams: the update leaves a beam turned as the projectile node is in the animation, along the game's aim, while
-                // the shot leaves along the drawn muzzle's y (bAimFromMuzzle). Where the two differ, the glow left the gun at an angle to
-                // the line to the hit: aimed at the ground 2 m ahead (lbg1), the game's aim 2 degrees up and the drawn muzzle 24 down.
-                // Each is turned, by the least turn, onto its own line: from the drawn muzzle to where it hit, else the way it's moving, else
-                // the drawn muzzle's line. A Beam Splitter's beams fan out, each to its own hit (lbx0); turned onto the drawn muzzle's line
-                // they were one (lbx1). The reference's angles aren't its own line: they had the game's aim, 12 degrees off (lbn2).
+                // turned onto each beam's own hit, as a Beam Splitter's fan out; its angles hold the game's aim
                 const m::Vec3 along = m::Normalized(m::Column(ToXform(a_muzzle->world).r, 1));
                 const m::Vec3 was = m::Normalized(m::Column(world.r, 1));
                 const auto off = [&](const m::Vec3& a_way) { return std::acos(std::clamp(m::Dot(was, m::Normalized(a_way)), -1.0f, 1.0f)) * 57.29578f; };
@@ -1076,13 +981,9 @@ namespace ngvr::hands
         REL::THook<bool(RE::ProjectileLaunchData*)>* g_prepareHook = nullptr;
         std::atomic<std::uint64_t> g_shots{ 0 };
 
-        // What each aim model kicked the view by, in degrees per shot, before [Hands] bViewRecoil took it away. A modded gun has an
-        // aim model of its own, made from one of these.
         std::unordered_map<const RE::BGSAimModel*, float> g_viewKick;
 
-        // [Hands] bViewRecoilEquipped: the kick read from the equipped gun's own copy of its aim model (the one the spread is scaled in,
-        // made as the gun's equipped, mods and all), then zeroed there. A copy with a kick in it is new, at whatever address; one at 0
-        // is one this zeroed, or a gun with no kick. The game's thread only.
+        // game's thread only; a copy with a kick in it is new, even at an old address
         std::unordered_map<const RE::AimModel*, float> g_equippedKick;
         bool EquippedKick(RE::AimModel* a_aim, float& a_degrees)
         {
@@ -1101,14 +1002,10 @@ namespace ngvr::hands
             return true;
         }
 
-        // [Hands] fSpreadScale. The game spreads a shot within its gun's cone, which the player's equipped weapon data keeps a copy of from the
-        // aim model, made as the gun's equipped, with the cone as it is now (fireConeSize). Changing the aim model itself does nothing to a
-        // gun already equipped (alog5; after a re-equip, every shot on the barrel's line, alog6), and could change NPCs' guns that share it.
-        // So it's the copy that's scaled, from what it held when first seen, each shot as the launch is prepared. A copy that doesn't hold
-        // what was last written to it is a new one, at a freed one's address. The game's thread only.
+        // game's thread only; the equipped copy is scaled: the aim model misses equipped guns and NPCs share it
         struct Cone
         {
-            float least = 0, most = 0, perShot = 0;      // as the game made it
+            float least = 0, most = 0, perShot = 0;
             float wroteLeast = 0, wroteMost = 0, wrotePerShot = 0;
         };
         std::unordered_map<const RE::AimModel*, Cone> g_cones;
@@ -1148,11 +1045,10 @@ namespace ngvr::hands
             aim->fireConeSize = std::clamp(aim->fireConeSize, d.aimModelMinConeDegrees, d.aimModelMaxConeDegrees);
         }
         std::atomic<float> g_kickToAdd{ 0.0f };   // from the game's thread to the render thread
-        std::atomic<std::uint32_t> g_gunFired{ 0 };   // the player's shots, counted as GunFired sees them; read on the render thread
-        std::atomic<float> g_kickScale{ 1.0f };   // [Hands] bRecoilProfiles: the last shot's, for the kick as it's drawn
+        std::atomic<std::uint32_t> g_gunFired{ 0 };   // counted in GunFired, read on the render thread
+        std::atomic<float> g_kickScale{ 1.0f };
 
-        // Which family a gun is for its recoil, from its keywords as its mods leave them: the instance's when it has its own, else the
-        // weapon's. Fallout4.esm's WeaponType keywords, by editor ID, which a keyword keeps (BGSKeyword +0x20).
+        // keywords by editor ID, kept at BGSKeyword +0x20 (Fallout4.esm's WeaponType ones)
         recoil::Family FamilyOf(const RE::ProjectileLaunchData* a_data, const RE::TESObjectWEAP::InstanceData* a_instance, std::string& a_names)
         {
             const RE::BGSKeywordForm* form = a_instance && a_instance->keywords ? a_instance->keywords : nullptr;
@@ -1170,18 +1066,14 @@ namespace ngvr::hands
             return seen.Of();
         }
 
-        // What you activate. The game aims its pick from the camera's node, and hands the origin and the direction to one function (Address
-        // Library 2219554, 0x140994b80 in 1.11.240; its only caller is 2233116, at +0x12d). The hand's ray goes in their place. It's the
-        // same pick for the prompt, the activate button and a loot menu, so they all follow the hand.
+        // id 2219554 at 0x140994b80, called only from 2233116 +0x12d; one pick serves the prompt, the activate button and loot menus
         using PickFn = void(void*, void*, const RE::NiPoint3*, const RE::NiPoint3*, std::int32_t);
         REL::THook<PickFn>* g_pickHook = nullptr;
 
-        // [Activate] bEitherHand: the hand whose line the game's pick last met something to activate on (0 left, 1 right), -1 none, and
-        // whether this frame's pick met one.
         std::atomic<int>  g_pickSide{ -1 };
         std::atomic<bool> g_pickFound{ false };
-        std::atomic<bool> g_pickMetRef{ false };   // whichever hand: the game's last pick met something to activate ([HandHud] bTargetOnlyWhilePicked)
-        std::atomic<std::uint32_t> g_pickRef{ 0 };   // what that was, its handle's value, 0 none ([HandHud] bTargetMovesWithRef)
+        std::atomic<bool> g_pickMetRef{ false };
+        std::atomic<std::uint32_t> g_pickRef{ 0 };
         int ConfiguredPickSide(const Settings& a_s) { return a_s.pickHandAt == "right" ? 1 : a_s.pickHandAt == "left" ? 0 : -1; }   // sHand, swapped left-handed with bHandSwaps
         int CurrentPickSide(const Settings& a_s)
         {
@@ -1191,8 +1083,6 @@ namespace ngvr::hands
             return side >= 0 ? side : configured;
         }
 
-        // [Activate] fSmoothSeconds: the eased line the game's pick last went along, for each hand. [HandHud] bTargetOnPickLine: the
-        // target piece's ray goes along it too.
         struct EasedLines
         {
             std::mutex   mutex;
@@ -1210,8 +1100,6 @@ namespace ngvr::hands
             return true;
         }
 
-        // [HandHud] fTargetReachUnits: how far along the pick's line a target piece's point may be; -1 the game's own reach for activating,
-        // fActivatePickLength:Interface (an INI setting), read once it's there.
         float TargetReach(const Settings& a_s)
         {
             if (a_s.handHudTargetReach >= 0) return a_s.handHudTargetReach;
@@ -1226,9 +1114,7 @@ namespace ngvr::hands
             return std::max(s_reach, 0.0f);
         }
 
-        // What the game's pick met, read as its caller reads it after the pick (2233116 at +0x132): the view caster's getter (2219548,
-        // 0x140994460) copies its 0x24-byte result under its lock, a reference handle first, which LookupRefByHandle (2188681) takes.
-        // The same result's reference as its handle's value, 0 for none or one that's gone.
+        // as 2233116 +0x132 reads it: getter 2219548 (0x140994460) copies a 0x24-byte result, handle first, under its lock
         std::uint32_t PickHandle(void* a_caster)
         {
             using Get_t = void*(void*, void*);
@@ -1239,10 +1125,8 @@ namespace ngvr::hands
             return handle.get() ? handle.get_handle() : 0u;
         }
 
-        // kept for the other hand's own prompt ([Activate] bBothPrompts): what its line met at the last pick, and when
         std::atomic<std::uint32_t> g_otherRef{ 0 };
         std::atomic<std::int64_t>  g_otherRefAt{ 0 };
-        // [Activate] bCardPrompt: what the game's own pick met last, on which side's line (-1 the head's), and when.
         std::atomic<std::uint32_t> g_gameRef{ 0 };
         std::atomic<int>           g_gameRefSide{ -1 };
         std::atomic<std::int64_t>  g_gameRefAt{ 0 };
@@ -1254,12 +1138,11 @@ namespace ngvr::hands
             g_gameRefAt = NowMs();
         }
 
-        // Where the hand's pick goes from, in the game's world, and along; false when the game's own pick stays ([Hands] sPickHand=head, or no
-        // tracked hand). Update calls it before it has set g_active, having already got past everything g_active stands for.
+        // called from Update before g_active is set, past everything g_active stands for: hence a_inUpdate
         bool PickRay(const Frame& a_frame, RE::NiPoint3& a_origin, m::Vec3& a_along, bool a_inUpdate = false, int a_side = -2)
         {
             const auto& s = GetSettings();
-            const int side = a_side > -2 ? a_side : CurrentPickSide(s);   // [Activate] sHand, or with bEitherHand the hand that last met something
+            const int side = a_side > -2 ? a_side : CurrentPickSide(s);
             auto* cam = RE::PlayerCamera::GetSingleton();
             auto* root = cam ? cam->cameraRoot.get() : nullptr;
             const Frame& frame = a_frame;
@@ -1283,8 +1166,7 @@ namespace ngvr::hands
                 aim.t = m::Add(aim.t, g_gunPush);
             }
             a_along = m::Column(aim.r, 1);
-            // [Activate] bPickFromHeadsetRoot: from the root as the headset placed it, not as it is now: the game's pick threads met the
-            // game's own root half the time, 3.79 units off (fwp0), and a still hand's pick flipped between two lockers at their gap.
+            // the pick threads saw the game's own root half the time, 3.79 units off, so a still hand's pick flipped
             RE::NiPoint3 base = root->world.translate;
             if (float rootOff[3]; s.pickFromHeadsetRoot && HeadsetRootOffPlayer(rootOff))
                 if (auto* const player = RE::PlayerCharacter::GetSingleton())
@@ -1295,7 +1177,6 @@ namespace ngvr::hands
 
         bool PickLine(const Frame& a_frame, int a_side, RE::NiPoint3& origin, m::Vec3& along);
 
-        // The game's pick along a_side's line (-2: CurrentPickSide's); false, and no pick, when there's no line for it.
         bool PickAlong(void* a_caster, void* a_what, const RE::NiPoint3* a_origin, const RE::NiPoint3* a_direction, std::int32_t a_layer, const Frame& a_frame, int a_side)
         {
             const auto& s = GetSettings();
@@ -1308,7 +1189,6 @@ namespace ngvr::hands
                 if (s_logged++ % 600 == 0) REX::INFO("hands: the pick goes from ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f}); the game's from ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f})", origin.x, origin.y, origin.z, along.x, along.y, along.z, a_origin->x, a_origin->y, a_origin->z, a_direction->x, a_direction->y, a_direction->z);
             }
             (*g_pickHook)(a_caster, a_what, &origin, &direction, a_layer);
-            // [Debug] bLogPickFlips: a change in what this hand's line meets, with the line now and at the last cast, and who cast it.
             if (s.logPickFlips && a_side >= 0 && a_side <= 1) {
                 struct Cast { std::uint32_t met = 0; RE::NiPoint3 origin; m::Vec3 along; void* what = nullptr; std::int32_t layer = 0; std::uint32_t thread = 0; };
                 static Cast s_last[2];
@@ -1330,11 +1210,6 @@ namespace ngvr::hands
             return true;
         }
 
-        // [Activate] bBothPromptsOwnRay: what the other hand's line meets, by a ray of NGVR's own (Rays.h) along the same eased line, as
-        // far as the game's reach for activating, going as iBothPromptsRayLayer (0, as the game's pick leaves its filter's layer), so the
-        // game's pick goes along sHand's line alone. Off by default: the game's pick along both lines changes its find twice a frame,
-        // but the activate that seemed lost by it was the game's own quick-loot box rule (fwd9, fwe0). The game's pick is wide;
-        // sBothPromptsRings stands in for that.
         std::uint32_t OwnRayRef(const Frame& a_frame, int a_side)
         {
             RE::NiPoint3 origin;
@@ -1346,7 +1221,6 @@ namespace ngvr::hands
                 s_reach = setting && setting->GetType() == RE::Setting::SETTING_TYPE::kFloat && setting->GetFloat() > 0 ? setting->GetFloat() : -1.0f;
             }
             const float reach = s_reach > 0 ? s_reach : 150.0f;
-            // The game's pick is as wide as fActivatePickRadius:Interface, read once it's there; logged with bLogActivate.
             static float s_radius = -1;
             if (s_radius < 0) {
                 auto* const setting = RE::GetINISetting("fActivatePickRadius:Interface");
@@ -1360,8 +1234,7 @@ namespace ngvr::hands
             const m::Vec3 start{ origin.x, origin.y, origin.z };
             const auto begun = std::chrono::steady_clock::now();
             int casts = 0;
-            // Only what the player can activate counts: a static under or behind a small thing (a table under a can) isn't the find,
-            // and the rings go on round it.
+            // a static under or behind a small thing (a table under a can) mustn't stop the rings
             const auto activatable = [](RE::TESObjectREFR* a_ref) {
                 if (!a_ref || a_ref->IsPlayerRef() || a_ref->IsDisabled() || a_ref->IsDeleted()) return false;
                 const auto* const base = a_ref->GetObjectReference();
@@ -1383,9 +1256,7 @@ namespace ngvr::hands
                 return activatable(ref) ? ref : nullptr;
             };
             auto* ref = refAlong(start);
-            // [Activate] sBothPromptsRings: the game's pick is wide (fActivatePickRadius) and finds small things beside its line (a tin
-            // can; obh3, the centre ray alone missed it); here rings of 8 rays beside the line, at these parts of that width, nearest
-            // first, till one meets something to activate.
+            // the game's pick is wide (fActivatePickRadius); a centre ray alone missed a tin can beside the line
             const auto& s = GetSettings();
             float found = 0;
             if (!ref && radius > 0 && !s.pickBothRings.empty()) {
@@ -1412,7 +1283,6 @@ namespace ngvr::hands
                     REX::INFO("hands: the other hand's own ray meets {:08X}{} ([Activate] sBothPromptsRings)", id,
                         found > 0 ? std::format(" by the ring {:.2f} of the width, {:.1f} units off the line", found, found * radius) : std::string(" on the line"));
             }
-            // What it costs, every ten seconds with [Debug] bLogActivate.
             static double s_ms = 0, s_worst = 0;
             static int s_calls = 0, s_rays = 0;
             static auto s_since = std::chrono::steady_clock::now();
@@ -1432,12 +1302,11 @@ namespace ngvr::hands
             return ref ? ref->GetHandle().get_handle() : 0u;
         }
 
-        // The line a hand's pick goes along, in the game's world: the hand's, eased with [Activate] fSmoothSeconds.
         bool PickLine(const Frame& a_frame, int a_side, RE::NiPoint3& origin, m::Vec3& along)
         {
             const auto& s = GetSettings();
             if (!PickRay(a_frame, origin, along, false, a_side)) return false;
-            // [Activate] fSmoothSeconds: the line eased toward the hand's, the game's pick threads sharing one eased line for each hand.
+            // one eased line per hand, shared by the game's pick threads
             if (s.pickSmoothSeconds > 0) {
                 auto& s_origin = g_eased.origin;
                 auto& s_along = g_eased.along;
@@ -1449,9 +1318,7 @@ namespace ngvr::hands
                 s_at[k2] = now;
                 auto& so = s_origin[k2];
                 auto& sa = s_along[k2];
-                // [Activate] fSmoothSnapUnits: a start that jumps further than a hand moves (a load, a door, setpos) is taken at once: eased,
-                // the line swept across the cell from where the hand had been, and the game's pick met things metres off on the way, the
-                // loot list showing for each (lfr1, 7 to 10 m, the 0.1 s after a load).
+                // a jump eased would sweep the line across the cell, and the pick would meet things metres off
                 const float jump = std::sqrt((origin.x - so.x) * (origin.x - so.x) + (origin.y - so.y) * (origin.y - so.y) + (origin.z - so.z) * (origin.z - so.z));
                 if (dt > 0.5f || m::Length(sa) < 0.5f || (s.pickSmoothSnap > 0 && jump > s.pickSmoothSnap)) { so = origin; sa = along; }
                 else {
@@ -1481,13 +1348,9 @@ namespace ngvr::hands
                 if (s.pickCardPrompt || s.pickCardBenches) GameMet(ref, configured);
                 return;
             }
-            // [Activate] bEitherHand: sHand's line first, then the other's; the first to meet something to activate has the pick, its
-            // prompt and its button (the play test of 2026-11-20, Q1: "It should come up for each hand"), so the off hand has it only
-            // while sHand's meets nothing. The pick is the game's own ray, cast at once (0x140994b80's query is on its stack), so each
-            // try's result is there to read before the next.
+            // the pick casts at once (0x140994b80's query is on its stack), so each try's result is readable before the next
             const int first = configured, second = 1 - first;
-            // [Activate] bBothPrompts: the other hand's line first, what it meets kept for a prompt of NGVR's on that hand; sHand's then
-            // as before, so the game's pick, its prompt and its Activate are still sHand's whenever its line meets something.
+            // the other hand's line first, so the game's pick, prompt and Activate end on sHand's
             if (s.pickBothPrompts) {
                 const std::uint32_t other = s.pickBothOwnRay ? OwnRayRef(frame, second)
                                             : PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, second) ? PickHandle(a_caster) : 0u;
@@ -1525,7 +1388,6 @@ namespace ngvr::hands
             if (g_pickSide.exchange(-1) != -1 && s.logActivate) REX::INFO("hands: neither hand's line meets anything to activate ([Activate] bEitherHand)");
         }
 
-        // How hard this gun kicks in the hand, from what it would have done to the view. A shot from the player's gun.
         void GunFired(const RE::ProjectileLaunchData* a_data)
         {
             const auto& s = GetSettings();
@@ -1546,7 +1408,7 @@ namespace ngvr::hands
                 if (!s.viewRecoil) { data.aimModelRecoilMaxDegPerShot = 0; data.aimModelRecoilMinDegPerShot = 0; }
             }
             const float strength = s.recoilByWeapon && s.recoilReference > 0 ? std::clamp(degrees / s.recoilReference, 0.25f, 3.0f) : 1.0f;
-            // bRecoilProfiles scales the kick where it's drawn, so its ceiling and how it dies away are as they were, and 1 is no change.
+            // the kick is scaled where it's drawn, so its ceiling and decay stay as they were
             float scale = 1.0f;
             if (s.recoilProfiles) {
                 auto* const me = RE::PlayerCharacter::GetSingleton();
@@ -1564,8 +1426,6 @@ namespace ngvr::hands
             while (!g_kickToAdd.compare_exchange_weak(expected, expected + strength)) {}
         }
 
-        // The line a shot leaves along from the drawn muzzle: the controller as it is now, the gun on it, the muzzle on the gun by the gun's
-        // own nodes (the animation may have the nodes elsewhere right now). False with a_why where the game's aim stays.
         struct MuzzleLine
         {
             m::Vec3          from, along, rootAt;
@@ -1601,17 +1461,15 @@ namespace ngvr::hands
                 const Xform offController = ControllerNow(frame.hand[offSide], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
                 at = CarriedGun(HeldByTwo(at, two, PalmOn(offController, offSide), TwoHandPivot(gunSide, wrist)), offController, carry);
             }
-            at = Compose(at, bipod);     // [Physics] bBipod: shots leave the rested gun
-            at.t = m::Add(at.t, push);   // shots leave from this side of the wall
+            at = Compose(at, bipod);
+            at.t = m::Add(at.t, push);
             a_line.gunFrame = at;
             Xform chain;
             for (RE::NiAVObject* n = muzzle; n && n != weapon; n = n->parent) chain = Compose(ToXform(n->local), chain);
             at = Compose(at, chain);
             a_line.rootAt = { root->world.translate.x, root->world.translate.y, root->world.translate.z };
             a_line.from = m::Add(a_line.rootAt, at.t);
-            // [Hands] fMuzzleAwayDegrees: the shot as the laser has it. Only the laser took it, so the M82a3's shots went straight up from
-            // its turned ProjectileNode and none hit (the user's weapon test of 8 December, 18:41: "Hits aren't registering"; the play
-            // log's shots along (-0.05 0.01 1.00)).
+            // as the laser has it: without this the M82a3's shots went straight up
             a_line.along = ShotAlong(at, a_line.gunFrame);
             a_line.muzzle = muzzle;
             return true;
@@ -1622,14 +1480,13 @@ namespace ngvr::hands
             const auto& s = GetSettings();
             auto* player = RE::PlayerCharacter::GetSingleton();
             const bool ok = (*g_prepareHook)(a_data);
-            if (ok && a_data && player && a_data->shooter == player && throwing::TakeLaunch(a_data)) return ok;   // [Throw]: a throw by hand, from the hand
-            // The spread is added after this, at the launch (alog4: the misses are off the angles set below).
+            if (ok && a_data && player && a_data->shooter == player && throwing::TakeLaunch(a_data)) return ok;
+            // the spread is added after this, at the launch
             if (ok && a_data && player && a_data->shooter == player && (s.spreadScale != 1.0f || s.spreadAtSights || !g_cones.empty())) ScaleSpread(player, a_data);
             static int s_calls = 0;
             if (s.logShots || s_calls < 5) REX::INFO("hands: prepare launch {}: result {}, shooter {} player {}, active {}", s_calls, ok, a_data ? static_cast<const void*>(a_data->shooter) : nullptr, static_cast<const void*>(player), g_active.load());
             ++s_calls;
             if (ok && a_data && a_data->shooter == player) GunFired(a_data);
-            // [Debug] bLogAim: a shot NGVR doesn't aim, logged as the game has it.
             const auto gameAims = [&](const char* a_why) {
                 if (s.logAim && ok && a_data && a_data->shooter == player) {
                     const m::Vec3 origin{ a_data->origin.x, a_data->origin.y, a_data->origin.z };
@@ -1640,7 +1497,7 @@ namespace ngvr::hands
             if (!ok || !a_data || a_data->shooter != player) return ok;
             if (!s.aimFromMuzzle) return gameAims("the game's: [Hands] bAimFromMuzzle off");
             if (!g_active) return gameAims("the game's: the hands not on");
-            // VATS aims for itself (0x140e42fc4 in 1.11.240).
+            // in VATS the game aims for itself (0x140e42fc4 in 1.11.240)
             MuzzleLine line;
             const char* why = "";
             if (!LineFromMuzzle(player, line, why)) return gameAims(why);
@@ -1650,7 +1507,6 @@ namespace ngvr::hands
             const m::Vec3& along = line.along;
             auto* const muzzle = line.muzzle;
             if (s.logAim) {
-                // With a scope, the line its picture looks down: the eyepiece on the same gun the shot leaves, along the gun's forward.
                 m::Vec3 eyeOnGun;
                 if (scope::EyepieceOnGun(eyeOnGun)) {
                     const m::Vec3 eye = m::Add(rootAt, Apply(gunFrame, eyeOnGun));
@@ -1662,7 +1518,6 @@ namespace ngvr::hands
             }
             const auto angles = AnglesFor(along);
             if (s.logShots) {
-                // The muzzle as the last frame drew it, in world space, to show the shot leaves the gun that's on show.
                 const auto& w = muzzle->world;
                 const m::Vec3 drawn{ w.translate.x + player->data.location.x, w.translate.y + player->data.location.y, w.translate.z + player->data.location.z };
                 const m::Vec3 drawnAlong{ w.rotate.entry[1].x, w.rotate.entry[1].y, w.rotate.entry[1].z };
@@ -1680,11 +1535,7 @@ namespace ngvr::hands
             return ok;
         }
 
-        // [Hands] bAimFlames: a flame's own update (0x140e2fd30, ID 2236729) prepares its launch again each frame, from the shooter as the game
-        // aims it (the call at +0x240, to the preparation Fire calls, ID 2236960), and turns the flame onto what it gets. So the Flamer's fire
-        // went where the view looked, whichever way the gun pointed (the user's weapon test of 27 November, F10s 23:29: "the flames go where
-        // I look"). Each such preparation leaves, as the shot did, from the drawn muzzle along its line. Not a shot: nothing's counted or
-        // spread.
+        // the flame update (id 2236729, 0x140e2fd30) re-prepares its launch each frame at +0x240 (id 2236960), aimed as the game aims
         REL::THook<bool(RE::ProjectileLaunchData*)>* g_flameLaunchHook = nullptr;
         bool HookedFlameLaunch(RE::ProjectileLaunchData* a_data)
         {
@@ -1718,9 +1569,7 @@ namespace ngvr::hands
 
     namespace
     {
-        // Game settings NGVR changes in memory. The game writes its prefs back out when it quits and from its settings menu, and that would keep NGVR's
-        // choice in the user's Fallout4Prefs.ini for good, flat play included. So each goes back to what it was before NGVR changed it, for the length
-        // of the write. Kept raw, whatever its type: the value is the 8 bytes at +0x08 of a Setting, which CommonLib keeps private.
+        // restored around the game's prefs write so NGVR's in-memory values never reach Fallout4Prefs.ini; the value is Setting +0x08, 8 bytes
         struct Kept
         {
             RE::Setting*  setting;
@@ -1746,8 +1595,7 @@ namespace ngvr::hands
         }
     }
 
-    // SettingCollection's slot 8 is WriteSettings. In from plugin load: the game can write its prefs during startup, 10 s in on 2026-11-06,
-    // before GameDataReady, and it did with [Pipboy] fScreenScale's sizes in them when this went in at GameDataReady.
+    // slot 8 of SettingCollection is WriteSettings; in at plugin load, as the game can write prefs before GameDataReady
     void InstallPrefsGuard()
     {
         static REL::THookVFT<bool(void*)> hook{ "INIPrefSettingCollection::WriteSettings", REL::Offset{ RE::VTABLE::INIPrefSettingCollection[0].offset() }, 8, &HookedWritePrefs };
@@ -1775,8 +1623,7 @@ namespace ngvr::hands
 
     void OnGameData()
     {
-        // bRecoilProfiles reads the WeaponType keywords by editor ID. Their form IDs, from ROCK's table (WeaponCollisionInternal.h), are a
-        // second source: each pair is checked once here, and a keyword that isn't where both say is logged.
+        // form IDs from ROCK's table (WeaponCollisionInternal.h), a second source checked against the editor IDs
         {
             static constexpr std::pair<RE::TESFormID, const char*> kTypes[]{ { 0x0004A0A0, "WeaponTypePistol" }, { 0x0004A0A1, "WeaponTypeRifle" },
                 { 0x00226454, "WeaponTypeShotgun" }, { 0x0004A0A3, "WeaponTypeHeavyGun" }, { 0x00092A84, "WeaponTypeLaser" },
@@ -1797,7 +1644,6 @@ namespace ngvr::hands
                 setting->SetFloat(near3);
             } else REX::WARN("camera: fNearDistance:Display not found");
         }
-        // Depth of field blurs whatever's close, which in VR is your hands and your gun. In memory only: HookedWritePrefs keeps Fallout4Prefs.ini as it is.
         const auto turnOff = [](const char* a_name) {
             if (auto* setting = RE::GetINISetting(a_name)) {
                 REX::INFO("camera: {} was {}, now off", a_name, setting->GetBinary());
@@ -1807,12 +1653,11 @@ namespace ngvr::hands
         };
         if (!GetSettings().depthOfField) turnOff("bDoDepthOfField:ImageSpace");
         if (!GetSettings().motionBlur) turnOff("bMBEnable:ImageSpace");
-        if (!GetSettings().radialBlur) turnOff("bDoRadialBlur:Imagespace");   // the user's play test, 2026-11-22, F10 2327: an explosion's blur locked to the headset
+        if (!GetSettings().radialBlur) turnOff("bDoRadialBlur:Imagespace");
         if (!GetSettings().godRays) turnOff("bVolumetricLightingEnable:Display");
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
-            if (!GetSettings().zPrePass) turnOff("bZPrePass:Display");   // Stereo.cpp makes the G-buffer write depth instead
-            // The renderer reads this byte, filled from bScreenSpaceReflections:LightingShader at startup, which has already happened. It's what
-            // the console's ToggleScreenSpaceReflections (0x1405e6a00) flips, along with whether the SAO effect stays on for SSR's sake.
+            if (!GetSettings().zPrePass) turnOff("bZPrePass:Display");   // the G-buffer writes depth instead (Stereo.cpp)
+            // filled from bScreenSpaceReflections:LightingShader at startup, already past; ToggleScreenSpaceReflections (0x1405e6a00) flips it and the SAO effect
             static REL::Relocation<bool*> reflections{ REL::Offset{ 0x3e5dfc1 } };
             if (!GetSettings().screenSpaceReflections && *reflections) {
                 *reflections = false;
@@ -1824,8 +1669,7 @@ namespace ngvr::hands
                 }
                 REX::INFO("camera: screen-space reflections off");
             }
-            // [Stereo] bAoForRain: with SSR off as well, the game's rain turns every wet surface white, the flat game's too with both off in
-            // Fallout4Prefs.ini (2026-12-02: rn1 and rnf2 white), so WetAo.cpp gives the wet shading an AO picture from the world's first eye on.
+            // with AO and SSR both off the game's rain turns wet surfaces white, flat too; WetAo.cpp supplies an AO picture
             if (!GetSettings().ambientOcclusion && GetSettings().aoForRain && !GetSettings().screenSpaceReflections) wetao::Watch();
             if (!GetSettings().ambientOcclusion) {
                 if (auto* manager = RE::ImageSpaceManager::GetSingleton()) {
@@ -1860,7 +1704,7 @@ namespace ngvr::hands
             REX::WARN("hands: the launch call site is only known for 1.11.240; shots leave from the camera");
             return;
         }
-        // TESObjectWEAP::Fire (2198960) prepares its launch data at +0x285, the call at 0x140479c35 to 0x140e42ea0, and takes the angles from it for its cone of fire.
+        // id 2198960 +0x285, the call at 0x140479c35 to 0x140e42ea0, prepares the launch data Fire takes its cone's angles from
         static REL::THook<bool(RE::ProjectileLaunchData*)> hook{ "TESObjectWEAP::Fire prepare launch", REL::ID{ 2198960 }, 0x285, &HookedPrepareLaunch };
         if (GetSettings().pickHand != "head") {
             const auto site = REL::Relocation<std::uintptr_t>{ REL::ID{ 2233116 } }.address() + 0x12d;
@@ -1874,7 +1718,7 @@ namespace ngvr::hands
                 REX::INFO("hands: the pick follows the {} hand: {}", GetSettings().pickHand, pick.Enable() ? "installed" : "FAILED");
             }
         }
-        // The launch's preparation (2236960), checked as the pick is: the shots, the kick and [Throw] all go through it.
+        // id 2236960 is the launch preparation; shots, the kick and [Throw] all go through it
         if (!callsite::CallsTo(2198960, 0x285, 2236960)) {
             REX::WARN("hands: the fire's launch preparation isn't where expected; shots leave as the game has them, with no kick in the hand");
         } else {
@@ -1883,7 +1727,6 @@ namespace ngvr::hands
             REX::INFO("hands: launch hook {}", hook.Enable() ? "installed" : "FAILED");
         }
         if (GetSettings().placeBeams) {
-            // BeamProjectile::UpdateImpl, vtable slot 0xCF (see g_beams).
             static REL::THookVFT<void(RE::BeamProjectile*, float)> beam{ "BeamProjectile::UpdateImpl", REL::Offset{ RE::VTABLE::BeamProjectile[0].offset() }, 0xCF, &HookedBeamUpdate };
             g_beamHook = &beam;
             beam.Init();
@@ -1895,7 +1738,6 @@ namespace ngvr::hands
             flame.Init();
             REX::INFO("hands: flames{} (bPlaceFlames, sCullNodes): {}", GetSettings().placeFlames ? " moved with the gun" : " seen", flame.Enable() ? "installed" : "FAILED");
         }
-        // [Hands] bAimFlames: the flame's update prepares its launch again each frame, at +0x240 (see HookedFlameLaunch).
         if (GetSettings().aimFlames && GetSettings().aimFromMuzzle) {
             if (!callsite::CallsTo(2236729, 0x240, 2236960)) {
                 REX::WARN("hands: a flame's update doesn't prepare its launch where expected; flames aim as the game has them ([Hands] bAimFlames)");
@@ -1916,7 +1758,7 @@ namespace ngvr::hands
         const auto now = std::chrono::steady_clock::now();
         const float dt = std::chrono::duration<float>(now - s_last).count();
         s_last = now;
-        // FRIK's default: through a scope the hands are as they are, so the sight goes where the hand puts it.
+        // no damping through a scope, so the sight goes where the hand puts it (FRIK's default)
         static const RE::BSFixedString& s_scope = Forever<RE::BSFixedString>("ScopeMenu");
         auto* const ui = RE::UI::GetSingleton();
         const bool scoped = s.handDamping && ui && menus::IsOpen(ui, s_scope);
@@ -1954,8 +1796,6 @@ namespace ngvr::hands
 
     namespace
     {
-        // The shapes, never the bones (LArm_ForeArm1 and the rest), under a_node whose names have one of a_words; the weapon's
-        // subtree isn't looked in.
         void FindShapes(RE::NiAVObject* a_node, const std::vector<std::string>& a_words, int a_depth, std::vector<RE::NiAVObject*>& a_out)
         {
             auto* node = a_node ? a_node->IsNode() : nullptr;
@@ -1968,23 +1808,17 @@ namespace ngvr::hands
             }
         }
 
-        // [Hands] sPowerArmorTwoHandHide: in power armor, while both hands hold the gun, the first-person arm plates named are hidden
-        // (the user's play test of 2026-11-17: "two-hand grip with the power armour causes the arm piece to interfere with the eyes").
-        // Looked for ten times a second while hidden, as the armor's pieces come and go. What this hid is held by reference and shown
-        // again wherever it is then: out of the armor the pieces are the standing frame's, no longer under the player's trees, and found
-        // by name they stayed hidden on it (pqd1). That's done again for a second after, so a game thread that wrote back a flags word
-        // read while hidden can't leave it hidden (the scope's per-render cull latched that way, 4318974).
+        // held by reference: out of the armor the pieces leave the player's trees; reshown a second against stale flag writes
         struct TwoHandHide
         {
             std::vector<RE::NiPointer<RE::NiAVObject>> ours;
-            int  reshown = 0;   // what this hid, found shown again by someone else, since the last log
+            int  reshown = 0;
             int  reshownLogs = 0;
             std::chrono::steady_clock::time_point reshownSaid{};
             bool hidden = false;
             std::chrono::steady_clock::time_point next{}, settleUntil{};
         };
-        // a_root is the first person's (fp3d), or the third person's that [Body] draws in first person: its own plates hung on the
-        // forearms were still in the view with the first person's hidden (pq1).
+        // called for [Body]'s third-person root too: its forearm plates stayed in view with the first person's hidden
         void ArmorArmsForTwoHands(TwoHandHide& a_state, RE::NiAVObject* a_root, bool a_hide, std::string_view a_whose)
         {
             const auto& words = GetSettings().handsArmorTwoHandHide;
@@ -2005,12 +1839,11 @@ namespace ngvr::hands
                 FindShapes(a_root, words, 1, found);
                 for (auto* object : found) {
                     const bool ours = std::ranges::any_of(a_state.ours, [&](const auto& a_p) { return a_p.get() == object; });
-                    if (!ours && object->GetAppCulled()) continue;   // the game's
+                    if (!ours && object->GetAppCulled()) continue;
                     if (!ours) { a_state.ours.emplace_back(object); named += std::format(" '{}'", object->name.c_str()); }
                     else if (!object->GetAppCulled()) ++a_state.reshown;
                     if (!object->GetAppCulled()) object->SetAppCulled(true);
                 }
-                // A piece the game shows again each frame would be seen between these looks.
                 if (a_state.reshown > 0 && a_state.reshownLogs < 20 && now - a_state.reshownSaid > std::chrono::seconds(1)) {
                     ++a_state.reshownLogs;
                     a_state.reshownSaid = now;
@@ -2028,8 +1861,6 @@ namespace ngvr::hands
             if (!a_hide && now >= a_state.settleUntil) a_state.ours.clear();
         }
 
-        // [Hands] bMirrorByShape: a_each(shape, its renderer data) for every mesh drawn under a_root whose points can be read on the CPU,
-        // as [Physics] bWeaponShape reads them: none culled or skinned, nor a flame or a glow, drawn by an effect shader.
         template <class F>
         void EachDrawnMesh(RE::NiAVObject* a_root, F&& a_each, int a_depth = 0)
         {
@@ -2059,7 +1890,7 @@ namespace ngvr::hands
         g_active = false;
         g_exit = "returned early";
         g_targets = {};
-        // Whatever way this returns before the sight and the markers are worked out, none are drawn: out of first person, a beam would otherwise hang where it was.
+        // any early return draws no sight or markers, else out of first person a beam hangs where it was
         struct Unpublished
         {
             bool done = false;
@@ -2092,11 +1923,11 @@ namespace ngvr::hands
         if (!tree) { g_exit = "not placed: no first-person skeleton"; return; }
         auto& bones = BonesOf(tree);
         if (bones.camera < 0) { g_exit = "not placed: no camera bone"; return; }
-        // [Hands] bPlaceGunParticles: the weapon's node as the game left it, before anything here moves it.
+        // read here, before anything below moves the weapon's node
         const bool haveGameWeapon = bones.weapon >= 0 && tree->bone[bones.weapon].node;
         const Xform gameWeapon = haveGameWeapon ? ToXform(tree->bone[bones.weapon].node->world) : Xform{};
 
-        // The weapon's node against the right hand as the animation has it: left-handed, what's there may be what was written last frame.
+        // left-handed, the weapon's local may still be what NGVR wrote last frame, not the animation's
         if (bones.weapon >= 0) {
             const Xform now = LocalOf(tree, bones.weapon);
             const auto apart = [](const Xform& a, const Xform& b) {
@@ -2104,18 +1935,17 @@ namespace ngvr::hands
                 for (int c = 0; c < 3; ++c) d = std::max(d, m::Length(m::Sub(m::Column(a.r, c), m::Column(b.r, c))));
                 return d;
             };
-            // A near hold kept from another weapon isn't this one's: a weapon held farther out than fGunHoldMostUnits would keep it for good.
+            // reset per model: a weapon held beyond fGunHoldMostUnits would keep another weapon's near hold for good
             auto* const node = tree->bone[bones.weapon].node.get();
             RE::NiAVObject* const inHand = node && !node->children.empty() ? node->children[0].get() : nullptr;
             static RE::NiPointer<RE::NiAVObject>& s_keptFor = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
             if (inHand != s_keptFor.get()) { s_keptFor = inHand; g_keptHold = {}; }
-            // Kept for a shot, it's looked at each frame: the animation may have come back to the very hold written, which would read as nothing new.
+            // while kept for a shot, read every frame: the animation may return to the very hold written
             if (!g_wroteWeapon || g_wroteForShot || apart(now, g_weaponWrote) > 1e-4f) {
                 static auto s_lastHold = std::chrono::steady_clock::now();
                 const auto nowHold = std::chrono::steady_clock::now();
                 const float holdDt = std::min(std::chrono::duration<float>(nowHold - s_lastHold).count(), 0.1f);   // a pause isn't time going over
                 s_lastHold = nowHold;
-                // [Reload] bHammerHoldStill: the hold before the shot while the fire animation thumbs the hammer back.
                 const bool keep = s.reloadHammerHoldStill && reload::SinceHammerFell() < s.reloadHammerHoldStillSeconds;
                 static bool s_keptSaid = false;
                 if (keep != s_keptSaid && s.reloadLog) {
@@ -2124,22 +1954,20 @@ namespace ngvr::hands
                     s_keptSaid = keep;
                 }
                 g_animWeapon = NearHold(now, g_keptHold, s.gunHoldMost, s.gunHoldEaseSeconds, holdDt, keep);
-                // [Hands] sGunHandPlaces: the gun moved back in the hand to its own place for it, so the hand holds that place as it would
-                // the origin; the node's written so below.
                 if (inHand && inHand == g_gunHandPlaceFor) {
                     Xform back;
                     back.t = m::Scale(g_gunHandPlaceInHold, -1.0f);
                     g_animWeapon = Compose(g_animWeapon, back);
                 }
                 if (keep) g_holdForShot = true;
-                else if (g_keptHold.over >= 1 || (s.gunHoldMost > 0 && m::Length(now.t) > s.gunHoldMost)) g_holdForShot = false;   // over, or a far hold's
+                else if (g_keptHold.over >= 1 || (s.gunHoldMost > 0 && m::Length(now.t) > s.gunHoldMost)) g_holdForShot = false;
                 g_holdLive = m::Length(now.t);
                 g_animLive = now;
                 g_holdUsed = m::Length(g_animWeapon.t);
             }
         }
 
-        // The game's own hold for the left hand, before step 1 moves anything.
+        // the game's left-hand hold, read before the skeleton is laid under the head
         g_support = {};
         if (bones.weapon >= 0 && bones.arm[0].hand >= 0) {
             const int weaponParent = tree->bone[bones.weapon].parent;
@@ -2169,7 +1997,6 @@ namespace ngvr::hands
         if (s.logGrip) {
             static int s_said = 0;
             if (++s_said % 120 == 0 && g_support.ok) {
-                // Whether the animation wrote the left hand this frame, or it's still what this code left there.
                 const auto apart = [](const Xform& a, const Xform& b) {
                     float d = m::Length(m::Sub(a.t, b.t));
                     for (int c = 0; c < 3; ++c) d = std::max(d, m::Length(m::Sub(m::Column(a.r, c), m::Column(b.r, c))));
@@ -2184,11 +2011,9 @@ namespace ngvr::hands
             }
         }
 
-        // The head in first-person space: world minus the player's location.
         const m::Vec3 headAt{ root->world.translate.x - player->data.location.x, root->world.translate.y - player->data.location.y, root->world.translate.z - player->data.location.z };
         const float yaw = PlayYaw(), heading = PlayHeading();
 
-        // 1. The skeleton under the head, by the player's heading alone.
         const m::Mat3 body = m::RotZ(-heading);
         Xform skeleton;
         skeleton.r = body;
@@ -2203,10 +2028,8 @@ namespace ngvr::hands
         RE::NiUpdateData data;
         fp->UpdateDownwardPass(data, 0);
 
-        // 2. The hands.
         auto* muzzle = FireNode(tree, bones.weapon);
-        // A gun goes on the controller and the hand follows, however the animation holds it. Something swung stays in the hand: its
-        // length runs out of the top of the fist, and laid along the barrel's line it would bend the wrist a quarter turn.
+        // something swung stays in the hand: laid along a barrel's line it would bend the wrist a quarter turn
         auto* weaponNode = bones.weapon >= 0 ? tree->bone[bones.weapon].node.get() : nullptr;
         const bool drawn = player->GetWeaponMagicDrawn();
         const bool gun = muzzle && drawn;
@@ -2228,15 +2051,13 @@ namespace ngvr::hands
                 }
             }
         }
-        // [Hands] bStrayWeaponInHand: the weapon's models, first-person and the body's, off the skeletons' roots and into the hand. Not only
-        // drawn: equipped and put away, a weapon stays on its bone, where the game hides it, but a stray one stayed on the floor (xbt5).
+        // also when put away: the game hides a weapon on its bone, but a stray one stayed on the floor
         if (s.strayWeaponInHand) {
             const auto equippedWeapon = equipped::First(player);
             const std::uint32_t equippedId = equippedWeapon ? equippedWeapon.form->GetFormID() : 0;
             if (weaponNode) RehangStrayWeapon(fp, weaponNode, equippedId, "first-person");
             RehangStrayWeapon(player->Get3D(false), nullptr, equippedId, "body's");
         }
-        // Which weapon is out, and how it sits.
         RE::NiAVObject* held = drawn && weaponNode && !weaponNode->children.empty() ? weaponNode->children[0].get() : nullptr;
         g_swungDrawn = held && !muzzle;
         if (const bool fists = drawn && !held && !muzzle; fists != g_fistsDrawn.exchange(fists)) REX::INFO("hands: bare fists {}", fists ? "out" : "put away");
@@ -2256,8 +2077,6 @@ namespace ngvr::hands
                 grip = patched;
                 REX::INFO("hands: {} has a grip from a compatibility patch: {}", s_heldKey, GripText(grip));
             }
-            // [Hands] sGunHandPlaces: a gun held at a place of its own. Left-handed, bLeftHandedSwapsPlaces: at the middle of its sTwoHandGrips
-            // place, the left one, and the other hand has this one (below).
             g_gunHandPlaceFor = nullptr;
             g_gunHandPlaceSwapped = false;
             if (m::Vec3 a, b, offA, offB; held && muzzle && !s_heldKey.empty() && reload::PlaceOf(s.gunHandPlaces, s_heldKey, a, b)
@@ -2271,11 +2090,8 @@ namespace ngvr::hands
             }
             HeldHolds magazine, round;
             if (s.reloadLearnedHolds) {
-                // magpose's keys are kept lines of the weapon's section; sMagazine and sRound are LoadGrips' own.
                 const auto other = g_savedOther.find(s_heldKey);
-                // A compatibility patch's magazine and round keys where the section has none of that name (Api.cpp).
                 const WeaponHolds holds = HoldsFromLines(api::WithPatchLines(s_heldKey, other != g_savedOther.end() ? other->second : std::vector<std::string>{}));
-                // A magazine mod with keys of its own uses them in place of the gun's, all four as a set.
                 const std::vector<std::string> fitted = holds.magazineByMod.empty() ? std::vector<std::string>{} : FittedModKeys(s_heldForm);
                 magazine.set = MagazineSetFor(holds, fitted, magazine.mod);
                 if (!holds.magazineByMod.empty())
@@ -2290,7 +2106,6 @@ namespace ngvr::hands
                     round.set.side[0] = { true, saved->second, round.set.side[0].hasFingers, round.set.side[0].fingers };
                 else if (Grip patched; GripFromText(api::WeaponValue(s_heldKey, "sRound"), patched))
                     round.set.side[0] = { true, patched, round.set.side[0].hasFingers, round.set.side[0].fingers };
-                // Which hold the hand that isn't the gun's takes, and from which key.
                 const int side = 1 - s.gunHand;
                 for (const auto* kind : { &magazine, &round }) {
                     const bool isRound = kind == &round;
@@ -2300,8 +2115,6 @@ namespace ngvr::hands
                         side == 1 ? "right" : "left", ShownHoldKey(kind->set, side, isRound, kind->mod), shown.from == HoldFrom::kLeftMirrored ? ", mirrored" : "");
                 }
             }
-            // [Hands] bSwungHolds: something swung with a saved hold in the hand (magpose writes sSwungHold): x,y,z units on the hand bone,
-            // then pitch,yaw,roll degrees, the weapon node's frame as the animation's hold has it.
             g_swungSavedOn = false;
             if (held && !muzzle && s.swungHolds) {
                 std::string text;
@@ -2318,28 +2131,17 @@ namespace ngvr::hands
             g_heldMagazine = magazine;
             g_heldRound = round;
         }
-        // [Hands] bSwungHolds: the saved hold goes in while the animation has the weapon in the hand, not the open Pip-Boy's 224 units off
-        // ([Physics] fWeaponLineMostUnits). The drawn node, the left hand's copy of it and the weapon's line all take it from here.
-        // [Hands] fSwungTurn*Degrees: every melee weapon turned in the fist, after its own hold, about the controller's axes as the weapon's
-        // grip puts the hand on it. With no saved hold, the animation's turned, as it moves.
-        // Not a weapon worn on the fist, the game's hand-to-hand type: gloves, knuckles, the Power Fist, the Deathclaw Gauntlet, the Meat Hook.
         auto* const heldWeapon = s_heldForm ? s_heldForm->As<RE::TESObjectWEAP>() : nullptr;
         const bool worn = heldWeapon && heldWeapon->weaponData.type.get() == RE::WEAPON_TYPE::kHandToHand;
         const bool swungTurnOn = !worn && (s.swungTurnPitch != 0 || s.swungTurnYaw != 0 || s.swungTurnRoll != 0);
-        // [Hands] sSwungHoldTwoHanded: a two-handed weapon with no saved hold is held there while it's out. The game's animations hold
-        // one 31.7 units up the weapon at rest and at the bats' 4.9 in a blow, so the Shishkebab and the Chinese Greatsword slid 27 units
-        // along the hand with each blow and rested with the hand on the blade (the user's play test of 5 December, F10 15:13:33). A weapon
-        // is two-handed once the animation has held it at that rest for 0.3 s: not by its type, as the boards' own hold (14.8 units up)
-        // and the bats' are steady, nor by a long hold alone, as the Pip-Boy's moves anything held 224 units.
+        // two-handed by 0.3 s at this rest, not by type (boards and bats hold steady) nor hold length (the Pip-Boy's)
         constexpr m::Vec3 kTwoHandedRest{ 4.511f, -2.634f, 31.748f };   // the five holds measured 17 November (swh2)
         constexpr float kTwoHandedNearUnits = 3;
         static Xform s_twoHold;
         static bool s_twoHoldOn = false;
         static std::string s_twoHoldKey;
         static auto s_longSince = std::chrono::steady_clock::time_point{};
-        // Each weapon found two-handed this session: held there from its next draw's first frame. The first time, the hand was on the
-        // blade from the draw till the 0.3 s were up, then jumped to the hilt (drw0: 10.4 to 10.9 s, and again on equipping it again).
-        // The 0.3 s stay: a weapon swapped in has the last one's hold a moment.
+        // remembered per session so the next draw holds it from the first frame, not on the blade for 0.3 s
         static std::set<std::string> s_twoKeys;
         const bool twoHoldWanted = !s.swungHoldTwoHanded.empty() && !g_swungSavedOn && !worn && held && !muzzle && bones.weapon >= 0;
         if (s_twoHoldKey != s_heldKey || !twoHoldWanted) {
@@ -2377,15 +2179,13 @@ namespace ngvr::hands
             if (swungTurnOn) {
                 Grip onController;
                 { std::scoped_lock l(g_gripMutex); onController = g_heldGrip; }
-                const m::Mat3 axes = Inverse(Compose(GunOnController(1, onController), HandOnGun(1))).r;   // the right controller's in the right hand's
+                const m::Mat3 axes = Inverse(Compose(GunOnController(1, onController), HandOnGun(1))).r;
                 const GripHold turned = TurnedInHand(GripHold{ g_swungPlace.r, g_swungPlace.t }, axes, s.swungTurnPitch, s.swungTurnYaw, s.swungTurnRoll, kFistOnHand);
                 g_swungPlace.r = turned.r;
                 g_swungPlace.t = turned.t;
             }
         }
-        // [Hands] bMirrorByShape: something swung in the left hand, turned about the way it's the same either side of, not its x for all.
-        // Found from its meshes as it comes into the hand, and again when more of them can be read (the Shishkebab's come half a second
-        // apart); each weapon's is kept for the session, so drawn again it's there from the first frame.
+        // found again as more meshes become readable: the Shishkebab's arrive half a second apart
         mirror::Plane swungPlane;
         bool swungPlaneNew = false;
         if (s.leftHanded && s.mirrorByShape && held && !muzzle && weaponNode) {
@@ -2397,7 +2197,7 @@ namespace ngvr::hands
             if (held != s_planeOf.get()) { s_planeOf = held; s_lookIn = s_fewer = s_none = 0; }
             if (--s_lookIn < 0) {
                 s_lookIn = 10;
-                // Fewer than before for a couple of seconds is another fit of the weapon; for less, its meshes are still coming.
+                // fewer points for a couple of seconds means another fit of the weapon; briefer, its meshes are still coming
                 const std::uint32_t points = DrawnPoints(held);
                 s_fewer = points > 0 && points < found.points ? s_fewer + 1 : 0;
                 if (points == 0 && found.points == 0 && ++s_none == 15)
@@ -2428,35 +2228,26 @@ namespace ngvr::hands
                 s_heldKey, s.swungTurnPitch, s.swungTurnYaw, s.swungTurnRoll, g_swungPlace.t.x, g_swungPlace.t.y, g_swungPlace.t.z, tp, ty, tr,
                 g_swungSavedOn ? "its sSwungHold" : "the animation's hold");
         }
-        // The animation's own hold of something swung, as sSwungHold would have it, where magpose starts: logged when it has stayed within
-        // half a unit for a second, and again if it settles somewhere else (a draw that pauses on the way), so the last line is the hold.
         if (held && !muzzle && bones.weapon >= 0 && !s_heldKey.empty() && (s.weaponLineMost <= 0 || g_holdLive <= s.weaponLineMost)) {
             static std::map<std::string, m::Vec3> s_animSaid;
             static m::Vec3 s_animAt{};
             static std::string s_animKey;
             static auto s_animSince = std::chrono::steady_clock::now();
             const auto nowAnim = std::chrono::steady_clock::now();
-            // A new weapon's model comes before its animation: the last weapon's hold stays a moment, and mustn't be taken for this one's.
+            // a new weapon's model comes before its animation, so the last weapon's hold lingers a moment
             if (m::Length(m::Sub(g_animLive.t, s_animAt)) > 0.5f || s_animKey != s_heldKey) { s_animAt = g_animLive.t; s_animSince = nowAnim; s_animKey = s_heldKey; }
             const auto said = s_animSaid.find(s_heldKey);
             if (nowAnim - s_animSince >= std::chrono::seconds(1) && (said == s_animSaid.end() || m::Length(m::Sub(said->second, g_animLive.t)) > 0.5f)) {
                 s_animSaid[s_heldKey] = g_animLive.t;
                 float p, y, r;
                 ToEulerDegrees(g_animLive.r, p, y, r);
-                // NearHold's copy ([Hands] fGunHoldMostUnits) can keep the last weapon's near hold for one held farther out: said, as the
-                // left-handed path and the shot hold use it.
                 const float kept = m::Length(m::Sub(g_animWeapon.t, g_animLive.t));
                 REX::INFO("hands: {} '{}': the animation holds it at {:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f} on the hand, scale {:.3f} (as [Hands] sSwungHold would){}",
                     s_heldKey, s_heldName, g_animLive.t.x, g_animLive.t.y, g_animLive.t.z, p, y, r, g_animLive.s,
                     kept > 0.5f ? std::format("; NGVR's kept hold is {:.1f} units from it, at ({:.2f} {:.2f} {:.2f}) ([Hands] fGunHoldMostUnits)", kept, g_animWeapon.t.x, g_animWeapon.t.y, g_animWeapon.t.z) : std::string{});
             }
         }
-        // [Hands] bTurnsAtWrist: a drawn gun moved on its own axes so the hand its animation draws on it is where its controller has the hand,
-        // as a pistol's is: the Steyr AUG's animation drew the hand 14 units from there, the 10mm's 1.2, the Combat Rifle's 2.4 and the
-        // BR55's 3.2 (wwr0, 3 December), and the AUG turned round a point in its stock. Taken from the hold the hand is drawn with once it
-        // has stayed put for half a second with the gun drawn and nearer the hand than 20 units (not the open Pip-Boy's 200), and kept for
-        // that gun: the animation moving it in a shot or a reload clip moves the hand, not the gun. Each gun's is kept for the session, so
-        // drawn again it's there at once; the first time it eases in.
+        // kept per gun, so shot and reload clips move the hand not the gun; 20 units, not the Pip-Boy's 200
         m::Vec3 gunWrist{};
         {
             static std::map<std::string, m::Vec3> s_wristOf;
@@ -2480,7 +2271,7 @@ namespace ngvr::hands
                     s_wristUsed = s_wristTo = known != s_wristOf.end() ? known->second : m::Vec3{};
                 }
                 Xform hold = g_animWeapon;
-                if (held == g_gunHandPlaceFor) {   // [Hands] sGunHandPlaces: the animation's own hold, its place added after
+                if (held == g_gunHandPlaceFor) {
                     Xform forward;
                     forward.t = g_gunHandPlaceInHold;
                     hold = Compose(hold, forward);
@@ -2489,7 +2280,7 @@ namespace ngvr::hands
                 for (int c = 0; c < 3; ++c) moved = std::max(moved, 10.0f * m::Length(m::Sub(m::Column(hold.r, c), m::Column(s_wristHold.r, c))));
                 s_wristHold = hold;
                 s_wristStill = moved < 0.05f ? s_wristStill + dt : 0.0f;
-                // Not in a shot, a reload, a throw or against a wall: the game's gun state then is one of its holds' own.
+                // only these gun states are a hold's own: not a shot, reload, throw or wall
                 const auto gunState = player->gunState;
                 const bool steady = gunState == RE::GUN_STATE::kDrawn || gunState == RE::GUN_STATE::kRelaxed || gunState == RE::GUN_STATE::kAlert || gunState == RE::GUN_STATE::kSighted;
                 static std::string s_farSaid;
@@ -2504,7 +2295,7 @@ namespace ngvr::hands
                     const Xform drawnHand = mirrored ? MirrorHandOnGun(Inverse(hold)) : Inverse(hold);
                     m::Vec3 to = WristMove(HandOnGun(side), drawnHand);
                     const m::Vec3 all = to;
-                    if (s.wristMoveAlongBarrel) to = m::Vec3{ 0, to.y, 0 };   // the Combat Rifle's 2.3 down left out, the AUG's 14.1 along kept
+                    if (s.wristMoveAlongBarrel) to = m::Vec3{ 0, to.y, 0 };
                     if (m::Length(m::Sub(to, s_wristTo)) > 0.3f || !s_wristOf.contains(s_heldKey)) {
                         REX::INFO("hands: {} '{}': its animation draws the hand {:.1f} units from where its controller has it, ({:.1f} {:.1f} {:.1f}) on the gun's "
                                   "axes; the gun moved ({:.1f} {:.1f} {:.1f}){} ([Hands] bTurnsAtWrist)", s_heldKey, s_heldName, m::Length(all), all.x, all.y, all.z,
@@ -2513,38 +2304,35 @@ namespace ngvr::hands
                         s_wristOf[s_heldKey] = to;
                     }
                 }
-                // Over about a fifth of a second: the AUG's 14 units at once would be a jump.
+                // about a fifth of a second: the AUG's 14 units at once would jump
                 const m::Vec3 left = m::Sub(s_wristTo, s_wristUsed);
                 const float most = 70.0f * dt;
                 s_wristUsed = m::Length(left) <= most ? s_wristTo : m::Add(s_wristUsed, m::Scale(m::Normalized(left), most));
             }
             gunWrist = s_wristUsed;
-            // [Hands] sGunHandPlaces: the gun moved back on its controller by its place, the whole of it, so the hand there holds it.
             if (gun && held && held == g_gunHandPlaceFor) gunWrist = m::Sub(gunWrist, g_gunHandPlace);
         }
         Grip heldGrip;
         { std::scoped_lock l(g_gripMutex); heldGrip = g_heldGrip; g_gunWrist = gunWrist; }
 
-        // Adjusting: both sticks held in starts and stops it. Sticks change the grip, right A saves, right B puts it back, left A goes to the default.
         static auto s_lastAdjust = std::chrono::steady_clock::now();
         const auto nowAdjust = std::chrono::steady_clock::now();
         const float adjustDt = std::chrono::duration<float>(nowAdjust - s_lastAdjust).count();
         s_lastAdjust = nowAdjust;
-        // [Menu] bEnabled: the hold opens and closes NGVR's menu instead, and the menu asks for adjusting by its button.
         {
             static menu::Hold s_chord;
             static Grip s_before;
             static HeldHolds s_magazineBefore;
             static std::string s_magazineKey;   // whose hold it was, so another weapon drawn meanwhile doesn't get it back
-            static bool s_holdIsRound = false;  // the hold adjusted is a round's ([Reload] bSingleRounds), fixed as it starts
+            static bool s_holdIsRound = false;
             static bool s_chordLetGo = false;   // [Reload] bLearnByHand: both sticks have been let go since it started, so pressing them ends it
-            static bool s_objectAdjust = false; // [Grab] bSavedHolds: it's a thing picked up whose hold is adjusted
+            static bool s_objectAdjust = false;
             static Grip s_objectGrip, s_objectBefore;
             static std::string s_objectName;
             const bool holdingRound = reload::HoldingRound();
             const bool holdingSomething = reload::HoldingMagazine() || holdingRound;
             HeldHolds& heldHolds = s_holdIsRound ? g_heldRound : g_heldMagazine;   // under g_gripMutex
-            const int holdSide = 1 - s.gunHand;   // the hand holding the magazine or round
+            const int holdSide = 1 - s.gunHand;
             const char* const HoldName = s_holdIsRound ? "Round" : "Magazine";
             static std::uint32_t s_buttonsWas[2]{};
             static float s_sinceTold = 0;
@@ -2553,10 +2341,9 @@ namespace ngvr::hands
             const bool toggled = menu::StepHold(s_chord, (l.buttons & kStickClick) && (r.buttons & kStickClick), adjustDt, s.adjustHoldSeconds);
             const bool asked = g_adjustAsked.exchange(false);
             const auto pressed = [&](const Controller& a_h, int a_i, std::uint32_t a_bit) { return (a_h.buttons & a_bit) && !(s_buttonsWas[a_i] & a_bit); };
-            // A magazine in the left hand takes the hold even with the menu on: the menu would drop it (Reload lets go in a menu), so its
-            // button can't reach it. The user, 2026-11-07: "Holding the magazine and both sticks in just opens the config menu".
+            // a held magazine takes the chord from the menu: opening it would make Reload let the magazine go
             const bool magazineHold = held && muzzle && holdingSomething && !menu::IsOpen();
-            // [Grab] bSavedHolds: a thing picked up takes the hold the same way, the menu would make the hand let go of it too.
+            // a held thing takes it too, as the menu would make the hand let go
             const int objectSide = s.grabSavedHolds && !g_adjusting && !menu::IsOpen() ? grab::HoldingSide() : -1;
             if (!g_adjusting && toggled && s.menuEnabled && !magazineHold && objectSide < 0) {
                 menu::Toggle();
@@ -2570,14 +2357,12 @@ namespace ngvr::hands
             } else if (!g_adjusting && (toggled || asked)) {
                 if (!held || s_heldKey.empty()) TellPlayer("Draw a weapon to adjust its grip");
                 else if (muzzle && holdingSomething) {
-                    // A magazine in the left hand: it's the magazine's hold that's adjusted, against where bHeldInGrip puts it. A round
-                    // ([Reload] bSingleRounds) has its own hold, against where the reload puts it.
                     s_holdIsRound = holdingRound;
                     { std::scoped_lock g(g_gripMutex); s_magazineBefore = s_holdIsRound ? g_heldRound : g_heldMagazine; }
                     s_magazineKey = s_heldKey;
                     g_adjustingMagazine = true;
                     g_adjusting = true;
-                    // [Reload] bLearnByHand: a magazine's hold is placed by hand. It's a move from where bHeldInGrip puts it, so needs that.
+                    // learning by hand moves from where bHeldInGrip puts the magazine, so needs it
                     g_learningByHand = s.reloadLearnByHand && s.reloadHeldInGrip && !s_holdIsRound;
                     g_learnGunHidden = false;
                     s_chordLetGo = false;
@@ -2591,7 +2376,6 @@ namespace ngvr::hands
                     TellPlayer(std::format("Adjusting {}. Sticks move it, right grip for roll and back. A saves, B cancels", s_heldName));
                 }
             } else if (g_adjusting && s_objectAdjust) {
-                // The thing can be dropped, taken from the hand or lost meanwhile: that ends it unsaved.
                 const bool still = grab::AdjustStillHeld();
                 if (toggled || pressed(r, 1, kB) || !still) {
                     grab::CancelAdjust();
@@ -2610,7 +2394,6 @@ namespace ngvr::hands
                     if (s_sinceTold > 1.0f && (l.stickX != 0 || l.stickY != 0 || r.stickX != 0 || r.stickY != 0)) { s_sinceTold = 0; REX::INFO("hands: {}'s hold now {}", s_objectName, GripText(next)); }
                 }
             } else if (g_adjusting && g_adjustingMagazine && g_learningByHand) {
-                // The magazine can be in the hand, in the gun or gone meanwhile: only the gun put away or changed ends it unsaved.
                 const bool bothSticks = (l.buttons & kStickClick) && (r.buttons & kStickClick);
                 if (!bothSticks) s_chordLetGo = true;
                 reload::Button gunButton, resetA, resetB;
@@ -2694,7 +2477,6 @@ namespace ngvr::hands
             else if (!AnyPressed(l.buttons, r.buttons)) g_blockPad = false;   // a finger resting on a control isn't a press
         }
 
-        // The gun's kick, and the pulse in the controller.
         static float s_kick = 0;
         static auto s_lastKick = std::chrono::steady_clock::now();
         const auto nowKick = std::chrono::steady_clock::now();
@@ -2708,7 +2490,7 @@ namespace ngvr::hands
             REX::INFO("hands: kick drawn: {:.2f} times {:.2f}, the gun turned up {:.2f} degrees and back {:.2f} units", s_kick, kickScale, s.recoilPitchDegrees * s_kick * kickScale, -k.t.y);
         }
         if (added > 0 && s.hapticSeconds > 0) { if (auto* hs = GetHeadset()) hs->Haptic(s.gunHand, s.hapticSeconds, std::clamp(added * s.hapticStrength, 0.0f, 1.0f)); }
-        // Both hands on a gun. This is at the head's place, and the shots' at the origin, which doesn't change where the hands are to each other.
+        // at the head's place here, the shots' at the origin, which doesn't change where the hands are to each other
         static TwoHand s_two;
         bool leftOnGun = false;
         m::Vec3 palm{};
@@ -2718,18 +2500,13 @@ namespace ngvr::hands
             for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
             barrel = chain.t.y;
         }
-        // The game's hold for the left hand on this weapon: this frame's if it's on the gun, or the last one that was, so a reload or a
-        // swap that takes the animation's hand away doesn't take it off the gun.
+        // the last on-gun hold is kept, so a reload or swap taking the animation's hand away doesn't take it off
         static Support s_hold;
         static RE::NiPointer<RE::NiAVObject>& s_holdFor = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
         if (held != s_holdFor.get()) { s_hold = {}; s_holdFor = held; }
-        // [Hands] bTwoHandGripKeptInReload: not while the game reloads. Its animation's left hand can go to a part on top of the barrel that
-        // still reads as on the gun: the Junk Jet's to its lid, 11.7 units off the line (JunkJet\WPNReload.hkx), so the left hand held on it
-        // went up to the lid and back (the user's weapon test, 23 Nov).
+        // a reload's left hand can go to a part still on the gun: the Junk Jet's lid, 11.7 units off
         const bool gameReloading = player && player->gunState == RE::GUN_STATE::kReloading;
         const bool keepHold = s.twoHandGripKeptInReload && gameReloading && s_hold.ok;
-        // [Hands] sTwoHandGrips: this weapon's own place for the off hand. Its off hand isn't moved to the animation's hold: the Minigun's
-        // animation holds its top handle 30 units along, and the user wanted the rear grip (the weapon test of 27 November).
         static std::string s_placeKey = "-";
         static bool s_placed = false;
         static GripPlace s_place{};
@@ -2738,7 +2515,7 @@ namespace ngvr::hands
             s_placeKey = s_heldKey;
             s_placeSwapped = g_gunHandPlaceSwapped;
             s_placed = !s_heldKey.empty() && reload::PlaceOf(s.twoHandGrips, s_heldKey, s_place.a, s_place.b);
-            if (m::Vec3 a, b; s_placed && s_placeSwapped && reload::PlaceOf(s.gunHandPlaces, s_heldKey, a, b)) {   // as long a stretch, about the gun hand's right-handed place
+            if (m::Vec3 a, b; s_placed && s_placeSwapped && reload::PlaceOf(s.gunHandPlaces, s_heldKey, a, b)) {
                 const m::Vec3 across = m::Sub(a, m::Scale(m::Add(s_place.a, s_place.b), 0.5f));
                 s_place.a = m::Add(s_place.a, across);
                 s_place.b = m::Add(s_place.b, across);
@@ -2747,17 +2524,11 @@ namespace ngvr::hands
                 s_place.a.x, s_place.a.y, s_place.a.z, s_place.b.x, s_place.b.y, s_place.b.z);
         }
         const bool placed = gun && s_placed;
-        // [Hands] fTwoHandHoldAfterShotSeconds: after a shot from a gun whose action the hand works (bWorkBolt, bWorkPump), or whose hammer
-        // the hand cocks ([Reload] bHammers), the hold stays where it was until the animation's left hand has left it and come back within
-        // kHoldBackUnits, or that long has passed. Another gun's hand rides its action as before. The game's own action after a shot takes
-        // its left hand off the fore-end: the Remington Model 700's bolt cycle brought it 8 units back to the bolt and up past the face, and
-        // the drawn hand went with it, the forearm filling the view (rbs1, batch-1874; the user, 30 November: "the remington has started the
-        // 'work the bolt' animation"). The Pipe Revolver's fire animation thumbs the hammer back and the hand holding it under went up and
-        // down with that (the user's weapon test of 8 December, 18:53: "as with the remington").
+        // after a shot the game's action takes its left hand off the fore-end (the Remington's bolt); the drawn one followed
         constexpr float kHoldBackUnits = 2.0f;
         static std::uint32_t s_firedSeen = 0;
         static std::chrono::steady_clock::time_point s_holdAfterShotUntil{};
-        static bool s_holdLeft = false;   // the animation's left hand has gone from the kept hold since the shot
+        static bool s_holdLeft = false;
         if (const std::uint32_t fired = g_gunFired.load(); fired != s_firedSeen) {
             s_firedSeen = fired;
             if (s.twoHandHoldAfterShotSeconds > 0 && s_hold.ok && (reload::HandWorksAction() || reload::HammerGunInHand())) {
@@ -2785,24 +2556,20 @@ namespace ngvr::hands
                     s_hold.inWeapon.t.x, s_hold.inWeapon.t.y, s_hold.inWeapon.t.z) : std::string("taken from its animation"));
             else REX::INFO("hands: the game's reload over");
         }
-        const int gunSide = s.gunHand, offSide = 1 - gunSide;   // [Hands] bLeftHanded: the gun in the left hand, 0
-        static Carry s_carry;   // [Hands] bOffHandCarries
-        Xform offController;    // the other controller now, with both tracked
+        const int gunSide = s.gunHand, offSide = 1 - gunSide;
+        static Carry s_carry;
+        Xform offController;
         if (gun && s.twoHand && a_frame.hand[offSide].tracked && a_frame.hand[gunSide].tracked) {
             offController = ControllerNow(a_frame.hand[offSide], a_frame.head, headAt, yaw, heading);
             palm = PalmOn(offController, offSide);
             const Xform heldNow = GunOn(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), gunSide, heldGrip, gunWrist);
-            // Carried by the other hand, the gun's where that hand has it, so the two-hand hold is judged from there.
             const Xform gunNow = s_carry.on ? CarriedGun(heldNow, offController, s_carry) : heldNow;
-            // [Hands] bTwoHandReachBox: the box round what's held, measured on the weapon node's frame as the gun's here is.
             HeldBounds box;
             const bool boxed = s.twoHandReachBox && HeldBox(box.lo, box.hi);
             const bool wasOn = s_two.on;
             const bool offGrip = (input::PlayButtons(offSide, a_frame.hand[offSide].buttons) & kGrip) != 0 && !reload::OwnsOffHand() && !throwing::Active();
             const bool offPressed = offGrip && !s_two.gripWas && !wasOn;
             StepTwoHand(s_two, offGrip, gunNow, barrel, palm, kickDt, s.twoHandSettings, boxed ? &box : nullptr, placed ? &s_place : nullptr);
-            // A weapon with its own place: every press says how far the palm was from it, taken or not, as the play log had no way to say why
-            // the Minigun's rear grip wasn't taken (the user's play test of 30 November, answer 46).
             if (placed && offPressed) {
                 const m::Vec3 palmOnGun = m::Mul(m::Transpose(gunNow.r), m::Sub(palm, gunNow.t));   // as StepTwoHand has it
                 const PlacePoint at = OnPlace(s_place, palmOnGun);
@@ -2810,8 +2577,6 @@ namespace ngvr::hands
                     palmOnGun.x, palmOnGun.y, palmOnGun.z, s.twoHandSettings.reach, !s_two.on ? "not taken" : s_two.atPlace ? std::format("taken there, at ({:.1f} {:.1f} {:.1f})", s_two.held.x, s_two.held.y, s_two.held.z) : "taken elsewhere on the gun");
             }
             leftOnGun = s_two.on || OnBarrel(gunNow, barrel, palm).away <= s.twoHandSettings.reach || (boxed && OffBox(gunNow, box, palm) <= s.twoHandSettings.reach);
-            // [Debug] bLogShots: each take, where it took hold against where the palm is on the gun, and how far that turns the gun at full
-            // weight, about the pivot it turns about ([Hands] bTurnsAtWrist): a take with the palm off the barrel's line turns it at once.
             if (s_two.on && !wasOn && s.logShots) {
                 TwoHand full = s_two;
                 full.weight = 1;
@@ -2825,8 +2590,6 @@ namespace ngvr::hands
             if (s_two.on && !wasOn && s.logShots && (s_two.held.x != 0 || s_two.held.z != 0))
                 REX::INFO("hands: two hands on by the box round the gun ([Hands] bTwoHandReachBox): held at ({:.1f} {:.1f} {:.1f}) on it, the box ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f})",
                     s_two.held.x, s_two.held.y, s_two.held.z, box.lo.x, box.lo.y, box.lo.z, box.hi.x, box.hi.y, box.hi.z);
-            // [Hands] bOffHandCarries: the gun hand's grip lets go with it, and the other hand carries the gun as the two held it. Its palm
-            // as it would be holding the gun by its grip, against the gun's grip, says when a press takes it back.
             const m::Vec3 gripOnGun = Apply(HandOnHeldGun(gunSide, gunWrist), m::Vec3{ s.twoHandPalm, 0, 0 });
             const m::Vec3 gunPalm = Apply(Compose(heldNow, HandOnHeldGun(gunSide, gunWrist)), m::Vec3{ s.twoHandPalm, 0, 0 });
             const Xform gunDrawn = CarriedGun(HeldByTwo(heldNow, s_two, palm, TwoHandPivot(gunSide, gunWrist)), offController, s_carry);
@@ -2845,16 +2608,13 @@ namespace ngvr::hands
                     carry == CarryStep::kTaken ? "the gun hand let go, the other carries the gun" : carry == CarryStep::kRetaken ? "the gun hand took the gun back" : "the other hand let go of the carried gun, it's back in the gun hand",
                     m::Length(to), along, m::Length(m::Sub(to, m::Scale(x, along))));
             }
-            // The gun hand's wrist against the gun the two hands hold, the user's NVVR design for a lever: in the one-handed gun's own
-            // axes (x right, y along the barrel, z up) the off palm rises as the wrist turns down. From where it was as they took hold,
-            // since the palm needn't be on the barrel's line.
+            // from where it was as they took hold, since the palm needn't be on the barrel's line
             static bool s_wasOn = false;
             static float s_wristAt = 0, s_reachAt = 0;
             if (s_two.on && !s_carry.on) {
                 const m::Vec3 d = Apply(Inverse(gunNow), palm);
                 const float wrist = std::atan2(d.z, d.y) * 57.29578f;
-                // [Reload] bWorkPump: and the off palm come back towards the gun hand since they took hold, the forend drawn back. Its
-                // distance, not its place along the barrel, so the wrist's turn doesn't count.
+                // distance, not place along the barrel, so the wrist's turn doesn't count
                 const float reach = m::Length(d);
                 if (!s_wasOn) { s_wristAt = wrist; s_reachAt = reach; }
                 g_wristDown = wrist - s_wristAt;
@@ -2876,8 +2636,6 @@ namespace ngvr::hands
             g_inRetake = false;
         }
         {
-            // [Hands] bPowerArmorHideOnReload: and while the off hand holds a magazine or a round, as it comes up to the gun past the
-            // same plates (the user's play test of 2026-11-19, item 18).
             const bool reloading = s.handsArmorHideOnReload && (reload::HoldingMagazine() || reload::HoldingRound());
             const bool hideArms = (s_two.on || reloading) && RE::PowerArmor::PlayerInPowerArmor();
             static TwoHandHide& s_firstArms = Forever<TwoHandHide>();
@@ -2886,7 +2644,6 @@ namespace ngvr::hands
             auto* const me = RE::PlayerCharacter::GetSingleton();
             ArmorArmsForTwoHands(s_thirdArms, me ? me->Get3D(false) : nullptr, hideArms, "body");
         }
-        // [Hands] bTwoHandMelee: both hands on something swung, by its line as its physics body has it (WeaponLine, on the same frame).
         static TwoHand s_twoMelee;
         static RE::NiPointer<RE::NiAVObject>& s_twoMeleeFor = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
         if (held != s_twoMeleeFor.get()) { s_twoMelee = {}; s_twoMeleeFor = held; }
@@ -2898,7 +2655,7 @@ namespace ngvr::hands
             const Xform frameNow = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
             StepTwoHandOnLine(s_twoMelee, (input::PlayButtons(offSide, a_frame.hand[offSide].buttons) & kGrip) != 0, frameNow, meleeLine.a, meleeLine.b, palm, s.twoHandMeleeLeast, kickDt, s.twoHandSettings);
             const LinePoint point = OnLine(frameNow, meleeLine.a, meleeLine.b, palm);
-            leftOnGun = s_twoMelee.on || point.away <= s.twoHandSettings.reach;   // its grip is the hold's, not the game's
+            leftOnGun = s_twoMelee.on || point.away <= s.twoHandSettings.reach;
             static int s_every = 0;
             if (s.logShots && ++s_every % 60 == 0)
                 REX::INFO("hands: the off palm {:.1f} from what's swung's line, at ({:.1f} {:.1f} {:.1f}) on its frame; two hands {:.2f}", point.away, point.on.x, point.on.y, point.on.z, s_twoMelee.weight);
@@ -2913,16 +2670,14 @@ namespace ngvr::hands
         g_twoHandsOn = s_two.on;
         g_carried = s_carry.on;
 
-        // A gun comes back from what it would go through: first the hand, on the line from the head, then the barrel from where the hand ends up.
-        // Worked out from where the controllers have it, not where it was last drawn, so it doesn't feed on itself. [Physics] bMeleeStopsAtWalls:
-        // something swung the same way, to the far end of its line (WeaponLine, on the same frame).
+        // from where the controllers have it, not where it was last drawn, so it doesn't feed on itself
         static m::Vec3 s_push{};
         {
             m::Vec3 wanted{};
             WeaponLine swungLine;
             if (!gun && held && s.meleeStopsAtWalls) { std::scoped_lock l(g_gripMutex); swungLine = g_weaponLine; }
             if (((gun && s.gunStopsAtWalls) || swungLine.any) && a_frame.hand[gunSide].tracked) {
-                const m::Vec3 world{ player->data.location.x, player->data.location.y, player->data.location.z };   // first-person space to the world's
+                const m::Vec3 world{ player->data.location.x, player->data.location.y, player->data.location.z };
                 Xform free = GunOn(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), gunSide, heldGrip, gun ? gunWrist : m::Vec3{});
                 if (gun && a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm, TwoHandPivot(gunSide, gunWrist)), offController, s_carry);
                 if (!gun && s_twoMelee.weight > 0) free = HeldByTwo(free, s_twoMelee, palm, TurnPivot(gunSide));
@@ -2944,19 +2699,17 @@ namespace ngvr::hands
                 if (std::fabs(amount - s_said) > 2) { s_said = amount; REX::INFO("hands: the {} back {:.1f} units from what's in the way", gun ? "gun's" : "swung weapon's", amount); }
             }
         }
-        // [Physics] bBipod: the barrel resting on something solid, the gun hand's lone stick click latches it there, and the hand aims it
-        // about the point it rests on (BipodLogic.h). Worked out here alone, in the world, and handed to the other places as the rested gun
-        // in the frame of the gun as the controllers have it: their frames differ from this one by a move, so each can take it as it is.
+        // handed on as a delta in the controllers' gun frame: other places' frames differ only by a move
         static bipod::Rest s_rest;
-        static Xform s_bipodDelta;            // what's handed on: the rested gun, or on its way back to the hand
-        static float s_bipodBack = -1;        // seconds into the way back; -1 none
+        static Xform s_bipodDelta;
+        static float s_bipodBack = -1;
         static Xform s_backFrom;
         static RE::NiPointer<RE::NiAVObject>& s_restFor = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
         static bool s_touchWas = false;
         constexpr float kBipodLeast = 0.25f;  // units: a palm nearer the point it rests on than this gives no aim (ROCK's)
         {
             int clicks = g_bipodClicks.exchange(0);
-            const m::Vec3 world{ player->data.location.x, player->data.location.y, player->data.location.z };   // first-person space to the world's
+            const m::Vec3 world{ player->data.location.x, player->data.location.y, player->data.location.z };
             bool touching = false;
             const auto release = [&](const std::string& a_why) {
                 if (!s_rest.latched) return;
@@ -2971,9 +2724,9 @@ namespace ngvr::hands
                 if (a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm, TwoHandPivot(gunSide, gunWrist)), offController, s_carry);
                 Xform freeWorld = free;
                 freeWorld.t = m::Add(free.t, world);
-                Xform drawnWorld = freeWorld;   // as it's drawn, pushed back from a wall or not
+                Xform drawnWorld = freeWorld;
                 drawnWorld.t = m::Add(drawnWorld.t, s_push);
-                const m::Vec3 grip = Apply(HandOnHeldGun(gunSide, gunWrist), m::Vec3{ s.twoHandPalm, 0, 0 });   // the gun hand's palm on the gun
+                const m::Vec3 grip = Apply(HandOnHeldGun(gunSide, gunWrist), m::Vec3{ s.twoHandPalm, 0, 0 });
                 Xform chain;
                 for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
                 if (s_rest.latched) {
@@ -2987,8 +2740,6 @@ namespace ngvr::hands
                         if (s.physicsLog) {
                             static int s_said = 0;
                             if (++s_said % 30 == 0) {
-                                // The point it rests on as the rested gun has it, and its muzzle. The muzzle the game drew is in bLogShots' shot
-                                // lines: the tree here still holds the animation's.
                                 const m::Vec3 rests = Apply(rested, s_rest.support), muzzleAt = Apply(rested, chain.t);
                                 const auto along = m::Column(rested.r, 1);
                                 REX::INFO("hands: the bipod rests at ({:.1f} {:.1f} {:.1f}), {:.2f} from where it latched; heading {:.1f} pitch {:.1f}; the palm {:.1f} off; muzzle ({:.1f} {:.1f} {:.1f})",
@@ -2999,8 +2750,6 @@ namespace ngvr::hands
                     }
                 }
                 if (!s_rest.latched) {
-                    // What's under the barrel: rays down from five points from the grip to the muzzle, from the top of the barrel's
-                    // capsule to fBipodReachUnits under its underside.
                     bipod::Under under[5];
                     const float radius = s.physicsWeaponRadius;
                     for (int i = 0; i < 5; ++i) {
@@ -3015,7 +2764,6 @@ namespace ngvr::hands
                     if (s.physicsLog) {
                         static int s_said = 0;
                         if (++s_said % 45 == 0) {
-                            // Where the barrel is, and what the rays found under each of the five points.
                             const m::Vec3 from = drawnWorld.t, to = Apply(drawnWorld, chain.t);
                             std::string gaps;
                             for (const auto& u : under) gaps += u.hit ? std::format(" {:.1f}", u.gap) : " -";
@@ -3029,7 +2777,7 @@ namespace ngvr::hands
                     }
                     s_touchWas = touching;
                     if (clicks > 0 && touching) {
-                        // As it's drawn: after this the push is in what's handed on, and the push itself is 0.
+                        // after this the push is in what's handed on, and the push itself is 0
                         if (bipod::Latch(s_rest, freeWorld, s_push, under[at].point, grip, kBipodLeast)) {
                             s_restFor = held;
                             s_bipodDelta = bipod::DeltaOf(freeWorld, drawnWorld);
@@ -3063,14 +2811,11 @@ namespace ngvr::hands
             }
             g_bipodOwnsClick = s.bipod && gun && (touching || s_rest.latched);
         }
-        // Rested or on the way back, what a wall would do is in the delta already.
+        // rested or on the way back, the wall's push is in the delta already
         const m::Vec3 pushOut = s_rest.latched || s_bipodBack >= 0 ? m::Vec3{} : s_push;
         const float restKick = s_rest.latched ? s.bipodRecoil : 1.0f;
         if (added > 0 && s_rest.latched) REX::INFO("hands: a kick while the bipod rests: {:.2f} of it, the gun turned up {:.2f} degrees", restKick, s.recoilPitchDegrees * s_kick * kickScale * restKick);
-        // [Melee] bStab: a blade stuck in someone held where it went in, moving with that part of them, sliding along its own way as the
-        // hand does (StabLogic.h), and handed on as the bipod's is. Out when it's pulled back out or the hand's too far from it, then back
-        // in the hand over fStabReturnSeconds. Where the weapon's drawn, the place Melee.cpp pins it in (DrawnShift): WorldWeapon has the
-        // game's camera root in it without [Physics] bHandsAtView, 8.5 units off (stb2).
+        // pinned where the weapon's drawn, as Melee.cpp's DrawnShift: WorldWeapon holds the game's camera root without [Physics] bHandsAtView, 8.5 units off
         static stab::Pin s_pin;
         static RE::NiPointer<RE::NiAVObject>& s_into = Forever<RE::NiPointer<RE::NiAVObject>>();
         static RE::NiPointer<RE::NiAVObject>& s_stuckWith = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
@@ -3099,7 +2844,6 @@ namespace ngvr::hands
                     if (s.meleeStopsAtWalls) free.t = m::Add(free.t, pushOut);
                     Xform freeWorld = free;
                     freeWorld.t = m::Add(m::Add(free.t, m::Vec3{ player->data.location.x, player->data.location.y, player->data.location.z }), ViewShift());
-                    // [Melee] fStabPullUnits: with a slack, it holds as deep as it has got till the hand's pulled that far back.
                     const stab::Held h = stab::HeldAt(s_pin, ToXform(s_into->world), freeWorld, s.stabPullUnits);
                     if (stab::Out(h, s.stabBreakUnits, s.stabPullUnits)) {
                         why = stab::PulledOut(h, s.stabPullUnits) ?
@@ -3142,9 +2886,7 @@ namespace ngvr::hands
         }
         { std::scoped_lock l(g_gripMutex); g_twoHand = s_two; g_twoMelee = s_twoMelee; g_carry = s_carry; g_gunPush = pushOut; g_bipodDelta = s_bipodDelta; g_stabDelta = s_stabDelta; }
 
-        // The gun's hand first: with the game's hold, the other goes on the gun where the first has put it. Each i is a hand as it is, 0 left.
-        // Left-handed ([Hands] bLeftHanded) the gun is in the left hand, but its node hangs off the right hand bone, so once both are
-        // posed the node is moved, from the right hand, to where the gun is (below).
+        // left-handed the gun's node still hangs off the right hand bone, so it's moved once both hands are posed
         const bool leftGun = s.leftHanded && held && bones.weapon >= 0 && bones.arm[1].hand >= 0 && tree->bone[bones.weapon].parent == bones.arm[1].hand;
         if (s.leftHanded && held && bones.weapon >= 0 && !leftGun) {
             static bool s_said = false;
@@ -3152,41 +2894,37 @@ namespace ngvr::hands
         }
         Xform rightGun;
         bool haveRightGun = false;
-        Xform swungAt;   // something swung, as the gun hand draws it
+        Xform swungAt;
         bool haveSwungAt = false;
-        Xform gunHeld, gunHandAt, weaponAt;   // left-handed: the gun's frame, the hand that holds it, and where the node goes
+        Xform gunHeld, gunHandAt, weaponAt;
         bool haveGunHeld = false;
-        // [Reload] bHandOnLever: the lever worked by the wrist, the gun hand is drawn this far from the grip toward where its controller
-        // has it, so it goes down with the wrist; the gun stays where the two hands hold it. Right-handed the gun's node hangs off that
-        // hand, so it's put back on the gun below, as left-handed.
+        // the gun's node hangs off the gun hand, so with the lever it's put back on the gun below
         const float stroke = gun && held ? reload::LeverStroke() : 0.0f;
         const float ride = s.reloadHandOnLever ? stroke : 0.0f;
         bool rodeRight = false;
         for (const int i : { gunSide, offSide }) {
             Controller hanging;
-            const auto& hand = HandShown(a_frame, i, hanging);   // [Hands] bUntrackedAtSide
+            const auto& hand = HandShown(a_frame, i, hanging);
             const auto& arm = bones.arm[i];
             if (!hand.tracked || arm.upper < 0) continue;
             const bool gunHand = i == gunSide;
             const Xform controller = ControllerNow(hand, a_frame.head, headAt, yaw, heading);
             Xform gunAt = GunOn(controller, i, gunHand && held ? heldGrip : GunGripDefault(), gunHand && gun ? gunWrist : m::Vec3{});
-            const Xform alone = gunAt;   // the gun as this hand alone would hold it
-            if (gunHand && !gun && s_twoMelee.weight > 0) gunAt = HeldByTwo(gunAt, s_twoMelee, palm, TurnPivot(i));   // [Hands] bTwoHandMelee
-            if (gunHand && !gun && held && s.meleeStopsAtWalls) gunAt.t = m::Add(gunAt.t, pushOut);   // [Physics] bMeleeStopsAtWalls
-            if (gunHand && !gun && held) gunAt = Compose(gunAt, s_stabDelta);   // [Melee] bStab: a stuck blade, where it's held
+            const Xform alone = gunAt;
+            if (gunHand && !gun && s_twoMelee.weight > 0) gunAt = HeldByTwo(gunAt, s_twoMelee, palm, TurnPivot(i));
+            if (gunHand && !gun && held && s.meleeStopsAtWalls) gunAt.t = m::Add(gunAt.t, pushOut);
+            if (gunHand && !gun && held) gunAt = Compose(gunAt, s_stabDelta);
             if (gunHand && gun) { gunAt = Compose(CarriedGun(HeldByTwo(gunAt, s_two, palm, TwoHandPivot(i, gunWrist)), offController, s_carry), s_bipodDelta); gunAt.t = m::Add(gunAt.t, pushOut); }
             if (gunHand && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickAbout(KickOf(s_kick * kickScale * restKick, s.recoilPitchDegrees, s.recoilBack), TurnPivot(i, gunWrist)));
             if (gunHand && gun) { rightGun = gunAt; haveRightGun = true; }
-            if (gunHand && !gun && held) { swungAt = gunAt; haveSwungAt = true; }   // [Hands] bTwoHandMeleeHandStays
-            // [Hands] bOffHandCarries: the other hand carrying the gun, the gun hand's free, on its controller as the other hand is.
+            if (gunHand && !gun && held) { swungAt = gunAt; haveSwungAt = true; }
             const bool freeHand = gunHand && gun && s_carry.on;
             Xform handAt;
             if (freeHand) handAt = Compose(Compose(controller, GunOnController(i, GunGripDefault())), HandOnGun(i));
-            else if (gunHand && gun && !s.leftHanded) handAt = Compose(gunAt, Inverse(g_animWeapon));   // wherever the animation holds it against the gun (not what NGVR last wrote there)
-            else if (gunHand && gun && leftGun) handAt = Compose(gunAt, MirrorHandOnGun(Inverse(g_animWeapon)));          // that hold, mirrored into the left hand
+            // the animation's hold against the gun, not what NGVR last wrote there
+            else if (gunHand && gun && !s.leftHanded) handAt = Compose(gunAt, Inverse(g_animWeapon));
+            else if (gunHand && gun && leftGun) handAt = Compose(gunAt, MirrorHandOnGun(Inverse(g_animWeapon)));
             else handAt = Compose(gunAt, HandOnGun(i));
-            // [Hands] bLogGrip: the drawn gun hand's wrist against where its controller has the hand, twice a second, with how far NGVR has
-            // turned the weapon off its controller (two hands, the kick) and how far the animation holds it from the hand.
             if (gunHand && held && s.logGrip) {
                 static auto s_wristSaid = std::chrono::steady_clock::now();
                 if (const auto nowWrist = std::chrono::steady_clock::now(); nowWrist - s_wristSaid >= std::chrono::milliseconds(500)) {
@@ -3211,25 +2949,17 @@ namespace ngvr::hands
                 handAt = Blend(handAt, Compose(alone, Compose(Inverse(gunAt), handAt)), ride);
                 if (!s.leftHanded && bones.weapon >= 0 && i == 1) { rodeRight = true; weaponAt = gunAt; }
             }
-            if (freeHand && !s.leftHanded && bones.weapon >= 0 && i == 1) { rodeRight = true; weaponAt = gunAt; }   // the node off the free hand, onto the gun
+            if (freeHand && !s.leftHanded && bones.weapon >= 0 && i == 1) { rodeRight = true; weaponAt = gunAt; }
             if (gunHand && leftGun) {
                 gunHeld = gunAt;
                 gunHandAt = handAt;
-                // A gun's frame is where the gun's drawn; something swung hangs off the hand as the animation has it against the right, mirrored.
                 weaponAt = gun ? gunAt : Compose(handAt, mirror::OtherHand(swungSaved ? g_swungPlace : g_animWeapon, swungPlane));
                 haveGunHeld = true;
             }
-            // Two hands on the gun: the other swings to where the game's animation holds it, as the hold swings in. The hold is the left hand's;
-            // left-handed it's mirrored onto the right, its fingers too ([Hands] bMirrorGunFingers).
             const float onGun = !gunHand && haveRightGun && s.twoHandAnimationGrip && s_hold.ok ? s_two.weight : 0.0f;
-            if (!gunHand && !s_two.on && s_two.weight <= 0) g_twoHandSlideTaken = false;   // let go: the next take slides afresh
+            if (!gunHand && !s_two.on && s_two.weight <= 0) g_twoHandSlideTaken = false;
             if (onGun > 0) {
                 Xform hold = Compose(rightGun, s.leftHanded ? MirrorHandOnGun(s_hold.inWeapon) : s_hold.inWeapon);
-                // [Hands] fTwoHandSlideMetres: the hold slid back along the barrel (the gun's y) to the palm's place along it, by up to that,
-                // never nearer the grip than fTwoHandSlideNearestMetres. The Remington's hold is 17 units beyond a palm held as the user held
-                // it, so the arm was drawn straight from the shoulder past the eyes (the user's play test of 4 December, F10 12:28; rmc0).
-                // [Hands] bTwoHandSlideFollows: 0 = slid once, to where the hand took the barrel, and kept there while both hands hold it;
-                // following the hand, it slid up and down the Remington's barrel (the user's play test of 6 December).
                 bool& s_slideTaken = g_twoHandSlideTaken;
                 static float s_slideHandY = 0;
                 if (s.twoHandSlide > 0) {
@@ -3257,9 +2987,6 @@ namespace ngvr::hands
                         }
                     }
                 }
-                // [Hands] fTwoHandAnimationTurn: the hand takes this share of the animation's turn on the gun and the rest of its controller's,
-                // its palm kept on the animation's place. With all of it the arm came from the controller and the hand from the animation:
-                // on the Lever Action the wrist bent back with the fingers pointing up (the user's weapon test of 27 November, F10 23:37:33).
                 const float share = std::clamp(s.twoHandAnimationTurn, 0.0f, 1.0f);
                 static bool s_turnSaid = false;
                 if (s.logGrip && !s_turnSaid && onGun >= 1.0f) {
@@ -3277,10 +3004,6 @@ namespace ngvr::hands
                 }
                 handAt = Blend(handAt, hold, onGun);
             }
-            // bTwoHandAnimationGrip on a weapon with its own place ([Hands] sTwoHandGrips), which has no animation's hold: the hand's palm kept
-            // on the point of the place it took, turned as its controller is. It was left at the controller, so moving the hand off the
-            // Minigun's and the CZ53-V's rear handle took it off the handle while the two still held the gun (the user's play test of 4
-            // December: "I can move my hand away and it doesn't stay wrapped around the handle").
             const float onPlace = !gunHand && haveRightGun && placed && s.twoHandAnimationGrip && s_two.atPlace ? s_two.weight : 0.0f;
             if (onPlace > 0) {
                 const m::Vec3 palmOn{ s.twoHandPalm, 0, 0 };
@@ -3293,9 +3016,6 @@ namespace ngvr::hands
                 }
                 handAt = Blend(handAt, kept, onPlace);
             }
-            // [Hands] bTwoHandMeleeHandStays: two hands on something swung, the off hand's palm kept on the point of its line it took, turned
-            // as its controller is. Left at the controller, it slid along the Shishkebab's handle as the hands came apart or together, the
-            // weapon pointed at it (the user's play test of 6 December).
             const float onSwung = !gunHand && haveSwungAt && s.twoHandMeleeHandStays ? s_twoMelee.weight : 0.0f;
             if (onSwung > 0) {
                 const m::Vec3 palmOn{ s.twoHandPalm, 0, 0 };
@@ -3308,9 +3028,6 @@ namespace ngvr::hands
                 }
                 handAt = Blend(handAt, kept, onSwung);
             }
-            // [Reload] bHandOnBolt: holding the bolt, the hand's carried with it, its palm kept where it was on the bolt as it took it, turned
-            // as its controller is (the bolt turning up shouldn't roll the hand); let go, it's back on its controller. The hand that isn't the
-            // gun's, or the gun's while the other carries the gun ([Hands] bOffHandCarries).
             if (gunHand == s_carry.on) {
                 static bool s_onBolt = false;
                 static m::Vec3 s_palmInBolt{};
@@ -3322,20 +3039,15 @@ namespace ngvr::hands
                     handAt.t = m::Add(handAt.t, m::Sub(Apply(boltAt, s_palmInBolt), palmAt));
                 } else s_onBolt = false;
             }
-            static ArmIk s_ik[2];   // [Hands] bFrikArms, this place's own
-            // [Hands] fTwoHandWrist*MostDegrees: the off hand on the gun turned about the wrist to within them, as much as it's on the gun.
+            static ArmIk s_ik[2];
             const float w = std::clamp(onGun, 0.0f, 1.0f);
             const auto within = [w](float a_most) { return 180.0f + (a_most - 180.0f) * w; };
             const arm::wrist::Limit wrist{ within(s.twoHandWristBackMost), within(s.twoHandWristInMost), within(s.twoHandWristSideMost) };
             PoseArm(tree, arm, i, handAt, body, fold, nullptr, nullptr, &s_ik[i], 0, wrist);
             g_targets.wrist[i] = wrist;   // and again as the forearm's laid along the body's (LayArmsOnBody)
-            // What's in the right hand has the fingers the animation gave it; left-handed, they come from the controllers but for what's below.
             if (s.fingers && !(gunHand && held && !s.leftHanded && !freeHand)) PoseFingers(tree, bones, i, hand, kickDt);
-            // [Hands] bMirrorByShape: but something swung, in the left, has those the animation gives the right, mirrored: from the controller
-            // they were open on it unless its grip was held. Not while a throwable's in the hand in its place.
             const bool mirrorFingers = s.fingers && gunHand && leftGun && i == 0 && g_animFingers.have && !throwing::Active();
             const bool swungFingers = mirrorFingers && !gun && s.mirrorByShape;
-            // [Hands] bMirrorGunFingers: and on a gun, but not while the other hand carries it off this one.
             const bool gunFingers = mirrorFingers && gun && s.mirrorGunFingers && !freeHand;
             if (static bool s_fingersSaid = false; gunHand && swungFingers != s_fingersSaid) {
                 s_fingersSaid = swungFingers;
@@ -3353,16 +3065,11 @@ namespace ngvr::hands
                             finger.r = mirror::OtherFinger(g_animFingers.turn[f][j]);
                             PutLocal(tree, bone, finger);
                         }
-            // [Reload] bHammerThumbStill: while a hammer's down by hand, the gun hand's thumb as it was before the shot. The game's fire
-            // animation thumbs the hammer back about 0.6 s after each shot (rvh1, the Pipe Revolver), which does nothing with it held down.
             if (gunHand) {
                 static Xform s_thumb[3]{};
                 static bool  s_thumbKept = false;
-                // fHammerThumbStillSeconds: and for a while after the gun's own WeaponFire, the hammer seen down or not.
                 const bool afterFire = held && s.reloadHammerThumbStill && reload::HammerFireThumbHeld();
                 const bool still = held && s.reloadHammerThumbStill && (reload::HammerDownByHand() || afterFire);
-                // With [Reload] bLog, for 2.5 s after each of a hand-cocked gun's shots (its graph's WeaponFire): the thumb's turn from where it
-                // was drawn at the shot, the animation's and as drawn, the most of each, flick strokes left out.
                 static Xform s_atShot[3]{};
                 static float s_animMost = 0, s_drawnMost = 0;
                 static bool  s_watching = false, s_byFireOnly = false;
@@ -3394,10 +3101,7 @@ namespace ngvr::hands
                 }
                 if (watchStart) { s_watching = true; s_animMost = s_drawnMost = 0; s_byFireOnly = false; }
                 if (s_watching && still && afterFire && !reload::HammerDownByHand()) s_byFireOnly = true;
-                // [Reload] bHammerThumbStroke: a flick's thumb, its three joints bent so its tip goes to the hammer's spur (ReachTurns), and back
-                // again. Its tip is past its last joint by most of the joint before's length. All measured where NGVR draws them this frame: the
-                // hand from handAt and the thumb's locals, the spur on the drawn gun. The bones' and the gun's own worlds are the game's last
-                // pose (the tip was 58 units from the spur by them, trx1); a turn at the base alone left it 5.4 units off (trx3).
+                // measured from handAt and the thumb's locals: the bones' worlds are the game's last pose, 58 units off
                 float thumbStroke = 0;
                 m::Vec3 spurOnGun{};
                 const int thChain[3] = { bones.finger[i][0][0], bones.finger[i][0][1], bones.finger[i][0][2] };
@@ -3439,7 +3143,6 @@ namespace ngvr::hands
                             if (bones.finger[i][0][j] >= 0) s_drawnMost = std::max(s_drawnMost, turnOf(s_atShot[j], LocalOf(tree, bones.finger[i][0][j])));
                 }
             }
-            // The off hand's fingers on the barrel: the animation's left hand's, left-handed mirrored onto the right ([Hands] bMirrorGunFingers).
             if (onGun > 0 && (!s.leftHanded || s.mirrorGunFingers)) {
                 for (int f = 0; f < 5; ++f)
                     for (int j = 0; j < 3; ++j) {
@@ -3465,12 +3168,10 @@ namespace ngvr::hands
             g_targets.tracked[i] = true;
             g_targets.hand[i] = handAt;
         }
-        // Left-handed: the weapon's node, a child of the right hand bone, moved to the gun in the left. From where the right hand was put,
-        // not where the bones last were, which the update below hasn't made yet; the right hand where it is, if it wasn't put.
+        // from where the right hand was put, not the bones' worlds, which the update below hasn't made yet
         g_wroteWeapon = false;
         g_wroteForShot = false;
-        // The ride over, the node goes back to the animation's place on the hand, in case the animation doesn't write it every frame:
-        // what was written for the ride would otherwise be taken for the animation's from the next frame.
+        // put back after a ride: the animation may skip frames, and the ride's would pass for the animation's
         static bool s_rodeRightWas = false, s_swungWroteWas = false, s_placeWroteWas = false;
         bool swungWrote = false, placeWrote = false;
         if (s_rodeRightWas && !rodeRight && !leftGun && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animWeapon);
@@ -3488,44 +3189,35 @@ namespace ngvr::hands
                         m::Length(m::Sub(weaponAt.t, gunHandAt.t)), m::Length(m::Sub(weaponAt.t, rightHand.t)), m::Length(m::Sub(weaponAt.t, gunHeld.t)));
             }
         } else if (g_holdForShot && gun && !leftGun && bones.weapon >= 0) {
-            // [Reload] bHammerHoldStill: the gun where the kept hold has it in the hand, at the controller, not where the fire animation has
-            // moved it in the hand: the hand's put from the same hold, so without this the gun would go where the hand would have.
+            // the hand is put from the kept hold; without this the gun would follow the fire animation instead
             PutLocal(tree, bones.weapon, g_animWeapon);
             g_weaponWrote = g_animWeapon;
             g_wroteWeapon = true;
             g_wroteForShot = true;
         } else if (gun && !leftGun && held && held == g_gunHandPlaceFor && bones.weapon >= 0) {
-            // [Hands] sGunHandPlaces: the gun moved back in the hand to its own place for it, as g_animWeapon has it.
             PutLocal(tree, bones.weapon, g_animWeapon);
             g_weaponWrote = g_animWeapon;
             g_wroteWeapon = true;
             placeWrote = true;
         } else if (swungSaved && !s.leftHanded) {
-            // [Hands] bSwungHolds: the saved hold in the hand in place of the animation's; fSwungTurn*Degrees turned.
             PutLocal(tree, bones.weapon, g_swungPlace);
             g_weaponWrote = g_swungPlace;
             g_wroteWeapon = true;
             swungWrote = true;
         }
-        // The saved hold over, the node goes back to the animation's, as after the ride above.
         if (s_swungWroteWas && !swungWrote && !g_wroteWeapon && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animLive);   // not NearHold's kept copy
         s_swungWroteWas = swungWrote;
-        if (s_placeWroteWas && !placeWrote && !g_wroteWeapon && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animLive);   // sGunHandPlaces over
+        if (s_placeWroteWas && !placeWrote && !g_wroteWeapon && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animLive);
         s_placeWroteWas = placeWrote;
-        // [Pipboy] bTapeHoldsPipboy: the game's animation of a tape going into the deck turns the Pip-Boy on the forearm (PipboyBone),
-        // screen up, from about 0.6 s after the tape went in for a couple of seconds (tpd1), as the flat game lifts it to the face. NGVR's
-        // forearm is where yours is, so the Pip-Boy turned over on a still wrist (the play test of 2026-11-25, item 53: "the pip boy model
-        // sort of renders twice?"). Through a load bTapeInHand started, the Pip-Boy keeps the place on the forearm it had before, till
-        // the animation has it back within a degree for 0.2 s, or fTapeHoldSeconds at most.
         if (bones.pipboy >= 0) {
             static Xform s_before;
             static bool s_have = false, s_holding = false;
-            static std::int64_t s_ended = 0;   // the load whose hold is over
+            static std::int64_t s_ended = 0;
             static float s_most = 0, s_homeSince = -1, s_said = -1;
             std::int64_t load = 0;
             const float since = holotape::SinceLoad(load);
             const Xform anim = LocalOf(tree, bones.pipboy);
-            float off = 0;   // degrees the animation has it turned from before
+            float off = 0;
             {
                 float trace = 0;
                 for (int r = 0; r < 3; ++r)
@@ -3558,16 +3250,12 @@ namespace ngvr::hands
             }
         }
         fp->UpdateDownwardPass(data, 0);
-        // Where the weapon's node is drawn, in the world (first-person space plus the player's place, as the wall stop has it), for [Physics]
-        // bLog to set beside where its body is put.
         if (weaponNode && drawn) {
             const auto& w = weaponNode->world.translate;
             std::scoped_lock l(g_gripMutex);
             g_drawnWeaponAt = { w.x + player->data.location.x, w.y + player->data.location.y, w.z + player->data.location.z };
             g_drawnWeaponKnown = true;
         } else { std::scoped_lock l(g_gripMutex); g_drawnWeaponKnown = false; }
-        // [Reload] bLog with bHammers: for 2 s after a hammer falls, the gun hand as drawn against the gun as drawn, from how it sat at the
-        // shot, each 0.1 s, on or off bHammerHoldStill: whether the hand moves along the handle.
         if (s.reloadLog && gun && weaponNode && bones.arm[gunSide].hand >= 0) {
             static float s_lastSince = 1e9f, s_said = 0;
             static Xform s_atShot;
@@ -3582,8 +3270,6 @@ namespace ngvr::hands
             }
             s_lastSince = since;
         }
-        // [Reload] bLog with bWorkLever: through the stroke, the gun hand as drawn against the gun as drawn, from how it sat with the lever
-        // home, and the gun against the other hand, which mustn't move as the gun hand does (bHandOnLever).
         if (s.reloadLog && s.reloadWorkLever && gun && weaponNode && bones.arm[gunSide].hand >= 0 && bones.arm[offSide].hand >= 0) {
             static Xform s_restInGun;
             static bool s_haveRest = false, s_wasRiding = false;
@@ -3602,7 +3288,6 @@ namespace ngvr::hands
             }
             s_wasRiding = stroke > 0;
         }
-        // bLogGrip: the weapon's node as drawn, against each hand bone, so which hand holds it shows ([Hands] bLeftHanded).
         if (s.logGrip && held && bones.weapon >= 0 && bones.arm[0].hand >= 0 && bones.arm[1].hand >= 0) {
             static int s_said = 0;
             if (++s_said % 120 == 2) {
@@ -3611,7 +3296,6 @@ namespace ngvr::hands
                     m::Length(m::Sub(w, WorldOf(tree, bones.arm[0].hand).t)), m::Length(m::Sub(w, WorldOf(tree, bones.arm[1].hand).t)), s.leftHanded ? 1 : 0, g_carried ? 1 : 0);
             }
         }
-        // The shot's flash and smoke onto the gun as it's now drawn. bLogShots: where they were, for a while after each shot.
         if (gun) {
             static std::uint64_t s_shotsSeen = 0;
             static int s_logFrames = 0;
@@ -3620,7 +3304,6 @@ namespace ngvr::hands
             if (s.placeMuzzleFlash || log) PlaceMuzzleFlash(player, muzzle, s.placeMuzzleFlash, log);
             if (s.placeBeams && muzzle) PlaceBeams(player, muzzle, log);
         }
-        // bLogGrip: where the left hand is drawn against the drawn weapon, against the game's hold it was meant to take.
         if (s.logGrip && !s.leftHanded && s_two.on && haveRightGun && s_hold.ok && bones.arm[0].hand >= 0) {
             static int s_said = 0;
             const bool reloading = player->gunState == RE::GUN_STATE::kReloading;
@@ -3632,7 +3315,6 @@ namespace ngvr::hands
                     onGun.t.x, onGun.t.y, onGun.t.z, m::Length(m::Sub(onGun.t, s_hold.inWeapon.t)), turned);
             }
         }
-        // bLogHandDamping: the right hand as drawn, from the bones after the update, each frame for a while after its controller jumped.
         if (s.logHandDamping && bones.arm[gunSide].hand >= 0) {
             static int s_left = 0;
             if (const int start = g_dampLogStart.exchange(0); start > 0) s_left = start;
@@ -3644,9 +3326,7 @@ namespace ngvr::hands
                     a_frame.serial, drawnHand.t.x, drawnHand.t.y, drawnHand.t.z, drawnHand.r.m[0][0], drawnHand.r.m[1][0], drawnHand.r.m[2][0], p.pos[0], p.pos[1], p.pos[2]);
             }
         }
-        // [Laser] bHideWeaponInMenus, bHideWeaponInQuick, bHideWeaponInSettings: the weapon's node culled while that laser shows, so the
-        // laser's hand is only a hand. The model hangs under the node, so its line and hulls can still be read from it (partsOf starts
-        // at the model). Its sight, its scope's picture, its physics body and its melee hits go too (WorldWeapon).
+        // the model hangs under the culled node, so its line and hulls still read (partsOf starts at the model)
         {
             static LaserHide s_laserHide;
             static RE::NiPointer<RE::NiAVObject>& s_hidNode = Forever<RE::NiPointer<RE::NiAVObject>>();
@@ -3656,8 +3336,7 @@ namespace ngvr::hands
             const bool settingsLaser = s.laserHideWeaponSettings && menu::IsOpen() && !quick;
             const bool hide = StepLaserHide(s_laserHide, panelLaser || quickLaser || settingsLaser, 3) && held && weaponNode;
             if (s_hidNode && (!hide || s_hidNode.get() != weaponNode)) {
-                // Shown again only while it's drawn and the node's still this skeleton's: the game culls the node itself while the weapon's
-                // put away, and shows it again on the draw, so a weapon put away while hidden is left to the game.
+                // the game culls the node while put away and shows it on the draw, so that's left to it
                 const bool show = drawn && s_hidNode.get() == weaponNode;
                 if (show) s_hidNode->SetAppCulled(false);
                 s_hidNode.reset();
@@ -3672,21 +3351,18 @@ namespace ngvr::hands
             }
             g_laserHidden = hide;   // whoever culled the node: the game hides it itself in the Pip-Boy, and its sight mustn't come from nothing
         }
-        reload::PoseParts(gun ? held : nullptr, weaponNode, g_targets.hand[offSide], g_targets.hand[gunSide]);   // the magazine's hand, the gun's
-        // [Scope] bSkipHiddenGun: no scope while the gun's node is culled: a throwable in the hand (Throw.cpp), the Pip-Boy (the game's).
-        // Its picture went on drawing on the eyepiece where the gun wasn't, over a pulled molotov (the user's F10 of 2026-11-17 23:47:54),
-        // and its render went on costing the GPU (0.30 ms a frame in the harness, smo0).
+        reload::PoseParts(gun ? held : nullptr, weaponNode, g_targets.hand[offSide], g_targets.hand[gunSide]);
         const bool gunUnseen = s.scopeSkipHiddenGun && weaponNode && weaponNode->GetAppCulled();
         unpublished.scoped = true;
         scope::Update(gun && !g_laserHidden && !gunUnseen ? held : nullptr, weaponNode);
-        gunpalette::Watch(gun && !g_laserHidden && !gunUnseen);   // [GunPalette]: its buttons for this gun, while the scope would draw
+        gunpalette::Watch(gun && !g_laserHidden && !gunUnseen);
         if (gun && weaponNode && !s.cullNodes.empty()) CullNamed(weaponNode, s.cullNodes, 0);
-        {   // [GunPalette] sLaserBeamNodes: a laser attachment's beam and dot left undrawn while that kind of gun's laser is off
+        {
             const auto* const drawnGun = gun && weaponNode ? equipped::InHand(player).form : nullptr;
             laser::Beams(drawnGun ? weaponNode : nullptr, drawnGun ? drawnGun->GetFormID() : 0);
         }
         if (held && !s.weaponParticlesLocal.empty() && reload::OnKeys(s.weaponParticlesLocal, s_heldKey)) {
-            // Each new model at once, then every 30th frame for a blade or other part attached a moment after.
+            // every 30th frame too, for a blade or other part attached a moment after the model
             static RE::NiPointer<RE::NiAVObject>& s_walked = Forever<RE::NiPointer<RE::NiAVObject>>();
             static int s_frames = 0;
             if (held != s_walked.get() || ++s_frames >= 30) {
@@ -3700,8 +3376,7 @@ namespace ngvr::hands
             std::scoped_lock l(g_lightMutex);
             g_lightPlaces.clear();
         } else {
-            // Paired again for each new model, and every 30th frame for an addon attached a moment after (the overheat light comes with
-            // the first heat). Only a weapon with a light in it pays for the walk after that.
+            // re-paired every 30th frame: addons attach late (the overheat light comes with the first heat)
             static RE::NiPointer<RE::NiAVObject>& s_pairedFor = Forever<RE::NiPointer<RE::NiAVObject>>();
             static std::vector<LightPair>& s_pairs = Forever<std::vector<LightPair>>();
             static int s_lightFrames = 0;
@@ -3718,11 +3393,7 @@ namespace ngvr::hands
                         REX::INFO("hands: the weapon's light '{}' (under '{}') follows the drawn weapon's ([Hands] bWeaponLightsFollow)", pair.body->name.c_str(),
                             pair.body->parent ? pair.body->parent->name.c_str() : "");
             }
-            // Where the first-person copy's light is on the drawn weapon: its nodes' own places down from the weapon node as it's drawn (their
-            // world is still the animation's here), in the world. The renderer copies the light's world place into its BSLight (+0x90, at
-            // 0x1421c0098) as each eye is drawn, after the game's own updates have put it on the game's grip again (two write watches,
-            // mgf13 to mgf15): written here, as its world or its local, it never reached the eyes (mgf4, mgf6, mgf12). So it's kept for
-            // NoteBeamsAtEye, which writes it just before each eye.
+            // the renderer copies the light's world into BSLight +0x90 (0x1421c0098) per eye, so only NoteBeamsAtEye's write arrives
             const m::Vec3 place{ player->data.location.x, player->data.location.y, player->data.location.z };
             const Xform drawnWeapon = ToXform(weaponNode->world);
             std::scoped_lock l(g_lightMutex);
@@ -3741,8 +3412,7 @@ namespace ngvr::hands
                 }
             }
         }
-        // [Hands] bPlaceFlames: the muzzle as the game's animation holds it and as it's drawn, for the flames' update on the game's thread.
-        // Kept only when the game has posed the weapon since the last frame drawn, not from what this function wrote last time.
+        // only when the game posed the weapon since the last frame, not from what this function wrote last time
         if (g_flameHook && gun && muzzle && weaponNode && haveGameWeapon) {
             static Xform s_drawnWeapon;
             if (m::Length(m::Sub(gameWeapon.t, s_drawnWeapon.t)) > 0.01f) {
@@ -3756,7 +3426,7 @@ namespace ngvr::hands
             s_drawnWeapon = ToXform(weaponNode->world);
         }
 
-        {   // WorldMuzzle's muzzle on the gun
+        {
             Xform chain;
             const bool have = gun && muzzle && weaponNode;
             if (have)
@@ -3766,22 +3436,21 @@ namespace ngvr::hands
             g_muzzleChainOk = have;
         }
 
-        // The laser sight: from the muzzle along the barrel to what it meets, into tracking space for the eyes. And the grab markers, from the game's world the same way.
         {
             const m::Vec3 world{ player->data.location.x, player->data.location.y, player->data.location.z };
             const float units = m::kUnitsPerMetre * s.worldScale;
             const m::Vec3 head{ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] };
-            const auto track = [&](const m::Vec3& a_p) { return m::Add(head, m::Scale(GameToTrack(m::Sub(a_p, headAt), yaw, heading), 1.0f / units)); };   // first-person space in
+            const auto track = [&](const m::Vec3& a_p) { return m::Add(head, m::Scale(GameToTrack(m::Sub(a_p, headAt), yaw, heading), 1.0f / units)); };
 
             bool marked[2]{ false, false };
             m::Vec3 markAt[2];
             for (int i = 0; i < 2; ++i) {
                 m::Vec3 at;
-                marked[i] = grab::Marked(i, at) || holotape::Marked(i, at);   // a holotape a grip would take ([Pipboy] bTapeLit)
+                marked[i] = grab::Marked(i, at) || holotape::Marked(i, at);
                 if (marked[i]) markAt[i] = track(m::Sub(at, world));
             }
             sight::SetMarks(marked, markAt);
-            {   // [Holsters] iShowSlots: the slots, from the player's feet the same way
+            {
                 holsters::Shown shown[holsters::kShown];
                 holsters::ShownSlots(shown);
                 sight::SlotRing rings[holsters::kShown];
@@ -3798,12 +3467,9 @@ namespace ngvr::hands
 
             bool any = false, hit = false;
             m::Vec3 from{}, to{};
-            // no gun drawn while its magazine is placed by hand, or while a laser shows; [GunPalette] bLaserSwitchSight: off for this gun
-            // [Sight] bDrawnOnly: and only with the gun out, not as it's drawn or put away. Put away by the side holster's press, the gun is
-            // hidden at once, but the game holds it drawn through its put-away animation (1.1 s for the SG550), and the beam went on from the
-            // hidden muzzle as that swung it down (the user's weapon test of 10 December, 11:35: "it shows when holstering").
+            // the side holster hides a gun at once, but the game holds it drawn for its put-away animation
             const bool sightOut = !s.sightDrawnOnly || player->weaponState == RE::WEAPON_STATE::kDrawn;
-            {   // said as it starts, 20 times at most
+            {
                 static bool s_heldBack = false;
                 static int s_said = 0;
                 const bool heldBack = gun && !sightOut && s.sightEnabled;
@@ -3813,7 +3479,7 @@ namespace ngvr::hands
                 }
             }
             if (gun && sightOut && s.sightEnabled && a_frame.hand[gunSide].tracked && !g_learnGunHidden && !g_laserHidden && laser::OwnSightOn(player)) {
-                const Xform at = ToXform(muzzle->world);   // first-person space
+                const Xform at = ToXform(muzzle->world);
                 const m::Vec3 along = weaponNode ? ShotAlong(at, ToXform(weaponNode->world)) : m::Normalized(m::Column(at.r, 1));
                 const m::Vec3 end = m::Add(at.t, m::Scale(along, s.sightRange));
                 const auto ray = rays::Cast(m::Add(at.t, world), m::Add(end, world), static_cast<std::uint32_t>(s.sightLayer));
@@ -3828,20 +3494,15 @@ namespace ngvr::hands
                 if (++s_frames % 300 == 0) REX::INFO("hands: sight {} hit {}: from ({:.2f} {:.2f} {:.2f}) to ({:.2f} {:.2f} {:.2f}) m; head ({:.2f} {:.2f} {:.2f})", any, hit, from.x, from.y, from.z, to.x, to.y, to.z, a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2]);
             }
             sight::Set(any, from, to, hit);
-            // Where the pick meets something, for a HUD piece hung beside what you'd activate ([HandHud.Loot], sOn=target), and this frame's
-            // way from the game's world to tracking space, for that piece to stay put in the world while you move.
             {
                 RE::NiPoint3 origin;
                 m::Vec3 along;
                 bool met = false;
                 m::Vec3 at{};
-                // [HandHud] bTargetOnlyWhilePicked: a point only while the game's pick is on something, and within the game's reach for it
-                // along the line: the line could pass over what was picked and meet the floor metres behind, where the list then hung for
-                // a moment (lfm0, lfm1: 4.6 m off; the user's log, 2 to 3.6 m).
+                // capped at the game's reach: the line could pass over what was picked and meet the floor metres behind
                 const bool only = s.handHudTargetOnlyWhilePicked && g_pickHook;
                 if ((!only || g_pickMetRef) && PickRay(a_frame, origin, along, true)) {
-                    // [HandHud] bTargetOnPickLine: with [Activate] fSmoothSeconds the game's pick goes along an eased line, behind a moving
-                    // hand, so the hand's own line could miss what the pick met and meet what's behind it (the floor, metres off).
+                    // the pick follows an eased line behind a moving hand, so the hand's own line could miss what it met
                     if (s.handHudTargetOnPickLine && s.pickSmoothSeconds > 0) EasedLine(CurrentPickSide(s), origin, along);
                     const m::Vec3 start{ origin.x, origin.y, origin.z };
                     const m::Vec3 end = m::Add(start, m::Scale(along, kPickReachUnits));
@@ -3872,9 +3533,7 @@ namespace ngvr::hands
             unpublished.done = true;
         }
 
-        // [Physics] bWeaponShape: every point of each mesh under a_root, on the frame a_onFrame carries a_weaponNode's into, as the line's
-        // are. From the vertices the game keeps on the CPU (ShapeLogic.h), as Reload measures a magazine; a skinned or culled mesh has none.
-        // A mesh drawn by an effect shader (a flame, a glow) isn't solid: left out, its name kept for the log ([Physics] bWeaponLineFromMeshes).
+        // skinned or culled meshes keep no CPU vertices; effect-shader meshes (flames, glows) aren't solid
         static std::vector<std::string> s_effectParts;
         const auto partsOf = [](auto&& a_self, RE::NiAVObject* a_root, RE::NiAVObject* a_weaponNode, const Xform& a_onFrame, std::vector<std::vector<m::Vec3>>& a_out,
                                  int a_depth) -> void {
@@ -3900,10 +3559,10 @@ namespace ngvr::hands
             a_out.push_back(std::move(points));
         };
 
-        // What's in the hand, as a line for its body in the physics world. A few frames after it appears, by when its bound has been worked out.
+        // measured a few frames after it appears, once its bound has been worked out
         static RE::NiPointer<RE::NiAVObject>& s_lineOf = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
         static int s_lineIn = 0;
-        static bool s_lineMeasured = false;   // something swung: its line measured, at s_lineHold
+        static bool s_lineMeasured = false;
         static m::Vec3 s_lineHold{};
         if (held != s_lineOf.get()) {
             s_lineOf = held;
@@ -3914,16 +3573,14 @@ namespace ngvr::hands
             ++g_weaponLine.serial;
             g_heldBoxed = false;
         }
-        // [Physics] fWeaponLineMostUnits, fWeaponLineStillSeconds, fWeaponLineMoveUnits: something swung follows the animation's hold of its
-        // node, which an open Pip-Boy puts 224 units off and some weapons settle into only after they're drawn.
         if (swungPlaneNew) s_lineIn = std::max(s_lineIn, 1);   // [Hands] bMirrorByShape: it's elsewhere in the hand now
-        static float s_holdStill = 0;   // seconds the hold has stayed within half a unit
+        static float s_holdStill = 0;
         Xform swungHold;
         if (held && weaponNode && !muzzle && bones.weapon >= 0) {
             static m::Vec3 s_holdAnchor{};
             static auto s_anchorAt = std::chrono::steady_clock::now();
             const auto nowHold = std::chrono::steady_clock::now();
-            swungHold = swungSaved ? g_swungPlace : s.leftHanded ? g_animWeapon : LocalOf(tree, bones.weapon);   // [Hands] bSwungHolds, fSwungTurn*
+            swungHold = swungSaved ? g_swungPlace : s.leftHanded ? g_animWeapon : LocalOf(tree, bones.weapon);
             if (m::Length(m::Sub(swungHold.t, s_holdAnchor)) > 0.5f) { s_holdAnchor = swungHold.t; s_anchorAt = nowHold; }
             s_holdStill = std::chrono::duration<float>(nowHold - s_anchorAt).count();
             const float moved = m::Length(m::Sub(swungHold.t, s_lineHold));
@@ -3944,13 +3601,10 @@ namespace ngvr::hands
                 line.b = chain.t;
                 if (s.physicsWeaponShape) partsOf(partsOf, held, weaponNode, Xform{}, *parts, 0);
             } else {
-                // Something swung stays in the hand, so its frame is the hand's and the node hangs off that.
                 const auto& bound = held->worldBound;
                 const m::Vec3 centre = Apply(Inverse(ToXform(weaponNode->world)), m::Vec3{ bound.center.x, bound.center.y, bound.center.z });
-                // Left-handed it hangs off the left hand as the animation has it against the right, mirrored.
                 const Xform hold = swungHold;
                 const Xform nodeOnFrame = s.leftHanded ? Compose(HandOnGun(0), mirror::OtherHand(hold, swungPlane)) : Compose(HandOnGun(1), hold);
-                // [Physics] fWeaponLineMostUnits: held out of sight (a Pip-Boy open, or coming back as it closes), it's measured later.
                 const float apart = m::Length(hold.t);
                 const bool far = s.weaponLineMost > 0 && apart > s.weaponLineMost, moving = s_holdStill < s.weaponLineStillSeconds;
                 static RE::NiAVObject* s_waited = nullptr;
@@ -3967,9 +3621,7 @@ namespace ngvr::hands
                     s_waited = nullptr;
                     REX::INFO("hands: what's in the hand is held {:.1f} units from it and still for {:.2f} s, so its line's measured ([Physics] fWeaponLineStillSeconds)", apart, s_holdStill);
                 }
-                // [Hands] bMirrorByShape: the line runs from the node's origin, which isn't on the plane the model's the same either side of,
-                // so the left's is the right hand's across the frame's x, not its own node's: the Power Fist's and the Deathclaw Gauntlet's
-                // ran another way (batch-2260's mlnm2).
+                // the node's origin isn't on the model's mirror plane, so the left's line is the right's mirrored across x
                 const bool mirrorLine = s.leftHanded && s.mirrorByShape;
                 const Xform lineOn = mirrorLine ? Compose(HandOnGun(1), hold) : nodeOnFrame;
                 line.a = lineOn.t;
@@ -3979,9 +3631,6 @@ namespace ngvr::hands
                 if (line.any) { s_lineMeasured = true; s_lineHold = hold.t; }
                 s_effectParts.clear();
                 if ((s.physicsWeaponShape || s.weaponLineFromMeshes) && line.any) partsOf(partsOf, held, weaponNode, nodeOnFrame, *parts, 0);
-                // [Physics] bWeaponLineFromMeshes: the far end where its drawn meshes reach along the line, not where its bound does. The
-                // Shishkebab's bound reached 144 units from the hand, twice its blade, so walls stopped it far off (the user's play test of
-                // 6 December).
                 if (s.weaponLineFromMeshes && line.any) {
                     const float boundLength = m::Length(m::Sub(line.b, line.a));
                     const float reach = physics::FarthestAlong(*parts, line.a, line.b);
@@ -3991,8 +3640,7 @@ namespace ngvr::hands
                     const m::Vec3 boundWay = m::Sub(line.b, line.a), farWay = m::Sub(farthest, line.a);
                     const float offLine = m::Length(farWay) > 1e-3f && boundLength > 1e-3f
                         ? m::Deg(std::acos(std::clamp(m::Dot(boundWay, farWay) / (boundLength * m::Length(farWay)), -1.0f, 1.0f))) : 0.0f;
-                    // Under a third of the bound, the meshes may not all be readable yet (the Shishkebab's read 1, then 3, half a second
-                    // apart): the bound's kept.
+                    // under a third of the bound, the meshes may not be readable yet (the Shishkebab's came half a second apart)
                     const bool partial = reach < boundLength * 0.3f;
                     if (reach > 1 && reach < boundLength && !partial) line.b = m::Add(line.a, m::Scale(m::Sub(line.b, line.a), reach / boundLength));
 
@@ -4013,9 +3661,7 @@ namespace ngvr::hands
                     line.a.z, line.b.x, line.b.y, line.b.z, m::Length(m::Sub(line.b, line.a)), parts->size(),
                     muzzle ? std::string{} : std::format("; held {:.1f} units from the hand", m::Length(s_lineHold)));
             }
-            // [Stereo] bBorrowEdgeParts: the box round every point of what's held, on the weapon node's own frame, so the borrow can find
-            // where it's drawn more closely than its bound's ball says.
-            if (s.borrowEdgeParts || (s.twoHand && s.twoHandReachBox) || !s.reloadGateNearGun.empty()) {   // and [Hands] bTwoHandReachBox's, [Reload] sGateNearGun's
+            if (s.borrowEdgeParts || (s.twoHand && s.twoHandReachBox) || !s.reloadGateNearGun.empty()) {
                 std::vector<std::vector<m::Vec3>> points;
                 partsOf(partsOf, held, weaponNode, Xform{}, points, 0);
                 m::Vec3 lo{ 1e9f, 1e9f, 1e9f }, hi{ -1e9f, -1e9f, -1e9f };
@@ -4084,7 +3730,6 @@ namespace ngvr::hands
         for (int i = 0; i < 2; ++i) {
             if (was[i] < 0) continue;
             const auto& arm = bones.arm[i];
-            // The forearm drawn from the elbow to the hand against its own: what's past that stretches the skin at the wrist.
             REX::INFO("body: arm {}: the first-person elbow was {:.1f} units from the body's, now {:.1f}; the hand {:.1f} from where it was meant to be; its forearm drawn {:.1f} units, its own {:.1f}", i, was[i],
                 m::Length(m::Sub(WorldOf(tree, arm.fore1).t, a_elbow[i])), m::Length(m::Sub(WorldOf(tree, arm.hand).t, g_targets.hand[i].t)),
                 m::Length(m::Sub(WorldOf(tree, arm.hand).t, WorldOf(tree, arm.fore1).t)), ForearmLength(arm));
@@ -4113,8 +3758,6 @@ namespace ngvr::hands
         const int first = ConfiguredPickSide(s);
         if (!s.pickEitherHand || !s.pickBothPrompts || first < 0 || !g_active) return false;
         const auto now = NowMs();
-        // sHand's line has the game's pick and meets something; the other's meets something too, at a pick in the last quarter second:
-        // the same thing as well, as each hand has its own prompt (the play test of 2026-11-20, Q1: "It should come up for each hand").
         const std::uint32_t other = g_otherRef.load();
         const char* why = g_leftGripOnGun ? "the other hand's on the gun or near it: its line is the gun's way, and its X the gun's"
                           : !g_pickFound || g_pickSide.load() != first ? "sHand's line hasn't the game's pick"
@@ -4151,12 +3794,9 @@ namespace ngvr::hands
     }
     Xform GunInHand(int a_side) { return Inverse(HandOnGun(a_side)); }
 
-    // That controller's axes in its hand bone's, as the hand is put on its controller, so the sticks move a hold as they move a grip.
     static m::Mat3 HoldAxes(int a_side) { return Inverse(Compose(GunOnController(a_side, GunGripDefault()), HandOnGun(a_side))).r; }
     m::Mat3 ControllerAxesInHand(int a_side) { return HoldAxes(a_side); }
 
-    // A magazine's or a round's hold, as a turn and a move in the bone's axes of the hand that isn't the gun's: the right hand's own
-    // (sMagazineRight) as it is, or else the left's mirrored (HeldPoseLogic.h, HoldFor).
     static Xform HoldOf(const HoldSet& a_set, int a_gunHand)
     {
         const int side = 1 - a_gunHand;
@@ -4183,7 +3823,6 @@ namespace ngvr::hands
 
     bool AdjustingMagazine() { return g_adjustingMagazine; }
 
-    // HoldOf backwards, for the magazine's hold: what puts it at a_hold, a turn and a move in the bone's axes of the hand that isn't the gun's.
     void SetMagazineHoldFrom(const Xform& a_hold)
     {
         const int side = 1 - GetSettings().gunHand;
@@ -4194,7 +3833,6 @@ namespace ngvr::hands
     bool LearningByHand() { return g_learningByHand; }
     bool LearnGunHidden() { return g_learnGunHidden; }
 
-    // A setting in a weapon's section of NGVR-Weapons.ini that the file's writer keeps as it was (magpose's), by its name, case aside.
     mirror::Plane MirrorPlaneOf(RE::NiAVObject* a_root, const RE::NiAVObject* a_top, int& a_meshes)
     {
         std::vector<m::Vec3> points;
@@ -4232,7 +3870,6 @@ namespace ngvr::hands
                 }
             }
         }
-        // None in the player's file: a compatibility patch's (Api.cpp), never written into it.
         auto patched = api::WeaponValue(a_key, a_name);
         if (patched.empty()) return false;
         a_value = std::move(patched);
@@ -4246,7 +3883,7 @@ namespace ngvr::hands
             std::scoped_lock l(g_breechMutex);
             if (const auto it = g_savedBreeches.find(a_key); it != g_savedBreeches.end()) { a_text = it->second; return true; }
         }
-        // A compatibility patch's opening counts as known, so bLearnBreeches doesn't learn and save one over it.
+        // a patch's opening counts as known, so bLearnBreeches doesn't learn and save one over it
         auto patched = api::WeaponValue(a_key, "sBreech");
         if (patched.empty()) return false;
         a_text = std::move(patched);
@@ -4317,14 +3954,9 @@ namespace ngvr::hands
         return true;
     }
 
-    // [Physics] bHandsAtView. Called from the camera's update before the headset places the camera, the root is where the game left it: on
-    // the move it trails the player (23 units at a run in 1.11.240, Camera.cpp) and it sits off the headset's in height (8.5 units with the
-    // fake headset, Reload.cpp's ej2 and ej3), while the arms are drawn from where the headset puts it. The shift from the one to the other,
-    // as the headset's root sat off the player at the last update, as Reload.cpp has done for a magazine let go. Once the headset has placed
-    // the root this frame, it's nothing.
+    // the camera's update runs this before the headset places the root, which trails the player 23 units at a run
     namespace
     {
-        // The headset's root, as it sat off the player at the last update, against the game's camera root as it is now.
         m::Vec3 HeadsetOffGame()
         {
             auto* cam = RE::PlayerCamera::GetSingleton();
@@ -4370,7 +4002,6 @@ namespace ngvr::hands
         Carry carry;
         m::Vec3 push{};
         Xform bipod;
-        // The gun hand holds the gun by its grip, unless the other hand carries it ([Hands] bOffHandCarries): then it's free, as the other is.
         const bool onGun = a_side == gun && g_gunDrawn && !g_carried;
         m::Vec3 wrist{};
         if (onGun) { std::scoped_lock l(g_gripMutex); grip = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; wrist = g_gunWrist; }
@@ -4415,7 +4046,7 @@ namespace ngvr::hands
         Carry carry;
         m::Vec3 push;
         Xform bipod, stabbed;
-        m::Vec3 wrist;   // 0 unless a gun's drawn
+        m::Vec3 wrist;
         { std::scoped_lock l(g_gripMutex); a_line = g_weaponLine; grip = g_heldGrip; two = g_twoHand; twoMelee = g_twoMelee; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; stabbed = g_stabDelta; wrist = g_gunWrist; }
         if (!a_line.any || g_laserHidden) return false;   // hidden while a laser shows: no body, no hits (the line's still there, so no fists either)
         a_out = GunOn(ControllerNow(frame.hand[gun], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), gun, grip, g_gunDrawn ? wrist : m::Vec3{});
@@ -4427,10 +4058,10 @@ namespace ngvr::hands
             a_out = Compose(a_out, bipod);
             a_out.t = m::Add(a_out.t, push);
         } else {
-            if (twoMelee.weight > 0 && frame.hand[off].tracked)   // [Hands] bTwoHandMelee
+            if (twoMelee.weight > 0 && frame.hand[off].tracked)
                 a_out = HeldByTwo(a_out, twoMelee, PalmOn(ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), off), TurnPivot(gun));
-            if (GetSettings().meleeStopsAtWalls) a_out.t = m::Add(a_out.t, push);   // [Physics] bMeleeStopsAtWalls
-            a_out = Compose(a_out, stabbed);   // [Melee] bStab: a stuck blade, where it's held
+            if (GetSettings().meleeStopsAtWalls) a_out.t = m::Add(a_out.t, push);
+            a_out = Compose(a_out, stabbed);
         }
         a_out.t = m::Add(m::Add(a_out.t, m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z }), ViewShift());
         return true;
@@ -4446,7 +4077,7 @@ namespace ngvr::hands
 
     void NoteBeamsAtEye(int a_eye)
     {
-        {   // [Hands] bWeaponLightsFollow: the held weapon's lights at the drawn weapon, as the eye copies their place
+        {
             std::scoped_lock l(g_lightMutex);
             for (const auto& place : g_lightPlaces) place.light->world.translate = place.at;
         }

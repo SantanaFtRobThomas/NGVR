@@ -1,15 +1,4 @@
 #pragma once
-// McmLogic.h - Mod Configuration Menu's files read as MCM reads them, for the settings menu's MCM tab ([Menu] bMcm; Mcm.cpp, Menu.cpp).
-// A mod with an MCM menu ships Data\MCM\Config\<mod>\config.json (its pages and controls) and settings.ini (each setting's default);
-// what the player changes goes into Data\MCM\Settings\<modName>.ini. A control's id is "key:section", its key in that section of both
-// INIs (measured on FallUI's, FIS's and XDI's configs, 2026-11-13: every id of theirs has its default there). MCM's own documentation
-// (github.com/Neanka/MCM_0.1_AS3/wiki: Control Types, Display Conditions, Setting Types) names the control types and the group rules:
-// a control with "groupCondition" is shown while the controls whose "groupControl" it names are on, by a number or a list (any of them),
-// {"OR": [...]}, {"AND": [...]}, or {"ONLY": [...]} (those on, every other group of the page off). It doesn't say when a dropdown or a
-// stepper that controls a group is on; here any choice but the first is (inferred: FallUI's and FIS's put "Custom" second and what it
-// governs under it).
-//
-// Everything here is pure, for the tests. These files are untrusted: the parser caps depth and reports where it stopped.
 #include "ConfigLogic.h"
 
 #include <algorithm>
@@ -27,7 +16,6 @@
 
 namespace ngvr::mcm
 {
-    // ---- JSON --------------------------------------------------------------------------------------------------------------------
 
     struct Json
     {
@@ -36,7 +24,7 @@ namespace ngvr::mcm
         bool                                      b = false;
         double                                    n = 0;
         std::string                               s;
-        std::vector<Json>                         items;    // an array's
+        std::vector<Json>                         items;
         std::vector<std::pair<std::string, Json>> fields;   // an object's, in the file's order
 
         const Json* get(std::string_view a_key) const
@@ -45,7 +33,6 @@ namespace ngvr::mcm
                 if (k == a_key) return &v;
             return nullptr;
         }
-        // A field's text if it's a string, else a_else.
         std::string text(std::string_view a_key, std::string_view a_else = {}) const
         {
             const auto* v = get(a_key);
@@ -57,7 +44,7 @@ namespace ngvr::mcm
             if (v && v->kind == Kind::Number) return v->n;
             return std::nullopt;
         }
-        // true, or a number other than 0 ("html": 1 is as good as true in FallUI's).
+        // numbers count because FallUI's configs write "html": 1 for true
         bool truthy() const { return (kind == Kind::Bool && b) || (kind == Kind::Number && n != 0); }
     };
 
@@ -99,7 +86,7 @@ namespace ngvr::mcm
                 error = std::string(a_what) + " at line " + std::to_string(line) + ", column " + std::to_string(col);
                 return false;
             }
-            // Whitespace, and // and /* */ comments, which some hand-written configs carry.
+            // some hand-written configs carry comments
             void Skip()
             {
                 while (at < t.size()) {
@@ -133,7 +120,7 @@ namespace ngvr::mcm
             }
             bool String(std::string& a_out)
             {
-                ++at;   // the opening quote
+                ++at;
                 while (true) {
                     if (at >= t.size()) return Fail("an unclosed string");
                     const char c = t[at++];
@@ -233,7 +220,6 @@ namespace ngvr::mcm
         };
     }
 
-    // The whole text as one JSON value; a_why says where it stopped if it isn't one. A UTF-8 byte order mark is skipped.
     inline std::optional<Json> ParseJson(std::string_view a_text, std::string& a_why)
     {
         if (a_text.substr(0, 3) == "\xEF\xBB\xBF") a_text.remove_prefix(3);
@@ -245,8 +231,7 @@ namespace ngvr::mcm
         return out;
     }
 
-    // ---- Text files: UTF-8 (with or without its mark) or UTF-16 little-endian with its mark, as the game's translation files and
-    // FallUI's HUD settings are. Each is edited as UTF-8 and written back in its own encoding. -----------------------------------
+    // the game's translation files and FallUI's HUD settings come in these; each goes back in its own encoding
 
     enum class Encoding { Utf8, Utf8Bom, Utf16Le };
 
@@ -321,10 +306,8 @@ namespace ngvr::mcm
         return out;
     }
 
-    // ---- INI, as MCM's files are read: a comment is a line starting with ';' or '#', and a value runs to the line's end, so "a ; b"
-    // is all value. A key set twice counts at its first, as Windows' own INI reading has it; a change goes to every line that sets it. -
 
-    // "section.key" in lower case to its value.
+    // as MCM reads INIs: a mid-line ';' stays in the value; a repeated key counts at its first, like Windows
     inline std::map<std::string, std::string> ReadIni(std::string_view a_text)
     {
         std::map<std::string, std::string> out;
@@ -346,10 +329,7 @@ namespace ngvr::mcm
         return out;
     }
 
-    // The text with one setting's value changed and everything else as it was, byte for byte: each line's spacing round the '=', the
-    // comments and blank lines, the line endings. A setting the file doesn't have goes after the last setting of its section, or into a
-    // new section at the end (with the file's line ending, CRLF for an empty one). Nothing if the value has a line break or space at
-    // either end, which wouldn't read back.
+    // a value with a line break or space at either end wouldn't read back, so it's refused
     inline std::optional<std::string> SetIni(std::string_view a_text, std::string_view a_section, std::string_view a_key, std::string_view a_value)
     {
         if (a_value.find_first_of("\r\n") != std::string_view::npos || config::trim(a_value) != a_value) return std::nullopt;
@@ -416,9 +396,7 @@ namespace ngvr::mcm
         return out;
     }
 
-    // ---- Words: "$Key" and "${Key}" from the mod's translation files, and HTML text as plain text. -------------------------------
 
-    // A translation file's lines, "$Key<TAB>words": the key with its '$', as written, to the words.
     inline std::map<std::string, std::string> ReadTranslations(std::string_view a_text)
     {
         std::map<std::string, std::string> out;
@@ -434,7 +412,6 @@ namespace ngvr::mcm
         return out;
     }
 
-    // A key's words, found as written, else ignoring case; else the key without its '$' and with spaces for underscores.
     inline std::string Word(const std::map<std::string, std::string>& a_words, std::string_view a_key)
     {
         if (const auto it = a_words.find(std::string(a_key)); it != a_words.end()) return it->second;
@@ -446,7 +423,6 @@ namespace ngvr::mcm
         return plain;
     }
 
-    // A text as shown: the whole of it a key ("$Show_version_notification"), or keys within it ("${Variation}: ${Weapons}").
     inline std::string Translate(std::string_view a_text, const std::map<std::string, std::string>& a_words)
     {
         const auto whole = config::trim(a_text);
@@ -466,8 +442,7 @@ namespace ngvr::mcm
         return out;
     }
 
-    // HTML as Flash's text fields take it, as plain text: <br> and the end of a paragraph are line breaks, other tags go, the common
-    // entities and numbered ones become their characters, and line breaks at either end go.
+    // as Flash's text fields take HTML
     inline std::string PlainText(std::string_view a_html)
     {
         std::string out;
@@ -515,7 +490,6 @@ namespace ngvr::mcm
         return out.substr(first, last - first + 1);
     }
 
-    // ---- The menu's model ------------------------------------------------------------------------------------------------------
 
     enum class Control { Text, Section, Spacer, Image, Switcher, HiddenSwitcher, Slider, Stepper, Dropdown, DropdownFiles, TextInput, TextInputInt, TextInputFloat, Hotkey, Button, Positioner, Empty, Other };
     enum class Source { None, ModBool, ModInt, ModFloat, ModString, Other };
@@ -544,7 +518,6 @@ namespace ngvr::mcm
         return Source::Other;
     }
 
-    // Who decides whether a control shows: none (always), any of the groups, all of them, or only them on the page.
     struct Condition
     {
         enum class Op { Always, Any, All, Only };
@@ -574,7 +547,6 @@ namespace ngvr::mcm
         return out;
     }
 
-    // a_on: each group of the page that some control sets, and whether it's on; a group nothing sets is off.
     inline bool Shown(const Condition& a_c, const std::map<int, bool>& a_on)
     {
         const auto on = [&](int a_g) { const auto it = a_on.find(a_g); return it != a_on.end() && it->second; };
@@ -594,16 +566,16 @@ namespace ngvr::mcm
     struct Item
     {
         Control                  control = Control::Other;
-        std::string              type;           // as the file has it
+        std::string              type;
         std::string              text, help;     // as the file has them, before translating
         bool                     html = false;
-        std::string              id, key, section;   // id "key:section"
+        std::string              id, key, section;
         Source                   source = Source::None;
-        std::string              sourceType;     // as the file has it
+        std::string              sourceType;
         std::optional<double>    min, max, step;
         std::vector<std::string> options;
-        std::string              path, mask;     // a dropdownFiles' folder, from the game's, and its file pattern
-        int                      lines = 1;      // a spacer's
+        std::string              path, mask;
+        int                      lines = 1;
         int                      groupControl = 0;
         Condition                condition;
     };
@@ -618,7 +590,7 @@ namespace ngvr::mcm
     {
         std::string              modName, displayName;
         std::vector<std::string> plugins;
-        std::vector<Page>        pages;   // the first is the mod's own "content", named after it
+        std::vector<Page>        pages;
     };
 
     inline Item ItemOf(const Json& a_j)
@@ -628,7 +600,7 @@ namespace ngvr::mcm
         it.control = ControlOf(it.type);
         it.text = a_j.text("text");
         it.help = a_j.text("help");
-        if (it.help.empty()) it.help = a_j.text("$help");   // FallUI's: a key alone
+        if (it.help.empty()) it.help = a_j.text("$help");   // as FallUI's configs have it, a key alone
         if (const auto* h = a_j.get("html")) it.html = h->truthy();
         it.id = a_j.text("id");
         if (const auto colon = it.id.find(':'); colon != std::string::npos) {
@@ -654,8 +626,7 @@ namespace ngvr::mcm
         return it;
     }
 
-    // A name that is one file in its folder and nothing more: what modName must be, as it names the Settings file written. No folder
-    // separators, no drive, no "." or "..", none of the characters Windows refuses in a name, and no space or dot at its end.
+    // modName names the Settings file written, so it must stay one file in its folder
     inline bool PlainFileName(std::string_view a_name)
     {
         if (a_name.empty() || a_name.size() > 128 || a_name == "." || a_name == "..") return false;
@@ -665,7 +636,6 @@ namespace ngvr::mcm
         return true;
     }
 
-    // The mod's menu from its config.json; a_why says what's missing if it isn't one.
     inline std::optional<Config> ConfigOf(const Json& a_j, std::string& a_why)
     {
         if (a_j.kind != Json::Kind::Object) { a_why = "not a JSON object"; return std::nullopt; }
@@ -694,7 +664,7 @@ namespace ngvr::mcm
         return out;
     }
 
-    // A control that sets a group: on with a true switch or any choice but the first (see the top).
+    // inferred, MCM's docs are silent: FallUI's and FIS's put Custom second, so any choice but the first is on
     inline bool On(std::string_view a_value)
     {
         float v = 0;
@@ -703,7 +673,6 @@ namespace ngvr::mcm
         return low == "true" || low == "on" || low == "yes";
     }
 
-    // Each group a page's controls set, from their values now (a_valueOf: an item's value text).
     template <class ValueOf>
     std::map<int, bool> Groups(const Page& a_page, ValueOf&& a_valueOf)
     {
@@ -713,9 +682,7 @@ namespace ngvr::mcm
         return out;
     }
 
-    // ---- Numbers ---------------------------------------------------------------------------------------------------------------
 
-    // Digits after the point in a number as written ("0.01" 2, "5" 0, "1e-3" 3).
     inline int DecimalsIn(std::string_view a_text)
     {
         a_text = config::trim(a_text);
@@ -739,7 +706,6 @@ namespace ngvr::mcm
         return 6;
     }
 
-    // A value onto the control's range and steps, from its least.
     inline double Snapped(double a_v, std::optional<double> a_min, std::optional<double> a_max, std::optional<double> a_step)
     {
         if (a_min && a_max && *a_max >= *a_min) a_v = std::clamp(a_v, *a_min, *a_max);
@@ -751,8 +717,6 @@ namespace ngvr::mcm
         return a_v;
     }
 
-    // A number as the setting's file should have it: whole for an int; for a float as many decimals as its step or its default has,
-    // trailing zeros kept to that.
     inline std::string NumberText(double a_v, Source a_source, std::optional<double> a_step, std::string_view a_default)
     {
         if (a_source == Source::ModInt || a_source == Source::ModBool) return std::to_string(static_cast<long long>(std::llround(a_v)));
@@ -765,9 +729,7 @@ namespace ngvr::mcm
         return out;
     }
 
-    // ---- Files -----------------------------------------------------------------------------------------------------------------
 
-    // A file name against a dropdownFiles' mask, '*' any run and '?' one character, ignoring case: "(Weapon)*.xml".
     inline bool MatchMask(std::string_view a_name, std::string_view a_mask)
     {
         const auto low = [](char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); };

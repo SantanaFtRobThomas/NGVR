@@ -1,5 +1,4 @@
 #pragma once
-// GfxValue.h - a Scaleform value read as a number, whichever of its three number types it holds.
 
 namespace ngvr::gfx
 {

@@ -1,9 +1,4 @@
-// PauseEntry.cpp - see PauseEntry.h. The pause menu is MainMenu.swf with PauseMode set, the MainMenu object at root.Menu_mc. Its list
-// is Menu_mc.MainPanel_mc.List_mc, a BSScrollingList whose entryList holds { text, index } objects, filled by MainMenu.InitList as the
-// menu opens and again as it comes back from its panels. A press dispatches "BSScrollingList::itemPress", which the menu's onMainListItemPress answers by the selected
-// entry's index; an index it doesn't know only updates the buttons. So the entry is put back whenever it's missing, and a listener
-// of NGVR's on the list answers its index: the game resumed as the menu's own cancel does (BGSCodeObj.onContinuePress), and NGVR's
-// menu opened when the pause menu has gone, since it won't open over a game menu.
+// the menu's onMainListItemPress ignores unknown indexes and InitList refills the list, so NGVR re-adds the entry and listens itself
 #include "PauseEntry.h"
 #include "PauseEntryLogic.h"
 #include "Config.h"
@@ -24,10 +19,10 @@ namespace ngvr::pauseentry
         using GV = Scaleform::GFx::Value;
         using Clock = std::chrono::steady_clock;
 
-        std::atomic<bool> g_asked{ false };            // a UI task is waiting
-        Scaleform::GFx::Movie* g_listened = nullptr;   // the pause menu's movie NGVR listens to; the UI thread's
-        int g_puts = 0;                                // the entry put in this opening: the first, then again after InitList
-        std::atomic<bool> g_waiting{ false };          // pressed: NGVR's menu opens when the pause menu has gone (read at Present)
+        std::atomic<bool> g_asked{ false };
+        Scaleform::GFx::Movie* g_listened = nullptr;   // the UI thread's
+        int g_puts = 0;
+        std::atomic<bool> g_waiting{ false };          // read at Present, so atomic
         Clock::time_point g_pressedAt{};               // the UI thread's
 
         bool List(Scaleform::GFx::Movie* a_movie, GV& a_list)
@@ -35,7 +30,6 @@ namespace ngvr::pauseentry
             return a_movie && a_movie->GetVariable(&a_list, "root.Menu_mc.MainPanel_mc.List_mc") && a_list.IsObject();
         }
 
-        // The listener: the selected entry's index is the entry's, so it was the press.
         class Pressed : public Scaleform::GFx::FunctionHandler
         {
         public:
@@ -62,7 +56,7 @@ namespace ngvr::pauseentry
             if (a_movie == g_listened) return;
             if (!g_pressed) {
                 g_pressed = new Pressed();
-                g_pressed->AddRef();   // NGVR's own reference, never let go
+                g_pressed->AddRef();   // a reference of NGVR's own, never let go
             }
             GV fn;
             a_movie->CreateFunction(&fn, g_pressed);
@@ -73,7 +67,6 @@ namespace ngvr::pauseentry
             }
         }
 
-        // The entry put in the list if it isn't there.
         void Put(Scaleform::GFx::Movie* a_movie, GV& a_list)
         {
             GV entries;
@@ -83,7 +76,7 @@ namespace ngvr::pauseentry
             for (std::uint32_t i = 0; i < count; ++i) {
                 GV entry, text, index;
                 if (!entries.GetElement(i, &entry) || !entry.IsObject()) continue;
-                if (entry.GetMember("index", &index) && static_cast<int>(gfx::Num(index, -1)) == kIndex) return;   // there
+                if (entry.GetMember("index", &index) && static_cast<int>(gfx::Num(index, -1)) == kIndex) return;
                 texts.push_back(entry.GetMember("text", &text) && text.IsString() ? text.GetString() : "");
             }
             const int at = InsertAt(texts);

@@ -1,33 +1,3 @@
-// FirstPersonCull.cpp - the first person's root (the hands and the held gun) kept culled or shown as the game last set it, and who
-// hides it and shows it again, logged.
-//
-// [Game] bGuardFirstPersonCull. Each frame, on the render's thread, the game decides whether the first person is drawn (0x140c38e30,
-// ID 2228974, called from Main's draw at 0x140c3342a): only while the root isn't culled (0x140c38eaa), MainMenu isn't open and the
-// camera isn't the free one (state 3), into the switch at 0x142f97b40. Each world render starts by showing the root, bringing it up
-// to date and culling it again if that switch is off (0x1421f0e90, its last SetAppCulled a tail call), hides it for the world's
-// passes (0x1421f2397), shows it for the first person's own (0x1421f2b3e) and at the end (0x1421f823e) only while the switch is on.
-// So a root culled as a frame starts stays culled: the decision turns the switch off, and then each render culls it again. NGVR's
-// scope render turns the switch off for itself and always puts it back. The root's flags word is written by three threads at once,
-// each a read, a change and a write with no lock (batch-1264, a hardware write watch over 3 s with a scoped rifle drawn): the
-// render's SetAppCulled on the render thread, the game's update on its own (0x14217e063, 0x14217ed3e, 0x14217ed9b), and a job on the
-// job threads (0x140c5652d). One that read the word while a render had the root hidden and wrote it back after the render showed it
-// again would leave the root culled, and the game keep it so (inferred: under a dozen instructions from read to write, so only a
-// thread switch between them; the end state reproduced by ngvr.cullfpraw, such a write never caught). That may be item 82: the hands
-// and gun went for a second, 0.28 s after a magazine was seated in a scoped rifle (2026-11-24 18:58:42), until [Scope]
-// fUnstickFirstPersonSeconds showed them again; and 2026-11-22 23:08:39 and 23:47:20, scoped too. The game hides and shows the root
-// through SetAppCulled (0x1416c86c0, one body, its one direct caller 0x1417c5c75, the rest through the table), so the value it last
-// gave is the one the game meant. Bit 0 is written outside it too: NiAVObject's constructor (0x1416c91f0) clears it, and hundreds of
-// whole-word writes from registers can't be told apart in the code. So the guard only shows: as each frame starts, before the
-// decision, in first person, a root culled though the game's last SetAppCulled showed it has bit 0 cleared, with SetAppCulled's own
-// mark of a change (bit 29, on it and up its parents), by interlocked writes, so no other bit another thread is writing is lost. A
-// root shown though the game last culled it is only a WARN. The next time the hands go, the log says which way: a put-back WARN
-// (another thread's write), a line naming the SetAppCulled that culled it, or a WARN that the game chose not to draw a root that was
-// shown.
-//
-// [Debug] bLogFirstPersonCull: each of the game's nine queued hides and shows of the player's roots (its task queue, 0x140c4af90:
-// ScopeMenu's, VATSMenu's, the zoom to a scope's sights and the camera's) with its place and the gun, weapon and camera states; and
-// each time the root is found culled or shown as a frame starts when it wasn't as the last one started, the SetAppCulled that last
-// changed it, with the thread and the return addresses above it. The put-backs and the WARN are logged either way.
 #include "FirstPersonCull.h"
 
 #include "Config.h"
@@ -47,8 +17,8 @@ namespace ngvr::fpcull
 {
     namespace
     {
-        constexpr int        kMostQueueLines = 100;   // [Debug] bLogFirstPersonCull's lines a session for the game's queued hides and shows
-        constexpr int        kMostTurnLines = 200;    // and for the root's turns as frames start, apart, so neither starves the other
+        constexpr int        kMostQueueLines = 100;
+        constexpr int        kMostTurnLines = 200;    // capped apart from the queue's lines so neither starves the other
         std::atomic<int>     g_queueLines{ 0 };
         std::atomic<int>     g_turnLines{ 0 };
         bool                 g_versionKnown = false;
@@ -64,7 +34,7 @@ namespace ngvr::fpcull
             return s_base;
         }
 
-        // An address as the game's own (as re/text.asm has it at the preferred base), or as a module's name and offset.
+        // game addresses rebased to the preferred base, as re/text.asm has them
         std::string Where(std::uintptr_t a_address)
         {
             HMODULE module = nullptr;
@@ -81,7 +51,7 @@ namespace ngvr::fpcull
             return std::format("{}+{:#x}", ascii, a_address - base);
         }
 
-        // The player's states, read as plain values: safe on any thread, unlike the menus (their lock may be the caller's).
+        // plain reads only: safe on any thread, unlike the menus, whose lock the caller may already hold
         std::string States()
         {
             auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -90,7 +60,7 @@ namespace ngvr::fpcull
                 player ? static_cast<int>(player->weaponState) : -1, cam && cam->currentState ? static_cast<int>(cam->currentState->id.get()) : -1);
         }
 
-        // ---- The game's task queue for a root of the player's, hidden or shown (0x140c4af90) ----
+        // the game's task queue hiding or showing a player root, 0x140c4af90
         using QueueFn = void(void*, bool, bool);
         struct Site
         {
@@ -137,22 +107,21 @@ namespace ngvr::fpcull
             return (static_cast<int>(HookSite<N>()) + ...);
         }
 
-        // ---- The root's class's SetAppCulled (NiAVObject's virtual 0x2D): what the game last meant for the root ----
+        // virtual 0x2D of NiAVObject (0x1416c86c0, one direct caller 0x1417c5c75): its last value is what the game meant
         using SetCulledFn = void(RE::NiAVObject*, bool);
         REL::THookVFT<SetCulledFn>*  g_culled = nullptr;
         std::uintptr_t               g_hookedTable = 0;
-        std::atomic<RE::NiAVObject*> g_root{ nullptr };   // the root whose meant value is kept
+        std::atomic<RE::NiAVObject*> g_root{ nullptr };
         std::atomic<int>             g_meant{ -1 };       // 1 culled, 0 shown, -1 not known yet
 
-        // The render's own hides and shows of the root (return addresses in 1.11.240): no return addresses kept for them.
+        // return addresses in 1.11.240 of the render's own hides and shows, whose stacks aren't captured
         constexpr std::uintptr_t kRenderSites[] = { 0x1421f0ea6, 0x1421f9f5e, 0x1421f23a9, 0x1421f2b69, 0x1421f2bb5, 0x1421f8259 };
 
-        // The last SetAppCulled that changed the root, for the frame's start to name.
         struct Change
         {
             int            culled = -1;
             DWORD          thread = 0;
-            std::uintptr_t from = 0;   // the return address
+            std::uintptr_t from = 0;
             void*          frames[12]{};
             USHORT         count = 0;  // return addresses above it, 0 for the render's own
         };
@@ -178,7 +147,7 @@ namespace ngvr::fpcull
             (*g_culled)(a_this, a_culled);
         }
 
-        // ---- The frame's start, on the render's thread, before the game decides whether the first person is drawn ----
+        // render thread: wraps the first-person draw decision 0x140c38e30 (id 2228974), called at 0x140c3342a
         using FrameFn = void(void*, std::uint32_t);
         REL::THook<FrameFn>* g_frame = nullptr;
         int                  g_putBacks = 0;
@@ -189,7 +158,7 @@ namespace ngvr::fpcull
         }
 
         RE::NiAVObject* g_frameRoot = nullptr;
-        int             g_frameCulled = -1;   // the root's bit as the last frame started, after any put-back
+        int             g_frameCulled = -1;
         int             g_switchWarns = 0;
 
         bool InFirstPerson()
@@ -198,9 +167,7 @@ namespace ngvr::fpcull
             return cam && cam->currentState && cam->currentState->id.get() == RE::CameraStates::kFirstPerson;
         }
 
-        // Returns the root's bit for the game's decision to read. Only a root culled though the game's last SetAppCulled showed it, in
-        // first person, is shown again: bit 0 is also written outside SetAppCulled (the constructor 0x1416c91f0 clears it, and whole-word
-        // writes from registers can't be told apart in the code), so the guard never culls. The other way is only a WARN.
+        // only shows, never culls: bit 0 is also written outside SetAppCulled (constructor 0x1416c91f0, untraceable register writes)
         int PutBack(RE::NiAVObject* a_root)
         {
             auto* const word = FlagsOf(a_root);
@@ -212,7 +179,7 @@ namespace ngvr::fpcull
             const bool show = guard && now == 1 && firstPerson;
             if (show) {
                 _InterlockedAnd64(reinterpret_cast<__int64 volatile*>(word), ~static_cast<__int64>(1));
-                // SetAppCulled's mark of a change, bit 29, on the root and up its parents until one has it.
+                // mimics SetAppCulled's change mark, bit 29 up the parents; interlocked because three threads write this word unlocked
                 constexpr __int64 kChanged = static_cast<__int64>(1) << 29;
                 for (RE::NiAVObject* n = a_root; n; n = n->parent) {
                     auto* const w = reinterpret_cast<__int64 volatile*>(FlagsOf(n));
@@ -229,7 +196,6 @@ namespace ngvr::fpcull
             return show ? 0 : now;
         }
 
-        // [Debug] bLogFirstPersonCull: the root culled or shown as this frame starts when it wasn't as the last one did.
         void LogTurn(int a_culled)
         {
             AcquireSRWLockShared(&g_changeLock);
@@ -259,8 +225,7 @@ namespace ngvr::fpcull
                 g_frameCulled = culled;
             }
             (*g_frame)(a_main, a_arg);
-            // The game's other two reasons not to draw the first person, MainMenu and the free camera, aren't play: a shown root left
-            // undrawn in first person is a way the hands go that the guard doesn't cover.
+            // the decision's switch at 0x142f97b40; MainMenu and the free camera aren't play, so only first person warns
             static auto* const s_switch = reinterpret_cast<const volatile std::uint8_t*>(REL::Offset{ 0x2f97b40 }.address());
             if (culled == 0 && !*s_switch) {
                 if (InFirstPerson() && ++g_switchWarns <= 20)
@@ -302,7 +267,7 @@ namespace ngvr::fpcull
         }
         const auto table = *reinterpret_cast<const std::uintptr_t*>(fp);
         if (!g_hookedTable) {
-            // Hooked on the game's thread as the root first shows up, in its class's table: every object of that class goes through it.
+            // hooked when the root first shows up, in its class's table: every object of that class goes through it
             static REL::THookVFT<SetCulledFn> s_hook{ "the first person root's SetAppCulled", REL::Offset{ table - GameBase() }, 0x2D, &HookedSetAppCulled };
             g_culled = &s_hook;
             s_hook.Init();

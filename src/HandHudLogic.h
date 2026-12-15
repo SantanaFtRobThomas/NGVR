@@ -36,9 +36,6 @@ namespace ngvr::handhud
 
     inline bool Holds(const Rect& a_r, float a_x, float a_y) { return a_x > a_r.x && a_x < a_r.x + a_r.w && a_y > a_r.y && a_y < a_r.y + a_r.h; }
 
-    // sElements=*: what a display object at a_path (dotted, below the root) is to the piece that takes what no other names. Taken: named
-    // by no piece, nor inside one named. Named: a piece names it, or something it's in. GoInto: a piece names something inside it, so
-    // its other children are looked at one by one.
     enum class Claim { Taken, Named, GoInto };
     inline Claim ClaimOf(const std::string& a_path, const std::vector<std::string>& a_claimed)
     {
@@ -51,12 +48,7 @@ namespace ngvr::handhud
         return inside ? Claim::GoInto : Claim::Taken;
     }
 
-    // [HandHud] bLeaveOutOthers. A piece is cut as one box round its elements, and the box takes in whatever else the layer has there: the
-    // build row's right half in the workshop's item piece (the user's F10 of 2026-11-18 00:04:51, wrw1: (638 132 603 604) in the layer).
-    // a_box less the other pieces' element boxes (those on show), as boxes that don't overlap. Where one of its own elements' boxes is
-    // there too, the smaller box has it: an element's box is the box round all it has, and FallUI's requirements list (257 by 546) reaches
-    // down over the row's (854 by 73) though nothing of it is drawn there (wrl1). A row of cells between every edge, each kept or not,
-    // joined along each row, then down where a row's boxes match the one above. a_box alone when nothing's left out.
+    // where own and other boxes overlap the smaller wins: FallUI's requirements list box reaches over rows it never draws on
     inline std::vector<Rect> PartsLeftOut(const Rect& a_box, const std::vector<Rect>& a_own, const std::vector<Rect>& a_others)
     {
         if (Empty(a_box)) return {};
@@ -87,7 +79,6 @@ namespace ngvr::handhud
             std::vector<Rect> row;
             for (std::size_t i = 0; i + 1 < xs.size(); ++i) {
                 const float cx = (xs[i] + xs[i + 1]) * 0.5f;
-                // The area of the smallest box in a_list over the cell, -1 if none is.
                 const auto least = [&](const std::vector<Rect>& a_list) {
                     float smallest = -1;
                     for (const auto& r : a_list) if (Holds(r, cx, cy) && (smallest < 0 || r.w * r.h < smallest)) smallest = r.w * r.h;
@@ -99,7 +90,6 @@ namespace ngvr::handhud
                 if (!row.empty() && row.back().x + row.back().w == xs[i]) row.back().w = xs[i + 1] - row.back().x;
                 else row.push_back({ xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j] });
             }
-            // Down: a box of this row that matches one of the last row's, side for side, makes it taller.
             std::vector<Rect> next;
             for (auto r : row) {
                 const auto match = std::ranges::find_if(above, [&](const Rect& a_a) { return a_a.x == r.x && a_a.w == r.w && a_a.y + a_a.h == r.y; });
@@ -114,7 +104,6 @@ namespace ngvr::handhud
         return out;
     }
 
-    // The movie's stage against the layer: the part of the stage on show, and the viewport it fills.
     struct StageMap
     {
         float x1 = 0, y1 = 0, x2 = 1, y2 = 1;   // visible frame, stage units
@@ -129,7 +118,6 @@ namespace ngvr::handhud
         return { a_m.left + (a_stage.x - a_m.x1) * sx, a_m.top + (a_stage.y - a_m.y1) * sy, a_stage.w * sx, a_stage.h * sy };
     }
 
-    // ToPixels undone: the stage units a part of the layer shows.
     inline Rect FromPixels(const Rect& a_pixels, const StageMap& a_m)
     {
         const float fw = a_m.x2 - a_m.x1, fh = a_m.y2 - a_m.y1;
@@ -138,28 +126,20 @@ namespace ngvr::handhud
         return { a_m.x1 + (a_pixels.x - a_m.left) / sx, a_m.y1 + (a_pixels.y - a_m.top) / sy, a_pixels.w / sx, a_pixels.h / sy };
     }
 
-    // [HandHud] bSkipStageCovers: bounds that cover the whole visible stage, 90% of it or more each way. A UI mod can put such a shape
-    // inside a widget (FallUI - HUD 1.7.1's FallUiHUD_coverAllFix, a transparent Shape in the compass's CompassBar_mc), and getBounds
-    // counts it, so the piece would cut the whole HUD.
+    // a UI mod's transparent shape (FallUI HUD's FallUiHUD_coverAllFix) counts in getBounds, so the piece would cut the whole HUD
     inline bool CoversStage(const Rect& a_r, const StageMap& a_m)
     {
         const float fw = a_m.x2 - a_m.x1, fh = a_m.y2 - a_m.y1;
         return fw > 0 && fh > 0 && a_r.w >= 0.9f * fw && a_r.h >= 0.9f * fh;
     }
 
-    // A fraction of the screen, for a piece with no element to go by.
     inline Rect FromFractions(const float a_region[4], const StageMap& a_m)
     {
         return { a_m.x1 + a_region[0] * (a_m.x2 - a_m.x1), a_m.y1 + a_region[1] * (a_m.y2 - a_m.y1), a_region[2] * (a_m.x2 - a_m.x1), a_region[3] * (a_m.y2 - a_m.y1) };
     }
 
-    // In the frame it hangs from: x right, y up, z back towards you; metres and degrees; Ry(yaw) * Rx(pitch) * Rz(roll).
     struct Mount { float x = 0, y = 0, z = 0, pitch = 0, yaw = 0, roll = 0; };
 
-    // [HandHud] bFaceEyes: a_p turned about the room's up (y) through its centre so its front (right x up, back towards the viewer) faces
-    // a_eye across the floor, as the curved panel's middle faces you. Its lean (pitch, roll) is kept. A piece hung 0.7 m left of the eyes
-    // and 1.85 m ahead, facing the body's forward, was seen 21 degrees side-on: "it seems to not be on the 'curve'" (the user's play
-    // test of 4 December). Unchanged if it or the eye's direction to it is straight up or down.
     inline void TurnToFace(ui::PanelPose& a_p, const math::Vec3& a_eye)
     {
         const math::Vec3 front = math::Cross(a_p.right, a_p.up);
@@ -189,9 +169,6 @@ namespace ngvr::handhud
         return p;
     }
 
-    // A frame at a_at that faces a_eye: z back towards the eye, y as near the room's up as that allows, x right. With a_tilt, z points
-    // straight at the eye, so the frame leans back or forward to face eyes above or below it; without, z stays level and the frame upright.
-    // Straight above or below the eye, it faces along the room's +z instead.
     inline math::Mat3 FacingFrom(const math::Vec3& a_at, const math::Vec3& a_eye, bool a_tilt = false)
     {
         const math::Vec3 to = math::Sub(a_eye, a_at);
@@ -199,13 +176,12 @@ namespace ngvr::handhud
         if (!(math::Length(level) > 1e-4f)) return math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
         level = math::Normalized(level);
         const math::Vec3 z = a_tilt ? math::Normalized(to) : level;
-        // Up, less its part along z: for a level z that's the room's up.
         const math::Vec3 x = math::Normalized(math::Cross(math::Vec3{ 0, 1, 0 }, level));
         const math::Vec3 y = math::Cross(z, x);
         return math::FromColumns(x, y, z);
     }
 
-    // Within this cone of the direction, once in; further out to leave, so it doesn't flicker at the edge.
+    // leaving takes a wider cone than entering, so it doesn't flicker at the edge
     inline bool WithinCone(const math::Vec3& a_dir, const math::Vec3& a_to, float a_enterDegrees, float a_leaveDegrees, bool a_shown)
     {
         const float n = math::Length(a_dir), e = math::Length(a_to);
@@ -214,7 +190,6 @@ namespace ngvr::handhud
         return cosine >= std::cos(math::Rad(a_shown ? a_leaveDegrees : a_enterDegrees));
     }
 
-    // Opacity moving towards shown or hidden, the whole way in a_seconds (0: at once).
     inline float StepFade(float a_alpha, bool a_shown, float a_dt, float a_seconds)
     {
         if (!(a_seconds > 0)) return a_shown ? 1.0f : 0.0f;

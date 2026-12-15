@@ -1,12 +1,4 @@
 #pragma once
-// ApiLogic.h - the pure parts of NGVR's API for other plugins (api/NGVR_API.h, Api.cpp): which settings a compatibility patch may add
-// guns to, how its entries join the INI's, and the store of what each patch gave. No game types; tested in ApiTests.cpp.
-//
-// The rule everywhere: the user's own files win. A patch's entry for a list is left out where the INI's value (or the code's default
-// when the INI doesn't set it) has one for the same gun, whichever way that list's reader takes a gun listed twice (most take the
-// first, sCovers and the numbers the last); the patches' entries go first. A gun only listed (sSingleWeapons) can't be taken off a
-// patch's list from the INI: [Patches] sIgnore leaves that patch out. A patch's value for a weapon in NGVR-Weapons.ini's form is used
-// only where the user's file has none for that weapon and key, and is never written into that file.
 #include <array>
 #include <cctype>
 #include <cstdint>
@@ -19,16 +11,13 @@
 
 namespace ngvr::api
 {
-    // What each entry of a list starts with: a form's key, plugin|id (a gun, or gun:data, an ammo, an aid item), or a label and '='
-    // before one ([GunPalette] sButtons' Label=plugin|id[@plugin|id]).
     enum class EntryForm
     {
         Form,
         Button
     };
 
-    // The settings whose value is a list of forms, each named plugin|id, comma-separated (sButtons, ';'): the ones a patch may add to.
-    // A new per-gun list joins here. sGunSounds isn't one: its entries are split by '|', which plugin|id holds too.
+    // sGunSounds can't join kListKeys: its entries split at '|', which plugin|id holds too
     struct ListKey
     {
         std::string_view section, key;
@@ -80,10 +69,9 @@ namespace ngvr::api
         return a_s;
     }
 
-    // "section.key" in lower case, as the INI reader's sections and keys are matched.
+    // matches the INI reader, which compares sections and keys in lower case
     inline std::string SettingName(std::string_view a_section, std::string_view a_key) { return Lower(Trim(a_section)) + "." + Lower(Trim(a_key)); }
 
-    // The list a patch may add to by its SettingName, or null.
     inline const ListKey* ListKeyNamed(std::string_view a_setting)
     {
         for (const auto& k : kListKeys)
@@ -91,10 +79,8 @@ namespace ngvr::api
         return nullptr;
     }
 
-    // The list a patch may add to, by name (case aside), or null.
     inline const ListKey* FindListKey(std::string_view a_section, std::string_view a_key) { return ListKeyNamed(SettingName(a_section, a_key)); }
 
-    // A list's entries, split at a_separator (a comma, or a list's own), trimmed, the empty ones left out.
     inline std::vector<std::string> Entries(std::string_view a_list, char a_separator = ',')
     {
         std::vector<std::string> out;
@@ -109,8 +95,7 @@ namespace ngvr::api
         return out;
     }
 
-    // A weapon's (or any form's) key as NGVR writes them (HandLogic.h WeaponKey): the plugin in lower case, '|', the id within it as
-    // six hex digits. Accepts any case, leading zeros, a 0x and spaces. Empty when it isn't one.
+    // must match HandLogic.h WeaponKey: lower-case plugin, '|', six hex digits
     inline std::string FormKey(std::string_view a_key)
     {
         const auto bar = a_key.rfind('|');
@@ -131,8 +116,6 @@ namespace ngvr::api
         return Lower(plugin) + buf;
     }
 
-    // Each entry of a list a patch adds must start with a form's key (plugin|id, then ':' or '+' or '-' and its data, or nothing):
-    // the entry with its key written as NGVR writes them, or empty when it doesn't start with one.
     inline std::string NormalEntry(std::string_view a_entry)
     {
         a_entry = Trim(a_entry);
@@ -145,8 +128,6 @@ namespace ngvr::api
         return key + std::string(a_entry.substr(end));
     }
 
-    // A [GunPalette] sButtons entry, Label=plugin|id or Label=plugin|id@plugin|id, with its keys written as NGVR writes them; empty when
-    // it isn't one. The label is kept as it is, trimmed; it can't hold ',' or ';'.
     inline std::string NormalButton(std::string_view a_entry)
     {
         a_entry = Trim(a_entry);
@@ -167,12 +148,9 @@ namespace ngvr::api
         return out;
     }
 
-    // An entry for a_list in its form, its keys written as NGVR writes them, or empty when it isn't one.
     inline std::string NormalEntryOf(const ListKey& a_list, std::string_view a_entry) { return a_list.form == EntryForm::Button ? NormalButton(a_entry) : NormalEntry(a_entry); }
 
-    // What an entry is for, to tell when two are about the same thing: its form's key; in [Game] sWeaponKeywords, whose entries are
-    // gun+keyword or gun-keyword and a gun may have several, the gun's and the keyword's; in [GunPalette] sButtons, the item's. Empty
-    // for an entry that isn't in its list's form.
+    // in sWeaponKeywords a gun may have several entries, so the keyword counts too
     inline std::string EntryFor(std::string_view a_setting, std::string_view a_entry)
     {
         if (const auto* list = ListKeyNamed(a_setting); list && list->form == EntryForm::Button) {
@@ -191,9 +169,6 @@ namespace ngvr::api
         return out;
     }
 
-    // Whether a list's value has an entry for a_weapon (plugin|id, any case, leading zeros or 0x): 1 or 0, or -1 when a_weapon isn't
-    // one. The entry's form is what counts, whatever follows it: fallout4.esm|09983b:LaserRifleMicrofusionCell:x is the Laser Gun's.
-    // a_setting (SettingName's) for a list of another form or separator: in [GunPalette] sButtons, a button's item.
     inline int ListHas(std::string_view a_list, std::string_view a_weapon, std::string_view a_setting = {})
     {
         const auto want = FormKey(a_weapon);
@@ -211,8 +186,7 @@ namespace ngvr::api
         return 0;
     }
 
-    // The value NGVR reads for a list (a_setting is SettingName's): a_added's entries first, each left out where a_value (the INI's, or
-    // the default) has one for the same thing (EntryFor) or a later patch entry does, then a_value's entries, separated as the list is.
+    // dropping covered patch entries lets the player's value win whether a list's reader takes a gun's first or last entry
     inline std::string Joined(std::string_view a_setting, const std::vector<std::string>& a_added, std::string_view a_value)
     {
         const auto* list = ListKeyNamed(a_setting);
@@ -222,7 +196,7 @@ namespace ngvr::api
         std::set<std::string> taken;
         for (const auto& e : own)
             if (auto f = EntryFor(a_setting, e); !f.empty()) taken.insert(std::move(f));
-        std::vector<std::string> kept;   // the patches' last entry for each thing, in the order of their first
+        std::vector<std::string> kept;
         std::map<std::string, std::size_t> at;
         for (const auto& e : a_added) {
             const auto f = EntryFor(a_setting, e);
@@ -237,15 +211,13 @@ namespace ngvr::api
         return out;
     }
 
-    // What the patches gave, as NGVR keeps it. Each patch by its name; a later call from the same patch for the same weapon and key
-    // replaces its value. A list's entries are kept in the order given, patches in the order they first called.
     struct Store
     {
         struct Patch
         {
             std::string                                     name;
-            std::map<std::string, std::vector<std::string>> lists;    // SettingName -> entries
-            std::map<std::string, std::map<std::string, std::string>> weapons;   // FormKey -> lower-case key -> value
+            std::map<std::string, std::vector<std::string>> lists;
+            std::map<std::string, std::map<std::string, std::string>> weapons;
         };
         std::vector<Patch> patches;
 
@@ -257,7 +229,7 @@ namespace ngvr::api
             return patches.back();
         }
 
-        // The entries every patch gave a list, in order; none ignored by a_ignored (patch names, lower case).
+        // patch names in a_ignored must be lower case
         std::vector<std::string> ListOf(std::string_view a_section, std::string_view a_key, const std::set<std::string>& a_ignored = {}) const
         {
             std::vector<std::string> out;
@@ -269,7 +241,6 @@ namespace ngvr::api
             return out;
         }
 
-        // Every key the patches gave a weapon and its value, a later patch's over an earlier one's.
         std::map<std::string, std::string> WeaponValues(std::string_view a_weapon, const std::set<std::string>& a_ignored = {}) const
         {
             std::map<std::string, std::string> out;
@@ -282,7 +253,7 @@ namespace ngvr::api
             return out;
         }
 
-        // A weapon's value from the patches: the last patch's that has one, as patches load later to override earlier ones.
+        // the last patch wins, as patches load later to override earlier ones
         const std::string* WeaponValue(std::string_view a_weapon, std::string_view a_key, const std::set<std::string>& a_ignored = {}) const
         {
             const auto weapon = FormKey(a_weapon);
@@ -297,9 +268,7 @@ namespace ngvr::api
         }
     };
 
-    // A key a weapon's section in NGVR-Weapons.ini holds that a patch may give: the file's own sGrip and sBreech; sMagazine and sRound
-    // and magpose's others of theirs (sMagazineRight, sMagazineFingers, sRoundFingersRight..., each with a ".plugin|id" of a magazine
-    // mod after it or not; HeldPoseLogic.h HoldsFromLines); sSwungHold; and the throw's sThrowHold, sThrowFingers and sThrowThumb.
+    // prefixes cover magpose's sMagazineRight, sRoundFingersRight and others, each optionally with a magazine mod's ".plugin|id"
     inline bool IsWeaponKey(std::string_view a_key)
     {
         const auto k = Lower(Trim(a_key));
@@ -310,8 +279,6 @@ namespace ngvr::api
         return name.starts_with("smagazine") || name.starts_with("sround");
     }
 
-    // A weapon section's kept lines (HandLogic.h KeptGripFileLines) with a patch's values for the keys among a_patch (lower-case key ->
-    // value) the section has none of, as "key=value" lines after its own, for HoldsFromLines.
     inline std::vector<std::string> LinesWith(const std::vector<std::string>& a_lines, const std::map<std::string, std::string>& a_patch)
     {
         std::set<std::string> own;
@@ -325,7 +292,6 @@ namespace ngvr::api
         return out;
     }
 
-    // [Patches] sIgnore: patch names, comma-separated, case aside.
     inline std::set<std::string> IgnoredOf(std::string_view a_list)
     {
         std::set<std::string> out;

@@ -1,6 +1,5 @@
 #pragma once
-// MathLogic.h - small 3x3/vector maths with no game or Windows dependency, tested in tests/MathTests.cpp.
-// Matrices are row-major float[3][3] applied to column vectors: v' = M v, so M's columns are the images of the axes.
+// row-major float[3][3] applied to column vectors, v' = M v: a matrix's columns are the images of the axes
 #include <algorithm>
 #include <cmath>
 #include <string_view>
@@ -40,7 +39,6 @@ namespace ngvr::math
 
     inline Vec3 Column(const Mat3& a, int c) { return { a.m[0][c], a.m[1][c], a.m[2][c] }; }
 
-    // A matrix whose columns are the given vectors.
     inline Mat3 FromColumns(const Vec3& c0, const Vec3& c1, const Vec3& c2)
     {
         Mat3 r;
@@ -58,8 +56,6 @@ namespace ngvr::math
     inline Vec3 Add(const Vec3& a, const Vec3& b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
     inline Vec3 Sub(const Vec3& a, const Vec3& b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
 
-    // Rotation about the game's up axis (z), positive turning x towards y (counter-clockwise seen from above).
-    // A rotation as a quaternion, for blending two of them. QuatOf and MatOf convert with Mat3 as Mul uses it.
     struct Quat { float w = 1, x = 0, y = 0, z = 0; };
 
     inline Quat QuatOf(const Mat3& a)
@@ -94,7 +90,6 @@ namespace ngvr::math
         return r;
     }
 
-    // a_t of the way from a to b, the short way round.
     inline Quat Slerp(const Quat& a, Quat b, float a_t)
     {
         float cosine = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z;
@@ -116,17 +111,11 @@ namespace ngvr::math
         return r;
     }
 
-    // --- Frames ---------------------------------------------------------------------------------------------------
-    // OpenVR tracking space: x right, y up, -z forward, metres.
-    // Game world: x east, y north, z up, 70 units per metre (the engine's own figure, 1 unit = 1.428 cm).
-    // A headset pose is converted by taking its forward, up and right vectors into the game frame and rebuilding a
-    // rotation from them, so no Euler convention has to be matched. How the game's camera node expresses "looking
-    // along forward with up" is a convention of its own (CameraAxes), learnt from the running game and tested.
+    // the engine's own figure: 1 unit = 1.428 cm
     constexpr float kUnitsPerMetre = 70.0f;
 
     inline Vec3 TrackingToGame(const Vec3& t) { return { t.x, -t.z, t.y }; }   // right->east, forward(-z)->north, up->up
 
-    // Where the headset looks and which way is up, in the game frame, for a tracking-space rotation.
     struct Gaze { Vec3 forward, up, right; };
     inline Gaze GazeOf(const Mat3& a_trackingRot)
     {
@@ -135,8 +124,7 @@ namespace ngvr::math
                  TrackingToGame(Mul(a_trackingRot, Vec3{ 1, 0, 0 })) };
     }
 
-    // Which local axes of the game's camera node mean forward, up and right. Each is a signed axis index: 0 x, 1 y, 2 z,
-    // negative for the opposite direction (stored as +-(index+1)).
+    // axes are stored as +-(index+1), index 0 x, 1 y, 2 z, negative for the opposite direction
     struct CameraAxes { int forward = 2, up = 3, right = 1; };  // the camera root node: forward +y, up +z, right +x (measured, see Camera.cpp)
 
     inline Vec3 AxisVec(int a_signedAxis)
@@ -146,40 +134,29 @@ namespace ngvr::math
         return { i == 0 ? s : 0.0f, i == 1 ? s : 0.0f, i == 2 ? s : 0.0f };
     }
 
-    // The camera node's rotation (world) that looks along g.forward with g.up, for a node whose local axes are a_axes.
-    // M maps local axes to world: M * localForward = forward, etc. Solve for M given three axis pairs.
     inline Mat3 CameraRotation(const Gaze& g, const CameraAxes& a_axes)
     {
-        // Build the local basis matrix L (columns = local forward/up/right axes) and world basis W (columns = the gaze vectors).
         const Mat3 L = FromColumns(AxisVec(a_axes.forward), AxisVec(a_axes.up), AxisVec(a_axes.right));
         const Mat3 W = FromColumns(g.forward, g.up, g.right);
-        // M L = W  =>  M = W L^T  (L is orthonormal)
+        // since L is orthonormal, M L = W gives M = W L^T
         return Mul(W, Transpose(L));
     }
 
-    // Yaw of a horizontal direction in the game frame, radians, 0 = north (+y), increasing towards east (+x): the
-    // engine's heading convention. Pitch positive looking up.
-    // OpenVR's GetProjectionRaw names its vertical tangents the other way round: pfTop (negative) is the lower clipping
-    // plane and pfBottom (positive) the upper one (the SDK's Driver_API_Documentation.md). SteamVR's own
-    // GetProjectionMatrix agrees: on the Quest 2 through ALVR, upper +1.1106, lower -1.1918 (measured 2026-11-05).
+    // raw tangents are swapped: OpenVR's pfTop (negative) is the lower plane, pfBottom the upper (Driver_API_Documentation.md)
     struct EyeTangents { float left = 0, right = 0, up = 0, down = 0; };   // y up: left and down negative
     inline EyeTangents EyeTangentsFromRaw(float a_left, float a_right, float a_rawTop, float a_rawBottom)
     {
         return { a_left, a_right, a_rawBottom, a_rawTop };
     }
 
-    // What both eyes can see, from the head between them: the outermost of their tangents, and a_margin more for a head that's
-    // still turning between the cull and the render. a_margin 1 is no margin.
+    // widened by a_margin for a head still turning between the cull and the render; 1 is no margin
     inline EyeTangents WholeView(const EyeTangents& a_one, const EyeTangents& a_other, float a_margin)
     {
         return { std::min(a_one.left, a_other.left) * a_margin, std::max(a_one.right, a_other.right) * a_margin,
                  std::max(a_one.up, a_other.up) * a_margin, std::min(a_one.down, a_other.down) * a_margin };
     }
 
-    // Where a point a_depth metres straight ahead of the head lands in an eye's image, as fractions from the image's top
-    // left. a_eyeOffsetX: the eye's distance right of the head, in metres. a_depth <= 0 means infinitely far: the eye's own
-    // axis. A headset's eye images are asymmetric, so that axis is not the image's centre: anything drawn at the same
-    // image position in both eyes makes them diverge.
+    // eye images are asymmetric, so the eye's axis isn't the image centre: one image position in both eyes diverges
     struct ImagePoint { float u = 0, v = 0; };
     inline ImagePoint PointAheadInEye(const EyeTangents& a_eye, float a_eyeOffsetX, float a_depth)
     {
@@ -187,9 +164,6 @@ namespace ngvr::math
         return { (x - a_eye.left) / (a_eye.right - a_eye.left), a_eye.up / (a_eye.up - a_eye.down) };
     }
 
-    // ---- The play space -------------------------------------------------------------------------------------------------------
-    // Tracking space has x right, y up, -z forward, but "forward" there is whatever the runtime picked. The anchor says which way and
-    // where the player stands in it: straight ahead and the spot under the camera, set at a load or by recentring.
     inline float WrapPi(float a_rad)
     {
         while (a_rad > kPi) a_rad -= 2 * kPi;
@@ -197,9 +171,7 @@ namespace ngvr::math
         return a_rad;
     }
 
-    // [Input] bSmoothTurn: how far the right stick at a_stick (-1 to 1, right positive) turns the player in a_seconds. Nothing inside the
-    // deadzone, then evenly more up to a_degreesPerSecond with the stick all the way over. a_seconds is capped at a_maxSeconds, so a stall
-    // or a load doesn't come out as a jump. Radians, clockwise from above positive, as the engine's heading.
+    // radians clockwise from above; a_seconds capped so a stall or a load doesn't come out as a jump
     inline float SmoothTurnStep(float a_stick, float a_deadzone, float a_degreesPerSecond, float a_seconds, float a_maxSeconds)
     {
         const float mag = std::fabs(a_stick);
@@ -208,7 +180,7 @@ namespace ngvr::math
         return Rad(a_degreesPerSecond) * amount * std::min(a_seconds, a_maxSeconds) * (a_stick < 0.0f ? -1.0f : 1.0f);
     }
 
-    // Turning by a_yaw about the up axis, clockwise seen from above: forward, -z, goes to (sin a, 0, -cos a) under its transpose.
+    // clockwise from above under its transpose: forward (-z) goes to (sin a, 0, -cos a)
     inline Mat3 RotY(float a_yaw)
     {
         const float c = std::cos(a_yaw), s = std::sin(a_yaw);
@@ -217,7 +189,7 @@ namespace ngvr::math
         return r;
     }
 
-    // Tipping by a_pitch about the right axis: forward, -z, goes to (0, sin a, -cos a), up for a positive pitch.
+    // positive pitch tips forward (-z) up, to (0, sin a, -cos a)
     inline Mat3 RotX(float a_pitch)
     {
         const float c = std::cos(a_pitch), s = std::sin(a_pitch);
@@ -226,7 +198,7 @@ namespace ngvr::math
         return r;
     }
 
-    // The way a device faces in tracking space: clockwise from -z seen from above, in radians.
+    // clockwise from -z seen from above, radians
     inline float TrackingYaw(const Mat3& a_rot)
     {
         const Vec3 f = Mul(a_rot, Vec3{ 0, 0, -1 });
@@ -236,8 +208,7 @@ namespace ngvr::math
     struct PlayAnchor { float yaw = 0, x = 0, z = 0; };
     inline PlayAnchor AnchorAt(float a_x, float a_z, const Mat3& a_rot) { return { TrackingYaw(a_rot), a_x, a_z }; }
 
-    // How far a point in tracking space is from the anchor, in the world (x east, y north), for a player whose heading is
-    // a_heading (clockwise from north). z of the result is 0.
+    // heading clockwise from north; the result is x east, y north, with z 0
     inline Vec3 OffsetInWorld(const PlayAnchor& a_anchor, float a_x, float a_z, float a_heading, float a_unitsPerMetre)
     {
         const float dx = a_x - a_anchor.x, dz = a_z - a_anchor.z;
@@ -247,7 +218,6 @@ namespace ngvr::math
         return { (right * ch + forward * sh) * a_unitsPerMetre, (-right * sh + forward * ch) * a_unitsPerMetre, 0 };
     }
 
-    // A stick pushed relative to something facing a_relative clockwise of the player, as a push relative to the player.
     inline void RotateStick(float& a_x, float& a_y, float a_relative)
     {
         const float c = std::cos(a_relative), s = std::sin(a_relative);
@@ -258,7 +228,7 @@ namespace ngvr::math
     inline float HeadingOf(const Vec3& a_forward) { return std::atan2(a_forward.x, a_forward.y); }
     inline float PitchOf(const Vec3& a_forward) { return std::atan2(a_forward.z, std::sqrt(a_forward.x * a_forward.x + a_forward.y * a_forward.y)); }
 
-    // The least turn that takes a_from's way onto a_to's. Exactly opposite, none: there's no telling which way round.
+    // exactly opposite ways give no turn: there's no telling which way round
     inline Mat3 TurnFromTo(const Vec3& a_from, const Vec3& a_to)
     {
         const Vec3 f = Normalized(a_from), t = Normalized(a_to);
@@ -266,18 +236,16 @@ namespace ngvr::math
         const float s = Length(axis), c = Dot(f, t);
         if (s < 1e-6f) return Mat3{};
         const Vec3 u = Scale(axis, 1.0f / s);
-        const auto turn = [&](const Vec3& v) {   // Rodrigues
+        const auto turn = [&](const Vec3& v) {   // the Rodrigues rotation formula
             return Add(Add(Scale(v, c), Scale(Cross(u, v), s)), Scale(u, Dot(u, v) * (1 - c)));
         };
         return FromColumns(turn({ 1, 0, 0 }), turn({ 0, 1, 0 }), turn({ 0, 0, 1 }));
     }
 
-    // The game's camera states by number (CameraState, 0 to 12), as the log names them.
+    // indexed by the game's CameraState, 0 to 12
     inline constexpr const char* kCameraStateNames[13]{ "first person", "auto vanity", "VATS", "free", "iron sights", "transition", "tween",
         "animated", "third person", "furniture", "mount", "bleedout", "dialogue" };
 
-    // [Camera] sFirstPersonStates: whether a_state is on a_list, comma-separated, each a state's number or its name as
-    // kCameraStateNames has it, any case, with or without its spaces ("bleedout", "Furniture", "thirdperson", "9").
     inline bool CameraStateListed(std::string_view a_list, int a_state)
     {
         const auto same = [](std::string_view a_entry, std::string_view a_name) {

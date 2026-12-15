@@ -1,6 +1,3 @@
-// SinglePassLogic.h - [Debug] iSinglePassTest: one shader's G-buffer draws drawn once with their instances doubled into a target
-// twice an eye's width (the left eye in the left half, the right in the right, by instance), and drawn again as each eye draws them into
-// a reference target of the eye's own size. Here: the two compared, pixel for pixel, half by half, as ShaderSwap.cpp reads them back.
 #pragma once
 
 #include <array>
@@ -15,16 +12,16 @@ namespace ngvr::singlepass
 
     struct DepthStats
     {
-        std::uint64_t both = 0;       // pixels drawn in both
-        std::uint64_t equal = 0;      // of them, the same depth to the bit
-        std::uint64_t within = 0;       // of them, within a_nearUnits (equal included)
-        std::uint64_t refOnly = 0;    // drawn in the reference only
-        std::uint64_t sideOnly = 0;   // drawn in the side target's half only
+        std::uint64_t both = 0;
+        std::uint64_t equal = 0;
+        std::uint64_t within = 0;
+        std::uint64_t refOnly = 0;
+        std::uint64_t sideOnly = 0;
         std::array<std::uint64_t, kBands> bandBoth{}, bandWithin{}, bandRefOnly{}, bandSideOnly{};
-        std::vector<std::uint8_t> same;   // per reference pixel: 1 where both drew within a_nearUnits, where their targets are compared
+        std::vector<std::uint8_t> same;
     };
 
-    // A pixel's depth: its first four bytes, masked (a 24-bit depth leaves the stencil's byte out). Drawn when it isn't the clear's.
+    // masked so a 24-bit depth leaves the stencil's byte out
     inline std::uint32_t DepthAt(const std::uint8_t* a_row, int a_x, int a_bytes, std::uint32_t a_mask)
     {
         std::uint32_t v = 0;
@@ -32,8 +29,7 @@ namespace ngvr::singlepass
         return v & a_mask;
     }
 
-    // The side target's half a_half (0 left, 1 right; the side target is 2 * a_width wide) against an eye's reference (a_width wide).
-    // Depths are compared as integers: a 24-bit unorm's units, or a positive float's steps.
+    // depths compared as integers: a 24-bit unorm's units, or a positive float's steps
     inline DepthStats CompareDepth(const std::uint8_t* a_side, std::size_t a_sidePitch, const std::uint8_t* a_ref, std::size_t a_refPitch, int a_width,
         int a_height, int a_half, int a_bytes, std::uint32_t a_mask, std::uint32_t a_clear, std::uint32_t a_nearUnits)
     {
@@ -70,15 +66,14 @@ namespace ngvr::singlepass
         return s;
     }
 
-    // How a target's pixel is compared, component by component: bytes and 16-bit unorms by their integer steps, floats by value.
     enum class Kind { Bytes, Unorm16, Half, Float32 };
 
     inline float HalfToFloat(std::uint16_t a_h)
     {
         const int sign = a_h >> 15, exponent = (a_h >> 10) & 31, mantissa = a_h & 1023;
         float v;
-        if (exponent == 0) v = static_cast<float>(mantissa) * (1.0f / 16777216.0f);   // 2^-24 a step below the normals
-        else if (exponent == 31) v = mantissa ? 0.0f : 65504.0f * 2;                   // NaN as 0, infinity as past the largest
+        if (exponent == 0) v = static_cast<float>(mantissa) * (1.0f / 16777216.0f);
+        else if (exponent == 31) v = mantissa ? 0.0f : 65504.0f * 2;                   // a NaN reads as 0, infinity as past the largest
         else {
             v = 1.0f + static_cast<float>(mantissa) / 1024.0f;
             for (int e = exponent - 15; e > 0; --e) v *= 2;
@@ -89,16 +84,13 @@ namespace ngvr::singlepass
 
     struct TargetStats
     {
-        std::uint64_t compared = 0;   // pixels both drew at the same depth
-        std::uint64_t equal = 0;      // of them, every byte the same
-        std::uint64_t within = 0;     // of them, every component within rounding: one step, or for a float 2^-10 of its size (2^-20 near 0)
-        double worst = 0;             // the largest component difference: steps, or a float's value
-        // pixels by their largest component difference in rounding units (a step; for a float 2^-10 of its size, 2^-20 near 0):
-        // within 1 (equal included), 16, 256, and past
+        std::uint64_t compared = 0;
+        std::uint64_t equal = 0;
+        std::uint64_t within = 0;
+        double worst = 0;
         std::array<std::uint64_t, 4> buckets{};
     };
 
-    // A colour target's half against the reference, where a_same (CompareDepth's) says both drew the same surface.
     inline TargetStats CompareTarget(const std::uint8_t* a_side, std::size_t a_sidePitch, const std::uint8_t* a_ref, std::size_t a_refPitch, int a_width,
         int a_height, int a_half, int a_bytes, Kind a_kind, const std::vector<std::uint8_t>& a_same)
     {
@@ -115,7 +107,7 @@ namespace ngvr::singlepass
                 const std::uint8_t* a = sideRow + static_cast<std::size_t>(x) * a_bytes;
                 const std::uint8_t* b = refRow + static_cast<std::size_t>(x) * a_bytes;
                 if (std::memcmp(a, b, a_bytes) == 0) { ++s.equal; ++s.within; ++s.buckets[0]; continue; }
-                double units = 0;   // the pixel's largest difference in rounding units
+                double units = 0;
                 for (int c = 0; c < a_bytes; c += part) {
                     double diff = 0, unit = 1;
                     if (a_kind == Kind::Bytes) {

@@ -22,8 +22,8 @@ namespace ngvr::palette
 {
     namespace
     {
-        constexpr float kGap = 0.12f;     // of a row, between two buttons: a poke there presses neither
-        constexpr float kHover = 0.05f;   // metres in front of it where the fingertip lights the button it's over
+        constexpr float kGap = 0.12f;
+        constexpr float kHover = 0.05f;
         constexpr auto  kFlash = std::chrono::milliseconds(150);
 
         std::mutex                    g_mutex;
@@ -32,14 +32,13 @@ namespace ngvr::palette
         int                           g_over = -1;
         int                           g_flash = -1;
         std::chrono::steady_clock::time_point g_flashUntil{};
-        std::string                   g_keysOf;   // the sPaletteButtons g_keys were read from
+        std::string                   g_keysOf;
         std::vector<std::string_view> g_keys;
-        math::Vec3                    g_tip{ 0, -0.02f, -0.07f };   // the fingertip in the poking controller's axes, this frame
-        int                           g_tipFrom = -1;               // 1 the drawn forefinger, 0 sPaletteTip's offset; for the log
-        std::chrono::steady_clock::time_point g_fingerAt{};          // when the drawn forefinger last gave g_tip
+        math::Vec3                    g_tip{ 0, -0.02f, -0.07f };
+        int                           g_tipFrom = -1;
+        std::chrono::steady_clock::time_point g_fingerAt{};
 
 
-        // The laser's hand pokes; the palette's on the other.
         int PokingHand() { return std::clamp(GetSettings().laserHandAt, 0, 1); }
         int OffHand() { return 1 - PokingHand(); }
 
@@ -53,8 +52,7 @@ namespace ngvr::palette
             return g_keys;
         }
 
-        // On the off hand by sPaletteMount, as [HandHud]'s sMount has it; mirrored onto the right hand (x, yaw and roll), as HandHud
-        // mirrors its pieces, so the default sits on the thumb's side of either.
+        // mirrored on the right hand as HandHud mirrors its pieces, so the default sits on the thumb's side of either
         bool PoseFrom(const Frame& a_frame, int a_count, ui::PanelPose& a_pose)
         {
             const auto& s = GetSettings();
@@ -68,16 +66,12 @@ namespace ngvr::palette
             return true;
         }
 
-        // sPaletteTip's offset in the poking controller's axes, mirrored in x for the left hand.
         math::Vec3 TipOffset(int a_hand)
         {
             const auto* t = GetSettings().workshopPaletteTip;
             return { a_hand == 0 ? -t[0] : t[0], t[1], t[2] };
         }
-        // The fingertip in the poking controller's axes this frame. With sPaletteTip=finger, the drawn forefinger's tip, where NGVR poses
-        // that hand's fingers: the hand bone from the controller as WorldHand has it, into the room as the last frame had the world, then
-        // against the controller. Rigid while the finger keeps its curl, so it's the same whichever frame's controller it's put on.
-        // Otherwise, or when there's no drawn finger (a gun's animation has the fingers), sPaletteTip's offset.
+        // rigid while the finger keeps its curl, so it holds whichever frame's controller it's put on
         math::Vec3 TipNow(const Frame& a_frame, int a_hand, bool& a_finger)
         {
             a_finger = false;
@@ -133,7 +127,7 @@ namespace ngvr::palette
             g_tip = tipNow;
             g_fingerAt = now;
         } else if (g_tipFrom == 1 && now - g_fingerAt < std::chrono::milliseconds(250)) {
-            finger = true;   // a frame or two without it, as the hand jumps (pal5): the finger's last, not a 5 cm jump to the offset
+            finger = true;   // the finger drops out a frame or two as the hand jumps; its last tip beats a 5 cm jump
         } else {
             g_tip = tipNow;
         }
@@ -181,7 +175,6 @@ namespace ngvr::palette
         const auto& s = GetSettings();
         const int count = static_cast<int>(keys.size());
         if (count <= 0 || !(s.workshopPaletteWidth > 0) || !(s.workshopPaletteRowMetres > 0)) return {};
-        // Its shape is the panel's: a row a button, fRowMetres high, fWidth wide.
         const float aspect = s.workshopPaletteRowMetres * static_cast<float>(count) / s.workshopPaletteWidth;
         float w = a_w, h = a_w * aspect;
         if (h > a_h) { h = a_h; w = h / aspect; }
@@ -190,12 +183,12 @@ namespace ngvr::palette
         const float size = std::min(ImGui::GetFontSize(), row * 0.42f);
         const auto look = quick::Look();
         ImDrawList* dl = ImGui::GetBackgroundDrawList();
-        if (look.glass) dl->AddRectFilled({ a_x, a_y }, { a_x + w, a_y + h }, look.glass, round + pad);   // [Quick] bHudStyleOneGlass
+        if (look.glass) dl->AddRectFilled({ a_x, a_y }, { a_x + w, a_y + h }, look.glass, round + pad);
         for (int i = 0; i < count; ++i) {
             const auto key = keys[static_cast<std::size_t>(i)];
             const auto* name = workshop::SwitchNamed(key);
             const bool on = quick::SwitchOn(key);
-            // Fine turning picks between NGVR's two turning speeds, so it does nothing while the game turns things ([Workshop] fRotateSpeed 0).
+            // fine turning picks between NGVR's two speeds, so it does nothing while the game turns things
             const bool idle = key == "bRotateFine" && !(s.workshopRotateSpeed > 0);
             const ImVec2 lo{ a_x + pad, a_y + row * static_cast<float>(i) + pad }, hi{ a_x + w - pad, a_y + row * static_cast<float>(i + 1) - pad };
             const ImU32 fill = i == flash || i == over ? look.fillHover : on ? look.fillOn : look.fill;

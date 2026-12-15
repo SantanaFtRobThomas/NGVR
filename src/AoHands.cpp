@@ -13,7 +13,7 @@ namespace ngvr::aohands
         using d3d::Drop;
         const char* kHlsl = R"(
 Texture2D<float> firstPerson : register(t0);   // the depth right after the first person's group: 1 where it didn't draw
-Texture2D<float> shown       : register(t1);   // PSMark's mask: 1 where the first person is what's seen
+Texture2D<float> shown       : register(t1);
 
 float4 VSMain(uint id : SV_VertexID) : SV_Position
 {
@@ -21,9 +21,7 @@ float4 VSMain(uint id : SV_VertexID) : SV_Position
     return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
 }
 
-// Where the first person drew, its depth tested against the depth now (less or equal, not written): it passes where the first person
-// is still what's seen, and fails where the world was drawn nearer since ([Stereo] bFirstPersonInWorld). The mask is 1 where it passes.
-// 0 is left alone: with [Stereo] bBorrowRightEye the right eye's borrowed pixels are already at the near plane when the first person draws.
+// kept depth 0 is skipped: with [Stereo] bBorrowRightEye the right eye's borrowed pixels already sit at the near plane
 struct MarkOut { float mask : SV_Target0; float depth : SV_Depth; };
 MarkOut PSMark(float4 pos : SV_Position)
 {
@@ -34,15 +32,12 @@ MarkOut PSMark(float4 pos : SV_Position)
     o.depth = f;
     return o;
 }
-// The far plane in the mask, for the AO.
 float PSHide(float4 pos : SV_Position) : SV_Depth
 {
     if (shown.Load(int3(pos.xy, 0)) < 0.5) discard;
     return 1;
 }
-// [Stereo] bAoDepthView: the depth the AO is to see, into a texture of NGVR's own, the game's depth (t2) only read. The first person is
-// what's seen where its kept depth is less than or equal to the depth now, as PSMark's test; there the far plane. PSAoDepthBorrowed also
-// takes the right eye's borrowed depth (t3) where it has one, rounded to 24 bits as writing it into the game's depth did.
+// borrowed depth (t3) is rounded to 24 bits, as writing it into the game's depth did
 Texture2D<float> gameDepth : register(t2);
 Texture2D<float> borrowed  : register(t3);
 float FirstPersonHidden(int3 p, float d)
@@ -62,7 +57,6 @@ float PSAoDepthBorrowed(float4 pos : SV_Position) : SV_Target
     if (b <= 1.5) return round(saturate(b) * 16777215.0) / 16777215.0;
     return FirstPersonHidden(p, gameDepth.Load(p));
 }
-// And the first person's depth back after it.
 float PSRestore(float4 pos : SV_Position) : SV_Depth
 {
     int3 p = int3(pos.xy, 0);
@@ -78,7 +72,6 @@ float PSRestore(float4 pos : SV_Position) : SV_Depth
             return shader::Compile(a_compile, kHlsl, "ngvr_aohands", a_entry, a_target, "ao hands");
         }
 
-        // A copy of the main depth, made like it, readable as its depth.
         struct DepthCopy
         {
             ID3D11Texture2D*          tex = nullptr;
@@ -91,25 +84,25 @@ float PSRestore(float4 pos : SV_Position) : SV_Depth
         ID3D11PixelShader*       g_psHide = nullptr;
         ID3D11PixelShader*       g_psRestore = nullptr;
         ID3D11RasterizerState*   g_raster = nullptr;
-        ID3D11DepthStencilState* g_depthWrite = nullptr;    // always, written
-        ID3D11DepthStencilState* g_depthTest = nullptr;     // less or equal, not written
+        ID3D11DepthStencilState* g_depthWrite = nullptr;
+        ID3D11DepthStencilState* g_depthTest = nullptr;
         ID3D11BlendState*        g_blendOff = nullptr;
         DepthCopy                g_firstPerson;
-        ID3D11Texture2D*         g_mask = nullptr;          // R8, the depth's size: 1 where the first person is what's seen
+        ID3D11Texture2D*         g_mask = nullptr;
         ID3D11RenderTargetView*  g_maskRtv = nullptr;
         ID3D11ShaderResourceView* g_maskSrv = nullptr;
-        ID3D11Texture2D*         g_dsvTex = nullptr;   // what the depth views view
+        ID3D11Texture2D*         g_dsvTex = nullptr;
         ID3D11DepthStencilView*  g_dsv = nullptr;
-        ID3D11DepthStencilView*  g_dsvRead = nullptr;  // read-only depth and stencil
+        ID3D11DepthStencilView*  g_dsvRead = nullptr;
         ID3D11PixelShader*       g_psAoDepth = nullptr;
         ID3D11PixelShader*       g_psAoDepthBorrowed = nullptr;
-        ID3D11Texture2D*         g_aoDepth = nullptr;  // [Stereo] bAoDepthView: R32 float, the depth the AO reads
+        ID3D11Texture2D*         g_aoDepth = nullptr;
         ID3D11RenderTargetView*  g_aoDepthRtv = nullptr;
         ID3D11ShaderResourceView* g_aoDepthSrv = nullptr;
-        ID3D11Texture2D*         g_gameDepthTex = nullptr;   // what g_gameDepthSrv views
-        ID3D11ShaderResourceView* g_gameDepthSrv = nullptr;  // the game's depth, R24_UNORM_X8
-        bool                     g_hidden = false;     // Hide drew, so Restore will
-        bool                     g_kept = false;       // g_firstPerson holds this eye's first person
+        ID3D11Texture2D*         g_gameDepthTex = nullptr;
+        ID3D11ShaderResourceView* g_gameDepthSrv = nullptr;
+        bool                     g_hidden = false;
+        bool                     g_kept = false;
         bool                     g_ready = false;
         bool                     g_failed = false;
 
@@ -143,7 +136,6 @@ float PSRestore(float4 pos : SV_Position) : SV_Depth
             return true;
         }
 
-        // The full-screen triangle's state, the depth's size.
         void Prepare(ID3D11DeviceContext* a_ctx, const D3D11_TEXTURE2D_DESC& a_d)
         {
             D3D11_VIEWPORT vp{};
@@ -159,7 +151,6 @@ float PSRestore(float4 pos : SV_Position) : SV_Depth
             const float factor[4]{};
             a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
         }
-        // a_ps's depth written at the mask's pixels, no colour.
         void DrawDepth(ID3D11DeviceContext* a_ctx, ID3D11PixelShader* a_ps)
         {
             a_ctx->OMSetRenderTargets(0, nullptr, g_dsv);
@@ -251,7 +242,7 @@ float PSRestore(float4 pos : SV_Position) : SV_Depth
                 return false;
             }
         }
-        // Binding the depth to draw nulls any compute view of it the game has bound, and the game caches its binds: they go back after.
+        // binding the depth nulls the game's compute views of it, and the game caches its binds, so they're restored after
         ID3D11ShaderResourceView* csViews[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]{};
         a_ctx->CSGetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, csViews);
         {
@@ -330,8 +321,7 @@ float PSRestore(float4 pos : SV_Position) : SV_Depth
             }
             REX::INFO("ao depth: the AO's own depth made, {}x{} R32 float ([Stereo] bAoDepthView)", d.Width, d.Height);
         }
-        // Restoring the draw state rebinds the game's depth-stencil view if it had one, which nulls any compute view of the depth the game
-        // has bound and caches: those go back after, as in Hide.
+        // restoring the draw state rebinds the game's depth view and nulls its cached compute views of it, as in Hide
         ID3D11ShaderResourceView* csViews[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]{};
         a_ctx->CSGetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, csViews);
         {

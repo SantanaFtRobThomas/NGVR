@@ -1,6 +1,4 @@
 #pragma once
-// GunPaletteLogic.h - [GunPalette]'s pure logic: its buttons as sButtons names them, and its mount on either hand. No game types;
-// tests/GunPaletteTests.cpp.
 #include "QuickLogic.h"
 
 #include <cmath>
@@ -11,7 +9,6 @@
 
 namespace ngvr::gunpalette
 {
-    // A button: its label, the aid item it uses, and what the drawn gun must have for it to show: a keyword, or a form list of keywords.
     struct Button
     {
         std::string    label;
@@ -29,7 +26,6 @@ namespace ngvr::gunpalette
             while (!a_s.empty() && (a_s.back() == ' ' || a_s.back() == '\t')) a_s.remove_suffix(1);
             return a_s;
         }
-        // One plugin|id, alone; false if it isn't one.
         inline bool OneKey(std::string_view a_s, quick::FormKey& a_key)
         {
             a_s = Trim(a_s);
@@ -41,8 +37,6 @@ namespace ngvr::gunpalette
         }
     }
 
-    // sButtons: entries separated by ';', each "Label=plugin|id" or "Label=plugin|id@plugin|id" (the item, then what the gun needs), at
-    // most kMostButtons. An entry that doesn't parse, or one past the last, is left out and named in a_bad.
     inline std::vector<Button> ButtonsOf(std::string_view a_list, std::vector<std::string>* a_bad = nullptr)
     {
         std::vector<Button> out;
@@ -67,8 +61,7 @@ namespace ngvr::gunpalette
         return out;
     }
 
-    // [GunPalette] sMount is given for a gun in the right hand: on the left hand, mirrored (x, yaw and roll), as HandHud mirrors its pieces.
-    // In the order the INI has it: x, y, z, pitch, yaw, roll.
+    // sMount is for the right hand, mirrored on the left as HandHud mirrors its pieces; fields in the INI's order
     struct MountValues { float x = 0, y = 0, z = 0, pitch = 0, yaw = 0, roll = 0; };
     inline MountValues MountFor(const float (&a_m)[6], int a_hand)
     {
@@ -77,13 +70,11 @@ namespace ngvr::gunpalette
         return m;
     }
 
-    // [GunPalette] bStickMenu: a push of the stick to a side, once, as the gun stick menu takes it. 0 up, 1 right, 2 down, 3 left, the
-    // longer axis winning, as the stick goes past a_threshold; -1 otherwise. It must be back under half of a_threshold first: as the
-    // menu opens (a stick pushed as the grip was held, to turn, picks nothing) and between pushes, as Input.cpp's flicks are.
+    // must recentre under half the threshold first, so a stick held to turn as the menu opens picks nothing
     struct StickPick
     {
-        bool centred = false;   // been near the middle since the menu opened or the last push
-        bool pushed = false;    // past a_threshold now
+        bool centred = false;
+        bool pushed = false;
     };
     inline int StepStickPick(StickPick& a_p, float a_x, float a_y, float a_threshold)
     {
@@ -99,7 +90,6 @@ namespace ngvr::gunpalette
         if (std::fabs(a_y) >= std::fabs(a_x)) return a_y > 0 ? 0 : 2;
         return a_x > 0 ? 1 : 3;
     }
-    // The side the stick leans to now, for the menu to light it: as StepStickPick's sides, past half of a_threshold; -1 nearer the middle.
     inline int StickLean(float a_x, float a_y, float a_threshold)
     {
         if (std::sqrt(a_x * a_x + a_y * a_y) < a_threshold * 0.5f) return -1;
@@ -107,10 +97,7 @@ namespace ngvr::gunpalette
         return a_x > 0 ? 1 : 3;
     }
 
-    // ---- [GunPalette] bLaserSwitch: a laser sight's or a torch's on and off, as weapon mods on one attach point ----
-    // Mods name them so: Weaponsmith Extended 2's Elysium "[Laser Sight] OFF" and "ON", MK18's "[Rail Left] Laser Sight: OFF", "ON",
-    // "ON - Dot" and "ON - Beam", Wana's SA58 "[Laser Sight] - Off", "- Right" and "- Top", and "[Laser Colour] - Off" and its colours;
-    // Weaponsmith Extended 2's torches "Flashlight (Off)" and "Flashlight (On)", "Flashlight Off" and "Flashlight On".
+    // on and off are weapon mods on one attach point, named like "[Laser Sight] OFF", "ON - Dot", "Flashlight (On)"
     inline char LowerAscii(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
     inline bool HasWordAt(std::string_view a_text, std::size_t a_at, std::size_t a_len)
     {
@@ -126,23 +113,18 @@ namespace ngvr::gunpalette
         }
         return std::string_view::npos;
     }
-    // A laser's mod: "laser" in its name.
     inline bool IsLaserName(std::string_view a_name) { return FindNoCase(a_name, "laser") != std::string_view::npos; }
-    // A torch's: "flashlight", "flash light", "torch", or "tactical light" in its name ("Flash Hider" isn't one).
+    // not "Flash Hider": that isn't a torch
     inline bool IsTorchName(std::string_view a_name)
     {
         for (const std::string_view w : { "flashlight", "flash light", "torch", "tactical light" })
             if (FindNoCase(a_name, w) != std::string_view::npos) return true;
         return false;
     }
-    // A laser's colour: "colour" or "color" in its name (Wana's SA58: "[Laser Colour] - Green"). It colours the laser another mod puts on
-    // the gun, and is no laser by itself.
+    // a colour mod tints the laser another mod puts on the gun and is no laser by itself
     inline bool IsColourName(std::string_view a_name) { return FindNoCase(a_name, "colour") != std::string_view::npos || FindNoCase(a_name, "color") != std::string_view::npos; }
-    // What the stick menu's up switches: a laser's or a torch's.
     inline bool IsSwitchName(std::string_view a_name) { return IsLaserName(a_name) || IsTorchName(a_name); }
-    // [GunPalette] sLaserBeamNodes: a node of a laser attachment's beam or dot, by any of a_list's names (',' between, spaces around
-    // each ignored) in its name, any letter case; one written "=Name" is the whole name, or the name before a ':' (WE2's P99 lasers
-    // have a "Beam" and a "Beam:0", which a part of a name would find in far more than lasers).
+    // "=Name" matches whole names (before a ':'): WE2's P99 "Beam" as a part would match far more than lasers
     inline bool IsBeamNode(std::string_view a_name, std::string_view a_list)
     {
         while (!a_list.empty()) {
@@ -159,7 +141,7 @@ namespace ngvr::gunpalette
                 if (same) return true;
                 continue;
             }
-            for (std::size_t i = 0; !part.empty() && i + part.size() <= a_name.size(); ++i) {   // FindNoCase wants a lower-case a_what
+            for (std::size_t i = 0; !part.empty() && i + part.size() <= a_name.size(); ++i) {   // not FindNoCase, which wants a lower-case a_what
                 std::size_t k = 0;
                 while (k < part.size() && LowerAscii(a_name[i + k]) == LowerAscii(part[k])) ++k;
                 if (k == part.size()) return true;
@@ -167,7 +149,6 @@ namespace ngvr::gunpalette
         }
         return false;
     }
-    // The off one: "off" as a word in its name.
     inline bool IsOffName(std::string_view a_name)
     {
         for (auto at = FindNoCase(a_name, "off"); at != std::string_view::npos; at = FindNoCase(a_name, "off", at + 1))
@@ -179,9 +160,6 @@ namespace ngvr::gunpalette
         std::uint32_t id = 0;
         std::string   name;
     };
-    // The mod to switch a_now to on its attach point, from a_choices there (laser mods; a_now among them or not): off to on, on to off.
-    // To on, a_remembered (the on one it last had) if it's there, else the on one whose name starts most like a_now's, the shortest of
-    // those ("ON" before "ON - Dot"); to off, the off one whose name starts most like a_now's. 0: no such one, so it doesn't switch.
     inline std::uint32_t LaserSwitchTo(const LaserMod& a_now, const std::vector<LaserMod>& a_choices, std::uint32_t a_remembered = 0)
     {
         const bool toOn = IsOffName(a_now.name);

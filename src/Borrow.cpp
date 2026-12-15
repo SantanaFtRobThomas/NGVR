@@ -22,14 +22,14 @@ cbuffer Borrow : register(b0)
     float4 l0, l1, l2, l3;   // and back
     float4 size;             // the eye's width and height in pixels, and their reciprocals
     float4 opts;             // x: depth under this is the first person; y: crack tolerance; z: the tint's alpha; w: crack width in pixels
-    int4   zone;             // x, y: added to the left eye's first person's leftmost and rightmost columns; z: rows either side; w: 1 for bBorrowEdgeZone
+    int4   zone;             // x, y: column offsets for the first person's span; z: rows either side; w: 1 for bBorrowEdgeZone
     float4 projR;            // the right eye's P22, P32 and P23, for distances
     float4 cr0, cr1, cr2, cr3;   // the right eye's clip space to where the motion vectors put a point now, in the right eye
     float4 pr0, pr1, pr2, pr3;   // and a frame ago
     float4 cl0, cl1, cl2, cl3;   // the same for the left eye
     float4 pl0, pl1, pl2, pl3;
-    float4 motionFix;            // x: 1 to correct the left eye's motion vectors for the right eye; y: 1 to leave the sky to the right eye
-    int4   edge;                 // x, y: the first and last row in which the right eye's own first person reaches past the left eye's right edge
+    float4 motionFix;            // x: 1 corrects the left eye's motion for the right eye; y: 1 leaves the sky to the right eye
+    int4   edge;                 // x, y: first and last rows where the right eye's first person reaches past the left eye's right edge
 };
 
 Texture2D<float>  leftDepth  : register(t0);
@@ -42,7 +42,6 @@ RWBuffer<int>     zoneOut    : register(u2);   // per row of the right eye: the 
 
 float4 Mul(float4 v, float4 a, float4 b, float4 c, float4 d) { return v.x * a + v.y * b + v.z * c + v.w * d; }
 
-// One thread per left pixel: where it lands in the right eye, at what depth.
 [numthreads(8, 8, 1)]
 void CSSplat(uint3 id : SV_DispatchThreadID)
 {
@@ -65,7 +64,6 @@ void CSSplat(uint3 id : SV_DispatchThreadID)
     InterlockedMin(splat[p], asuint(saturate(r.z / r.w)), old);
 }
 
-// One thread per row: the columns the right eye keeps for its own first person, from the left eye's in the rows round it.
 [numthreads(64, 1, 1)]
 void CSZone(uint3 id : SV_DispatchThreadID)
 {
@@ -76,19 +74,14 @@ void CSZone(uint3 id : SV_DispatchThreadID)
         uint a = rows[k * 2], b = rows[k * 2 + 1];
         if (a != 0xffffffff) { lo = min(lo, (int)a); hi = max(hi, w - 1 - (int)b); }
     }
-    // [Stereo] bBorrowEdgeZone. The left eye's first person leaving its view by its right edge goes on past it, where the left eye can't
-    // see it, in the rows below: a forearm coming up from the bottom right. The right eye sees that far past the edge, so from the first
-    // row where it touches the edge, less the rows either side, every row down keeps for the right eye the strip past it. Without it the
-    // left eye's world behind the arm was borrowed there, over the right eye's own arm, along the zone's steps (play-test item 24, ex12).
+    // a forearm leaving the left eye's view by its right edge goes on unseen below: keep the strip past it
     if (zone.w != 0) {
         int top = h;
         for (int r = 0; r < h; ++r)
             if (rows[r * 2] != 0xffffffff && rows[r * 2 + 1] == 0) { top = r; break; }
         if (y >= top - zone.z) { lo = min(lo, w - 1); hi = max(hi, w - 1); }
     }
-    // [Stereo] bBorrowEdgeParts. The same strip in the rows where the right eye's own hands, forearms or what's held reach it, found from
-    // where they're drawn: a blade held up and out to the right goes past the left eye's edge in rows the left eye's first person doesn't
-    // reach, and was cut off there in the right eye by the left eye's world.
+    // a blade held up and out right passes the left eye's edge in rows its first person never reaches
     if (y >= edge.x && y <= edge.y) { lo = min(lo, w - 1); hi = max(hi, w - 1); }
     bool any = hi >= 0;
     zoneOut[y * 2] = any ? lo + zone.x : 1;        // none: the first after the last
@@ -110,13 +103,12 @@ float SplatAt(int2 p)
 
 float Distance(float d) { return projR.y / (d * projR.z - projR.x); }
 
-// The depth the right eye borrows at p, or -1 where it draws for itself.
 float Borrowed(int2 p)
 {
     if (p.x >= zoneIn[p.y * 2] && p.x <= zoneIn[p.y * 2 + 1]) return -1;
     float d = SplatAt(p);
     if (d >= 0) return d;
-    // A gap no left pixel landed in: a crack in one surface if both sides are close in depth, else the edge of something.
+    // a gap no left pixel landed in is a crack if both sides are close in depth, else an edge
     int gap = (int)opts.w;
     float a = -1, b = -1;
     int ka = 0, kb = 0;
@@ -147,11 +139,7 @@ SamplerState      nearest    : register(s1);
 
 float2 Uv(float4 c) { return float2(c.x / c.w + 1, 1 - c.y / c.w) * 0.5; }
 
-// Each borrowed pixel back to where the left eye saw it: its colour there, blended between the four nearest, and its motion, the nearest's,
-// so motion isn't mixed across an edge. And the depth it was borrowed at, for image-space and DLSS.
-// The left eye's motion vector is where the point was a frame ago less where it is, in the left eye. The right eye's differs where the eyes
-// moving apart in the world shows: a near point when the head moves. So the camera's share of each is worked out for the point, and the
-// right's put in place of the left's; what the point itself did (a walking NPC) stays as the left eye saw it.
+// nearest texel for motion so it isn't mixed across an edge; only the camera's share becomes the right eye's
 struct ComposeOut { float4 colour : SV_Target0; float4 motion : SV_Target1; float depth : SV_Depth; };
 float4 MotionAt(float4 c, float2 uv)
 {
@@ -178,9 +166,7 @@ ComposeOut PSCompose(float4 pos : SV_Position)
     return o;
 }
 
-// [Stereo] bBorrowAoNormals: before the right eye's AO, the left eye's normals and motion at each borrowed pixel, the nearest texel's. The AO
-// reads both beside the depth, and found nothing drawn there: dark at every borrowed pixel, which its blur spread into the right eye's own
-// pixels beside them (lk30, lk31).
+// the AO reads normals and motion too; unfilled, borrowed pixels went dark and its blur spread that to neighbours
 Texture2D<float4> leftNormals : register(t7);
 struct AoInputsOut { float4 normal : SV_Target0; float4 motion : SV_Target1; };
 AoInputsOut PSAoInputs(float4 pos : SV_Position)
@@ -195,9 +181,7 @@ AoInputsOut PSAoInputs(float4 pos : SV_Position)
     return o;
 }
 
-// [Stereo] bBorrowWaterTarget: before the right eye's forward stage, the left eye's render target 24 (1.11.240) at each borrowed pixel,
-// the nearest texel to where the left eye saw it. The forward stage's water reads it (slot 11), and found nothing drawn there: it bent
-// nothing under it, the riverbed sharp in the right eye only (21b; bft24).
+// the water reads render target 24 (1.11.240) at slot 11; unfilled, it bent nothing in the right eye
 Texture2D<float4> leftWater : register(t8);
 float4 PSFillWater(float4 pos : SV_Position) : SV_Target
 {
@@ -207,7 +191,6 @@ float4 PSFillWater(float4 pos : SV_Position) : SV_Target
     return leftWater.SampleLevel(nearest, Uv(Mul(c, l0, l1, l2, l3)), 0);
 }
 
-// [Stereo] bBorrowHighlight: the left eye's highlight mask from where it saw each borrowed pixel, the nearest texel, as the motion is.
 Texture2D<float4> leftHighlight : register(t6);
 float4 PSComposeHighlight(float4 pos : SV_Position) : SV_Target
 {
@@ -217,8 +200,7 @@ float4 PSComposeHighlight(float4 pos : SV_Position) : SV_Target
     return leftHighlight.SampleLevel(nearest, Uv(l), 0);
 }
 
-// [Stereo] bBorrowAoDepth: the depth borrowed at each borrowed pixel into the right eye's depth, for the game's AO pass, and the near plane back
-// after it, as PSMask left it.
+// the game's AO pass needs the borrowed depth; PSAoUnfill puts back the near plane PSMask left
 float PSAoFill(float4 pos : SV_Position) : SV_Depth
 {
     float d = borrowedIn.Load(int3(pos.xy, 0));
@@ -259,23 +241,22 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ID3D11PixelShader*       g_psMask = nullptr;
         ID3D11PixelShader*       g_psTint = nullptr;
         ID3D11PixelShader*       g_psCompose = nullptr;
-        ID3D11PixelShader*       g_psAoFill = nullptr;     // [Stereo] bBorrowAoDepth
+        ID3D11PixelShader*       g_psAoFill = nullptr;
         ID3D11PixelShader*       g_psAoUnfill = nullptr;
-        ID3D11PixelShader*       g_psAoInputs = nullptr;   // [Stereo] bBorrowAoNormals
-        ID3D11PixelShader*       g_psFillWater = nullptr;  // [Stereo] bBorrowWaterTarget
+        ID3D11PixelShader*       g_psAoInputs = nullptr;
+        ID3D11PixelShader*       g_psFillWater = nullptr;
         ID3D11PixelShader*       g_psHighlight = nullptr;
         ID3D11SamplerState*      g_samplers[2]{};   // linear and point, clamped
         ID3D11Buffer*            g_cb = nullptr;
         ID3D11RasterizerState*   g_raster = nullptr;
-        ID3D11DepthStencilState* g_depthWrite = nullptr;   // writes depth everywhere drawn, no stencil
-        ID3D11DepthStencilState* g_depthWriteStencil = nullptr;   // and the stencil, the reference's ([Debug] iBorrowStencilTest)
+        ID3D11DepthStencilState* g_depthWrite = nullptr;
+        ID3D11DepthStencilState* g_depthWriteStencil = nullptr;
         ID3D11DepthStencilState* g_depthOff = nullptr;
         ID3D11BlendState*        g_blendOff = nullptr;
         ID3D11BlendState*        g_blendTint = nullptr;
         bool                     g_ready = false;
         bool                     g_failed = false;
 
-        // Sized to the world's render size.
         UINT                       g_w = 0, g_h = 0;
         ID3D11Texture2D*           g_leftDepth = nullptr;
         ID3D11ShaderResourceView*  g_leftDepthSrv = nullptr;
@@ -291,26 +272,22 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ID3D11RenderTargetView*    g_borrowedRtv = nullptr;
         ID3D11ShaderResourceView*  g_borrowedSrv = nullptr;
 
-        // The left eye's lit colour and motion vectors, copied as its world render leaves them.
         ID3D11Texture2D*           g_leftColour = nullptr;
         ID3D11ShaderResourceView*  g_leftColourSrv = nullptr;
         ID3D11Texture2D*           g_leftMotion = nullptr;
         ID3D11ShaderResourceView*  g_leftMotionSrv = nullptr;
-        // [Stereo] bBorrowHighlight: the left eye's highlight mask, as its world render leaves it; g_haveHighlight while it's this frame's.
         ID3D11Texture2D*           g_leftHighlight = nullptr;
         ID3D11ShaderResourceView*  g_leftHighlightSrv = nullptr;
         bool                       g_haveHighlight = false;
-        bool                       g_composed = false;   // FinishRight composed this eye; FinishRightHighlight is still to come
-        // [Stereo] bBorrowAoNormals: the left eye's G-buffer normals, as its world render leaves them; g_haveNormals while they're this frame's.
+        bool                       g_composed = false;   // composed by FinishRight; FinishRightHighlight is still to come
         ID3D11Texture2D*           g_leftNormals = nullptr;
         ID3D11ShaderResourceView*  g_leftNormalsSrv = nullptr;
         bool                       g_haveNormals = false;
-        // [Stereo] bBorrowWaterTarget: the left eye's render target 24 as it reaches the forward stage; g_haveWater while it's this frame's.
         ID3D11Texture2D*           g_leftWater = nullptr;
         ID3D11ShaderResourceView*  g_leftWaterSrv = nullptr;
         bool                       g_haveWater = false;
 
-        // Views of the game's textures, made once for each texture seen; the textures aren't held.
+        // one per game texture seen; the textures themselves aren't held
         struct GameView
         {
             ID3D11Texture2D*        tex = nullptr;
@@ -365,7 +342,6 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             return SUCCEEDED(g_device->CreateShaderResourceView(a_buf, &sd, a_srv));
         }
 
-        // A view of one of the game's textures, made again if the texture has changed.
         bool ViewOf(ID3D11Texture2D* a_tex, GameView& a_view, bool a_depth)
         {
             if (a_view.tex == a_tex && (a_view.rtv || a_view.dsv)) return true;
@@ -386,7 +362,6 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             return true;
         }
 
-        // a_copy made like a_src, for reading, if it isn't already, and a_src copied into it.
         bool CopyOf(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D*& a_copy, ID3D11ShaderResourceView*& a_srv)
         {
             D3D11_TEXTURE2D_DESC d{};
@@ -544,7 +519,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         return ok;
     }
 
-    // The left eye's highlight mask into g_leftHighlight, at the eye's size (Size has set g_w and g_h).
+    // needs Size to have set g_w and g_h first
     void KeepHighlight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_highlight)
     {
         D3D11_TEXTURE2D_DESC h{};
@@ -621,7 +596,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         g_maskedThisEye = false;
         if (!g_haveLeft || !a_ctx || !a_dsv || !a_right.viewProj || !a_right.proj || !a_right.pos) return false;
         g_haveLeft = false;
-        // The renderer's camera has to be the right eye's by now, or the mask would be the left eye's own pixels.
+        // the renderer's camera must be the right eye's by now, or the mask would be the left eye's own pixels
         const float apart = std::hypot(a_right.pos[0] - g_leftPos[0], a_right.pos[1] - g_leftPos[1], a_right.pos[2] - g_leftPos[2]);
         static int s_logged = 0;
         if (s_logged < 2) { ++s_logged; REX::INFO("borrow: the eyes are {:.2f} units apart when the right eye clears its depth", apart); }
@@ -642,7 +617,6 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ToFloats(toRight, c.toRight);
         ToFloats(toLeft, c.toLeft);
         c.size[0] = static_cast<float>(g_w); c.size[1] = static_cast<float>(g_h); c.size[2] = 1.0f / c.size[0]; c.size[3] = 1.0f / c.size[1];
-        // With the first person at the world's depth, the depth of a point fBorrowNearMetres along the left eye's view.
         const float firstDepth = a_right.firstInWorld ? static_cast<float>(DepthAt(g_leftProj, static_cast<double>(s.borrowNearMetres) * math::kUnitsPerMetre * s.worldScale))
                                                       : s.borrowFirstPersonDepth;
         static int s_said = -1;
@@ -652,7 +626,6 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         }
         c.opts[0] = firstDepth; c.opts[1] = s.borrowCrackTolerance; c.opts[2] = 0.6f; c.opts[3] = static_cast<float>(s.borrowCrackWidth);
         c.zone[0] = zone.left; c.zone[1] = zone.right; c.zone[2] = zone.rows; c.zone[3] = s.borrowEdgeZone ? 1 : 0;
-        // [Stereo] bBorrowEdgeParts: the rows where the parts reach the strip the right eye sees past the left eye's right edge.
         const RowSpan edge = s.borrowEdgeParts && a_right.parts
             ? EdgeRows(a_right.parts, a_right.partCount, a_right.view, static_cast<int>(g_w), static_cast<int>(g_h), static_cast<int>(g_w) - 1 + zone.left, zone.rows)
             : RowSpan{};
@@ -670,18 +643,13 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         }
         g_zoneInfo.edgeFirst = edge.first; g_zoneInfo.edgeLast = edge.last;
         c.projR[0] = a_right.proj[10]; c.projR[1] = a_right.proj[14]; c.projR[2] = a_right.proj[11];
-        // [Stereo] bBorrowBeforeForwardOwnSky. The game draws the sky in the forward stage (lbk0: with the right eye's skipped, its sky was
-        // the left eye's at the same pixels), so the left eye kept before it holds, where the sky goes, what the colour target last had:
-        // the right eye's picture a frame ago. Borrowed, each frame took the last frame's 7 % further right, and where the right eye's own
-        // sky drew less than solid it showed through: veils in steps across the right eye's sky and far things repeated (the user's window,
-        // 2026-11-17 23:24). Left unsplatted, the sky's pixels are the right eye's own, as they are past the left eye's right edge.
+        // the game draws the sky in the forward stage, so the kept left eye's sky is last frame's right eye
         c.motionFix[1] = s.borrowBeforeForward && s.borrowBeforeForwardOwnSky ? 1.0f : 0.0f;
         static int s_skySaid = -1;
         if (s_skySaid != static_cast<int>(c.motionFix[1])) {
             s_skySaid = static_cast<int>(c.motionFix[1]);
             if (s.borrowBeforeForward) REX::INFO("borrow: the sky {} ([Stereo] bBorrowBeforeForwardOwnSky)", s_skySaid ? "left to the right eye, which draws it in its forward stage" : "borrowed with the rest, from before the left eye drew it");
         }
-        // [Stereo] bBorrowMotionFix: from the right eye's clip space to each eye's now and a frame ago, as the motion vectors are made.
         if (s.borrowMotionFix && g_leftHistory && a_right.current && a_right.previous && a_right.posNow && a_right.posThen) {
             Mat4 nowR{}, thenR{}, nowL{}, thenL{};
             if (EyeToEye(a_right.viewProj, a_right.pos, a_right.current, a_right.posNow, nowR) && EyeToEye(a_right.viewProj, a_right.pos, a_right.previous, a_right.posThen, thenR) &&
@@ -695,7 +663,6 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         std::memcpy(m.pData, &c, sizeof c);
         a_ctx->Unmap(g_cb, 0);
 
-        // Every left pixel to the right eye, and the first person's zone.
         {
             SavedCompute saved(a_ctx);
             const UINT ones[4]{ 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu };
@@ -716,7 +683,6 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             ID3D11ShaderResourceView* noSrv = nullptr;
             a_ctx->CSSetShaderResources(0, 1, &noSrv);
         }
-        // The mask: the near plane in the right eye's depth where it borrows, and the depth it borrows into our own target.
         {
             SavedDraw saved(a_ctx);
             const float notBorrowed[4]{ 2.0f, 2.0f, 2.0f, 2.0f };
@@ -735,7 +701,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         return true;
     }
 
-    // The kept highlight mask into a_highlight's borrowed pixels, once: the state is the caller's to save.
+    // the D3D state is the caller's to save
     void ComposeHighlight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_highlight)
     {
         const bool have = g_haveHighlight;
@@ -754,10 +720,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         a_ctx->Draw(3, 0);
     }
 
-    // [Stereo] bBorrowBeforeForward: the highlight mask is drawn in the forward stage or after it, so it's kept at the end of the left
-    // eye's world and composed at the end of the right eye's, after a KeepLeft and a FinishRight with no highlight. Kept with the rest,
-    // before the forward stage, it held what was there before this frame's mask, and that went into the right eye's borrowed pixels: the
-    // sky tinted yellow-green in VATS (vhb1).
+    // the highlight mask is drawn in or after the forward stage, so it's kept at the left eye's end
     void KeepLeftHighlight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_highlight)
     {
         if (g_haveLeft && a_ctx && a_highlight) KeepHighlight(a_ctx, a_highlight);
@@ -785,7 +748,6 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         SavedDraw saved(a_ctx);
         FullScreen(a_ctx);
         const float factor[4]{};
-        // The compose: the left eye's colour and motion, and the borrowed depth, into every borrowed pixel.
         {
             ID3D11RenderTargetView* targets[2]{ g_colourView.rtv, g_motionView.rtv };
             a_ctx->OMSetRenderTargets(2, targets, g_depthView.dsv);
@@ -793,8 +755,6 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             a_ctx->PSSetShaderResources(0, 6, views);
             a_ctx->PSSetSamplers(0, 2, g_samplers);
             a_ctx->PSSetShader(g_psCompose, nullptr, 0);
-            // [Debug] iBorrowStencilTest: a stencil value of its own at every borrowed pixel, which is 0 there, to find what in the
-            // right eye's forward stage reads it (the water per eye, 21b)
             const int stencilTest = GetSettings().borrowStencilTest;
             if (stencilTest >= 0 && stencilTest <= 255 && g_depthWriteStencil) a_ctx->OMSetDepthStencilState(g_depthWriteStencil, static_cast<UINT>(stencilTest));
             else a_ctx->OMSetDepthStencilState(g_depthWrite, 0);
@@ -802,10 +762,8 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             a_ctx->Draw(3, 0);
         }
         g_composed = true;
-        // [Stereo] bBorrowHighlight: the left eye's highlight mask into the right eye's, the same way. The game's image-space draws the outline
-        // from it, after this.
+        // the game's image-space draws the outline from it after this
         if (a_highlight) ComposeHighlight(a_ctx, a_highlight);
-        // [Debug] bBorrowShowMask: magenta over them.
         if (GetSettings().borrowShowMask) {
             a_ctx->OMSetRenderTargets(1, &g_colourView.rtv, nullptr);
             ID3D11ShaderResourceView* views[4]{ nullptr, nullptr, nullptr, g_borrowedSrv };
@@ -823,7 +781,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         D3D11_TEXTURE2D_DESC d{};
         a_depth->GetDesc(&d);
         if (d.Width != g_w || d.Height != g_h || !ViewOf(a_depth, g_depthView, true)) return false;
-        // Binding the depth to write nulls any compute view of it the game has bound, and the game caches its binds: they go back after.
+        // binding the depth nulls the game's compute views of it, and the game caches its binds: they go back after
         ID3D11ShaderResourceView* csViews[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]{};
         a_ctx->CSGetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, csViews);
         {
@@ -863,8 +821,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         D3D11_TEXTURE2D_DESC d{};
         a_target->GetDesc(&d);
         if (d.Width != g_w || d.Height != g_h || !ViewOf(a_target, g_waterView, false)) return false;
-        // Binding it to draw nulls every view of it the game has bound to read, and the game caches its binds: the water reads it at
-        // slot 11, past the eight SavedDraw puts back, so every pixel and compute shader view goes back after.
+        // the water reads it at slot 11, past the eight SavedDraw restores, and the game caches binds: restore every view
         constexpr UINT kSlots = D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT;
         ID3D11ShaderResourceView* psViews[kSlots]{};
         ID3D11ShaderResourceView* csViews[kSlots]{};
@@ -898,7 +855,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         a_motion->GetDesc(&m);
         if (n.Width != g_w || n.Height != g_h || m.Width != g_w || m.Height != g_h) return false;
         if (!ViewOf(a_normals, g_normalsView, false) || !ViewOf(a_motion, g_motionView, false)) return false;
-        // As AoDepth: binding them to draw nulls any compute view of them the game has bound, which it expects back.
+        // as in AoDepth, binding them nulls the game's compute views of them, which it expects back
         ID3D11ShaderResourceView* csViews[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]{};
         a_ctx->CSGetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, csViews);
         {

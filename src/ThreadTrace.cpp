@@ -1,9 +1,3 @@
-// ThreadTrace.cpp - see ThreadTrace.h.
-//
-// Waits: the game's imports of the kernel's wait functions, timed on the render thread only and grouped by return address, so each wait can
-// be found in the disassembly. Calls: one small generated thunk per slot of the immediate context's vtable, which adds one to a counter and
-// jumps on, so it needs no knowledge of a method's arguments. Map gets a typed hook on top, as how it's mapped decides whether a call could
-// be queued for another thread.
 #include "ThreadTrace.h"
 
 #include "Config.h"
@@ -40,9 +34,6 @@ namespace ngvr::threadtrace
         DWORD g_thread = 0;   // set by the first FrameDone; nothing is counted before that
         int   g_frames = 0;
 
-        // Waits
-        // [Debug] bTraceWaits, iSampleRenderThread: whether the render thread is on the frame's path now, from the pose wait's end to the
-        // right eye's last copy (SetPath): what it does then is what a frame's time is made of, while its time outside can go to the pose wait.
         std::atomic<int> g_path{ 0 };
         struct Site { void* ret; int path; std::uint32_t calls; LONGLONG ticks; };
         std::array<Site, 64> g_sites{};
@@ -139,7 +130,6 @@ namespace ngvr::threadtrace
             g_siteCount = 0;
         }
 
-        // Calls
         constexpr int kSlots = 115;
         constexpr const char* kNames[kSlots]{
             "QueryInterface", "AddRef", "Release", "GetDevice", "GetPrivateData", "SetPrivateData", "SetPrivateDataInterface",
@@ -168,10 +158,7 @@ namespace ngvr::threadtrace
         std::array<std::uint64_t, 6> g_mapTypes{};   // by D3D11_MAP, 1 to 5
         std::uint64_t g_discardBytes = 0, g_noOverwriteBytes = 0, g_mapsOffThread = 0;
 
-        // [Debug] bTraceSameDiscards: each constant buffer the render thread maps with discard is written by the game into a copy of
-        // NGVR's, filled with kFill first so bytes it leaves alone match too; at the unmap the copy is compared with what the buffer
-        // last took, then copied into the buffer. Unwritten bytes of a discarded buffer are undefined in D3D11, so a buffer whose copy
-        // matches could have kept its last contents without the discard.
+        // unwritten bytes of a discarded buffer are undefined in D3D11, so a matching copy could have skipped the discard
         using UnmapFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT);
         UnmapFn g_unmap = nullptr;
         bool g_sameOn = false;
@@ -180,7 +167,6 @@ namespace ngvr::threadtrace
         std::uint64_t g_sameMaps = 0, g_sameHits = 0, g_sameBytes = 0, g_sameHitBytes = 0;
         constexpr std::uint8_t kFill = 0xA5;
 
-        // [Debug] sFindConstantFloats: where floats in the ranges asked turn up in those buffers.
         struct FloatRange { float lo, hi; };
         std::vector<FloatRange> g_findRanges;
         struct FoundKey {
@@ -254,7 +240,7 @@ namespace ngvr::threadtrace
                         }
                         return hr;
                     }
-                    if (a_type == D3D11_MAP_WRITE_NO_OVERWRITE) {   // each no-overwrite buffer described once, the first 16
+                    if (a_type == D3D11_MAP_WRITE_NO_OVERWRITE) {
                         static std::array<ID3D11Resource*, 16> s_seen{};
                         static std::size_t s_count = 0;
                         if (s_count < s_seen.size() && std::find(s_seen.begin(), s_seen.begin() + s_count, a_resource) == s_seen.begin() + s_count) {
@@ -269,7 +255,6 @@ namespace ngvr::threadtrace
             return g_map(a_this, a_resource, a_sub, a_type, a_flags, a_out);
         }
 
-        // Depth states: which one each stage's draws use, for [Debug] bTraceDepth.
         using SetDepthFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11DepthStencilState*, UINT);
         using DrawIndexedFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT);
         using DrawFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT);
@@ -424,9 +409,7 @@ namespace ngvr::threadtrace
         }
     }
 
-    // [Debug] iSampleRenderThread: a thread of its own suspends the render thread at the rate asked, reads its instruction pointer and
-    // lets it go. Each sample counts against its module and its 64-byte block there. Under Wine a thread inside a system call is seen at
-    // the call's entry (ntdll, win32u), so waits show as those.
+    // under Wine a thread inside a system call samples at the call's entry (ntdll, win32u), so waits show as those
     namespace
     {
         struct Module { std::uintptr_t base, end; std::string name; };
@@ -449,8 +432,6 @@ namespace ngvr::threadtrace
             return out;
         }
 
-        // [Debug] iSampleOtherThreads: the threads, other than the render thread and this one, that used the most processor time since the
-        // last look, at most a_count, opened to sample.
         struct Other { DWORD id; HANDLE handle; ULONGLONG cpu; };
         ULONGLONG CpuTime(HANDLE a_thread)
         {
@@ -479,8 +460,7 @@ namespace ngvr::threadtrace
             for (int i = 0; i < a_count && i < static_cast<int>(grown.size()); ++i) if (grown[i].first > 0) a_picked.push_back(grown[i].second);
         }
 
-        // Whether a_address follows a call instruction: E8 rel32, or FF /2 with no displacement, an 8-bit one or a 32-bit one (a REX
-        // or SIB byte before them allowed for by the longer forms). Enough to tell a return address from data on the stack.
+        // checks only E8 and FF /2 call forms: enough to tell a return address from data on the stack
         bool AfterCall(std::uintptr_t a_address)
         {
             std::uint8_t b[8]{};
@@ -497,13 +477,12 @@ namespace ngvr::threadtrace
             if (!thread) { REX::ERROR("threadtrace: the render thread can't be opened to sample"); return; }
             REX::INFO("threadtrace: sampling the render thread {} times a second", a_rate);
             std::vector<Module> mods = Modules();
-            std::unordered_map<std::uintptr_t, std::uint32_t> blocks;   // 64-byte block's address, samples
-            std::unordered_map<std::uintptr_t, std::uint32_t> callers;  // NGVR's samples: the word at the stack's top, a leaf's caller
-            // The path's samples inside ucrtbase (Wine's memmove and the like, leaves): the first word up the stack that is a return
-            // address into another module, read while the thread is held.
+            std::unordered_map<std::uintptr_t, std::uint32_t> blocks;
+            std::unordered_map<std::uintptr_t, std::uint32_t> callers;
+            // path samples in ucrtbase (Wine's memmove and other leaves) are charged to the first return address outside it
             std::uintptr_t ucrtBase = 0, ucrtEnd = 0;
             for (const auto& m : mods) if (_stricmp(m.name.c_str(), "ucrtbase.dll") == 0) { ucrtBase = m.base; ucrtEnd = m.end; }
-            std::map<std::pair<std::uintptr_t, std::uintptr_t>, std::uint32_t> ucrtCallers;   // the first two return addresses outside it
+            std::map<std::pair<std::uintptr_t, std::uintptr_t>, std::uint32_t> ucrtCallers;
             std::uint32_t ucrtPath = 0;
             const auto inModule = [&](std::uintptr_t a) {
                 for (const auto& m : mods) if (a >= m.base && a < m.end) return true;
@@ -513,7 +492,7 @@ namespace ngvr::threadtrace
             std::uintptr_t selfBase = 0, selfEnd = 0;
             for (const auto& m : mods) if (self >= m.base && self < m.end) { selfBase = m.base; selfEnd = m.end; }
             std::uint32_t total = 0;
-            std::unordered_map<std::uintptr_t, std::uint32_t> pathBlocks;   // the samples taken on the frame's path (SetPath)
+            std::unordered_map<std::uintptr_t, std::uint32_t> pathBlocks;
             std::uint32_t pathTotal = 0;
             const int otherCount = GetSettings().sampleOtherThreads;
             std::vector<Other> others;
@@ -604,7 +583,6 @@ namespace ngvr::threadtrace
                 Top top;
                 std::string line = tally(blocks, total, top);
                 REX::INFO("threadtrace: render thread samples {}, by module:{}", total, line);
-                // [Debug] iSampleBlocks: the busiest this many, a line for each 100 after the first's
                 const std::size_t shown = static_cast<std::size_t>(GetSettings().sampleBlocks);
                 const auto logTop = [&](const Top& a_top, std::uint32_t a_total, std::string_view a_who) {
                     for (std::size_t from = 0; from < a_top.size() && from < shown; from += 100) {

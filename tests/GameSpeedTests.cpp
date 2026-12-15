@@ -1,4 +1,3 @@
-// GameSpeedTests.cpp - GameSpeedLogic.h.
 #include "GameSpeedLogic.h"
 #include <cmath>
 #include <cstdio>
@@ -13,21 +12,18 @@ namespace
 
 int main()
 {
-    // 90 Hz: the game says 11 or 12 ms, the clock 11.11; the step is the clock's.
+    // at 90 Hz the game says 11 or 12 ms, the clock 11.11; the step is the clock's
     CHECK(Near(FractionalStep(0.01111f, 0.011f, 0.011f, 0.002f), 0.01111f));
     CHECK(Near(FractionalStep(0.01111f, 0.012f, 0.012f, 0.002f), 0.01111f));
-    // Slowed to a half (VATS, a slow-time effect): the clock's, halved.
     CHECK(Near(FractionalStep(0.01111f, 0.0055f, 0.011f, 0.002f), 0.005555f));
-    // Paused: the game's delta is 0, so is the step.
     CHECK(Near(FractionalStep(0.01111f, 0.0f, 0.0f, 0.002f), 0.0f));
-    // The clocks disagree (a load, a hitch the game clamped, the first frame): the game's.
+    // the clocks disagree (a load, a hitch the game clamped, the first frame): the game's
     CHECK(Near(FractionalStep(0.5f, 0.166f, 0.166f, 0.002f), 0.166f));
     CHECK(Near(FractionalStep(0.0f, 0.011f, 0.011f, 0.002f), 0.011f));
     CHECK(Near(FractionalStep(-1.0f, 0.011f, 0.011f, 0.002f), 0.011f));
     CHECK(ClocksAgree(0.01111f, 0.011f, 0.002f));
     CHECK(!ClocksAgree(0.01111f, 0.0f, 0.002f));
     CHECK(!ClocksAgree(0.5f, 0.166f, 0.002f));
-    // A run of 90 Hz frames: the steps' sum stays with the game's.
     {
         float game = 0, ours = 0, carry = 0;
         for (int i = 0; i < 900; ++i) {

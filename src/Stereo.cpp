@@ -86,67 +86,53 @@ namespace ngvr
         PresentFn        g_presentOld = nullptr;
         ID3D11Device*    g_device = nullptr;
         ID3D11DeviceContext* g_context = nullptr;
-        ID3D11Texture2D* g_eye = nullptr;        // a copy of the back buffer, shown to both eyes for now
+        ID3D11Texture2D* g_eye = nullptr;
         UINT             g_eyeW = 0, g_eyeH = 0;
         DXGI_FORMAT      g_eyeFormat = DXGI_FORMAT_UNKNOWN;
         std::uint64_t    g_frames = 0, g_copyFails = 0, g_submitFails = 0;
 
-        // Timing: wall-clock per stage, averaged over the frames between two log lines.
         struct Stat { double sum = 0; std::uint64_t n = 0; void add(double v) { sum += v; ++n; } double avg() { return n ? sum / static_cast<double>(n) : 0; } void reset() { sum = 0; n = 0; } };
-        double g_lateWaitMs = 0;   // [VR] bLatePoseWait: this frame's wait at the world's render, added to the present's in g_tWait
-        // [VR] bWaitAtGBuffer: this frame's poses were predicted at the world's render (g_predicted), so its wait is owed at the left
-        // eye's G-buffer, armed once the scope's render is done (g_waitArmed). g_gBufferWaitHooked: the G-buffer's site is hooked.
+        double g_lateWaitMs = 0;
         bool g_predicted = false, g_waitArmed = false, g_gBufferWaitHooked = false;
-        double g_gBufferWaitMs = 0;   // [VR] bWaitAtGBuffer: this frame's wait at the left eye's G-buffer, out of world L, in g_tLateWait
-        Stat   g_tGBufferWait;     // [VR] bWaitAtGBuffer: g_tLateWait's share made at the left eye's G-buffer
-        Stat   g_tLateWait;        // [VR] bLatePoseWait: g_tWait's share made at the world's render; the rest is the present's (PostPresentHandoff)
-        Stat   g_tToWorld;         // from the end of the present's wait to the world's render: the work bLatePoseWait lets run beside the GPU
-        std::chrono::steady_clock::time_point g_waitEnded{};   // the end of the last present's wait
+        double g_gBufferWaitMs = 0;
+        Stat   g_tGBufferWait;
+        Stat   g_tLateWait;
+        Stat   g_tToWorld;
+        std::chrono::steady_clock::time_point g_waitEnded{};
         Stat g_tFrame, g_tWorld0, g_tImage0, g_tWorld1, g_tImage1, g_tWait, g_tPresent, g_tAppGpu;
-        // The runtime's own timing of each frame it timed (Headset::LastFrameTiming), each frame number once: the compositor's GPU work
-        // shares the card with the game's, so a frame longer than the game's GPU work alone shows where the rest went.
         Stat g_tCompGpu, g_tTotalGpu, g_tSubmit;
         std::uint32_t g_lastTimedFrame = 0, g_timedFrames = 0, g_shownAgain = 0, g_misPresented = 0, g_dropped = 0;
         std::chrono::steady_clock::time_point g_lastPresent{};
         inline double Ms(std::chrono::steady_clock::time_point a, std::chrono::steady_clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }
 
         void CompositeUI(ID3D11Texture2D* a_eye, int a_eyeIndex);
-        // A UI layer as the last frame left it, when [UI] bFreshLayers carries the layers from frame to frame.
         std::map<int, ID3D11Texture2D*> g_uiCopy;
-        std::map<int, blit::MipCopy> g_uiMips;   // the same with mipmaps, which is what the eyes draw
-        double g_secondBeginMs = 0;   // [Debug] bTraceStages: the second eye's DrawWorld::Begin this frame
+        std::map<int, blit::MipCopy> g_uiMips;
+        double g_secondBeginMs = 0;
         std::chrono::steady_clock::time_point g_stageEyeMark{};
         std::uint64_t g_stageEyeDraws = 0;
         void StageEyeEnd(int a_eye);
         std::uint64_t g_drawCalls = 0;
-        bool g_censusGBuffer = false;   // [Debug] bShaderCensus: the left eye's G-buffer is being drawn
+        bool g_censusGBuffer = false;
         void StageFrameDone();
         void WrapInterface3D();
         bool g_uiBindTrace = false;
-        int  g_uiBindSlot = -2;          // [Debug] bTraceUiBinds: the render target slot the first bound view is (-1: not a game target)
-        // [UI] bInspectNoGameCopy: the other menu's target NGVR draws onto the panel itself (set at Present for the next frame's draws), and
-        // whether the menus' layer is bound now; while both, a draw into the layer that reads that target is the game's copy, and skipped.
+        int  g_uiBindSlot = -2;
         std::atomic<ID3D11Texture2D*> g_skipCopyOf{ nullptr };
         bool g_menuLayerBound = false;
         std::uint64_t g_copiesSkipped = 0;
-        // [Book] bNoteText: inside the game's interface calls; render target 19 bound there and the draw count then, and NGVR's copy of it
-        // as its binding ended, the book menu's movie, a note's text (book::NoteQuad).
         bool g_inInterface = false, g_noteBound = false, g_noteTexOk = false;
         std::uint64_t g_noteBoundAt = 0;
         ID3D11Texture2D* g_noteTex = nullptr;
         int g_noteCopies = 0;
         constexpr int kNoteTarget = 19;   // the book menu's offscreen target, 1024 square (nta7)
         void TraceUiDraw(ID3D11DeviceContext* a_ctx, UINT a_count);
-        bool g_layersDumpNow = false;    // this Present dumped the eyes: CarryUiLayers dumps the UI layers too, before it clears them
-        // [UI] bMenuTurns: the menus' turns laid over each other since the last Present, in the layer's own format; a turn whose glow went
-        // back into the layer, so its picture there is whole; this frame's turns kept so far.
+        bool g_layersDumpNow = false;
         ID3D11Texture2D* g_turnsTex = nullptr;
         bool g_turnEnded = false;
         int  g_turnsKept = 0;
         void InstallOmSetHook();
-        // [Stereo] iWorldTargetOther: while an image-space pass runs, which of iWorldTarget and iWorldTargetOther it last bound to draw
-        // into (-1: neither yet). Its last draw goes to the other when a pass runs after the tonemap (the refraction pass, the highlight's
-        // outline), and the game shows that one (pixel traces wpt3 to wpt5).
+        // a pass after the tonemap (refraction, highlight outline) draws last into the other target, and the game shows that one
         bool g_worldWatch = false;
         int  g_worldLast = -1;
         void WatchWorldTarget(bool a_on)
@@ -166,19 +152,18 @@ namespace ngvr
                 if (slot >= 0 && slot < 101 && reinterpret_cast<ID3D11Resource*>(rd->renderTargets[slot].texture) == res) g_worldLast = slot;
             res->Release();
         }
-        // The target the last image-space pass finished in: iWorldTarget unless iWorldTargetOther was drawn into after it.
         bool ModelMenuOpen(const std::vector<std::string>& a_menus);
         int WorldTargetSlot()
         {
             const auto& s = GetSettings();
             if (g_worldLast < 0) return s.worldTarget;
-            // [Stereo] sWorldTargetOnlyMenus: the game draws an inspected item into the other at its flat-screen place.
+            // the game draws an inspected item into the other target at its flat-screen place
             if (g_worldLast == s.worldTargetOther && ModelMenuOpen(s.worldTargetOnlyMenus)) return s.worldTarget;
             return g_worldLast;
         }
         void ClearTurns(ID3D11DeviceContext* a_ctx);
         void UiBindTrace(bool a_on);
-        ID3D11Texture2D* g_world = nullptr;   // the back buffer right after DrawWorld::Render_PreUI, before the UI
+        ID3D11Texture2D* g_world = nullptr;
         bool             g_worldValid = false;
         std::atomic<std::uint32_t> g_worldThread{ 0 };
 
@@ -193,9 +178,6 @@ namespace ngvr
             return t;
         }
 
-        // [Debug] bLogNonFinite: the texels of a float colour target that are infinite or not a number, counted, with the box they lie in.
-        // One such texel in the scene goes into image-space's blurs and comes out as a black block (play-test item 24's steps, ex9: the
-        // tonemap read a nonzero pixel and wrote 0).
         void LogNonFinite(ID3D11Texture2D* a_tex, std::string_view a_what)
         {
             if (!a_tex) return;
@@ -234,7 +216,6 @@ namespace ngvr
             else REX::INFO("stereo: non-finite texels in {} ({}x{}): none{}", a_what, d.Width, d.Height, f16 ? std::format("; negative channels {}", negative) : std::string{});
         }
 
-        // Writes an R8G8B8A8/B8G8R8A8 texture as a 24-bit BMP, through a staging copy. For looking at what the headset gets.
         bool DumpBmp(ID3D11Texture2D* a_tex, const std::filesystem::path& a_path, bool a_alphaOnly = false)
         {
             if (!a_tex) return false;
@@ -245,7 +226,8 @@ namespace ngvr
             const bool bgra = d.Format == DXGI_FORMAT_B8G8R8A8_UNORM || d.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB || d.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS;
             const bool f11 = d.Format == DXGI_FORMAT_R11G11B10_FLOAT;
             const bool f16 = d.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
-            const bool rg16f = d.Format == DXGI_FORMAT_R16G16_FLOAT, rg16u = d.Format == DXGI_FORMAT_R16G16_UNORM;   // motion vectors: 0.5 is still, one unit of 1/64 of the screen is full scale
+            // motion vectors: 0.5 is still, one unit of 1/64 of the screen is full scale
+            const bool rg16f = d.Format == DXGI_FORMAT_R16G16_FLOAT, rg16u = d.Format == DXGI_FORMAT_R16G16_UNORM;
             const bool rg = rg16f || rg16u;
             float rgMin[2]{ 1e9f, 1e9f }, rgMax[2]{ -1e9f, -1e9f }; double rgAbs[2]{};
             if (!rgba && !bgra && !f11 && !f16 && !r32 && !rg) { REX::WARN("stereo: dump: format {} not handled", static_cast<int>(d.Format)); return false; }
@@ -313,13 +295,7 @@ namespace ngvr
         REL::THook<void()>* g_renderHook = nullptr;
         REL::THook<void()>* g_imagespaceHook = nullptr;
 
-        // [Stereo] bWaitForUiJob. The UI's frame job (ID 2227547, 0x140bd54f0) calls UI::ProcessMessages (0x141a80610) at +0x5e, then the
-        // menus' advance (0x141a81810) at +0x6a, and ends by signalling an event. The main thread waits for that event (0x140c383a5) just
-        // before DrawWorld::Imagespace (0x140c383c2), whose interface renders read VATSMenu's parts for the target highlights
-        // (TransferCachedShaderFXQuadsForRenderer) and the menus (UI::CustomRenderHasMenus). The left eye's Imagespace runs inside the
-        // world render, before that wait, so it raced the job: VATSMenu's part list was spoilt and its destructor crashed as VATS
-        // closed (gvt1b, gvt3a, gvt3b, the user's 2026-11-15). The job holds g_uiJobMutex from the first call to the end of the second;
-        // the left eye's pass holds it around its Imagespace. Each side waits a bounded time, so neither can hang the game.
+        // the game waits for the UI job (id 2227547, 0x140bd54f0) at 0x140c383a5; the left eye's earlier Imagespace raced it
         REL::THook<void(RE::UI*)>* g_uiProcessHook = nullptr;
         REL::THook<void(RE::UI*)>* g_uiAdvanceHook = nullptr;
         std::timed_mutex           g_uiJobMutex;
@@ -328,7 +304,7 @@ namespace ngvr
         std::atomic<std::uint32_t> g_uiJobStarts{ 0 }, g_uiJobTimeouts{ 0 };
         std::atomic<std::uint32_t> g_leftPassThread{ 0 };   // the thread holding g_uiJobMutex for the left eye's pass: a job run there doesn't lock it again
         std::uint32_t              g_leftOverlaps = 0, g_leftWaits = 0, g_leftTimeouts = 0, g_leftPasses = 0;
-        std::atomic<std::uint32_t> g_rightOverlaps{ 0 };   // the game's own pass, after its wait for the job: the control, 0 if the game serialises
+        std::atomic<std::uint32_t> g_rightOverlaps{ 0 };
 
         void HookedUiProcessMessages(RE::UI* a_ui)
         {
@@ -359,8 +335,6 @@ namespace ngvr
             REX::INFO("stereo: the UI's frame job hooked for bWaitForUiJob: {}", ok ? "installed" : "FAILED");
             if (!ok) g_uiProcessHook = g_uiAdvanceHook = nullptr;
         }
-        // Around an Imagespace of ours before the game's wait (the left eye's, the scope's): the job's lock taken (bWaitForUiJob), and
-        // whether a job ran during the pass counted.
         struct EarlyPassUiGuard
         {
             bool          held = false;
@@ -402,19 +376,17 @@ namespace ngvr
             }
         };
         std::uint64_t g_worldFrames = 0;
-        int           g_presentsWithoutWorld = 0;   // presents in a row with no world render since the one before ([Stereo] iBlackAfterPresents)
-        ID3D11Texture2D* g_post = nullptr;    // the back buffer right after DrawWorld::Imagespace (tonemapped), before the UI
+        int           g_presentsWithoutWorld = 0;
+        ID3D11Texture2D* g_post = nullptr;
         bool             g_postValid = false;
-        ID3D11Texture2D* g_preUi = nullptr;   // [UI] bConsoleNoWorld: the back buffer after the last image-space pass of a world render, before the UI
+        ID3D11Texture2D* g_preUi = nullptr;
         bool             g_preUiValid = false;
-        std::uint64_t    g_preUiAt = 0;        // the world render it's from
+        std::uint64_t    g_preUiAt = 0;
 
         bool MenuNeedsPanel();
         Frame g_renderFrame;   // the frame this frame's world was drawn from: what's hung on the hands has to match it
 
-        // The finished, tonemapped world of this frame before the HUD: render target [Stereo] iWorldTarget (3 in 1.11.240,
-        // R11G11B10_FLOAT, linear) after DrawWorld::Imagespace. The back buffer has the HUD on it by then.
-        bool             g_stereoFrame = false;   // this frame is being rendered per eye
+        bool             g_stereoFrame = false;
         void             LogImagespace(int a_eye);
         std::uint64_t    g_stereoFrames = 0, g_stereoLogged = 0;
 
@@ -429,36 +401,28 @@ namespace ngvr
             }
         }
 
-        // ---- what DLSS needs from each eye ------------------------------------------------------------------------
         dlss::Jitter g_eyeJitter[2]{};
         std::uint64_t g_eyeJitterFrame[2]{};
-        bool g_boundsThisEye = false; // [Debug] bMaskDepthBounds: the right eye's world, in a window masked with the depth bounds test
-        bool g_boundsOn = false;      // the depth bounds test is on now
-        bool g_boundsAvailable = false;   // DXVK's extension context was found
+        bool g_boundsThisEye = false;
+        bool g_boundsOn = false;
+        bool g_boundsAvailable = false;
         void DepthBounds(bool a_on);
         void DrawScopeOnEye(ID3D11Texture2D* a_eye, int a_eyeIndex);
         void DrawNoteOnEye(ID3D11Texture2D* a_eye, int a_eyeIndex);
-        bool g_passHooked = false;    // [Debug] bTracePasses: Dispatch is hooked
-        bool g_dispatchHooked = false;   // Dispatch is hooked (bTracePasses or bAoDepthView)
-        // [Stereo] bAoDepthView: while the AO's Render runs, its dispatches that read a view of g_aoDepthTex (the game's depth) at slot 0 read
-        // g_aoDepthSwap instead; g_aoDepthSwaps counts them.
+        bool g_passHooked = false;
+        bool g_dispatchHooked = false;
         bool                      g_aoDepthViewReady = false;
         ID3D11ShaderResourceView* g_aoDepthSwap = nullptr;
         ID3D11Resource*           g_aoDepthTex = nullptr;
         int                       g_aoDepthSwaps = 0;
-        bool g_passTrace = false;     // noting each draw and dispatch of the right eye, this frame
-        const char* g_passStage = nullptr;   // the stage being drawn, for bTracePasses
+        bool g_passTrace = false;
+        const char* g_passStage = nullptr;
         void NotePass(ID3D11DeviceContext* a_ctx, bool a_dispatch);
         void LogPasses();
-        UINT g_lastDispatch[3]{};     // the group counts of the dispatch being noted
-        bool g_dumpPending = false;   // the dump frame ([Debug] iDumpFrame and the like), from the world render's start to the Present that writes it
+        UINT g_lastDispatch[3]{};
+        bool g_dumpPending = false;
 
-        // [Stereo] bFirstPersonHistory. A node's update (NiAVObject::UpdateWorldData, 0x1416c8ac0 in 1.11.240: world at +0x70 copied to
-        // previousWorld at +0xc0 first; ROCK's HeldScenePresentationPolicy.h says the same) makes what it was this frame its "last frame".
-        // NGVR updates the first person again after the game, two or three times a frame (the skeleton under the head, the hands and gun,
-        // the arms on the body), so by the render a moving gun's previousWorld is where it already is: its motion vectors read 0, which
-        // DLSS takes for a gun standing still. The still Pip-Boy's read 40 px. So before each eye renders, every node in the first person gets back where
-        // it was when that eye last drew it. A node new this frame keeps previousWorld = world: no motion.
+        // node updates (0x1416c8ac0) copy world +0x70 to previousWorld +0xc0, so NGVR's extra updates zero first-person motion vectors
         struct NodeHistory { std::unordered_map<const RE::NiAVObject*, RE::NiTransform> last, now; };
         NodeHistory g_fpHistory[2];
         void ForEachNode(RE::NiAVObject* a_object, const std::function<void(RE::NiAVObject*)>& a_fn)
@@ -481,7 +445,7 @@ namespace ngvr
                 ForEachNode(fp, [&](RE::NiAVObject* a_node) {
                     ++nodes;
                     stale += SameTransform(a_node->previousWorld, a_node->world);
-                    if (a_eye == 1) {   // the left eye's of this frame, as it drew them: anything that moves the first person between the eyes
+                    if (a_eye == 1) {
                         const auto left = g_fpHistory[0].last.find(a_node);
                         sinceLeft += left != g_fpHistory[0].last.end() && !SameTransform(left->second, a_node->world);
                     }
@@ -500,7 +464,7 @@ namespace ngvr
             }
         }
 
-        // The renderer's cache of camera data, the entry for a camera: BSGraphics::State+0x140, 0x250 each, camera at +0x238, jitter flag at +0x240.
+        // renderer camera cache at BSGraphics::State+0x140, 0x250 each, camera at +0x238, jitter flag at +0x240
         char* CameraEntry(const RE::NiCamera* a_camera, bool a_jitter)
         {
             auto* const state = reinterpret_cast<char*>(RE::BSGraphics::State::GetSingleton());
@@ -513,33 +477,24 @@ namespace ngvr
             return nullptr;
         }
 
-        // [Debug] iDynamicResTestMode 3: the renderer's own dynamic resolution over both eyes, DLSS taking the corner each eye drew. The
-        // ratios as they were, put back once the right eye's picture is upscaled; each eye's viewport as its world render left it.
         struct DynamicFrame
         {
             float         w = 1, h = 1;
             bool          on = false;
             bool          pending = false;
-            std::uint32_t drawn[2][2]{};   // each eye's drawn width and height, 0 = the whole target
-            bool          viewportSet = false, viewportWas = false;   // [Debug] bDynamicResViewport: told, and as it was
-            float         asked = 0;                 // the share of each side asked for this frame
-            float         atStart[2][2]{};           // the renderer's ratios as each eye's world began
+            std::uint32_t drawn[2][2]{};
+            bool          viewportSet = false, viewportWas = false;
+            float         asked = 0;
+            float         atStart[2][2]{};
         } g_dynFrame;
-        struct { std::uint32_t w = 0, h = 0; float asked = 0; } g_dynGood[2];   // each eye's last plausible drawn size, and its ask
-        int g_dynDiffer = 0;   // frames an eye drew another size than asked, for the log
-        // [DLSS] bDynamic's controller (DynamicResLogic.h), and the share of each side the eyes draw this frame through the renderer's dynamic
-        // resolution: the controller's, or [Debug] fDynamicResTest in iDynamicResTestMode 3. 0 = the whole target, the renderer left alone.
+        struct { std::uint32_t w = 0, h = 0; float asked = 0; } g_dynGood[2];
+        int g_dynDiffer = 0;
         dynres::Controller g_dynCtl;
         float g_frameRatio = 0;
-        bool g_frameDynamic = false;   // this frame's eyes went through DLSS with the controller on: it's given the frame's time
-        bool g_dynTimer = false;       // the GPU timer started for it
-        bool g_frameMenuWhole = false;   // [DLSS] sDynamicWholeMenus or bDynamicWholeWithScope: the whole size this frame for that
-        // [DLSS] bDynamicFreshUvs. The image-space draws a dynamic resolution's frame through ImageSpaceManager's dynamic screen shape
-        // (+0x38), whose texture coordinates FUN_142186110 writes as the render's ratio times 2 (from Render_PreUI at 0x1421f9f3b). The
-        // draw uploads them once a frame: it skips while the shape's stamp (+0x174) is the frame counter (ID 2704653; 0x14221f2ca,
-        // 0x141821268). So after [Scope] bRender's picture the eyes' tonemap read 0.626 (the scope's 0.313) for 1.074 (ptZ7, ptY7 at
-        // 0.40, ptO7 without the scope: batch-1289). The upload writes one of 5 slots of its vertex buffer, one a frame (0x1438e13c4),
-        // no-overwrite, so a second this frame would change what the scope's still queued draws read: a discard first leaves them theirs.
+        bool g_frameDynamic = false;
+        bool g_dynTimer = false;
+        bool g_frameMenuWhole = false;
+        // the draw skips its upload while stamp +0x174 is the frame counter (0x14221f2ca); discard first for the scope's queued draws
         void FreshScreenUvs()
         {
             auto* const ism = RE::ImageSpaceManager::GetSingleton();
@@ -547,7 +502,7 @@ namespace ngvr
             if (!shape || !g_context) return;
             auto* const base = reinterpret_cast<std::uint8_t*>(shape);
             auto* const holder = *reinterpret_cast<std::uint8_t**>(base + 0x190);
-            // The game waits on +0x28's event while +0x44 counts a pending creation (0x141821288).
+            // the game waits on +0x28's event while +0x44 counts a pending creation (0x141821288)
             if (!holder || *reinterpret_cast<std::uint32_t*>(holder + 0x44) > 0) return;
             auto* const buffer = *reinterpret_cast<ID3D11Buffer**>(holder);
             if (!buffer) return;
@@ -561,8 +516,6 @@ namespace ngvr
             *reinterpret_cast<std::uint32_t*>(base + 0x174) = *frame - 1;
             if (static bool s_said = false; !std::exchange(s_said, true)) REX::INFO("dynamic: the eyes upload their own screen texture coordinates after the scope's ([DLSS] bDynamicFreshUvs)");
         }
-        // The renderer's ratio for this frame's eyes, a share of each side of their targets: [DLSS] bDynamic's, or the share [DLSS] sMode and
-        // fRenderFraction ask live under the size the targets were made at (fRenderFractionMax). 0 = their whole size, the game's own path.
         float FrameRatioAndRung(const Settings& a_s, bool a_dlss, bool a_scopeRendered, int& a_rung);
         float FrameRatio(const Settings& a_s, bool a_dlss, bool a_scopeRendered)
         {
@@ -571,42 +524,34 @@ namespace ngvr
             if (a_dlss) dlss::SetRung(rung);
             return r;
         }
-        // a_rung: [DLSS] bDynamic's ladder for this frame (dlss::SetRung), 0 unless the controller's share asks for another.
         float FrameRatioAndRung(const Settings& a_s, bool a_dlss, bool a_scopeRendered, int& a_rung)
         {
             g_frameMenuWhole = false;
             a_rung = 0;
             if (!a_dlss) return 0;
             const float top = dlss::TargetShare(), share = dlss::FrameShare();
-            // A corner of the targets this frame, unless one of these below takes it to their whole size.
             const bool corner = a_s.dlssDynamic || a_s.dynamicResTestMode == 3 || share < top - 1e-4f;
-            // A guard below draws the targets' whole size, at the frame's mode where it takes that, else at Quality's rung (a live
-            // UltraPerformance on larger targets). No mode takes targets under half the eye: the corner stays then.
             const int wholeRung = corner ? dlss::WholeRung() : 0;
             if (corner && wholeRung < 0)
                 if (static bool s_said = false; !std::exchange(s_said, true))
                     REX::WARN("dynamic: no DLSS mode takes the targets' whole size ({:.3f} of the eye) with {}: the whole size for [DLSS] sDynamicWholeMenus, "
                               "bDynamicWholeWithScope and [Stereo] bBorrowRightEye waits for a mode that does", top, dlss::ModeNow());
             const bool guarded = corner && wholeRung >= 0;
-            const auto ratioFor = [&](float a_share) {   // the renderer's ratio drawing that share of the eye, in whole pixels
+            const auto ratioFor = [&](float a_share) {
                 std::uint32_t ew = 0, eh = 0, tw = 0, th = 0;
                 EyeOutputSize(ew, eh);
                 EyeTargetSize(tw, th);
                 const float r = tw && ew ? dlss::CornerRatio(a_share, ew, eh, tw, th) : a_share / top;
                 return r < 0.9999f ? std::min(r, 1.0f) : 0.0f;
             };
-            // [DLSS] sDynamicWholeMenus: a container's item drew small in the top left of its menu under the dynamic viewport (ctH0,
-            // ctN1, ctN4, ctN5; ctH1 with the list, as at the whole size), and the Pip-Boy INV's (piH1; piD1 with it). The whole size
-            // while one's open.
+            // a container's or Pip-Boy INV's item drew small in the menu's top left under the dynamic viewport
             if (guarded && ModelMenuOpen(a_s.dlssDynamicWholeMenus)) {
                 if (static bool s_said = false; !std::exchange(s_said, true)) REX::INFO("dynamic: the whole size while a menu in [DLSS] sDynamicWholeMenus is open");
                 g_frameMenuWhole = true;
                 a_rung = wholeRung;
                 return 0;
             }
-            // [DLSS] bDynamicWholeWithScope: [Scope] bRender's picture renders first in the frame at its own ratio, and eyes drawn at a
-            // ratio after it came out zoomed into their top left by their ratio over the scope's (scH1, scH3, scR1, scR3: batches 1212
-            // to 1215), whatever theirs. Not in the renderer's state, the world camera or the render target manager (batches 1216, 1217).
+            // eyes drawn at a ratio after the scope's picture came out zoomed into their top left
             if (guarded && a_scopeRendered && a_s.dlssDynamicWholeWithScope) {
                 if (static bool s_said = false; !std::exchange(s_said, true)) REX::INFO("dynamic: the whole size while a scope's picture renders ([DLSS] bDynamicWholeWithScope)");
                 g_frameMenuWhole = true;
@@ -620,20 +565,17 @@ namespace ngvr
                 a_rung = wholeRung;
                 return 0;
             }
-            if (a_s.dlssDynamic) {   // the controller's ratio is a share of what sMode and fRenderFraction ask
+            if (a_s.dlssDynamic) {
                 const float asked = std::max(share, 1e-3f);
                 const std::string_view mode = dlss::LiveMode();
                 static float s_asked = 0;
                 static std::string_view s_mode;
                 const bool newShare = std::exchange(s_asked, asked) != asked, newMode = std::exchange(s_mode, mode) != mode;
                 const bool newAsk = newShare || newMode;    // sMode or fRenderFraction changed live (Quality to DLAA asks the same share)
-                const bool wasUltra = g_dynCtl.AtUltra();   // on the last ask's tuning
-                // The floor: the mode's own least share as well as DLSS's last report of it, which a new mode's evaluate gives a frame late
-                // and the ultra rung's never (Quality to DLAA there kept Quality's half, and its third).
+                const bool wasUltra = g_dynCtl.AtUltra();
+                // also the mode's own least share: DLSS reports a new mode's a frame late and the ultra rung's never
                 g_dynCtl.t.floor = std::max(a_s.dlssDynamicMin, std::max(dlss::MinDrawnShare(), dlss::SharesOf(mode).lo) / asked);
-                // [DLSS] bDynamicUltra: UltraPerformance's third, a rung under the floor
                 g_dynCtl.t.ultra = a_s.dlssDynamicUltra && asked > 0.34f ? (1.0f / 3.0f) / asked : 0.0f;
-                // [DLSS] fDynamicModelBelow: sDynamicLowModel under it
                 g_dynCtl.t.modelBelow = a_s.dlssDynamicModelBelow > 0 ? a_s.dlssDynamicModelBelow / asked : 0.0f;
                 if (newAsk) g_dynCtl.NewAsk(wasUltra);
                 g_dynCtl.Fit();
@@ -655,7 +597,6 @@ namespace ngvr
             default: return "";
             }
         }
-        // Once a frame at its present, for a frame the controller ran in.
         void DynamicStep(double a_frameMs, Headset* a_hs)
         {
             const auto& s = GetSettings();
@@ -681,14 +622,12 @@ namespace ngvr
                 REX::INFO("dynamic: {:.2f} a side, was {:.2f} ({}): {} of {} frames late, {:.2f} ms a frame, the GPU's span {:.2f} ms, the headset's period {:.2f} ms",
                     g_dynCtl.ratio, was, StepName(step), g_dynCtl.windowLate, g_dynCtl.windowFrames, g_dynCtl.windowMean, g_dynCtl.windowGpu, period);
         }
-        // [VR] bWaitWhenLate: whether this frame's wait is made at the left eye's G-buffer (WaitLogic.h), judged at each present
         waitlogic::Governor g_waitGov;
-        bool g_frameWaitJudged = false;   // this frame drew the world with the governor deciding its wait: it's given the frame's time
-        int  g_waitPresentsAway = 0;     // presents since the governor's last frame: a load's run of them is a new place
-        // [PerfMeter]: this frame drew the world in stereo, and where its pose wait was made (0 none, 1 the world's render, 2 the G-buffer)
+        bool g_frameWaitJudged = false;
+        int  g_waitPresentsAway = 0;
         bool   g_meterWorld = false;
         int    g_meterWait = 0;
-        double g_meterWaitMs = 0;   // the render thread's waits for the headset this frame
+        double g_meterWaitMs = 0;
         struct WaitTally { int frames = 0, on = 0, ons = 0, probes = 0, held = 0; } g_waitTally;
         const char* WaitStepName(waitlogic::Step a_step)
         {
@@ -700,7 +639,6 @@ namespace ngvr
             default: return "";
             }
         }
-        // Once a frame at its present, for a frame the governor decided.
         void WaitStep(double a_frameMs, Headset* a_hs)
         {
             const auto& s = GetSettings();
@@ -750,13 +688,11 @@ namespace ngvr
             // the pixels whose middles are inside: a viewport 639.74 wide covers 640, 644.48 high 644
             g_dynFrame.drawn[a_eye][0] = static_cast<std::uint32_t>(std::lround(vp.TopLeftX + vp.Width) - std::lround(vp.TopLeftX));
             g_dynFrame.drawn[a_eye][1] = static_cast<std::uint32_t>(std::lround(vp.TopLeftY + vp.Height) - std::lround(vp.TopLeftY));
-            // Another size than asked (seen at the fake head's steps, mvH0: 1105x1205 for 1049x1143): logged with the renderer's ratios.
             if (auto* const main = MainDepthTexture(); main && g_dynFrame.asked > 0) {
                 D3D11_TEXTURE2D_DESC d{};
                 main->GetDesc(&d);
                 const long askedW = std::lround(g_dynFrame.asked * static_cast<float>(d.Width)), askedH = std::lround(g_dynFrame.asked * static_cast<float>(d.Height));
-                // [DLSS] bDynamicDrawnFallback: a viewport well under the ask is a later pass's, not the world's: about 3 s after a load,
-                // now and then, 16x1 for 17 frames and each evaluate failed (piH0, batch-1219). The last good size at this ask.
+                // a viewport well under the ask is a later pass's, not the world's (16x1 for 17 frames after loads)
                 auto& good = g_dynGood[a_eye];
                 const bool under = static_cast<double>(g_dynFrame.drawn[a_eye][0]) < 0.9 * askedW || static_cast<double>(g_dynFrame.drawn[a_eye][1]) < 0.9 * askedH;
                 if (under && GetSettings().dlssDynamicDrawnFallback) {
@@ -783,8 +719,6 @@ namespace ngvr
             if (s_logged++ < 4 || g_dumpPending)
                 REX::INFO("dynres: eye {}'s world drew {}x{} at {},{}; {}", a_eye, vp.Width, vp.Height, vp.TopLeftX, vp.TopLeftY, dlss::BoundBias(g_context));
         }
-        // Before each eye's world render in mode 3: the renderer's state as the eye starts (logged for the first frames), and with
-        // [Debug] bDynamicResViewport its dynamic viewport made the default.
         void PrepareDynamicEye(const Settings& a_s, int a_eye)
         {
             if (!g_dynFrame.pending) return;
@@ -811,7 +745,7 @@ namespace ngvr
             if (std::exchange(g_dynFrame.viewportSet, false)) rtm->SetUseDynamicResolutionViewportAsDefaultViewport(g_dynFrame.viewportWas);
         }
 
-        // The sample's place in the pixel for this eye's next frame, into the renderer's state: FUN_14182d750 adds it to the projection.
+        // the renderer's state holds the sample offset; FUN_14182d750 adds it to the projection
         void SetEyeJitter(int a_eye, std::uint32_t a_width, std::uint32_t a_height)
         {
             const auto j = dlss::JitterFor(g_eyeJitterFrame[a_eye]++, static_cast<std::uint32_t>(std::max(0, GetSettings().dlssJitterPhases)), a_width, a_height);
@@ -824,7 +758,6 @@ namespace ngvr
         bool ReadDepth(ID3D11Texture2D* a_tex, std::vector<float>& a_out, D3D11_TEXTURE2D_DESC& a_desc);
         ID3D11Texture2D* KeptDepthForDlss(int a_eye);
 
-        // [Debug] bDumpDepth at the dump frame: what a depth texture holds, for checking the one DLSS is given.
         void LogDepthStats(const char* a_what, int a_eye, ID3D11Texture2D* a_tex)
         {
             std::vector<float> v;
@@ -843,8 +776,7 @@ namespace ngvr
             auto* const rd = RE::BSGraphics::GetRendererData();
             auto* const camera = RE::Main::WorldRootCamera();
             char* const e = camera ? CameraEntry(camera, true) : nullptr;
-            // [DLSS] iDepthTarget is a logical ID, looked up each frame; the platform slot it maps to isn't the same number (kMain, 1, is
-            // slot 2 in 1.11.240, and slot 1 holds a target that's empty by then).
+            // logical target ids map to other platform slots: kMain (1) is slot 2 in 1.11.240, slot 1 empty by then
             auto* const manager = RE::BSGraphics::RenderTargetManager::GetSingleton();
             const int depthSlot = manager && s.dlssDepthTarget >= 0 && s.dlssDepthTarget < static_cast<int>(RE::BSGraphics::DepthStencilTargetID::kCount)
                 ? static_cast<int>(manager->GetDepthStencilTargetPlatformID(static_cast<std::size_t>(s.dlssDepthTarget))) : -1;
@@ -859,9 +791,7 @@ namespace ngvr
             f.jitterY = g_eyeJitter[a_eye].pixelY * s.dlssJitterSignY;
             f.inputWidth = g_dynFrame.drawn[a_eye][0];
             f.inputHeight = g_dynFrame.drawn[a_eye][1];
-            // ViewData's fields from BSGraphics.h, already in Streamline's order: logged, the projection's rows end (0 0 -3 0) and
-            // (x y 1 1), so they're row major for row vectors, depth 0 at the near plane and 1 at infinity. The projection carries
-            // the jitter in that third row, and Streamline wants it without.
+            // row-major for row vectors, depth 0 near, 1 at infinity; Streamline wants it without the jitter in row three
             static thread_local float proj[16];
             std::memcpy(proj, e + 0x90, sizeof proj);
             proj[8] -= g_eyeJitter[a_eye].clipX * proj[11];
@@ -875,10 +805,11 @@ namespace ngvr
             std::memcpy(f.camRight, e + 0x30, 12);
             std::memcpy(f.camForward, e + 0x40, 12);
             std::memcpy(f.camPos, e + 0x210, 12);
-            std::memcpy(&f.nearZ, reinterpret_cast<const char*>(&camera->viewFrustum) + 0x10, sizeof(float));   // NiFrustum's near and far, which <windows.h> makes macros of
+            // near and far are <windows.h> macros, so NiFrustum's are read by offset
+            std::memcpy(&f.nearZ, reinterpret_cast<const char*>(&camera->viewFrustum) + 0x10, sizeof(float));
             std::memcpy(&f.farZ, reinterpret_cast<const char*>(&camera->viewFrustum) + 0x14, sizeof(float));
             f.frame = g_stereoFrames;
-            // A jump in the camera means a load or a teleport: the history is of somewhere else. BSGraphics' current and previous position.
+            // a camera jump means a load or a teleport: the history is of somewhere else
             const auto* const posNow = reinterpret_cast<const float*>(e + 0x21c);
             const auto* const posThen = reinterpret_cast<const float*>(e + 0x228);
             const float jump = std::hypot(posNow[0] - posThen[0], posNow[1] - posThen[1], posNow[2] - posThen[2]);
@@ -894,14 +825,13 @@ namespace ngvr
                 D3D11_TEXTURE2D_DESC c{};
                 a_colour->GetDesc(&c);
                 REX::INFO("dlss: eye {} colour in {}x{}", a_eye, c.Width, c.Height);
-                DumpBmp(a_colour, DumpDir() / std::format("eye{}-dlss-in.bmp", a_eye));   // DLSS's input, the drawn corner in its top left
+                DumpBmp(a_colour, DumpDir() / std::format("eye{}-dlss-in.bmp", a_eye));
                 LogDepthStats("depth given", a_eye, f.depth);
-                LogDepthStats("platform slot 1", a_eye, reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[1].texture));   // what it was given before 1.11.240's mapping was found
+                LogDepthStats("platform slot 1", a_eye, reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[1].texture));
             }
             return dlss::Evaluate(g_context, a_eye, f);
         }
 
-        // A depth target's contents as floats, row by row from the top, through a staging copy. False for a format it doesn't read.
         bool ReadDepth(ID3D11Texture2D* a_tex, std::vector<float>& a_out, D3D11_TEXTURE2D_DESC& a_desc)
         {
             a_tex->GetDesc(&a_desc);
@@ -930,10 +860,7 @@ namespace ngvr
             return true;
         }
 
-        // [Debug] bDumpDepth, at the dump frame: the eye's colour before the HUD (eyeN-colour.bmp), the main depth target (eyeN-depth.raw:
-        // "NGZ1", width, height and DXGI format as uint32, then a float per pixel, row by row from the top, 0 at the near plane) and the
-        // camera (eyeN-camera.txt). For tools/warpeye.py, which builds one eye from the other to see what a depth warp would get wrong.
-        // It also logs what every depth target of the eye's size holds, to show which one has the world's depth at this point.
+        // for tools/warpeye.py, which builds one eye from the other to see what a depth warp would get wrong
         void DumpEyeForWarp(int a_eye, ID3D11Texture2D* a_colour)
         {
             auto* const rd = RE::BSGraphics::GetRendererData();
@@ -970,8 +897,7 @@ namespace ngvr
             const std::uint32_t head[4]{ 0x315a474e, mainDesc.Width, mainDesc.Height, static_cast<std::uint32_t>(mainDesc.Format) };   // "NGZ1"
             f.write(reinterpret_cast<const char*>(head), sizeof head);
             f.write(reinterpret_cast<const char*>(mainDepth.data()), static_cast<std::streamsize>(mainDepth.size() * sizeof(float)));
-            // The renderer's camera entry, as EvaluateDlss reads it: the projection (row vectors, 0 at the near plane, 1 at infinity),
-            // the view-projection with no translation, and the 12 floats from +0x210, which hold the eye's position.
+            // projection is row vectors, 0 at near, 1 at infinity; the 12 floats from +0x210 hold the eye's position
             std::ofstream t(dir / std::format("eye{}-camera.txt", a_eye));
             auto put = [&](const char* a_name, std::size_t a_at, int a_n) {
                 const auto* v = reinterpret_cast<const float*>(e + a_at);
@@ -988,8 +914,7 @@ namespace ngvr
             put("right", 0x30, 3);
             put("forward", 0x40, 3);
             t << std::format("colour {}x{} depth {}x{} format {} slot {}\n", c.Width, c.Height, mainDesc.Width, mainDesc.Height, static_cast<int>(mainDesc.Format), mainSlot);
-            // The motion vectors ([DLSS] iMotionTarget) as they are now, after any borrowing composed into them (eyeN-motion.raw: "NGM1", width,
-            // height and DXGI format as uint32, then each pixel's bytes as stored, row by row from the top). For tools/mvcheck.py.
+            // for tools/mvcheck.py, after any borrowing composed into them
             const int motionSlot = GetSettings().dlssMotionTarget;
             auto* const motion = motionSlot >= 0 && motionSlot < 101 ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[motionSlot].texture) : nullptr;
             D3D11_TEXTURE2D_DESC md{};
@@ -1009,7 +934,6 @@ namespace ngvr
             staging->Release();
         }
 
-        // [Debug] bLogRenderers: the named UI renderers' targets and modes, a line for each when any of it changes (at most 60).
         void LogRenderers()
         {
             static int s_lines = 0;
@@ -1042,11 +966,11 @@ namespace ngvr
             auto* src = (rd && idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
             if (!src || !g_device) { a_valid = false; return; }
             if (g_passTrace && a_eyeIndex == 1) { g_passTrace = false; LogPasses(); }
-            if (gputimer::PassTracing() && !g_passTrace) g_passStage = nullptr;   // the image-space labels end here
+            if (gputimer::PassTracing() && !g_passTrace) g_passStage = nullptr;
             DepthBounds(false);
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kImageL : gputimer::kImageR);
             if (g_stereoFrame && dlss::Ready()) { if (auto* upscaled = EvaluateDlss(a_eyeIndex, src)) src = upscaled; }
-            if (a_eyeIndex == 1) RestoreDynamicFrame();   // [Debug] iDynamicResTestMode 3: both eyes drawn and upscaled
+            if (a_eyeIndex == 1) RestoreDynamicFrame();
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kDlssL : gputimer::kDlssR);
             if (g_stereoFrame && g_dumpPending && GetSettings().dumpDepth) DumpEyeForWarp(a_eyeIndex, src);
             D3D11_TEXTURE2D_DESC b{};
@@ -1057,7 +981,7 @@ namespace ngvr
                 if (a.Width != b.Width || a.Height != b.Height) { a_dst->Release(); a_dst = nullptr; }
             }
             if (!a_dst) {
-                // SteamVR refuses R11G11B10_FLOAT (error 105), so the eye is RGBA8 and the blit encodes sRGB on the way.
+                // the eye is RGBA8 with sRGB encoded in the blit: SteamVR refuses R11G11B10_FLOAT (error 105)
                 D3D11_TEXTURE2D_DESC d = b;
                 d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
                 d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
@@ -1065,18 +989,15 @@ namespace ngvr
                 if (SUCCEEDED(g_device->CreateTexture2D(&d, nullptr, &a_dst)))
                     REX::INFO("stereo: eye texture from render target {} ({}x{} format {}): RGBA8 {}x{}", idx, b.Width, b.Height, static_cast<int>(b.Format), d.Width, d.Height);
             }
-            // [Camera] fDeathGreySeconds: the world in grey once the player's dead, darker by fDeathGreyBrightness, eased in.
             const float grey = g_stereoFrame ? DeathGrey() : 0.0f;
             const float grade[2]{ grey, 1.0f + (GetSettings().deathGreyBrightness - 1.0f) * grey };
-            // [Stereo] bEdgeAntialias: only while nothing else antialiases the eye (DLSS off or given up).
             const bool edgeAa = g_stereoFrame && GetSettings().edgeAntialias && !dlss::Ready();
             if (const float sharpen = GetSettings().sharpen; a_dst && blit::Init(g_device))
                 a_valid = blit::DrawEye(g_context, src, a_dst, sharpen, grey > 0.0f ? grade : nullptr, edgeAa);
             else a_valid = false;
             if (a_valid && g_stereoFrame) DrawScopeOnEye(a_dst, a_eyeIndex);
-            if (a_valid && g_stereoFrame) DrawNoteOnEye(a_dst, a_eyeIndex);   // [Book] bNoteText
+            if (a_valid && g_stereoFrame) DrawNoteOnEye(a_dst, a_eyeIndex);
             if (a_valid) CompositeUI(a_dst, a_eyeIndex);
-            // [Camera] fPowerArmorFadeSeconds: black over the eye through the way into or out of power armor.
             if (const float fade = armorspeed::FadeAlpha(); a_valid && g_stereoFrame && fade > 0.0f) {
                 const float whole[4][4]{ { -1, -1, 0, 1 }, { 1, -1, 0, 1 }, { -1, 1, 0, 1 }, { 1, 1, 0, 1 } };
                 const float black[4]{ 0, 0, 0, fade };
@@ -1085,10 +1006,9 @@ namespace ngvr
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kCopyL : gputimer::kCopyR);
         }
 
-        std::atomic<bool> g_firstInWorldNow{ false };   // what the game was last told for the first person's depth ([Stereo] bFirstPersonInWorld)
+        std::atomic<bool> g_firstInWorldNow{ false };
 
-        // The eye's depth as the game left it after this eye's world, which is still in the main depth target here, for the laser
-        // sight ([Sight] bDepthTest): its view and the world projection's two terms that give the distance.
+        // the main depth target still holds this eye's depth here, as its world left it
         sight::EyeDepth EyeDepthNow(int a_eyeIndex)
         {
             sight::EyeDepth out;
@@ -1117,9 +1037,7 @@ namespace ngvr
             return out;
         }
 
-        // [Workshop] bPointerBeamDepth: each eye's depth as its world left it. In workshop mode the game clears the main depth after the
-        // world and before image space (wpt2: kMain held the ground's depth to the world's end, then the next draw found 1.0 and stencil
-        // 0, and DLSS and the depth dump read 1.0 everywhere), so the placing beam reads this copy instead.
+        // workshop mode clears the main depth between world and image space, so the placing beam reads this copy
         ID3D11Texture2D* g_keptDepth[2]{};
         ID3D11ShaderResourceView* g_keptDepthSrv[2]{};
         bool g_keptDepthNow[2]{};
@@ -1155,12 +1073,7 @@ namespace ngvr
             g_context->CopyResource(g_keptDepth[a_eye], main);
             g_keptDepthNow[a_eye] = true;
         }
-        // [DLSS] bWorkshopDepth: in workshop mode DLSS is given each eye's depth as its world left it. The game clears kMain there
-        // between the world and image space (wpt2) in its own pass, the right eye's: DLSS read it at 1.0 everywhere, as if that eye's
-        // whole view were sky, and its history smeared as the player moved, in the right eye only (30b's 22:30 F10s). wsm11 (off): the
-        // left eye's depth 29.6% at 1.0, the right's 100%; wsm12 (on): 30.3% and 30.8%, and wsm18 the same with [Workshop]
-        // bPointerBeamDepth and [Sight] bWorldEndDepth off. The sky motion pass ([DLSS] bSkyCameraMotion) reads it too, so at 1.0 it would have given every
-        // pixel the camera's motion (inferred: the motion dumps read 0).
+        // in workshop mode the game clears kMain before image space in the right eye's pass; DLSS read it as sky
         bool DlssTakesKeptDepth() { return GetSettings().dlssWorkshopDepth && workshop::InMode() && dlss::Ready(); }
         ID3D11Texture2D* KeptDepthForDlss(int a_eye)
         {
@@ -1173,8 +1086,7 @@ namespace ngvr
             if (s.workshopPointerBeam && s.workshopPointerBeamDepth && workshop::InMode()) return true;
             if (DlssTakesKeptDepth()) return true;
             if (!s.sightEnabled || !s.sightDepthTest || !s.sightWorldEndDepth) return false;
-            // [Sight] bWorldEndDepthOnlyInArmor: the 3D interface that draws into the depth after the world is the power armor's (pbk4);
-            // out of it the depth holds the world still (pbk6), and the copy is 0.3 ms of GPU a frame at the headset's size (sxd1, sxf1).
+            // only power armor's 3D interface draws into the depth after the world; the copy costs 0.3 ms GPU a frame
             const bool keep = !s.sightWorldEndDepthArmorOnly || RE::PowerArmor::PlayerInPowerArmor();
             static int s_said = -1;
             if (s_said != static_cast<int>(keep)) {
@@ -1184,7 +1096,6 @@ namespace ngvr
             }
             return keep;
         }
-        // The eye's depth for the placing beam: the copy from the world's end when one was kept this frame, else as EyeDepthNow.
         sight::EyeDepth EyeDepthKept(int a_eyeIndex)
         {
             auto out = EyeDepthNow(a_eyeIndex);
@@ -1192,10 +1103,7 @@ namespace ngvr
             return out;
         }
 
-        // The Scaleform layers ([UI] iHudLayers, 17 and 18 in 1.11.240: HUD on black with alpha, laid out for the
-        // window) alpha-blended into a rectangle on the eye: fHudScale of the eye's width, centred on where a point
-        // fHudDepth metres straight ahead lands in that eye, plus offsets. Centring it on the image instead made the eyes
-        // diverge by 8.6 degrees on the Quest 2, whose eye images are asymmetric: the HUD was double in the headset.
+        // centred on where a point fHudDepth ahead lands: centring on the image diverged the eyes 8.6 deg on Quest 2
         void CompositeUI(ID3D11Texture2D* a_eye, int a_eyeIndex)
         {
             const auto& s = GetSettings();
@@ -1206,9 +1114,7 @@ namespace ngvr
             D3D11_TEXTURE2D_DESC ed{};
             a_eye->GetDesc(&ed);
             const float ew = static_cast<float>(ed.Width), eh = static_cast<float>(ed.Height);
-            // The game draws the UI into the top-left window-sized part of the layer (BSScaleformManager::InitMovieViewport
-            // sizes the viewport from the screen size), whatever the layer's own size. Measured on a 1600x1600 layer:
-            // the HUD's bounds ended at x 791, y 683 for a 1280x720 window.
+            // the game draws the UI into the layer's top-left window-sized part (BSScaleformManager::InitMovieViewport sizes it from the screen)
             float vw = 0, vh = 0;
             if (auto* sc = reinterpret_cast<IDXGISwapChain*>(rd->renderWindow[0].swapChain)) {
                 DXGI_SWAP_CHAIN_DESC desc{};
@@ -1233,23 +1139,17 @@ namespace ngvr
                 const float rect[4]{ centre.u * ew - w * 0.5f + s.hudOffsetX * ew, centre.v * eh - h * 0.5f + s.hudOffsetY * eh, w, h };
                 blit::Draw(g_context, layer, a_eye, true, rect, false, true, srcRect);
             }
-            sight::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame, GetSettings().sightWorldEndDepth ? EyeDepthKept(a_eyeIndex) : EyeDepthNow(a_eyeIndex));   // [Sight] bWorldEndDepth
+            sight::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame, GetSettings().sightWorldEndDepth ? EyeDepthKept(a_eyeIndex) : EyeDepthNow(a_eyeIndex));
             handhud::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             questmarkers::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
-            menu::DrawMarkerLabel(g_context, a_eye, a_eyeIndex, g_renderFrame);   // [QuestMarkers] bPlayerMarkerLabel
+            menu::DrawMarkerLabel(g_context, a_eye, a_eyeIndex, g_renderFrame);
             nudgeaxes::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             nudgeaxes::DrawPointer(g_context, a_eye, a_eyeIndex, g_renderFrame, EyeDepthKept(a_eyeIndex));
             menu::DrawPalette(g_context, a_eye, a_eyeIndex, g_renderFrame);
             menu::DrawNudgeBox(g_context, a_eye, a_eyeIndex, g_renderFrame);
-            menu::DrawPerfMeter(g_context, a_eye, a_eyeIndex, g_renderFrame);   // [PerfMeter]
+            menu::DrawPerfMeter(g_context, a_eye, a_eyeIndex, g_renderFrame);
         }
 
-        // The game never clears its UI layers. Each widget clears its own rectangle, draws there, and that rectangle goes to the back buffer,
-        // so the window is right, but a layer keeps whatever closed or moved away: a pause menu stays in it for good, over the world if
-        // the eyes take the layer whole. The layer as this frame made it goes to a copy for the eyes of the next frame, which take
-        // the UI before the game draws that frame's, and is cleared, so it holds next frame's widgets alone. Seen in the dumps with stereo
-        // on and off: the same stale pixels.
-        // [UI] sModelLayerMenus: one of these menus is open, so its 3D models go into the eyes.
         bool ModelMenuOpen(const std::vector<std::string>& a_menus)
         {
             auto* ui = a_menus.empty() ? nullptr : RE::UI::GetSingleton();
@@ -1261,8 +1161,7 @@ namespace ngvr
             return false;
         }
 
-        // [UI] bInspectLayerWhenDrawn: the Present count at each game render target's last bind as a target, for the item targets. A menu
-        // with no item to show leaves its target alone, holding the last item drawn there (cmda: a container's pistol over an empty barter).
+        // a menu with no item to show leaves its target holding the last item drawn there
         std::uint64_t g_targetBoundAt[101]{};
         void NoteTargetBind(UINT a_count, ID3D11RenderTargetView* const* a_rtvs)
         {
@@ -1286,7 +1185,7 @@ namespace ngvr
         bool TargetDrawn(const char* a_menu, int a_slot)
         {
             if (a_slot < 0 || a_slot >= 101) return true;
-            // Its binds this frame come before this frame's Present counts it: one behind is this frame's.
+            // binds come before this frame's Present counts it, so one behind is this frame's
             const bool drawn = g_targetBoundAt[a_slot] && g_frames - g_targetBoundAt[a_slot] <= 2;
             static std::string s_was;
             const std::string now = std::format("{}'s render target {}: {}", a_menu, a_slot, drawn ? "drawn, goes over" : "not drawn, left out");
@@ -1297,8 +1196,7 @@ namespace ngvr
             return drawn;
         }
 
-        // [UI] bInspectLayerOtherDrawn: another of sInspectLayerMenus' targets than a_own that the game drew into this frame, -1 for none.
-        // ExamineMenu shows a magazine or bobblehead picked up in 45, the container's, not the bench's 25 (zbkC's rt45, the whole comic).
+        // the examine menu shows a picked-up magazine or bobblehead in target 45, the container's, not the bench's 25
         int OtherDrawn(const char* a_menu, int a_own)
         {
             const auto& s = GetSettings();
@@ -1316,9 +1214,6 @@ namespace ngvr
             return found;
         }
 
-        // [UI] sInspectLayerMenus: the render target of the first of them that's open, its own ("Menu:target") or iInspectLayer; -1 if
-        // none is open, or with bInspectLayerWhenDrawn, if the game didn't draw into that target this frame (nor, with
-        // bInspectLayerOtherDrawn, into another of the list's, which sets a_other).
         int InspectLayerOpen(bool& a_other)
         {
             a_other = false;
@@ -1340,8 +1235,7 @@ namespace ngvr
             return -1;
         }
 
-        // [UI] bConsoleFromScreen: the console isn't drawn with the menus (its menu lacks kCustomRendering, con3) but straight onto the
-        // flat screen, where it is by Present (con8's present.bmp): its part of that, opaque, over a_layer, the menus' layer the panel shows.
+        // the console lacks kCustomRendering, so it is drawn straight onto the flat screen, not with the menus
         void ConsoleOver(ID3D11Texture2D* a_flat, ID3D11Texture2D* a_layer)
         {
             const auto& s = GetSettings();
@@ -1354,7 +1248,6 @@ namespace ngvr
             if (!(f[2] > 0 && f[3] > 0)) return;
             const float src[4]{ f[0] * fd.Width, f[1] * fd.Height, f[2] * fd.Width, f[3] * fd.Height };
             const float dst[4]{ f[0] * ld.Width, f[1] * ld.Height, f[2] * ld.Width, f[3] * ld.Height };
-            // [UI] bConsoleNoWorld: only where the flat screen differs from itself before the UI, this world render's
             const bool toldApart = s.consoleNoWorld && g_preUiValid && g_preUiAt == g_worldFrames;
             const bool drawn = toldApart ? blit::DrawToldApart(g_context, a_flat, g_preUi, s.consoleShade, a_layer, dst, src, s.consoleAnyShade) : blit::Draw(g_context, a_flat, a_layer, false, dst, false, false, src);
             static int s_said = -1;
@@ -1365,9 +1258,7 @@ namespace ngvr
             }
         }
 
-        // [UI] bMenuTurns: the menus' layer, a_tex, as a menu's turn left it, laid over the turns before it, then blanked for the next.
-        // Each turn starts by blanking its own rectangles there; nothing else of the game reads the layer once that turn has gone to the
-        // flat screen.
+        // each turn blanks its own rectangles; nothing else in the game reads the layer after it reaches the flat screen
         void KeepTurn(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_tex, ID3D11RenderTargetView* a_rtv)
         {
             D3D11_TEXTURE2D_DESC td{}, kd{};
@@ -1377,15 +1268,13 @@ namespace ngvr
                 g_turnsTex = CloneLike(a_tex, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0);
                 ClearTurns(a_ctx);
             }
-            // The layer's colour already carries its alpha: Scaleform blends onto a cleared rectangle, and the HUD's glow is colour with
-            // none (mtv1: kept as straight alpha, the compass lost its glow).
+            // the layer's colour already carries its alpha: Scaleform blends onto a cleared rectangle, and the HUD's glow has none
             if (!g_turnsTex || !blit::DrawPremultipliedOver(a_ctx, a_tex, g_turnsTex)) return;
             const float none[4]{};
             a_ctx->ClearRenderTargetView(a_rtv, none);
             ++g_turnsKept;
         }
-        // At each OMSetRenderTargets, before the game's: the menus' layer bound without a depth target is a turn's glow going back in, after
-        // which its picture is whole; bound with one, the next turn starts.
+        // the layer bound without depth is a turn's glow going back in; bound with depth, the next turn starts
         void MenuTurnBind(ID3D11DeviceContext* a_ctx, UINT a_count, ID3D11RenderTargetView* const* a_rtvs, ID3D11DepthStencilView* a_dsv)
         {
             static bool s_inside = false;   // the blit binds its own targets
@@ -1412,19 +1301,12 @@ namespace ngvr
             a_ctx->ClearRenderTargetView(rtv, none);
             rtv->Release();
         }
-        // [UI] sOwnImageMenus: each named menu's own picture, and the Present count it was kept at. The game draws the menus' movies one
-        // after another into the menus' layer in one turn (bTraceUiBinds, own4 and own6: the workshop's 15 draws, then the tutorial box's,
-        // between one bind of the layer and the next), each by 2287380 (0x141b19a20: the menu's movie's display handle to the Scaleform renderer),
-        // which 2284760 (0x141a81f20) calls for each menu on the stack that draws there, at +0x105. Around a named menu's call, the layer as
-        // the menus before it left it is set aside and the layer cleared, so the menu draws onto nothing; that is its own picture, and the
-        // layer is then put back with it over what was set aside, as it would have been. Scaleform blends colour by its alpha and alpha by
-        // one onto the layer, so a picture drawn onto nothing carries its alpha in its colour, and one laid over another by
-        // DrawPremultipliedOver is the two drawn in turn (bMenuTurns, mtv0 and mtv2: within 1 of 255).
+        // each menu's movie is drawn by id 2287380 (0x141b19a20), called per menu by id 2284760 (0x141a81f20) at +0x105
         struct OwnImage { ID3D11Texture2D* tex = nullptr; std::uint64_t at = 0; int said = 0; std::uint64_t draws = 0; int held = 0; int heldSaid = 0; };
         constexpr int kOwnImages = 8;
         OwnImage g_ownImages[kOwnImages];
-        ID3D11Texture2D* g_ownBelow = nullptr;   // the menus' layer as the menus before the named one left it
-        ID3D11Texture2D* g_ownSpare = nullptr;   // where its picture goes over its background quads
+        ID3D11Texture2D* g_ownBelow = nullptr;
+        ID3D11Texture2D* g_ownSpare = nullptr;
         using MenuRender_t = std::uint64_t(RE::IMenu*, bool, std::uint64_t);
         REL::THook<MenuRender_t>* g_menuRender = nullptr;
         bool EnsureLike(ID3D11Texture2D*& a_tex, ID3D11Texture2D* a_like)
@@ -1435,12 +1317,7 @@ namespace ngvr
             if (!a_tex) a_tex = CloneLike(a_like, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0);
             return a_tex != nullptr;
         }
-        // The menu's background quads (GameMenuBase's cachedBackgroundFXInfos with kBackgroundQuad, fractions of its movie's viewport) filled
-        // with their own colour under its own picture, as FO4VR shows a box: a script's box (0.016 0.22 0.018, alpha 1, logged in own8) with
-        // its middle (4 57 5) through (fvui1's db_0). The flat game lays that colour over the world see-through, later, by its last pass
-        // over the menus' quads (own14's flat frame), so the layer has none of it (own9: the workshop's tutorial box only its own black at
-        // 0.9 alpha). a_vp: the viewport its
-        // movie drew in. Returns how many there were.
+        // the flat game draws these quads in a later pass over the world, so the layer has none of them
         int BackgroundQuads(RE::IMenu* a_menu, ID3D11Texture2D*& a_pic, const D3D11_VIEWPORT& a_vp)
         {
             auto* gm = RE::fallout_cast<RE::GameMenuBase*>(a_menu);
@@ -1471,30 +1348,22 @@ namespace ngvr
             std::swap(a_pic, g_ownSpare);
             return static_cast<int>(quads.size());
         }
-        // [Scope] bGameReticle: NGVR's reticle menu (GameReticle.cpp) draws with the HUD's renderer, onto nothing, and its picture is
-        // kept apart: a square round its movie's middle, as tall as the movie (ScopeMenu.swf's stage is 1280 by 720, NoBorder), with
-        // mipmaps for the scope's small picture. The target is then put back as the menus before it left it, so nothing of it shows on
-        // the HUD's overlay, a panel or the flat window. A target NGVR can't copy, it isn't drawn into (the call's result is unused,
-        // 0x141a82025).
-        // The game may draw the menu twice a Present, the first draw empty (gew8, gew9: from about 8 s into a run, the same target,
-        // thread and flag), and a change of frame reaches the drawing a draw or more late (gov7). So the picture is the largest of
-        // each channel over the draws after a change, the first kSkip of them left out: an empty draw adds nothing. The movie stands
-        // still on its frame, so after kKeep draws it isn't drawn again until the frame changes.
+        // the game may draw it twice a Present, first empty, and frame changes arrive late: so take each channel's max
         struct GameReticleImage
         {
-            ID3D11Texture2D*          tex = nullptr;   // the picture, with mipmaps
+            ID3D11Texture2D*          tex = nullptr;
             ID3D11ShaderResourceView* srv = nullptr;
-            ID3D11Texture2D*          crop = nullptr;  // one draw's square
-            std::uint64_t             seen = 0;        // the Present count the game last asked the menu to draw at
-            int                       frame = -1;      // the overlay's frame drawn since the last change
-            int                       draws = 0;       // draws of it since
-            int                       kept = 0;        // of those, in the picture
+            ID3D11Texture2D*          crop = nullptr;
+            std::uint64_t             seen = 0;
+            int                       frame = -1;
+            int                       draws = 0;
+            int                       kept = 0;
             int                       said = 0;
-            std::uint32_t             dumped = 0;      // [Debug] bDumpGameReticles: the frames kept as bmp, a bit each
+            std::uint32_t             dumped = 0;
         };
         constexpr int kSkip = 6, kKeep = 40, kUsable = 12;
         GameReticleImage g_gameReticle;
-        ID3D11Texture2D* g_reticleBelow = nullptr;   // the target as the menus before NGVR's reticle menu left it
+        ID3D11Texture2D* g_reticleBelow = nullptr;
         DXGI_FORMAT Typed(DXGI_FORMAT a_format)
         {
             switch (a_format) {
@@ -1511,7 +1380,7 @@ namespace ngvr
             if (a_g.tex) { a_g.tex->Release(); a_g.tex = nullptr; }
             if (a_g.crop) { a_g.crop->Release(); a_g.crop = nullptr; }
         }
-        // [Debug] bDumpGameReticles: the picture's alpha, its mean, read back (a stall: dumping only).
+        // a read-back stall, so for dumping only
         double MeanAlpha(ID3D11Texture2D* a_tex)
         {
             D3D11_TEXTURE2D_DESC sd{};
@@ -1539,7 +1408,7 @@ namespace ngvr
             g.seen = g_frames;
             const int shown = gamereticle::Shown();
             if (shown != g.frame) { g.frame = shown; g.draws = 0; g.kept = 0; }
-            if (g.tex && g.kept >= kKeep) return 0;   // still on its frame: the picture stands
+            if (g.tex && g.kept >= kKeep) return 0;
             ID3D11RenderTargetView* layerRtv = nullptr;
             if (g_context) g_context->OMGetRenderTargets(1, &layerRtv, nullptr);
             ID3D11Resource* res = nullptr;
@@ -1561,7 +1430,7 @@ namespace ngvr
             const auto r = (*g_menuRender)(a_menu, a_flag, a_r8);
             UINT viewports = 1;
             D3D11_VIEWPORT vp{};
-            g_context->RSGetViewports(&viewports, &vp);   // the movie's, as it drew
+            g_context->RSGetViewports(&viewports, &vp);
             const UINT side = std::min({ static_cast<UINT>(vp.Height + 0.5f), ld.Height, ld.Width });
             const UINT x0 = static_cast<UINT>(std::clamp(vp.TopLeftX + 0.5f * (vp.Width - static_cast<float>(side)), 0.0f, static_cast<float>(ld.Width - side)));
             const UINT y0 = static_cast<UINT>(std::clamp(vp.TopLeftY + 0.5f * (vp.Height - static_cast<float>(side)), 0.0f, static_cast<float>(ld.Height - side)));
@@ -1574,7 +1443,7 @@ namespace ngvr
             if (!g.tex && side > 0) {
                 D3D11_TEXTURE2D_DESC td{};
                 td.Width = td.Height = side;
-                td.MipLevels = 0;   // all of them
+                td.MipLevels = 0;
                 td.ArraySize = 1;
                 td.Format = format;
                 td.SampleDesc = { 1, 0 };
@@ -1607,7 +1476,7 @@ namespace ngvr
                         MeanAlpha(g.crop), MeanAlpha(g.tex));
                 if (s.dumpGameReticles && g.kept == kKeep && g.frame >= 0 && g.frame < 32 && !(g.dumped & (1u << g.frame))) {
                     g.dumped |= 1u << g.frame;
-                    // Its first mip in a texture of one: DumpBmp's CopyResource needs the same mips (gew10's were empty).
+                    // first mip copied alone: DumpBmp's CopyResource needs matching mips, else the dumps were empty
                     if (auto* const one = CloneLike(g.tex, 0, D3D11_USAGE_DEFAULT, 0)) {
                         g_context->CopySubresourceRegion(one, 0, 0, 0, 0, g.tex, 0, nullptr);
                         DumpBmp(one, DumpDir() / std::format("game-reticle-{:02}.bmp", g.frame));
@@ -1621,7 +1490,6 @@ namespace ngvr
             layerRtv->Release();
             return r;
         }
-        // [Scope] bGameReticle: the overlay's picture of a_frame, once settled, while the game still asks for the menu (this frame or the last).
         ID3D11ShaderResourceView* GameReticlePicture(int a_frame)
         {
             const auto& g = g_gameReticle;
@@ -1647,7 +1515,6 @@ namespace ngvr
             if (which >= 0 && g_context) g_context->OMGetRenderTargets(1, &bound, nullptr);
             if (bound) bound->Release();
             auto& o = g_ownImages[std::max(which, 0)];
-            // Only into the menus' layer: a menu drawn anywhere else (an offscreen renderer's) is left as it is.
             if (which < 0 || !layerRtv || bound != layerRtv || !blit::Init(g_device) || !EnsureLike(g_ownBelow, layer) || !EnsureLike(o.tex, layer)) {
                 if (which >= 0 && o.said == 0) {
                     o.said = -1;
@@ -1664,13 +1531,8 @@ namespace ngvr
             const auto drawn = g_drawCalls - draws;
             UINT viewports = 1;
             D3D11_VIEWPORT vp{};
-            g_context->RSGetViewports(&viewports, &vp);   // the movie's, as it drew
-            // [UI] iOwnImageHoldFrames: a draw cut short, under half the draws of the last picture kept (this frame or the one before), keeps
-            // that picture. As a hint's text changes the sleep menu draws 1 of its 7 here (bed20: 1 draw in each frame of a hover change, 7
-            // or 8 in the others), so its own picture was its lines alone and the small panel's text blinked out (bed16 to bed18, six of six
-            // hover changes); the window had it all, so the rest is drawn elsewhere in that frame (inferred). A script's box is drawn here
-            // twice a frame, 0 draws then 4 (mbx5): the first is held, the second kept, each frame. Never more than that many in a row: a
-            // menu that's really drawn with less shows so.
+            g_context->RSGetViewports(&viewports, &vp);
+            // the sleep menu draws 1 of its 7 here as a hint changes, which blinked its text out without this
             const bool hold = s.ownImageHoldFrames > 0 && o.draws > 2 && drawn * 2 < o.draws && o.at + 1 >= g_frames && o.held < s.ownImageHoldFrames;
             if (hold) {
                 ++o.held;
@@ -1684,7 +1546,7 @@ namespace ngvr
                 o.draws = drawn;
                 o.held = 0;
             }
-            if (static int s_dumped = 0; s.dumpTargets && s.traceMenuDisplay && g_uiBindTrace && s_dumped < 2) {   // [Debug] the layer under the menu, as the game drew it
+            if (static int s_dumped = 0; s.dumpTargets && s.traceMenuDisplay && g_uiBindTrace && s_dumped < 2) {
                 DumpBmp(g_ownBelow, DumpDir() / std::format("own-below-{}.bmp", s_dumped));
                 DumpBmp(g_ownBelow, DumpDir() / std::format("own-below-{}a.bmp", s_dumped), true);
                 ++s_dumped;
@@ -1716,7 +1578,6 @@ namespace ngvr
             REX::INFO("stereo: [UI] sOwnImageMenus: the menus' drawing {} ({} named)", ok ? "hooked" : "NOT hooked", s.ownImageMenus.size());
             if (!ok) g_menuRender = nullptr;
         }
-        // [UI] sOwnImageMenus: the named menu's own picture, if one was kept this frame or the last.
         ID3D11Texture2D* OwnImageFor(std::string_view a_menu)
         {
             const auto& s = GetSettings();
@@ -1728,8 +1589,7 @@ namespace ngvr
                 }
             return nullptr;
         }
-        // [UI] bMenuTurns, first thing at Present, before anything reads the menus' layer: with menus kept from this frame's earlier turns,
-        // the last turn over them, and all of them copied back into the layer as they are. The next frame's turns start from nothing.
+        // first thing at Present, before anything reads the menus' layer
         void FinishTurns()
         {
             const auto& s = GetSettings();
@@ -1742,7 +1602,7 @@ namespace ngvr
             auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.menuLayer].texture);
             if (!rtv || !tex) return;
             KeepTurn(g_context, tex, rtv);
-            const bool done = g_turnsKept > 0;   // the last turn kept too
+            const bool done = g_turnsKept > 0;
             if (done) g_context->CopyResource(tex, g_turnsTex);
             ClearTurns(g_context);
             g_turnsKept = 0;
@@ -1774,8 +1634,7 @@ namespace ngvr
                     g_context->CopyResource(copy, tex);
                     const bool first = !s.hudLayers.empty() && a_idx == s.hudLayers.front();
                     if (first && s.modelLayer >= 0 && s.modelLayer < 101 && s.modelLayer != a_idx && ModelMenuOpen(s.modelLayerMenus)) {
-                        // The models are drawn across the whole of their target, which is stretched over the whole layer, as the flat screen has it,
-                        // and shown only inside sModelLayerRegion, as the flat screen clips them to the workshop row's brackets.
+                        // stretched over the whole layer and clipped to sModelLayerRegion, as the flat screen does for the workshop row
                         if (auto* models = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.modelLayer].texture)) {
                             D3D11_TEXTURE2D_DESC md{};
                             models->GetDesc(&md);
@@ -1815,21 +1674,13 @@ namespace ngvr
             bb->Release();
         }
 
-        // ---- true stereo: the world rendered once per eye ----------------------------------------------------------
         ID3D11Texture2D* g_eyeTex[2]{};
         bool             g_eyeValid[2]{};
         std::uint64_t    g_pollsAtWorldStart = 0;
         std::uint64_t    g_cameraUpdatesAtWorldStart = 0;
         int              g_eyeIndex = 0;
 
-        // [Debug] bKeepLeftLists (lever 1's spike): the batch renderers clear each list of passes as they draw it when their
-        // autoClearPasses (BSBatchRenderer +0x350) is set (FUN_14221f620 zeroes the list's head after drawing it, FUN_142220ac0 a
-        // geometry group's). With it off through the left eye's draw, its lists stay for the right eye to draw again, if the right eye
-        // doesn't cull and accumulate its own (sSkipStage). The two accumulators are at 0x143e622a8 and 0x143e622b0 (MainAccum's head
-        // clears both), each with its batch renderer at +0xC8. Reading the geometry groups off the batch renderer's +0x358 as CommonLibF4 lays
-        // them out crashed (lvk1 to lvk3), so only the two batch renderers are set; that alone left the lists emptied (lvk4 to lvk6),
-        // and with the groups' own (KeepGroup) the game hangs at the right eye's first frame (lvk7 to lvk9), likely a pass the right
-        // eye accumulates again being linked into a list that still holds it.
+        // autoClearPasses at BSBatchRenderer +0x350 (FUN_14221f620); accumulators 0x143e622a8, 0x143e622b0, batch renderer at +0xC8
         struct KeptGroup { std::byte* br = nullptr; bool was = false; };
         KeptGroup g_keptGroups[32];
         void SetAutoClear(bool a_on)
@@ -1843,7 +1694,7 @@ namespace ngvr
                 *reinterpret_cast<bool*>(br + 0x350) = a_on;
                 ++set;
             }
-            // And the geometry groups' own batch renderers (each made with its own flag, 0x142220a7d), as the left eye's draw met them.
+            // geometry groups' own batch renderers, each made with its own flag (0x142220a7d)
             for (auto& kept : g_keptGroups) {
                 if (!kept.br) break;
                 *reinterpret_cast<bool*>(kept.br + 0x350) = a_on ? kept.was : false;
@@ -1853,7 +1704,6 @@ namespace ngvr
             static int s_said = 0;
             if (!s_logged || (a_on && s_said < 3)) { s_logged = true; if (a_on) ++s_said; REX::INFO("stereo: bKeepLeftLists: autoClearPasses {} on {} batch renderers", a_on, set); }
         }
-        // A geometry group's batch renderer (the accumulator's +0x420 + index * 8, then its first word), its flag off for the left eye.
         void KeepGroup(std::uint64_t a_accum, std::int64_t a_index)
         {
             if (!a_accum || a_index < 0 || a_index > 22) return;
@@ -1869,20 +1719,17 @@ namespace ngvr
                 }
             }
         }
-        // [Debug] bLogImagespace with bTraceStages (which counts the draws): each eye's image-space pass's draws, and the two interface calls' within it.
         std::uint64_t g_isDraws[3][3]{};   // [eye][the pass, interface 0, interface 1]
         void TraceLightFlag(const char* a_when, const char* a_where);
-        bool g_maskHooked = false;    // [Debug] fMaskRightEye: ClearDepthStencilView is hooked
-        bool g_borrowReady = false;   // [Stereo] bBorrowRightEye: the shaders are made and ClearDepthStencilView is hooked
-        bool g_borrowThisEye = false; // the right eye's world render, borrowing from the left eye
-        // [Stereo] bBorrowBeforeForward: the eye whose world render is running (0, 1; -1 outside both), how often each reached the game's
-        // forward stage, and whether this frame's left eye was kept before it and the right eye composed before its own.
+        bool g_maskHooked = false;
+        bool g_borrowReady = false;
+        bool g_borrowThisEye = false;
         int g_eyeWorld = -1;
         int g_forwardFires[2]{};
         bool g_forwardHooked = false;
         bool g_keptBeforeForward = false;
         bool g_composedBeforeForward = false;
-        // [Debug] sPixelTrace: the eye's size is the main depth's, so only targets that size are watched.
+        // the eye's size is the main depth's, so only targets that size are watched
         void PixelTraceBegin(int a_eye)
         {
             D3D11_TEXTURE2D_DESC desc{};
@@ -1896,8 +1743,6 @@ namespace ngvr
         {
             return a_rd && a_slot >= 0 && a_slot < static_cast<int>(std::size(a_rd->renderTargets)) ? reinterpret_cast<ID3D11Texture2D*>(a_rd->renderTargets[a_slot].texture) : nullptr;
         }
-        // [Stereo] bBorrowHighlight: the mask the game's VATS and workshop highlight draws what it lights into, at the end of each eye's world
-        // render, and its image-space outline reads. Null with the setting off.
         ID3D11Texture2D* HighlightMask(RE::BSGraphics::RendererData* a_rd)
         {
             const auto& s = GetSettings();
@@ -1914,37 +1759,30 @@ namespace ngvr
             }
             return mask;
         }
-        // The renderer's cache entry for the world camera as the eye being drawn has it: the one with the jitter, which EvaluateDlss
-        // reads, else the other. Pointers into the cache, good until the next eye.
+        // pointers into the renderer's camera cache, good until the next eye
         borrow::Camera EyeCamera()
         {
             auto* const camera = RE::Main::WorldRootCamera();
             char* e = camera ? CameraEntry(camera, true) : nullptr;
             if (!e && camera) e = CameraEntry(camera, false);
             if (!e) return {};
-            // +0x150 and +0x21c: this frame's view-projection and position for the motion vectors; +0x190 and +0x228: the eye's own last
-            // frame's, which HookedShiftCameras keeps per eye.
+            // +0x150, +0x21c this frame's view-projection and position; +0x190, +0x228 the eye's last, kept per eye by HookedShiftCameras
             return { reinterpret_cast<const float*>(e + 0x110), reinterpret_cast<const float*>(e + 0x90), reinterpret_cast<const float*>(e + 0x210),
                      reinterpret_cast<const float*>(e + 0x150), reinterpret_cast<const float*>(e + 0x21c), reinterpret_cast<const float*>(e + 0x190),
                      reinterpret_cast<const float*>(e + 0x228), g_firstInWorldNow };
         }
-        bool g_maskThisEye = false;   // the right eye's world render, in a masked window
-        int g_maskClears = 0;         // clears of the main depth seen in this eye
+        bool g_maskThisEye = false;
+        int g_maskClears = 0;
         std::chrono::steady_clock::time_point g_tImageStart{};
-        RE::NiTransform  g_headLocal;              // the camera root's transform before the eyes were applied
+        RE::NiTransform  g_headLocal;
         RE::NiFrustum    g_headFrustum;
-        float            g_headFirstPerson[3]{};   // the first-person camera's position before the eyes were applied
-        bool             g_scopeRendered = false;  // the scope's world render ran this frame, before the left eye's
+        float            g_headFirstPerson[3]{};
+        bool             g_scopeRendered = false;
 
-        // DrawWorld::Move1stPersonToOrigin (2318293) draws the arms and the weapon in their own space near the world origin,
-        // from a camera that shares the world camera's rotation and frustum but takes its position from these three floats.
+        // the first-person pass (Move1stPersonToOrigin, 2318293) takes its camera position from these three floats
         float* FirstPersonCameraPosition() { return reinterpret_cast<float*>(REL::ID{ 2712911 }.address()); }
 
-        // [Debug] iTraceAfterPause: the world renders after the game unpauses (the Pip-Boy closing, say), a line each, to catch the hands
-        // drawn somewhere else for a moment. Two ways that could happen: the hands not placed that frame, or placed and then moved again before
-        // the eyes draw them. The game sets the first-person camera's floats in Main::OnIdle (ID 2228974, 0x140c3910e) from the first-person
-        // state's position before the render, and ApplyEye replaces them with the head the hands were placed from, or keeps the game's when
-        // they weren't. Its other writer, 0x1401dbdb0, is a static initializer.
+        // first-person camera floats written by Main::OnIdle (id 2228974, 0x140c3910e) and a static initializer at 0x1401dbdb0
         struct PauseTrace
         {
             bool         wasPaused = false;
@@ -1964,7 +1802,6 @@ namespace ngvr
             return fp ? fp->GetObjectByName(GetSettings().gunHand == 0 ? s_left : s_right) : nullptr;
         }
 
-        // [Debug] bDumpFirstPersonTree: the first-person skeleton, a line per node.
         void LogTree(RE::NiAVObject* a_obj, int a_depth)
         {
             if (!a_obj || a_depth > 60) return;
@@ -1980,7 +1817,6 @@ namespace ngvr
             }
         }
 
-        // [Debug] bDumpLights: each light node under a_obj, with the names of its parents, where it is and which way its axes point.
         void LogLights(RE::NiAVObject* a_obj, const char* a_tree, int a_depth = 0)
         {
             if (!a_obj || a_depth > 80) return;
@@ -1997,27 +1833,21 @@ namespace ngvr
                 for (auto& c : n->children) LogLights(c.get(), a_tree, a_depth + 1);
         }
 
-        math::Mat3 RowsToMat(const RE::NiMatrix3& m)   // NiMatrix3 rows are the local axes: transpose into column form
+        math::Mat3 RowsToMat(const RE::NiMatrix3& m)   // rows of NiMatrix3 are the local axes: transpose into column form
         {
             math::Mat3 r;
             for (int i = 0; i < 3; ++i) { r.m[0][i] = m.entry[i].x; r.m[1][i] = m.entry[i].y; r.m[2][i] = m.entry[i].z; }
             return r;
         }
 
-        // While this is set the game rebuilds the world camera's frustum from its FOV setting and the screen's aspect:
-        // once in DrawWorld::Begin and twice in Render_PreUI, just before the renderer makes its matrices. A frustum
-        // written beforehand is gone by then. Clear, the camera keeps what it was given and the first-person camera
-        // copies it from there. Put back after the eye renders; nothing else sets it again until the game's settings do.
+        // while set, the game rebuilds the frustum from FOV in Begin and Render_PreUI, losing any frustum written earlier
         bool& GameFovSetsFrustum()
         {
             static REL::Relocation<bool*> flag{ REL::ID{ 4784627 } };
             return *flag.get();
         }
 
-        // [Debug] bTraceCull. FUN_1417fe9e0 (Address Library 2276370) takes a camera and builds cull planes from its frustum at +0x160 and its
-        // world transform at +0x70; the main loop's cull functions 2317489 and 2317490 call it from these seven places (re/text.asm). Also
-        // sampled: the camera between renders, after ApplyEye(-1), as the frame's render starts, after the game's own Begin, and the camera the sun's
-        // cascades are fitted to (slot 14 of BSShadowDirectionalLight).
+        // cull planes built by FUN_1417fe9e0 (id 2276370) from frustum +0x160 and world +0x70; callers 2317489, 2317490 (re/text.asm)
         namespace culltrace
         {
             struct Range
@@ -2064,7 +1894,6 @@ namespace ngvr
                 return false;
             }
 
-            // At the start of each world render, before NGVR moves the camera.
             void RenderStarts()
             {
                 if (!GetSettings().traceCull) return;
@@ -2112,9 +1941,7 @@ namespace ngvr
             }
         }
 
-        // Between renders the game culls what's in the cells from the camera's frustum (the main loop's cull and the worker jobs read it straight off the camera),
-        // and everything it drops is gone from both eyes. So it holds all they can see. With the game's own, about 80 by 50 degrees, looking up by 25 lost the ground.
-        // Near and far stay as the game set them.
+        // between renders the game culls both eyes' objects from this frustum, and its own view lost the ground
         void PutWholeView(RE::NiCamera* a_cam)
         {
             const auto& s = GetSettings();
@@ -2129,10 +1956,7 @@ namespace ngvr
             a_cam->viewFrustum.bottom = view.down;
         }
 
-        // While a menu pauses the game, Main::OnIdle (2228917) takes a path that sets the camera's FOV every frame outside VATS: FUN_1421c8cc0 (2317601) on
-        // the world root (Address Library 2698065), called at 0x140c3408c and 0x140c34531 (re/text.asm). That rebuilds the whole frustum from the game's FOV,
-        // and the same path then culls the cells (0x140c345f7) from it. [Debug] bTraceCull with the Pip-Boy open: the cull read the game's 0.472 every frame
-        // while the camera held the whole view between renders, and the ground went below 25 degrees, as before bCullWholeView. So the whole view goes back on.
+        // while paused, Main::OnIdle (2228917) rebuilds the frustum from FOV via 2317601 at 0x140c3408c, 0x140c34531, then culls (0x140c345f7)
         REL::THook<void(void*, float, void*, void*, bool)>* g_idleFovHooks[2]{};
         template <int N>
         void HookedIdleFov(void* a_root, float a_fov, void* a_3, void* a_4, bool a_5)
@@ -2155,21 +1979,13 @@ namespace ngvr
             REX::INFO("stereo: idle-loop FOV hooks {} {}", h0.Enable() ? "ok" : "FAILED", h1.Enable() ? "ok" : "FAILED");
         }
 
-        // [Stereo] bFirstPersonInWorld (play-test items 9 and 10: the hands and weapons drawn in front of everything). DrawWorld::Begin
-        // (2318286, 0x1421f0ac0) shares the depth range out by a flag (2712889, 0x143e62250). Clear, the first-person pass gets 0 to 0.01
-        // (4784622 is set to the constant 0.01 at 4585284) and the world 0.01 to 1 (2712859 to the same), so the arms and the weapon are
-        // over everything; set, the first person gets 0 to 1.0 (4585305) and the world 0 to 1, and the render (0x1421f3271) gives the
-        // first-person camera the world camera's frustum, near plane and all, after Move1stPersonToOrigin set its near to 1. The constants
-        // were read from the exe; the log below has what Begin made of them. Main::OnIdle (2228974) sets the flag each frame by calling
-        // 2318348 at +0x448 with what it read from the player's behaviour graph (variable 0x11 by a virtual call, which the game's static
-        // list of graph variable names calls bRenderFirstPersonInWorld: inferred, not traced). The setting passes 1 there instead.
+        // depth range split by flag 2712889 (0x143e62250) in Begin (2318286, 0x1421f0ac0); Main::OnIdle (2228974) sets it each frame via 2318348
         REL::THook<void(bool)>* g_firstInWorldHook = nullptr;
         void HookedSetFirstPersonInWorld(bool a_game)
         {
             const bool on = a_game || GetSettings().firstPersonInWorld;
             (*g_firstInWorldHook)(on);
             g_firstInWorldNow = on;
-            // A line when the game's own value or what Begin last made of it changes: the first person's range, then the world's.
             static int s_game = -1;
             static float s_was[4]{ -1, -1, -1, -1 };
             const auto at = [](std::uint64_t a_id) { return *reinterpret_cast<const float*>(REL::ID{ a_id }.address()); };
@@ -2203,8 +2019,6 @@ namespace ngvr
         }
 
         void CameraPlaced(RE::NiAVObject* a_root, RE::NiCamera* a_nicam, int a_eye);
-        // Moves the camera root to the eye (the headset's eye-to-head offset, in the root's own axes) and sets the
-        // NiCamera's frustum to the eye's projection. a_eye < 0 restores the head.
         void ApplyEye(int a_eye)
         {
             auto* cam = RE::PlayerCamera::GetSingleton();
@@ -2251,8 +2065,7 @@ namespace ngvr
                 root->local.translate.x += worldOff.x;
                 root->local.translate.y += worldOff.y;
                 root->local.translate.z += worldOff.z;
-                // The same offset in the first-person space, or the hands and the gun have no depth at all. With the hands on the controllers, the head
-                // is what they're placed from, so the first-person camera starts there and not at the game's own place for it.
+                // the same offset in first-person space, or the hands and the gun have no depth at all
                 {
                     float* fp = FirstPersonCameraPosition();
                     if (a_eye == 0) std::copy_n(fp, 3, g_headFirstPerson);
@@ -2263,7 +2076,7 @@ namespace ngvr
                     fp[1] = from[1] + worldOff.y * eye;
                     fp[2] = from[2] + worldOff.z * eye;
                 }
-                // NiFrustum: left/bottom negative, right/top positive, at distance 1.
+                // frustum sides are at distance 1: left and bottom negative, right and top positive
                 nicam->viewFrustum = g_headFrustum;
                 if (s.useEyeFrustum) {
                     const auto t = math::EyeTangentsFromRaw(e.left, e.right, e.top, e.bottom);
@@ -2276,24 +2089,20 @@ namespace ngvr
             CameraPlaced(root, nicam, a_eye);
         }
 
-        // After the camera root's been given a place and the world camera a frustum: the tree updated, and what DrawWorld::Begin set for the
-        // head once a frame set again for this camera. a_eye 0 and 1 are the eyes, 2 the scope's render, below 0 the head.
         void CameraPlaced(RE::NiAVObject* a_root, RE::NiCamera* a_nicam, int a_eye)
         {
             RE::NiUpdateData data;
             a_root->UpdateDownwardPass(data, 0);
-            if (a_eye == 0) WatchRenderCamera(a_root);   // [Debug] bLogCamera
-            // The sky is a small dome, its clouds 300 to 600 units out, that looks infinitely far away only because it's kept on the camera. DrawWorld::Begin does that once a
-            // frame, at the head. Left there, each eye sees it from a little to one side, and the clouds sit about 4 metres away, following your head around.
+            if (a_eye == 0) WatchRenderCamera(a_root);
+            // the sky dome is 300-600 units out, kept on the camera; left at the head, clouds look 4 metres away
             if (GetSettings().skyOnEye) {
                 if (auto* const sky = RE::Sky::GetSingleton(); sky && sky->root) {
                     sky->root->local.translate = a_nicam->world.translate;
                     RE::NiUpdateData skyData;
-                    skyData.camera = a_nicam;   // as Begin has it
+                    skyData.camera = a_nicam;
                     sky->root->UpdateDownwardPass(skyData, 0);
                     if (GetSettings().perEyeTemporal && a_eye >= 0 && a_eye <= 1) {
-                        // That move reads as motion: the objects' previousWorld is now the other eye's, which puts the distance
-                        // between the eyes in the sky's motion vectors. So: where this eye saw them on its last frame.
+                        // moving the sky per eye reads as motion, so keep where this eye saw it last frame
                         static RE::NiPoint3 s_lastEye[2]{};
                         static bool s_seen[2]{};
                         const auto& now = a_nicam->world.translate;
@@ -2304,26 +2113,17 @@ namespace ngvr
                     }
                 }
             }
-            // DrawWorld::Begin gave the culling processes the head's frustum once per frame; each eye needs its own, or
-            // the wider headset view loses objects at its edges. 1.11.240 only until the globals have IDs.
+            // each eye needs its own cull frustum or loses objects at its edges; 1.11.240 only until the globals have ids
             if (GetSettings().cullPerEye && REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
-                for (auto off : { std::uintptr_t{ 0x3e622a8 }, std::uintptr_t{ 0x3e622b0 } }) {   // Address Library 2712909, 2712910
+                for (auto off : { std::uintptr_t{ 0x3e622a8 }, std::uintptr_t{ 0x3e622b0 } }) {   // ids 2712909, 2712910
                     if (auto* cull = *reinterpret_cast<RE::NiCullingProcess**>(REL::Offset{ off }.address())) cull->SetFrustum(&a_nicam->viewFrustum);
                 }
             }
-            // [Stereo] bFirstPersonOwnFrustum. With the first person in the world's depth range (the flag 2712889, bFirstPersonInWorld), the
-            // render gives the first-person camera (0x143e622d0) the world camera's frustum (0x1421f3271, NiCamera::SetViewFrustum), but
-            // only after MainAccum has culled the arms and the gun from that camera (FUN_1421f1fd0, the culler 0x142f97f20). So each render
-            // culled them with the frustum of the render before it: the left eye with the scope's, a few degrees wide, which dropped the
-            // gun from the scoped eye unless it crossed that narrow view (psr7). Given here, before the render, each culls with its own.
-            // With the flag clear (bFirstPersonInWorld 0, the default) the render gives it the same sides with the first person's own near
-            // plane instead (0x1421f2bd0, called at 0x1421f317e), after the cull too, and the scoped eye lost the gun the same way (psr29):
-            // given here with the near plane it kept from the render before.
+            // first-person camera 0x143e622d0 gets its frustum (0x1421f3271) after MainAccum's cull (FUN_1421f1fd0), which used the last render's
             if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
                 const bool shared = *reinterpret_cast<const bool*>(REL::ID{ 2712889 }.address());
                 auto* const fpCam = *reinterpret_cast<RE::NiCamera**>(REL::Offset{ 0x3e622d0 }.address());
                 const bool give = fpCam && GetSettings().firstPersonOwnFrustum;
-                // The first three left eyes after a scope's render, given or not: the frustum the cull would have had.
                 static int s_said = 0;
                 if (fpCam && a_eye == 0 && g_scopeRendered && s_said < 3) {
                     ++s_said;
@@ -2342,16 +2142,9 @@ namespace ngvr
             }
         }
 
-        // [Stereo] bRightEyeLights. Every render, MainAccum runs precull's pass (FUN_1421ae5d0), which ends in FUN_1421af1b0: for each light
-        // registered with precull (FUN_1421add90, at load) it calls FUN_14051d0b0 with whether the light's in what precull found visible,
-        // and that sets light+0x17c, which makes the light update (FUN_1421fd330) cull the light. On the right eye's pass every light came
-        // out hidden, with the same 184 visible IDs in the list: at the Vault 81 entry 0 of 100 lights lit, against 54 in the left eye, so
-        // the right eye's cave was dark. Precull's visibility depends on where the camera stands, and
-        // the eyes stand 64 mm apart, so the right eye's pass skips the callbacks (the tail jump at 0x1421aeaa4) and the left eye's
-        // visibility stands. The set the pass filled is cleared by the next left eye's pass. Why the right eye's pass hides them isn't known.
-        // The culling processes the light update tests against (Address Library 2712909, 2712910), for [Debug] bTraceStages's light log.
+        // ids 2712909, 2712910; the right eye's precull hid every light (light+0x17c), so it skips the callbacks (tail jump 0x1421aeaa4)
         constexpr std::uintptr_t kLightCullers[]{ 0x3e622a8, 0x3e622b0 };
-        constexpr std::size_t kCullPlanesAt = 0x3c;   // NiCullingProcess::planes (CommonLibF4 RE/N/NiCullingProcess.h; FUN_1421fd330 reads +0x3c to +0x9c)
+        constexpr std::size_t kCullPlanesAt = 0x3c;   // planes per CommonLibF4 RE/N/NiCullingProcess.h; FUN_1421fd330 reads +0x3c to +0x9c
         RE::NiCullingProcess* LightCuller(int a_i)
         {
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) return nullptr;
@@ -2363,31 +2156,17 @@ namespace ngvr
             if (g_stereoFrame && g_eyeIndex >= 1 && GetSettings().rightEyeLights) return 0;   // the scope's render (2) too
             return (*g_precullCallbacksHook)();
         }
-        // [Scope] bRender. Render_PreUI (ID 2318321, 0x1421f9c90) calls UpdateDynamicResolution (ID 2277195, 0x141839ed0) at 0x1421f9f2f, its
-        // one caller in re/text.asm, with the camera's place and turn against the last call's. Every 30 calls the camera's moved it steps the
-        // ratios by +0xFC8 (0.029), so the scope's picture came out 392x397 and 432x426 by turns, its texture made again 200 times (scp6). The
-        // scope's render skips it and keeps the ratio it set. So do the eyes at [DLSS] bDynamic's or test mode 3's ratio: at the fake
-        // head's steps eye 0 began at 0.500 and drew 1105x1205, 0.527 (mdA0, batch-1211), and eye 1 began there.
+        // id 2277195 (0x141839ed0, called at 0x1421f9f2f) steps the ratios by +0xFC8 every 30 calls the camera moved
         REL::THook<void(void*, void*, void*, void*, void*)>* g_dynamicResolutionHook = nullptr;
         void HookedUpdateDynamicResolution(void* a_manager, void* a_2, void* a_3, void* a_4, void* a_5)
         {
             if (g_stereoFrame && (g_eyeIndex == 2 || (g_dynFrame.pending && GetSettings().dlssDynamicKeepRatio))) return;
             (*g_dynamicResolutionHook)(a_manager, a_2, a_3, a_4, a_5);
         }
-        // [Stereo] bImageSpaceTailOnce. DrawWorld::Imagespace (0x1421fa200) runs the image-space effects in two ranges, 0 to 13 and then,
-        // after the interface's first call, 15 to 21 (the gamma LUT, its resize, FXAA, TAA, bokeh depth of field, the dynamic resolution's
-        // upsample) through FUN_142185420 at 0x1421fa2b7, into the window's back buffer. Each eye's picture is taken from iWorldTarget,
-        // finished before the second range, so the left eye's second range went only to the back buffer, which the right eye's then
-        // draws again. Five arguments: the manager, the first and last effect, 1, and the target from 0x143e62240 on the stack. The
-        // return goes unread (0x1421fa2bc on).
+        // effects 15 to 21 (FUN_142185420 at 0x1421fa2b7) reach only the back buffer, after each eye's picture is taken; return unread
         using EffectRangeFn = std::uint64_t(void*, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t);
         REL::THook<EffectRangeFn>* g_imageSpaceTailHook = nullptr;
-        // [Stereo] bImageSpaceTailUnbind. The game binds a texture only when its record of the stage's slot (the render thread's
-        // BSGraphics::Context shadowState, +0x1B70; psTexture at +0x3E0, compared at 0x1418176d8) holds another, and D3D takes a texture
-        // off a stage by itself when its resource is bound as a target. Effects 15 to 21, or the interface's second call, rebound the
-        // slots between the eyes; with both skipped the left composite's sixth texture stayed in the record, the right eye's world drew
-        // into it (so D3D unbound it), and the right composite went without it (ptA9 against ptC9, batch-1294). So the textures that are
-        // also targets come off the device and out of both records (shadowState and lastDrawCallShadowState, +0x2480).
+        // the game skips binds its record holds (shadowState +0x1B70, psTexture +0x3E0, 0x1418176d8); D3D unbinds textures bound as targets
         bool IsTargetView(ID3D11ShaderResourceView* a_view)
         {
             if (!a_view) return false;
@@ -2405,7 +2184,7 @@ namespace ngvr
             res->Release();
             return target;
         }
-        // The render thread's context: the game's thread-local block (its TLS index, ID 2787938) + 0xB20 (0x1418176c1).
+        // the game's TLS block + 0xB20, as read at 0x1418176c1
         RE::BSGraphics::Context* RenderThreadContext()
         {
             static REL::Relocation<std::uint32_t*> tlsIndex{ REL::ID(2787938) };
@@ -2457,7 +2236,7 @@ namespace ngvr
         {
             if (!GetSettings().imageSpaceTailOnce) return;
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("stereo: [Stereo] bImageSpaceTailOnce only for 1.11.240"); return; }
-            // The site: call 0x142185420 with 15 and 21 set up just before it (mov edx,0xf; lea r9d,[rdx-0xe]; lea r8d,[rdx+0x6]).
+            // call 0x142185420 with 15 and 21 set up before it (mov edx,0xf; lea r9d,[rdx-0xe]; lea r8d,[rdx+0x6])
             const auto* site = reinterpret_cast<const std::uint8_t*>(REL::Offset{ 0x21fa2b7 }.address());
             const auto* setup = reinterpret_cast<const std::uint8_t*>(REL::Offset{ 0x21fa29f }.address());
             const std::int32_t rel = *reinterpret_cast<const std::int32_t*>(site + 1);
@@ -2480,7 +2259,7 @@ namespace ngvr
                 &HookedUpdateDynamicResolution };
             hook.Init();
             const bool ok = hook.Enable();
-            if (ok) g_dynamicResolutionHook = &hook;   // RenderScope waits for it
+            if (ok) g_dynamicResolutionHook = &hook;   // the scope's render runs only once this is set
             REX::INFO("scope: the scope's render, and eyes at [DLSS] bDynamic's ratio, keep their own dynamic resolution: {}", ok ? "installed" : "FAILED");
         }
 
@@ -2494,11 +2273,7 @@ namespace ngvr
             REX::INFO("stereo: the right eye keeps the left eye's precull light visibility: {}", hook.Enable() ? "installed" : "FAILED");
         }
 
-        // After the game's world render (geometry, lights, forward) and after its image-space pass: copies of the back buffer.
 
-        // Precull (previs, "BSPreCulledObjects"): the game's precomputed visibility, applied at the top of Render_PreUI.
-        // [Stereo] iPrecull: 0 leave it; 1 SetTempDisabled while stereo renders; 2 answer QEnabled with false for the
-        // second eye only, so the first eye's visibility pass is reused.
         REL::THook<bool()>* g_precullHooks[2]{};
         bool g_precullWasDisabled = false;
         template <int N>
@@ -2519,16 +2294,11 @@ namespace ngvr
             }
         }
 
-        // [Debug] sWatchActor: what's being shot at, logged once a second while testing shots. "nearest" locks on to the actor
-        // nearest the player after ten seconds, and goes on watching it, even dead.
-        // The third-person model, for the body: what's there while the camera is in first person. Test aid.
         void LogTree(RE::NiAVObject* a_node, int a_depth, int a_most, int& a_budget)
         {
             if (!a_node || a_budget-- <= 0) return;
             const auto& t = a_node->world.translate;
             REX::INFO("body: {:{}}'{}' flags {:#x} at ({:.1f} {:.1f} {:.1f}){}", "", a_depth * 2, a_node->name.c_str(), a_node->flags.flags, t.x, t.y, t.z, a_node->IsNode() ? "" : " (leaf)");
-            // A skinned shape: the bones it's drawn on and where they are, for a piece that shows where it shouldn't (the armor's floating
-            // piece, the user's F10 of 16:56:28).
             if (auto* geo = a_node->IsGeometry(); geo && geo->skinInstance) {
                 std::string bones;
                 for (auto* bone : geo->skinInstance->bones) {
@@ -2542,8 +2312,6 @@ namespace ngvr
             if (auto* node = a_node->IsNode()) for (auto& child : node->children) LogTree(child.get(), a_depth + 1, a_most, a_budget);
         }
 
-        // Every shape under a model at any depth, with where its bound is: a piece hung deep, on a bone, that the three-level tree
-        // above doesn't reach (the armor's floating piece).
         void LogShapes(RE::NiAVObject* a_node, const char* a_parent, int a_depth, bool a_hiddenAbove, int& a_budget)
         {
             if (!a_node || a_budget <= 0) return;
@@ -2558,13 +2326,11 @@ namespace ngvr
                 for (auto& child : node->children) LogShapes(child.get(), a_node->name.c_str(), a_depth + 1, hidden, a_budget);
         }
 
-        // [Debug] sFindShapes: every shape named with one of the words (any case) under a root, with its path, its own culled flag or a
-        // parent's, and its bound: a piece drawn that the models' own trees don't hold (Q's arm plate left with a stocked rifle, pqn2).
         struct Near
         {
-            float               reach = -1;   // "@N" in the list: shapes shown within N units of the camera, whatever their names
+            float               reach = -1;
             RE::NiPoint3        at;
-            std::vector<const RE::NiAVObject*> skip;   // the player's models, logged by name instead
+            std::vector<const RE::NiAVObject*> skip;
         };
         void FindEverywhere(RE::NiAVObject* a_node, const std::vector<std::string>& a_words, const Near& a_near, std::string& a_path, int a_depth, bool a_hiddenAbove, int& a_budget)
         {
@@ -2643,7 +2409,6 @@ namespace ngvr
             }
         }
 
-        // What you carry, as it changes: the proof that an activation took something.
         void WatchInventory()
         {
             if (!GetSettings().logActivate) return;
@@ -2704,12 +2469,10 @@ namespace ngvr
                 actor && avs && avs->health ? actor->GetActorValue(*avs->health) : -1.0f, me->data.location.x, me->data.location.y, me->data.location.z, me->data.angle.z * 57.29578f);
         }
 
-        // [Debug] bLogHeadLag: the head this frame against the camera the renderer's own matrices have, for 1500 frames from the 1000th. What was written
-        // to the camera proves nothing here: read it where it's used. tools/t/headlag.py turns a fake head's sweep into frames behind.
+        // read the renderer's own matrices: what was written to the camera proves nothing here
         void LogHeadLag()
         {
             static int s_n = 0;
-            // [Debug] fLogHeadLagAfterSeconds: from that long after a load instead, for a moment late in a test run (a menu opening).
             const float after = GetSettings().logHeadLagAfter;
             if ((after > 0 ? DebugSecondsSinceLoad() < after : g_stereoFrames <= 1000) || s_n >= 1500 || !g_renderFrame.head.valid) return;
             auto* const state = reinterpret_cast<char*>(RE::BSGraphics::State::GetSingleton());
@@ -2718,7 +2481,7 @@ namespace ngvr
             for (std::uint32_t i = 0; i < count; ++i) {
                 char* const e = base + i * 0x250;
                 if (*reinterpret_cast<RE::NiCamera**>(e + 0x238) != RE::Main::WorldRootCamera()) continue;
-                const auto* const dir = reinterpret_cast<const float*>(e + 0x40);   // ViewData::viewDir
+                const auto* const dir = reinterpret_cast<const float*>(e + 0x40);   // viewDir of ViewData
                 const auto* const pos = reinterpret_cast<const float*>(e + 0x210);  // posAdjust
                 math::Mat3 hmd;
                 std::memcpy(hmd.m, g_renderFrame.head.rot, sizeof hmd.m);
@@ -2729,14 +2492,7 @@ namespace ngvr
             }
         }
 
-        // The sun's shadows in Render_PreUI: BSShadowDirectionalLight's slot 14 (0x142250a00) fits the cascades to the camera, 0x142250400 culls for them, and
-        // slot 10 (0x142250340) draws them. All three run for each eye, and each eye's maps are fitted to where that eye is. The right eye can use the left's,
-        // since the cull frustum already holds both eyes' views: that's 1,300 draws fewer at Sanctuary, and both eyes get the same shadow edges.
-        // Two things have to survive to the right eye:
-        // - Each cascade's draw (0x14224f510, shared with the other shadow lights) also works out the matrix the light pass reads, so slot 10 still runs. With no
-        //   cull there's nothing left in it to draw, so all it has to skip is clearing the map.
-        // - The other shadow lights draw into the sun's map after the sun's light pass: target 6, slice 0, with a clear, 11 draws at Sanctuary. Left alone that
-        //   wipes the near cascade and the right eye has no sun shadow. So a slice gets copied the first time another light is about to write over it.
+        // slot 14 (0x142250a00) fits, slot 10 (0x142250340) draws; its cascade draws (0x14224f510) make the light's matrix, so it runs
         struct SunMapSave
         {
             ID3D11Texture2D* copy = nullptr;
@@ -2744,8 +2500,8 @@ namespace ngvr
             bool             saved[8]{};
         };
         SunMapSave g_sunMap;
-        bool g_shareSunShadows = false;    // this frame, the left eye's maps are for both eyes
-        bool g_skipSunShadows = false;     // the right eye, while they are
+        bool g_shareSunShadows = false;
+        bool g_skipSunShadows = false;
         bool g_inSunDraw = false;
         REL::THookVFT<std::uint64_t(void*, void*, std::uint64_t, std::uint64_t)>* g_sunFitHook = nullptr;
         REL::THookVFT<void(void*, std::uint32_t)>* g_sunDrawHook = nullptr;
@@ -2829,17 +2585,11 @@ namespace ngvr
             REX::INFO("stereo: sun shadow hooks {}", ok ? "installed" : "FAILED");
         }
 
-        // [Scope] bRender: the scope's picture, a third render, from the eyepiece along the barrel (scope::ViewThisFrame), narrowed by the
-        // magnification. It's drawn at fRenderScale of the eye's render a side by the renderer's own dynamic resolution (RenderTargetManager
-        // +0xFB8 and +0xFBC: HANDOFF's dyn runs), kept through its image-space, so the finished picture is the top-left corner of the world
-        // target. It comes first in the frame, before the left eye: between the eyes the ratio read 0.30 and the world drew at full size all
-        // the same (scp4). Copied by blit, not CopyWorldTargetTo, which would run DLSS on it. The eye index is 2: the per-eye camera history,
-        // the stage timers and the pixel trace leave it alone, and it gets the right eye's light and precull answers. The camera root and
-        // frustum are put back after, for ApplyEye(0) to take as the head.
+        // drawn first in the frame, as between the eyes its ratio (RenderTargetManager +0xFB8, +0xFBC) was ignored
         ID3D11Texture2D* g_scopeTex = nullptr;
         bool             g_scopeValid = false;
-        scope::View      g_scopeView;   // what the picture was drawn from, for bDraw
-        float            g_scopeTan[3]{};   // for bDraw, as tangents at the eye: the field stop, the picture's half width and half height
+        scope::View      g_scopeView;
+        float            g_scopeTan[3]{};
         void RenderScope(RE::BSGraphics::State* a_gfx)
         {
             const auto& s = GetSettings();
@@ -2854,18 +2604,14 @@ namespace ngvr
             auto* const player = RE::PlayerCharacter::GetSingleton();
             auto* const target = GameTarget(RE::BSGraphics::GetRendererData(), s.worldTarget);
             if (!root || !nicam || !rtm || !player || !target || !blit::Init(g_device)) return;
-            // First-person space is drawn from the first-person camera as the world is from the world camera, turned the same way: so the
-            // eyepiece is in the world where it's drawn, by the left eye's two cameras' difference.
-            // The head: where ApplyEye starts the first-person camera, and the world camera as Camera.cpp left it.
+            // the eyepiece's world place is where it's drawn, offset by the left eye's two cameras' difference
             float fp[3];
             if (!hands::FirstPersonHead(fp)) std::copy_n(FirstPersonCameraPosition(), 3, fp);
             const auto& eyeAt = nicam->world.translate;
-            const RE::NiMatrix3 eyeTurn = nicam->world.rotate;   // for the log
+            const RE::NiMatrix3 eyeTurn = nicam->world.rotate;
             const math::Vec3 at{ v.at.x + eyeAt.x - fp[0], v.at.y + eyeAt.y - fp[1], v.at.z + eyeAt.z - fp[2] };
             const RE::NiTransform headLocal = root->local;
             const RE::NiFrustum headFrustum = nicam->viewFrustum;
-            // The root turned to look down the barrel, as Camera.cpp turns it for the head, then moved so the world camera, which hangs off
-            // it, comes out at the eyepiece.
             const auto look = scope::LookAxes(v.forward, v.up);
             math::Mat3 turn = math::CameraRotation({ look.forward, look.up, look.right }, math::CameraAxes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis });
             if (root->parent) turn = math::Mul(math::Transpose(RowsToMat(root->parent->world.rotate)), turn);
@@ -2880,8 +2626,7 @@ namespace ngvr
             D3D11_TEXTURE2D_DESC td{};
             target->GetDesc(&td);
             const float scale = s.scopeRenderScale;
-            // The picture's size: what the game's viewport came out as last time at this size and scale (392x397 of 1307x1307 at 0.3, scp5:
-            // it rounds the ratio its own way), else the ratio's share of the target.
+            // the game rounds the ratio its own way (392x397 of 1307x1307 at 0.3), so reuse its last viewport
             static struct { UINT targetW = 0, targetH = 0, w = 0, h = 0; float scale = 0; } s_drew;
             const bool same = s_drew.targetW == td.Width && s_drew.targetH == td.Height && s_drew.scale == scale && s_drew.w > 0;
             UINT w = same ? s_drew.w : std::max(1u, static_cast<UINT>(static_cast<float>(td.Width) * scale));
@@ -2906,13 +2651,9 @@ namespace ngvr
                     nicam->parent == root ? "the root" : nicam->parent ? nicam->parent->name.c_str() : "none",
                     *(reinterpret_cast<const std::uint8_t*>(rtm) + 0xFE4), *(reinterpret_cast<const std::uint8_t*>(rtm) + 0xFE5));
             }
-            // The gun and the hands would fill the view from inside the scope.
+            // the gun and the hands would fill the view from inside the scope
             auto* const fp3d = player->firstPerson3D.get();
-            // [Scope] bHideFirstPersonBySwitch: Main::OnIdle decides each frame whether the first person is drawn (0x140c38eaa: not if its
-            // node is culled), into 0x142f97b40, which the render's passes read (MainAccum's 0x1421f278a among them). Off for this render,
-            // and back after, the first person is left out without writing any node's flags. Culling the node itself raced the game's
-            // threads, which write the same flags word: one that read it while it was hidden here wrote it back hidden after it was shown
-            // again, and with it the hands and gun stayed gone (the user's play test of 2026-11-17, 23:38:34, a recon-scoped 10mm; inferred).
+            // draw flag 0x142f97b40 set by Main::OnIdle at 0x140c38eaa; culling the node instead raced game threads writing its flags word
             std::uint8_t* const drawFirst = s.scopeHideFirstPersonBySwitch && REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }
                 ? reinterpret_cast<std::uint8_t*>(REL::Offset{ 0x2f97b40 }.address()) : nullptr;
             const std::uint8_t drawFirstWas = drawFirst ? *drawFirst : 0;
@@ -2921,14 +2662,10 @@ namespace ngvr
                 static bool s_said = false;
                 if (!s_said) { s_said = true; REX::INFO("scope: the first person left out of the scope's render by the game's own switch, {} before it ([Scope] bHideFirstPersonBySwitch)", drawFirstWas); }
             }
-            auto* const fpHidden = drawFirst ? nullptr : fp3d;   // the node whose flags this render writes, if any
+            auto* const fpHidden = drawFirst ? nullptr : fp3d;
             const bool fpCulled = fpHidden && fpHidden->GetAppCulled();
             if (fpHidden) fpHidden->SetAppCulled(true);
-            // [Scope] bHideFirstPersonParts: the game's first-person pass shows that node again for its own cull (MainAccum, 0x1421f2793
-            // and 0x1421f2b47: SetAppCulled(false) on the player's Get3D(true), FUN_1421f1fd0 its children into the first person's list;
-            // Render_PreUI puts the node's flag back at the render's end). So the gun was drawn into the picture anyway, from the head's
-            // first-person place with the scope's turn and frustum (psr8: grey metal; psr13, the first person's group not drawn: none).
-            // Its children are hidden as well, which the game leaves alone.
+            // the first-person pass unculls the node itself (0x1421f2793, 0x1421f2b47), so its children are hidden too
             static std::vector<std::pair<RE::NiPointer<RE::NiAVObject>, bool>>& s_fpParts = Forever<std::vector<std::pair<RE::NiPointer<RE::NiAVObject>, bool>>>();
             s_fpParts.clear();
             if (fpHidden && s.scopeHideFirstPersonParts) {
@@ -2942,11 +2679,10 @@ namespace ngvr
                         s_fpParts.size(), player->Get3D(true) == fp3d ? "the player's firstPerson3D" : "another node");
                 }
             }
-            // [Scope] bHideBody: the body is the player's third-person 3D, its arms along the gun in front of the eyepiece.
+            // the third-person body's arms lie along the gun in front of the eyepiece
             auto* const body = GetSettings().scopeHideBody ? player->Get3D(false) : nullptr;
             const bool bodyCulled = body && body->GetAppCulled();
             if (body) body->SetAppCulled(true);
-            // [Debug] fScopeCullWindowMs: a test's wait with all that hidden, so another thread's write to those flags lands in it more often.
             if (s.scopeCullWindowMs > 0) std::this_thread::sleep_for(std::chrono::microseconds(static_cast<int>(s.scopeCullWindowMs * 1000.0f)));
             const auto taaWas = a_gfx->GetTAAState();
             a_gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kDisabled);   // its history would be the eyes'
@@ -2975,8 +2711,6 @@ namespace ngvr
                     h = vh;
                 }
             }
-            // [Debug] bDumpDepth: once, at the 300th, the colour targets as the scope's world render leaves them, the viewport, and the world target after
-            // its image-space, to see where its picture is.
             const bool dump = s.dumpDepth && s_logged == 300;
             if (dump) {
                 const auto dir = DumpDir();
@@ -2991,14 +2725,11 @@ namespace ngvr
                 REX::INFO("scope: dumped at render {}: the viewport after its world {}x{} at {},{}; the ratios {:.2f} x {:.2f}", s_logged, vp.Width, vp.Height, vp.TopLeftX, vp.TopLeftY,
                     rtm->GetDynamicWidthRatio(), rtm->GetDynamicHeightRatio());
             }
-            // [Scope] bKeepEyeAdaptation. The HDR effect blends the adapted luminance it reads toward this view's by 1 - (1 - speed k)^(dt k')
-            // (its params, FUN_14220a730, vtable entry 9 of ImageSpaceEffectHDR), the speed being the manager's +0x80: CommonLibF4's
-            // currentEOFData.baseData.hdrData.eyeAdaptSpeed. At 0 it writes back what it read, so the eyes' adaptation goes on from theirs.
+            // adapt speed at manager +0x80 (HDR's FUN_14220a730, vtable 9): at 0 it writes back what it read
             auto* const ism = s.scopeKeepAdaptation ? RE::ImageSpaceManager::GetSingleton() : nullptr;
             const float adaptSpeed = ism ? ism->currentEOFData.baseData.hdrData.eyeAdaptSpeed : 0.0f;
             if (ism) ism->currentEOFData.baseData.hdrData.eyeAdaptSpeed = 0.0f;
-            // [Scope] bNightVision: the pass reads the manager's current data as it runs (as the adaptation speed above shows), so a
-            // night-vision scope's look goes into its cinematic and tint settings for this pass only, and they're put back after.
+            // the pass reads the manager's current data as it runs, so night vision is set for it and put back
             auto* const nvIsm = v.nightVision ? RE::ImageSpaceManager::GetSingleton() : nullptr;
             RE::ImageSpaceBaseData::Cinematic nvCinematic{};
             RE::ImageSpaceBaseData::Tint      nvTint{};
@@ -3023,7 +2754,6 @@ namespace ngvr
                 RE::DrawWorld::Imagespace();
             }
             WatchWorldTarget(false);
-            // [Stereo] iWorldTargetOther: the scope's picture from the target its own image-space pass ended in.
             auto* const finished = GameTarget(RE::BSGraphics::GetRendererData(), WorldTargetSlot());
             if (nvIsm) {
                 nvIsm->currentEOFData.baseData.cinematicData = nvCinematic;
@@ -3054,8 +2784,7 @@ namespace ngvr
             g_skipSunShadows = false;
             gameFov = gameFovWas;
             a_gfx->SetTAAState(taaWas);
-            {   // Another thread may change the culls while the picture renders (rls4: the body shown again during it). Logged, to find
-                // who hid the first person for good after a weapons bench (the user's play test, F10 115213).
+            {   // another thread may change the culls while the picture renders, so the changes are logged
                 if (drawFirst) *drawFirst = drawFirstWas;
                 const bool fpChanged = fpHidden && !fpHidden->GetAppCulled();
                 const bool bodyChanged = body && !body->GetAppCulled();
@@ -3079,18 +2808,14 @@ namespace ngvr
             root->local = headLocal;
             nicam->viewFrustum = headFrustum;
             CameraPlaced(root, nicam, -1);
-            // What this render put on the z-prepass list would be drawn again by the left eye.
+            // what this render put on the z-prepass list would be drawn again by the left eye
             if (s.clearZPrepass) { static REL::Relocation<void (*)()> clear{ REL::ID{ 2276968 } }; clear(); }
         }
 
-        // [Scope] bDraw: each eye's camera as it drew, in first-person space, so the picture goes on the eyepiece where the gun was drawn. The
-        // first-person camera is turned as the world camera is (DrawWorld::Move1stPersonToOrigin), and its frustum is the same.
         scope::EyeCamera g_eyeCamera[2];
         bool             g_eyeCameraKept[2]{};
-        math::Vec3       g_eyeWorldAt[2];   // the eye's place in the world, where g_eyeCamera's is the first person's (the scope's space)
-        // [VATS] bLog: whether anything rewrote the world camera's frustum while an eye was being drawn. In VATS the flat game's own
-        // camera did, from the menu's job thread, so the left eye alone came out zoomed toward the target (vez0 to vez4, until [VATS]
-        // bLeaveView). Counted each frame in VATS, logged once a second.
+        math::Vec3       g_eyeWorldAt[2];
+        // in VATS the game rewrote the world camera's frustum from the menu's job thread, zooming the left eye alone
         struct EyeCameraCheck
         {
             bool          on = false;
@@ -3139,16 +2864,12 @@ namespace ngvr
                 { r.entry[2].x, r.entry[2].y, r.entry[2].z }, f.left, f.right, f.top, f.bottom };
             g_eyeWorldAt[a_eye] = { nicam->world.translate.x, nicam->world.translate.y, nicam->world.translate.z };
         }
-        // [Stereo] bBorrowEdgeParts: the first person's forearms and hands, and what the hand holds, as balls where they're drawn, and the
-        // right eye's first-person camera they're drawn from. The radii are generous, a forearm in a sleeve: its three bones are about 6
-        // units apart, so balls of 7 leave no gap along it. The hand is the wrist, the knuckles, and the thumb's and middle finger's ends.
-        // What's held is the box round its points (hands::HeldBox) as a row of balls, else its bound's one ball.
+        // a forearm's three bones are about 6 units apart, so balls of 7 leave no gap along it
         constexpr int kMostHeldBalls = 12;
         int DrawnParts(std::array<borrow::Ball, 14 + kMostHeldBalls>& a_out, borrow::EyeView& a_view)
         {
             constexpr double kForearmUnits = 7, kWristUnits = 8, kFingerUnits = 6;
-            // The first-person root is culled through the world's pass, which draws it in a pass of its own, so it can't say whether it's
-            // shown: the camera's state does.
+            // the first-person root is culled through the world's pass, so the camera's state says whether it's shown
             auto* const player = RE::PlayerCharacter::GetSingleton();
             auto* const fp = player ? player->firstPerson3D.get() : nullptr;
             auto* const cam = RE::PlayerCamera::GetSingleton();
@@ -3190,11 +2911,7 @@ namespace ngvr
             return n;
         }
 
-        // The eye's place on the scope's frame decides what it sees (ScopeLogic.h, SampleDisc): with no light through the exit pupil it's
-        // not drawn, and the gun's own eyepiece shows.
-        // [Book] bNoteText: the note's text, the book menu's movie as NGVR kept it from render target 19, over the page of the note's copy in
-        // the world, from this eye: its corners from the page's shape, the part of the texture the page spans. Straight alpha, no depth:
-        // the page is the nearest thing ahead while the menu's up.
+        // no depth test: the page is the nearest thing ahead while the menu's up
         void DrawNoteOnEye(ID3D11Texture2D* a_eye, int a_eyeIndex)
         {
             if (!g_noteTexOk || !g_noteTex || a_eyeIndex < 0 || a_eyeIndex > 1 || !g_eyeCameraKept[a_eyeIndex]) return;
@@ -3233,21 +2950,20 @@ namespace ngvr
             ep.relief = scope::Relief(s.scopeEyeRelief, v.radius, ep.tanField);
             ep.pupil = s.scopeExitPupil;
             ep.edge = s.scopePupilEdge;
-            ep.window = v.window;   // [Scope] sEyepieces' five numbers: a sight's window
+            ep.window = v.window;
             ep.halfWidth = v.halfWidth;
             ep.halfHeight = v.halfHeight;
             const auto on = scope::EyeOn(v.at, v.forward, v.up, eye.at);
             const bool light = scope::AnyLight(on, ep);
             float corners[4][4];
-            // [Scope] sScreenShapes: a recon screen is a display, seen by an eye anywhere behind it within fScreenViewDegrees, not only
-            // through an exit pupil.
+            // a recon screen is a display, seen from anywhere behind it within fScreenViewDegrees, not only through an exit pupil
             const bool placed = v.screen ? scope::FacesScreen(on, s.scopeScreenViewDegrees) && scope::RectClip(v.at, v.forward, v.up, v.halfWidth, v.halfHeight, eye, corners)
                                          : light && (v.window ? scope::RectClip(v.at, v.forward, v.up, v.halfWidth, v.halfHeight, eye, corners)
                                                               : scope::DiscClip(v.at, v.forward, v.up, v.radius, eye, corners));
             const auto crop = v.screen ? scope::ScreenCrop(v.halfWidth, v.halfHeight, ep.tanField, ep.tanX, ep.tanY) : scope::Crop{};
             static int s_logged[2]{};
             if (s.scopeLog && s_logged[a_eyeIndex]++ % 600 == 0) {
-                // Where the scope's line is in this eye, for the crosshair: a direction, so as far away as anything.
+                // for the crosshair the scope's line is a direction, so as far away as anything
                 float ax = 0, ay = 0;
                 const bool ahead = scope::DirectionInEye(v.forward, eye, ax, ay);
                 D3D11_TEXTURE2D_DESC d{};
@@ -3264,8 +2980,7 @@ namespace ngvr
                     (0.5f - 0.5f * ay) * static_cast<float>(d.Height), d.Width, d.Height, ahead ? "" : ", behind the eye", eye.left, eye.right_, eye.top, eye.bottom);
             }
             if (!placed) return;
-            // A screen seen from the side isn't looking through: scripts that wait for the player's sights (the recon scope's marking)
-            // still need the eye on the axis.
+            // a screen seen from the side isn't looking through: recon marking scripts still need the eye on the axis
             if (!v.screen || light) scope::NoteLookedThrough();
             blit::ScopeLook look;
             look.reticleWidth = s.scopeReticleWidth;
@@ -3286,7 +3001,6 @@ namespace ngvr
             look.window = v.window;
             look.halfWidth = v.halfWidth;
             look.halfHeight = v.halfHeight;
-            // [Scope] sReticleShapes: the scope's own reticle where it points, in place of the crosshair.
             look.ownCount = v.screen ? 0 : v.reticleCount;
             for (int k = 0; k < look.ownCount; ++k) {
                 const auto& r = v.reticles[k];
@@ -3298,8 +3012,6 @@ namespace ngvr
             }
             if (look.ownCount > 0) look.reticle[3] = 0;
             look.ownSpread = s.scopeReticleSpreadPixels;
-            // [Scope] bGameReticle: the game's overlay in place of the scope's own shapes and the crosshair, once its picture of the frame
-            // wanted is kept; until then, those as they were.
             if (v.gameFrame >= 0)
                 if (auto* const game = GameReticlePicture(v.gameFrame)) {
                     static int s_said = 0;
@@ -3313,26 +3025,20 @@ namespace ngvr
                     REX::INFO("stereo: [Scope] bGameReticle: no picture of the overlay's frame {} yet (a picture {}, of frame {} from {} draws, asked at {}, now {})", v.gameFrame,
                         g_gameReticle.srv != nullptr, g_gameReticle.frame, g_gameReticle.kept, g_gameReticle.seen, g_frames);
                 }
-            // [Scope] bScreenDepth: the eye's depth as the laser sight reads it, so the scope's own rim over the screen's edge (the
-            // pistols' recon models, rtn1) and a hand in front stay in front. [Scope] bEyepieceDepth: a round eyepiece's picture the same.
+            // depth-tested so the scope's rim over the screen's edge and a hand in front stay in front
             if (v.screen ? s.scopeScreenDepth : s.scopeEyepieceDepth) {
                 blit::GlowLook depth;
                 sight::DepthInto(depth, EyeDepthKept(a_eyeIndex));
                 look.depth = depth.depth;
                 look.p22 = depth.p22; look.p32 = depth.p32; look.firstTop = depth.firstTop; look.firstNear = depth.firstNear;
                 look.drawnX = depth.drawnX; look.drawnY = depth.drawnY;
-                // [Scope] fEyepieceDepthMargin: an eyepiece's own, so the scope's glass just behind its picture doesn't hide it: the Harpoon
-                // Gun's Short Scope has its glass tilted 42 degrees, half of it up to 1.0 unit nearer than the picture's middle, and the
-                // user saw the picture "still occluded by the model" (the weapon test of 27 November, F10 23:34:21).
-                // [Scope] fWindowDepthMargin: a window's, so the sight's frame round it stays in front of the picture's corners.
+                // the eyepiece margin keeps tilted glass (the Harpoon Gun's Short Scope, 42 degrees) behind its picture
                 look.depthMargin = v.screen ? s.scopeScreenDepthMargin : v.window ? s.scopeWindowDepthMargin : s.scopeEyepieceDepthMargin;
             }
             blit::DrawScope(g_context, g_scopeTex, a_eye, corners, look);
         }
 
-        // [VR] bWaitAtGBuffer with iWaitSite 1: the frame's wait made after NGVR's frame setup (the hands, the body, the scope's render),
-        // which ran while the GPU finished the frame before, and the camera placed again from the wait's head pose before the left eye's
-        // setup, so both eyes are drawn from it. The hands keep the poses predicted at the world's render.
+        // both eyes draw from the wait's pose; the hands keep the poses predicted at the world's render
         void WaitBeforeLeftEye()
         {
             g_waitArmed = false;
@@ -3377,14 +3083,11 @@ namespace ngvr
             treeguard::RenderStarts(s.treeEditsBetweenRenders && g_stereoFrame);   // before the counts: a wait for an edit isn't an overlap; ended at the right eye
             g_pollsAtWorldStart = InputPollCount();
             g_cameraUpdatesAtWorldStart = CameraUpdateCount();
-            wetao::BeforeWorld(false);   // [Stereo] bAoForRain, the scope's render and the left eye's
+            wetao::BeforeWorld(false);
             g_predicted = g_waitArmed = false;
-            // [VR] bWaitWhenLate: the governor says where this frame's wait is made
             g_frameWaitJudged = hs && s.latePoseWait && s.waitAtGBuffer && s.waitWhenLate && g_gBufferWaitHooked && g_stereoFrame;
             if (hs && s.latePoseWait) {
-                // [VR] bLatePoseWait: the frame's wait made here, once the game's update is done, so the update ran while the GPU finished the
-                // frame before. The camera (PlaceCameraFromNewestPose) and the hands (hands::Update) below take these poses.
-                // [VR] bWaitAtGBuffer: the poses predicted here instead, and the wait made at the left eye's G-buffer (WaitAtGBuffer).
+                // waiting here, after the game's update, lets the update run while the GPU finishes the frame before
                 const auto tw0 = std::chrono::steady_clock::now();
                 Frame late;
                 if (s.waitAtGBuffer && (!g_frameWaitJudged || g_waitGov.on) && g_gBufferWaitHooked && g_stereoFrame && hs->PredictBeforeWait(late)) {
@@ -3398,7 +3101,7 @@ namespace ngvr
                 }
                 g_lateWaitMs += Ms(tw0, std::chrono::steady_clock::now());
             }
-            g_meterWorld = g_stereoFrame;   // [PerfMeter]
+            g_meterWorld = g_stereoFrame;
             g_meterWait = hs && s.latePoseWait ? (g_predicted ? 2 : 1) : 0;
             g_renderFrame = GetLatestFrame();
             auto& pt = g_pauseTrace;
@@ -3419,7 +3122,7 @@ namespace ngvr
                 holotape::PoseDeck();   // [Pipboy] bTapeDeckOpens, after the arms
             }
             slowwork::Run("body::Update", [] { body::Update(); });
-            if (g_stereoFrame) lamp::Update();   // [Pipboy] bLightFollowsHead
+            if (g_stereoFrame) lamp::Update();
             if (g_stereoFrame) handhud::Update();
             handhud::SetMovieValues();
             WatchActor();
@@ -3432,16 +3135,14 @@ namespace ngvr
                 return;
             }
             ++g_stereoFrames;
-            // Left eye: world, then the image-space pass the caller would only run once, then keep the picture.
             auto t0 = std::chrono::steady_clock::now();   // taken again after the scope's render, so the left eye's time is its own
             bool& gameFov = GameFovSetsFrustum();
             const bool gameFovWas = gameFov;
             if (s.useEyeFrustum) gameFov = false;
-            // The camera jitters for TAA on the renderer's own TAA state, whether or not the resolve runs: with the resolve
-            // off, that's a picture that shakes by half a pixel every frame. The game clears this for menus the same way.
+            // the camera jitters on the renderer's TAA state even with the resolve off, shaking the picture half a pixel
             auto* const gfx = RE::BSGraphics::State::GetSingleton();
             const auto taaWas = gfx->GetTAAState();
-            // DLSS wants the jitter, with its own values, and the resolve off: HookedTaaIsActive answers false.
+            // for DLSS: jitter on with its own values, the resolve off (HookedTaaIsActive answers false)
             const bool useDlss = dlss::Ready();
             std::uint32_t eyeW = 0, eyeH = 0;
             EyeTargetSize(eyeW, eyeH);
@@ -3465,16 +3166,16 @@ namespace ngvr
             KeepEyeCamera(0);
             EyeCameraPlaced(0);
             RestoreDynamicFrame();   // one a frame left owing never carries into the next
-            if (useDlss) dlss::LatchFrame();   // [DLSS] sMode, sPreset and fRenderFraction, live
+            if (useDlss) dlss::LatchFrame();
             g_frameRatio = FrameRatio(s, useDlss, g_scopeRendered);
             g_frameDynamic = useDlss && s.dlssDynamic && !s.borrowRightEye && !g_frameMenuWhole;   // those frames aren't judged
-            if ((g_frameDynamic || s.perfMeter) && !s.traceGpu && !std::exchange(g_dynTimer, true)) gputimer::Init(g_device, g_context);   // its GPU span, or [PerfMeter]'s
-            if (useDlss) dlss::FollowRatio(g_frameRatio > 0 ? g_frameRatio : 1.0f);   // [DLSS] bMipBias: log2 of what's drawn over the output, less 1
+            if ((g_frameDynamic || s.perfMeter) && !s.traceGpu && !std::exchange(g_dynTimer, true)) gputimer::Init(g_device, g_context);
+            if (useDlss) dlss::FollowRatio(g_frameRatio > 0 ? g_frameRatio : 1.0f);
             if (useDlss) SetEyeJitter(0, DynamicSide(s, useDlss, eyeW), DynamicSide(s, useDlss, eyeH));
             g_shareSunShadows = s.sunShadowsOnce;
             std::ranges::fill(g_sunMap.saved, false);
             if (s.firstPersonHistory) KeepFirstPersonHistory(0);
-            {   // Each change of the first person's cull as the left eye starts, with the camera's state: who hid the gun and hands.
+            {
                 static int s_last = -1, s_logged = 0;
                 auto* const p = RE::PlayerCharacter::GetSingleton();
                 auto* const fp = p ? p->firstPerson3D.get() : nullptr;
@@ -3501,13 +3202,8 @@ namespace ngvr
                 std::copy_n(FirstPersonCameraPosition(), 3, pt.drew);
             }
             TraceLightFlag("before", "the left eye's render");
-            // [Debug] fDynamicResTest: the renderer's own dynamic resolution for the left eye, to see whether a small third render for a scope
-            // can be had this way. The ratios are RenderTargetManager +0xFB8 and +0xFBC: CommonLibF4's GetDynamicResolutionOffsets, and
-            // UpdateDynamicResolution (ID 2277195, 0x141839ed0) writing 1.0 to both. The game's code reads them in 56 places.
-            // Mode 3 ([Debug] iDynamicResTestMode, with DLSS only): both eyes, the ratio left in place through the right eye's image-space and
-            // put back once its picture is upscaled (RestoreDynamicFrame).
-            // [DLSS] bDynamic: the same as mode 3 at the controller's ratio (g_frameRatio).
-            const bool dynTest = s.dynamicResTest > 0 && s.dynamicResTestMode != 3;   // modes 1 and 2: the left eye only, for tests
+            // ratios at RenderTargetManager +0xFB8, +0xFBC (GetDynamicResolutionOffsets; id 2277195 writes 1.0 to both)
+            const bool dynTest = s.dynamicResTest > 0 && s.dynamicResTestMode != 3;
             const float dynRatio = dynTest ? s.dynamicResTest : g_frameRatio;
             auto* const dynRtm = dynRatio > 0 ? RE::BSGraphics::RenderTargetManager::GetSingleton() : nullptr;
             float dynW = 1, dynH = 1;
@@ -3541,7 +3237,6 @@ namespace ngvr
             if (pt.left > 0)
                 if (auto* const hand = GunHandNode()) pt.afterLeft = hand->world.translate;
             gputimer::Stamp(gputimer::kWorldL);
-            // [Debug] bDumpDepth: the colour targets as the left eye's world render leaves them, to see which holds the lit scene.
             if (g_dumpPending && s.dumpDepth) {
                 if (auto* rd = RE::BSGraphics::GetRendererData())
                     for (const int slot : { 1, 2, 3, 4, kAoNormalsSlot })
@@ -3580,12 +3275,9 @@ namespace ngvr
             CopyWorldTargetTo(g_eyeTex[0], g_eyeValid[0], 0);
             if (dynRtm && dynTest && s.dynamicResTestMode == 2) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
             const auto t2 = std::chrono::steady_clock::now();
-            // The z-prepass list (ID 2276968 clears it, DoZPrePass 2276973 draws it; the game clears once a frame, from 0x1403715b5 and 0x140a3e060) still
-            // holds what the left eye just drew. Left there, the right eye draws all of it again on top of its own: at Boston
-            // Common 3,742 z-prepass draws against the left eye's 1,873. It's depth only, so nothing shows but the time.
+            // the z-prepass list (id 2276968 clears, 2276973 draws) still holds the left eye's draws, which the right would repeat
             if (s.clearZPrepass) { static REL::Relocation<void (*)()> clear{ REL::ID{ 2276968 } }; clear(); }
             if (s.keepLeftLists) SetAutoClear(true);
-            // Right eye: world now; the caller's own Imagespace follows and HookedImagespace keeps that picture.
             g_eyeIndex = 1;
             threadtrace::SetEye(1);
             PixelTraceBegin(1);
@@ -3644,7 +3336,7 @@ namespace ngvr
             if (g_dumpPending && s.logNonFinite)
                 if (auto* rd = RE::BSGraphics::GetRendererData()) LogNonFinite(GameTarget(rd, s.borrowColourTarget), g_borrowThisEye ? "the right eye's world, before the borrow's compose" : "the right eye's world");
             if (g_borrowThisEye) {
-                // Image-space has to run on every pixel.
+                // image-space has to run on every pixel
                 DepthBounds(false);
                 auto* const rd = RE::BSGraphics::GetRendererData();
                 if (g_composedBeforeForward) {
@@ -3674,7 +3366,6 @@ namespace ngvr
             visquery::FrameDone();
             g_tImageStart = t3;
         }
-        // [Debug] iDumpFrame: every 8-bit colour render target after the image-space pass, to find where the picture is.
         void DumpRenderTargets()
         {
             auto* rd = RE::BSGraphics::GetRendererData();
@@ -3704,15 +3395,11 @@ namespace ngvr
                 tex->GetDesc(&d);
                 REX::INFO("stereo: render target {}: {}x{} format {} mips {} bind {:#x}", i, d.Width, d.Height, static_cast<int>(d.Format), d.MipLevels, d.BindFlags);
                 if (d.Width >= 512 && d.Height >= 512) DumpBmp(tex, dir / std::format("rt{:02}.bmp", i));
-                if (d.Format == DXGI_FORMAT_R8G8B8A8_UNORM && d.Width >= 512) DumpBmp(tex, dir / std::format("rt{:02}a.bmp", i), true);   // the alpha, for a layer
+                if (d.Format == DXGI_FORMAT_R8G8B8A8_UNORM && d.Width >= 512) DumpBmp(tex, dir / std::format("rt{:02}a.bmp", i), true);
             }
         }
 
-        // The five calls after DrawWorld::Imagespace in its caller (re/text.asm 0x140c383dd .. 0x140c383fb, IDs 2284888,
-        // 2284747, 2224097, 2318323, 2318369): the back buffer is dumped after each at the dump frame, to see where the
-        // finished picture and then the UI arrive.
-        // Round two: the five calls that follow Imagespace in its caller, then the five calls inside ID 2318323
-        // (0x1421fa3b0). With [Debug] bMarkBackBuffer the back buffer is magenta until the frame paints it.
+        // calls after Imagespace in its caller (ids 2284888, 2284747, 2224097, 2318323, 2318369), then those inside 2318323 (0x1421fa3b0)
         constexpr std::uintptr_t kProbeSites[]{ 0xc383dd, 0xc383e8, 0xc383f1, 0xc383f6, 0xc383fb, 0x21fa3bd, 0x21fa3cb, 0x21fa3d7, 0x21fa3e5, 0x21fa3ea };
         constexpr int kProbes = 10;
         REL::THook<void()>* g_probeHooks[kProbes]{};
@@ -3727,12 +3414,10 @@ namespace ngvr
             }
         }
 
-        // ---- the flat panel: what the game draws flat, floating ahead of the eyes ----------------------------------
-        ID3D11Texture2D* g_panelEye[2]{};   // the eyes on frames with no world of their own: black, with the panel
-        ID3D11Texture2D* g_shown[2]{};      // what the headset was last given for each eye, for the window and the flipbook
+        ID3D11Texture2D* g_panelEye[2]{};
+        ID3D11Texture2D* g_shown[2]{};
         ID3D11Texture2D* Shown(int a_eye) { return g_shown[a_eye] ? g_shown[a_eye] : g_eyeTex[a_eye]; }
 
-        // The game's menu stack holds a menu that doesn't leave the world on show ([UI] sWorldMenus, bPanelOnlyForInput).
         bool MenuNeedsPanel()
         {
             auto* uiSingleton = RE::UI::GetSingleton();
@@ -3740,10 +3425,7 @@ namespace ngvr
             return ui::NeedsPanel(panel::MenusUp(), terminal::WorldMenus(GetSettings().worldMenus), GetSettings().panelOnlyForInput);
         }
 
-        // [UI] sWholePictureMenus: a menu is up that the game draws straight into its picture, not into the UI's layer
-        // (iMenuLayer). The perk chart is: lz15's dump of every render target had none of it, the UI's layer only the HUD's
-        // HP and AP, while the presented frame had the whole chart (lz16 present.bmp). Its flags (0x40d04c3) are a plain flat
-        // menu's, renderer FlatScreenModel, but for kLargeScaleformRenderCacheMode, which no other menu measured had.
+        // the perk chart draws straight into the picture; its flags (0x40d04c3) alone have kLargeScaleformRenderCacheMode
         bool WholePictureMenuUp()
         {
             auto* uiSingleton = RE::UI::GetSingleton();
@@ -3753,18 +3435,11 @@ namespace ngvr
             return false;
         }
 
-        // DrawWorld::Imagespace calls two function pointers that draw the interface's 3D pieces (re/text.asm 0x1421fa293 and 0x1421fa2d0). The game stores
-        // them every frame, through 0x1421fa6f0 and 0x1421fa700, as the same function with a flag (0x140a3b640, 0x140a3b650). The second is where the HUD's
-        // widgets reach the UI's layers, with the main depth target bound: a bind trace shows it inside the world's window. So those calls get the UI's depth.
+        // interface pointers called at 0x1421fa293, 0x1421fa2d0; stored each frame at 0x1421fa6f0, 0x1421fa700 (0x140a3b640, 0x140a3b650)
         using InterfaceFn = std::uint64_t (*)(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
         InterfaceFn g_interfaceFn[2]{};
-        // [Stereo] sKeepScreenMenus: the game draws a menu's screen in the world (a terminal's monitor) from one render target, [Pipboy]
-        // iScreenTarget, which the first interface call rewrites in each picture's image-space pass: in the left eye's, NGVR's extra one,
-        // it binds slot 53, draws nothing there and copies it into 52; in the right eye's it draws the menu into 53 (6 draws) and copies
-        // that (trm1's bind trace). So the right eye's world showed an empty screen and the left eye's the last frame's (tc18, trm0).
-        // While a listed menu is up, the target is copied aside before the left eye's call and back after it.
+        // the left eye's extra interface call copies an undrawn slot 53 into 52, blanking the terminal screen target
         ID3D11Texture2D* g_keptScreen = nullptr;
-        // [Stereo] sInterfaceOnceMenus: whether a listed menu is up; the change logged.
         bool InterfaceOnceMenuUp()
         {
             const auto& list = GetSettings().interfaceOnceMenus;
@@ -3781,12 +3456,7 @@ namespace ngvr
             }
             return up != nullptr;
         }
-        // [Stereo] sInterfaceDrawLast: these renderers drawn after the others of their depth in each interface call. At each call the game
-        // sorts its menu renderers by depth with a sort that swaps two of equal depth every time (0x140a3cbe0, 0x140a3f550), so the order of
-        // FlatScreenModel and HUDScreenModel, both drawn in the second call, flipped at each call: with three calls a frame it flipped each
-        // frame, with four it held one way or the other for the whole menu. The weapons bench's highlight of the picked part shows only with
-        // FlatScreenModel drawn last: the user's flicker of 26 November, item 4. For the call its depth is raised by one, which only the
-        // sorts read, while no renderer drawn in the call has a greater depth; put back after it, under the renderers' lock.
+        // the game's depth sort swaps equal-depth renderers every call (0x140a3cbe0, 0x140a3f550), so their order flipped each frame
         class DrawLast
         {
         public:
@@ -3886,10 +3556,7 @@ namespace ngvr
             }
             return target;
         }
-        // [Terminal] bTintScreen: with the game's screen effect off ([Pipboy] bScreenEffects=0) the screen target is grey, so a terminal used
-        // on its monitor showed white text that bloomed (the user's F10 134956). After the right eye's interface call, the game's last write
-        // to it this frame, it's drawn over in the Pip-Boy colour, each pixel's brightness in that colour: the next left eye's world and
-        // this right eye's (by the left call's keep, sKeepScreenMenus) both show that.
+        // after the right eye's interface call, the game's last write to the screen target this frame
         ID3D11Texture2D* g_tintSource = nullptr;
         void TintScreen()
         {
@@ -3932,8 +3599,7 @@ namespace ngvr
                 s_failed = true;
             }
         }
-        // [UI] sItemWorldDepthMenus: inside the interface's first call with the world's depth target kept; a bind of targets bigger than
-        // that gets the UI's own view in its place, as the call had before, so nothing it draws there is cut to the world's size.
+        // binds bigger than the world's depth get the UI's own, so nothing drawn there is cut to the world's size
         bool g_itemDepthCall = false;
         ID3D11DepthStencilView* BindDepth(UINT a_count, ID3D11RenderTargetView* const* a_rtvs, ID3D11DepthStencilView* a_dsv)
         {
@@ -3958,12 +3624,10 @@ namespace ngvr
         std::uint64_t WrappedInterface3D(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
             if constexpr (N == 0) {
-                // [Stereo] sInterfaceOnceMenus: the left eye's call is NGVR's extra one; the UI draws once, after both eyes, from the last.
-                // The game reloads what it needs after the call, so its return goes unread (re/text.asm 0x1421fa299, 0x1421fa2e3).
+                // the left eye's call is NGVR's extra one; its return goes unread (re/text.asm 0x1421fa299, 0x1421fa2e3)
                 if (g_stereoFrame && g_eyeIndex == 0 && InterfaceOnceMenuUp()) return 0;
             } else {
-                // [Stereo] bInterfaceLayersOnce: the second call (re/text.asm 0x1421fa2d0) draws the HUD's widgets and their glow into the
-                // UI's layers, which the UI draws once, after both eyes. Its return goes unread too (0x1421fa2d6 jumps on to 0x1421fa2f5).
+                // the second call (0x1421fa2d0) fills the UI's layers, drawn once after both eyes; return unread (0x1421fa2d6 jumps to 0x1421fa2f5)
                 if (g_stereoFrame && g_eyeIndex == 0 && GetSettings().interfaceLayersOnce) {
                     if (static bool s_said = false; !std::exchange(s_said, true))
                         REX::INFO("stereo: the interface's second call made in the right eye's image-space pass only ([Stereo] bInterfaceLayersOnce)");
@@ -3971,8 +3635,7 @@ namespace ngvr
                 }
             }
             if (g_uiBindTrace) REX::INFO("uibind: interface render {} starts", N);
-            // [UI] sItemWorldDepthMenus: a menu's item is drawn into the world's G-buffer in the first call and lit from the main depth
-            // target, so the world's stays there; a bind bigger than it gets the UI's own (BindDepth).
+            // the menu item is drawn into the world's G-buffer and lit from main depth, so the world's depth stays
             bool itemDepth = false;
             if constexpr (N == 0) {
                 itemDepth = HaveUiDepth() && !GetSettings().itemWorldDepthMenus.empty() && ModelMenuOpen(GetSettings().itemWorldDepthMenus);
@@ -3986,14 +3649,12 @@ namespace ngvr
             g_itemDepthCall = itemDepth;
             const auto draws = g_drawCalls;
             ID3D11Texture2D* kept = nullptr;
-            if constexpr (N == 0) kept = ScreenToKeep();   // [Stereo] sKeepScreenMenus
+            if constexpr (N == 0) kept = ScreenToKeep();
             if (kept) g_context->CopyResource(g_keptScreen, kept);
-            // [Debug] bTraceGpuPasses: DrawWorld::Imagespace (0x1421fa200) runs effects 0 to 13, the first call, effects 15 to 21 and the
-            // second: the passes named by where they fall.
+            // pass order in Imagespace (0x1421fa200): effects 0 to 13, first call, effects 15 to 21, second call
             const bool label = gputimer::PassTracing() && !g_passTrace;
             if (label) g_passStage = N == 0 ? "if0" : "if1";
-            const char* const outerStage = threadtrace::EnterStage(N == 0 ? "interface 0" : "interface 1");   // [Debug] sPixelTrace's draws named by it
-            // [Debug] iDumpInterfaceTarget: a game target at the first call's start and end in each eye, once (the left eye's, then the right's).
+            const char* const outerStage = threadtrace::EnterStage(N == 0 ? "interface 0" : "interface 1");
             static int s_iftDone = 0;   // bit 0 the left eye's, bit 1 the right's
             const int ift = GetSettings().dumpInterfaceTarget;
             ID3D11Texture2D* iftTex = nullptr;
@@ -4003,17 +3664,13 @@ namespace ngvr
                     iftTex = GameTarget(RE::BSGraphics::GetRendererData(), ift);
             }
             if (iftTex) DumpBmp(iftTex, DumpDir() / std::format("ift{}-eye{}-start.bmp", ift, g_eyeIndex));
-            // [DLSS] bInterfaceNoJitter: DLSS's sample offset (the eye's jitter, set before its world) out of the projection for the
-            // call. The item a menu shows turning (the weapons bench's gun) is drawn in it with no temporal pass after, so it shook by
-            // the offset from frame to frame: the user's "flickers/shimmers" of 26 November, item 5 (wbS: four presents, four pictures of
-            // the still gun; wbT, DLSS off, and wbU, this on: two, alternating). The world's frame already has its offset; it's put back
-            // for the rest of the eye's pass.
+            // the menu item drawn in this call has no temporal pass after it, so the jitter shook it
             auto* const gfx = GetSettings().dlssInterfaceNoJitter ? RE::BSGraphics::State::GetSingleton() : nullptr;
             const float offsetWas[2]{ gfx ? gfx->offsetX : 0.0f, gfx ? gfx->offsetY : 0.0f };
             if (gfx) { gfx->offsetX = 0; gfx->offsetY = 0; }
             g_inInterface = true;
             std::optional<DrawLast> drawLast;
-            drawLast.emplace(N == 1);   // [Stereo] sInterfaceDrawLast
+            drawLast.emplace(N == 1);
             const auto result = g_interfaceFn[N](a_1, a_2, a_3, a_4);
             drawLast.reset();
             g_inInterface = false;
@@ -4026,7 +3683,7 @@ namespace ngvr
             threadtrace::EnterStage(outerStage);
             if (label) g_passStage = N == 0 ? "is.15-21" : "is.after";
             if (kept) g_context->CopyResource(kept, g_keptScreen);
-            if constexpr (N == 0) if (g_stereoFrame && g_eyeIndex == 1) TintScreen();   // [Terminal] bTintScreen
+            if constexpr (N == 0) if (g_stereoFrame && g_eyeIndex == 1) TintScreen();
             if (g_eyeIndex >= 0 && g_eyeIndex <= 2) g_isDraws[g_eyeIndex][1 + N] += g_drawCalls - draws;
             if (depth) UseWorldDepth(true);
             g_itemDepthCall = false;
@@ -4044,12 +3701,12 @@ namespace ngvr
         void WrapInterface3D()
         {
             if (!HaveUiDepth() && !GetSettings().logImagespace && GetSettings().keepScreenMenus.empty() && !GetSettings().terminalTintScreen &&
-                GetSettings().interfaceOnceMenus.empty() && !GetSettings().interfaceLayersOnce && GetSettings().interfaceDrawLast.empty()) return;   // [Stereo] sKeepScreenMenus needs the first call wrapped
+                // [Stereo] sKeepScreenMenus needs the first call wrapped
+                GetSettings().interfaceOnceMenus.empty() && !GetSettings().interfaceLayersOnce && GetSettings().interfaceDrawLast.empty()) return;
             WrapInterfacePointer<0>(2712900);
             WrapInterfacePointer<1>(2712901);
         }
 
-        // [Debug] bLogImagespace: what an eye's image-space pass works from, as it starts.
         void LogImagespace(int a_eye)
         {
             if (!GetSettings().logImagespace) return;
@@ -4059,8 +3716,7 @@ namespace ngvr
             std::string on;
             for (decltype(ism->effectList.size()) i = 0; i < ism->effectList.size(); ++i)
                 if (auto* e = ism->effectList[i]; e && e->isActive) on += std::format(" {}", i);
-            // The top-level effects (ImageSpaceEffectEnum below 72) whose own IsActive says yes as the pass starts: the flag above can be
-            // set and the effect still skip itself, or the other way round (play-test item 2, the right eye's extra draws in workshop mode).
+            // the flag can be set and the effect still skip itself via IsActive, or the other way round
             std::string active;
             for (decltype(ism->effectList.size()) i = 0; i < ism->effectList.size() && i < 72; ++i)
                 if (auto* e = ism->effectList[i]; e && e->IsActive()) active += std::format(" {}", i);
@@ -4081,7 +3737,6 @@ namespace ngvr
             if (g_stereoFrame) LogImagespace(1);
             if (g_stereoFrame && g_dumpPending && GetSettings().logNonFinite)
                 if (auto* rd = RE::BSGraphics::GetRendererData()) LogNonFinite(GameTarget(rd, GetSettings().borrowColourTarget), "the right eye's image-space input");
-            // [Debug] bDumpDepth: the right eye's world as its render leaves them, beside the left's leftworld-rt*.
             if (g_stereoFrame && g_dumpPending && GetSettings().dumpDepth) {
                 if (auto* rd = RE::BSGraphics::GetRendererData())
                     for (const int slot : { 1, 2, 3, 4, kAoNormalsSlot })
@@ -4092,7 +3747,7 @@ namespace ngvr
             const bool uiBusyBefore = g_uiJobBusy.load(std::memory_order_acquire);
             const auto uiStartsBefore = g_uiJobStarts.load(std::memory_order_acquire);
             (*g_imagespaceHook)();
-            treeguard::RenderEnds();   // [Camera] bTreeEditsBetweenRenders: the world's drawn, this frame or not a stereo one
+            treeguard::RenderEnds();
             if (uiBusyBefore || g_uiJobBusy.load(std::memory_order_acquire) || g_uiJobStarts.load(std::memory_order_acquire) != uiStartsBefore)
                 g_rightOverlaps.fetch_add(1, std::memory_order_relaxed);
             WatchWorldTarget(false);
@@ -4104,7 +3759,7 @@ namespace ngvr
             if (g_stereoFrame) {
                 g_isDraws[1][0] += g_drawCalls - rightDraws;
                 if (static std::uint64_t s_frames = 0; GetSettings().logImagespace && ++s_frames % 300 == 0) {
-                    // The interface calls are counted only while they're wrapped (WrapInterface3D, with the UI's depth).
+                    // interface calls are counted only while wrapped (WrapInterface3D, with the UI's depth)
                     if (g_interfaceFn[0])
                         REX::INFO("stereo: image-space draws over 300 frames: left {} (interface {} {}), right {} (interface {} {})",
                             g_isDraws[0][0], g_isDraws[0][1], g_isDraws[0][2], g_isDraws[1][0], g_isDraws[1][1], g_isDraws[1][2]);
@@ -4121,7 +3776,6 @@ namespace ngvr
                 ApplyEye(-1);
                 if (GetSettings().traceCull) culltrace::Note(0, RE::Main::WorldRootCamera());
                 g_tImage1.add(Ms(g_tImageStart, std::chrono::steady_clock::now()));
-                // Does the game's update run alongside the world's render? Poses written here race with it if so.
                 static std::uint32_t s_frames = 0, s_overlapped = 0, s_cameraOverlapped = 0;
                 ++s_frames;
                 if (InputPollCount() != g_pollsAtWorldStart) ++s_overlapped;
@@ -4132,8 +3786,7 @@ namespace ngvr
                     s_frames = s_overlapped = s_cameraOverlapped = 0;
                 }
                 if (g_stereoFrames == 1 || g_stereoFrames % 1200 == 0) {
-                    // DrawWorld::Begin (0x1421f0ac0) takes the frame's camera from the global at 0x143e62218 (Address Library
-                    // 2712878) and gives its frustum to the culling processes at 0x143e622a8 / 0x143e622b0 (2712909 / 2712910).
+                    // camera global 0x143e62218 (id 2712878), read by Begin (0x1421f0ac0); cullers 0x143e622a8, 0x143e622b0 (ids 2712909, 2712910)
                     if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
                         auto* beginCam = *reinterpret_cast<RE::NiCamera**>(REL::Offset{ 0x3e62218 }.address());
                         auto* cull0 = *reinterpret_cast<RE::NiCullingProcess**>(REL::Offset{ 0x3e622a8 }.address());
@@ -4155,8 +3808,7 @@ namespace ngvr
         }
 
 
-        // With the Pip-Boy open: its screen's texture, and where the game has it in the window. The game constrains the cursor to that
-        // part of the window (MenuCursor's constraints) and maps it onto the movie, so drawing the texture there makes the laser line up.
+        // the game constrains the cursor to that part of the window, so drawing the texture there lines up the laser
         bool PipboyScreen(panel::Screen& a_out)
         {
             const auto& s = GetSettings();
@@ -4167,10 +3819,6 @@ namespace ngvr
             bool open = false;
             if (s.pipboyMode != "none")
                 for (const auto& m : menus::Stack(uiSingleton)) { if (m && m->menuName == "PipboyMenu") open = true; }
-            // [Terminal] bProjected: the terminal's screen, which the game draws into the same target, projected as the Pip-Boy's is; its
-            // movie hears the laser itself, the whole texture its buffer (as bLaserOnMonitor's glass takes it).
-            // [Book] bNoteOnUi: a note's paper and its text, kept from target 19, drawn on the panel; the laser works the panel as with no
-            // screen, for the menu's buttons.
             if (float uv[4], aspect = 0; !open && book::NoteOnUi(a_out.tex, uv, aspect)) {
                 a_out.over = g_noteTexOk ? g_noteTex : nullptr;
                 std::copy_n(uv, 4, a_out.crop);
@@ -4190,8 +3838,7 @@ namespace ngvr
             a_out.tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.pipboyTarget].texture);
             a_out.u0 = mc->leftConstraintPct; a_out.u1 = 1.0f - mc->rightConstraintPct;
             a_out.v0 = mc->topConstraintPct; a_out.v1 = 1.0f - mc->bottomConstraintPct;
-            // [Pipboy] sPowerArmorCrop: in power armor the game draws the screen in the middle of its texture, black round it (pmad1: u 0.18
-            // to 0.82, v 0.18 to 0.82), and the whole texture on the panel showed it small in its frame (the user's F10 of 16:54:28).
+            // in power armor the game draws the screen in the texture's middle (0.18 to 0.82), black round it
             if (RE::PowerArmor::PlayerInPowerArmor()) std::copy_n(s.pipboyArmorCrop, 4, a_out.crop);
             if (static float s_logged = -1; s_logged != a_out.u0) {
                 s_logged = a_out.u0;
@@ -4200,7 +3847,6 @@ namespace ngvr
             return a_out.tex != nullptr && a_out.u1 > a_out.u0 && a_out.v1 > a_out.v0;
         }
 
-        // a_flat (the game's flat picture) drawn as the panel over both of a_eyes. a_blend: by its alpha, over the world.
         bool DrawPanel(ID3D11Texture2D* a_flat, ID3D11Texture2D* a_eyes[2], bool a_clear, bool a_blend)
         {
             if (!a_flat || !blit::Init(g_device)) return false;
@@ -4210,7 +3856,6 @@ namespace ngvr
             panel::Screen pipboy;
             const bool hasPipboy = PipboyScreen(pipboy);
             panel::Update(frame, true, fd.Height ? static_cast<float>(fd.Width) / static_cast<float>(fd.Height) : 1.0f, static_cast<int>(fd.Width), static_cast<int>(fd.Height), hasPipboy ? &pipboy : nullptr);
-            // [UI] sOwnImageMenus: the small panel's menu by its own picture, as it drew alone: nothing of the menus drawn before it.
             auto* own = a_blend ? OwnImageFor(panel::PartMenu()) : nullptr;
             if (own) {
                 D3D11_TEXTURE2D_DESC od{};
@@ -4230,16 +3875,12 @@ namespace ngvr
             return true;
         }
 
-        // [Menu] NGVR's menu over both eyes, after everything else, with the pose its Update had.
         void DrawMenu(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, const Frame& a_frame)
         {
-            // [Subtitles] bOwn: the line below the eyes, over a conversation's panel too.
             menu::DrawSubtitles(g_context, a_left, 0, a_frame);
             menu::DrawSubtitles(g_context, a_right, 1, a_frame);
-            // [WeaponTest]: what's in hand, above the line of sight.
             menu::DrawWeaponTest(g_context, a_left, 0, a_frame);
             menu::DrawWeaponTest(g_context, a_right, 1, a_frame);
-            // [Activate] bBothPrompts: the other hand's own prompt, on that hand.
             menu::DrawOffPrompt(g_context, a_left, 0, a_frame);
             menu::DrawOffPrompt(g_context, a_right, 1, a_frame);
             if (!menu::IsOpen()) return;
@@ -4247,7 +3888,6 @@ namespace ngvr
             menu::Draw(g_context, a_right, 1, a_frame);
         }
 
-        // The eyes for a frame with no world, made at the headset's size the first time they're needed.
         bool EnsurePanelEyes()
         {
             if (g_panelEye[0] && g_panelEye[1]) return true;
@@ -4288,7 +3928,7 @@ namespace ngvr
 
         HRESULT __stdcall HookedPresent(IDXGISwapChain* a_sc, UINT a_sync, UINT a_flags)
         {
-            if (gputimer::PassTracing()) gputimer::PassMark("present hook");   // [Debug] bTraceGpuPasses: what the game drew after the eyes ends here
+            if (gputimer::PassTracing()) gputimer::PassMark("present hook");
             submitq::OnPresent();
             ++g_frames;
             DebugFrame();
@@ -4307,14 +3947,14 @@ namespace ngvr
             mark("after offprompt");
             if (hs) pauseentry::Update();
             mark("after pauseentry");
-            // Set for the next frame, so its image-space pass can dump the render targets ([Debug] bDumpTargets) before its Present.
+            // for the next frame, so its image-space pass can dump the render targets before its Present
             const bool dumpNextFrame = [] {
                 static bool dumpedAtSeconds = false;
                 if (dumpedAtSeconds || GetSettings().dumpAfterSeconds <= 0 || DebugSecondsSinceLoad() < GetSettings().dumpAfterSeconds) return false;
                 dumpedAtSeconds = true;
                 return true;
             }();
-            bool eyesBlack = false;   // iBlackAfterPresents' black eyes this present: the back buffer is cleared after it (below)
+            bool eyesBlack = false;
             g_skipCopyOf.store(nullptr, std::memory_order_relaxed);   // [UI] bInspectNoGameCopy: NGVR's own draws of the item below aren't skipped
             if (hs) {
                 ID3D11Texture2D* bb = nullptr;
@@ -4322,19 +3962,17 @@ namespace ngvr
                     if (EnsureEyeTexture(bb)) {
                         const auto& s = GetSettings();
                         Frame menuFrame = GetLatestFrame();   // the pose the eyes were drawn from: nothing waits for a new one before Present
-                        keyboard::Unfilter(menuFrame);        // [Input] bOwnKeyboard: its keys typed on with the trigger the game's held from
-                        lockpick::WorldTick();                // [Lockpick] bWorld: its copies out of the scene once the menu's gone
-                        book::WorldTick();                    // [Book] bWorld: the same for the book's
+                        keyboard::Unfilter(menuFrame);
+                        lockpick::WorldTick();
+                        book::WorldTick();
                         mark("before menu");
-                        ID3D11Texture2D* skipCopyNext = nullptr;   // [UI] bInspectNoGameCopy, for the next frame's draws, set as this block ends
+                        ID3D11Texture2D* skipCopyNext = nullptr;
                         const struct SkipStore { ID3D11Texture2D*& next; ~SkipStore() { g_skipCopyOf.store(next, std::memory_order_relaxed); } } skipStore{ skipCopyNext };
                         menu::Update(g_device, g_context, menuFrame);
                         mark("after menu");
                         terminal::Update(menuFrame);   // [Terminal] bLaserOnMonitor, before the panel's decision: its menu may not want the panel
                         mark("after terminal");
-                        // [Stereo] bEyesBeforeUI: the headset gets the world without the 2D UI (the window keeps it)
-                        // [Stereo] iBlackAfterPresents: no world for that long (a loading screen) while a menu needs the panel, so the panel
-                        // goes on black, not once more over the last world the eyes had (the user's F10 of 12:55:42: a trail of its frame).
+                        // with no world for iBlackAfterPresents presents, the panel goes on black, not over the last world, which left a trail
                         const bool staleEyes = s.blackAfterPresents > 0 && g_presentsWithoutWorld >= s.blackAfterPresents && s.flatOnPanel && MenuNeedsPanel();
                         if (static bool s_wasStale = false; staleEyes != s_wasStale) {
                             s_wasStale = staleEyes;
@@ -4344,26 +3982,17 @@ namespace ngvr
                         eyesBlack = staleEyes;
                         const bool worldEyes = g_stereoFrame && g_eyeValid[0] && g_eyeValid[1] && !staleEyes;
                         if (worldEyes && s.flatOnPanel && MenuNeedsPanel()) {
-                            // The panel goes over the world the eyes already have: the menus alone, from the UI's layer with its
-                            // alpha, or the whole flat picture.
                             auto* rd = RE::BSGraphics::GetRendererData();
                             const bool whole = WholePictureMenuUp();
                             auto* layer = (s.menuOnly && !whole && rd && s.menuLayer >= 0 && s.menuLayer < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.menuLayer].texture) : nullptr;
                             ID3D11Texture2D* eyes[2]{ g_eyeTex[0], g_eyeTex[1] };
                             ConsoleOver(bb, layer);
-                            // [UI] sInspectLayerMenus: the item a menu shows turning, as the weapons bench's ExamineMenu does, drawn into
-                            // iInspectLayer across the whole target, which is stretched over the whole layer, as the flat screen has it (run
-                            // wbt2's rt25 and present.bmp). Its alpha is 0 there, so it goes over where it isn't black. Onto the menus' layer
-                            // as the panel takes it (wbw2: onto the HUD layer's copy, it never reached the panel).
-                            // The container's and barter's item is in a target of its own, 45 on 1.11.240 (cmd0's rt45): "Menu:target".
-                            bool fromOther = false;   // [UI] bInspectLayerOtherDrawn's: another menu's target
+                            // onto the menus' layer: drawn onto the HUD layer's copy, the item never reached the panel
+                            bool fromOther = false;
                             if (const int target = InspectLayerOpen(fromOther); layer && target >= 0 && target < 101 && target != s.menuLayer) {
                                 if (auto* item = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[target].texture)) {
-                                    // [UI] bInspectUnderMenus: under the menus, as the flat screen has it (the user's F10 of 23:18:42:
-                                    // the bench's 10mm over the menu's title).
+                                    // under the menus as on the flat screen, or the bench's gun covered the menu's title
                                     static ID3D11Texture2D* s_underCopy = nullptr;
-                                    // [UI] bInspectOtherOver: an item from another menu's target (a comic) over the game's copies of it.
-                                    // [UI] bInspectNoGameCopy: those copies not drawn, so under, as the flat game has its text over a comic.
                                     const bool noCopy = fromOther && s.inspectNoGameCopy;
                                     if (noCopy) skipCopyNext = item;
                                     const bool under = s.inspectUnderMenus && !(fromOther && s.inspectOtherOver && !noCopy);
@@ -4376,7 +4005,7 @@ namespace ngvr
                                     }
                                 }
                             }
-                            if (s.dumpFlipLayer && s.dumpEverySeconds > 0 && s.dumpAfterSeconds > 0) {   // [Debug] bDumpFlipLayer
+                            if (s.dumpFlipLayer && s.dumpEverySeconds > 0 && s.dumpAfterSeconds > 0) {
                                 static int s_still = 0, s_after = -1;
                                 if (s_after < 0 && DebugSecondsSinceLoad() >= s.dumpAfterSeconds + static_cast<float>(s_still) * s.dumpEverySeconds) s_after = 0;
                                 if (s_after >= 0) {
@@ -4435,12 +4064,9 @@ namespace ngvr
             }
             if (dumpNextFrame) g_dumpPending = true;
             CarryUiLayers();
-            // [Debug] fDumpEverySeconds: a flipbook of the Pip-Boy's screen and the left eye, each with the cursor where the game has it.
-            // [Debug] sLogNodes: these first-person nodes' local transforms, on each frame one has moved since it was last logged, such as
-            // a gun's bolt as the game's own animations work it.
             if (const auto& ds = GetSettings(); !ds.logNodes.empty()) {
                 static std::map<std::string, RE::NiTransform> s_logged;
-                static std::map<std::string, std::pair<bool, float>> s_shown;   // culled, and the world scale, as last logged
+                static std::map<std::string, std::pair<bool, float>> s_shown;
                 auto* p = RE::PlayerCharacter::GetSingleton();
                 if (auto* fp = p ? p->firstPerson3D.get() : nullptr) {
                     std::string_view rest = ds.logNodes;
@@ -4456,7 +4082,6 @@ namespace ngvr
                         auto& was = s_logged[name];
                         float moved = std::fabs(l.translate.x - was.translate.x) + std::fabs(l.translate.y - was.translate.y) + std::fabs(l.translate.z - was.translate.z);
                         for (int i = 0; i < 3; ++i) moved += std::fabs(l.rotate.entry[i].x - was.rotate.entry[i].x) + std::fabs(l.rotate.entry[i].y - was.rotate.entry[i].y) + std::fabs(l.rotate.entry[i].z - was.rotate.entry[i].z);
-                        // Culled, by itself or a node above it, and its world scale: whether it's drawn at all.
                         bool culled = false;
                         for (RE::NiAVObject* up = n; up && !culled; up = up->parent) culled = up->GetAppCulled();
                         auto& shownWas = s_shown[name];
@@ -4483,8 +4108,6 @@ namespace ngvr
                         auto* tp = p->Get3D(false);
                         if (auto* wc = RE::Main::WorldRootCamera()) REX::INFO("flipbook {}: world camera minus the player ({:.2f} {:.2f} {:.2f})", s_flip, wc->world.translate.x - p->data.location.x, wc->world.translate.y - p->data.location.y, wc->world.translate.z - p->data.location.z);
                         {
-                            // The game's clock and VATS: the global time multiplier and its target, VATS's mode and slowdowns, the camera's
-                            // state and the player's action points.
                             auto*       vats = RE::VATS::GetSingleton();
                             auto*       avs = RE::ActorValue::GetSingleton();
                             auto*       pcam = RE::PlayerCamera::GetSingleton();
@@ -4564,7 +4187,7 @@ namespace ngvr
                     if (g_eyeValid[0]) DumpBmp(Shown(0), dir / std::format("flip{:02}-left.bmp", s_flip));
                     if (g_eyeValid[1]) DumpBmp(Shown(1), dir / std::format("flip{:02}-right.bmp", s_flip));
                     if (g_scopeValid) DumpBmp(g_scopeTex, dir / std::format("flip{:02}-scope.bmp", s_flip));
-                    if (ds.dumpFlipUi) {   // [Debug] bDumpFlipUi
+                    if (ds.dumpFlipUi) {
                         ID3D11Texture2D* bb = nullptr;
                         if (SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
                             DumpBmp(bb, dir / std::format("flip{:02}-ui.bmp", s_flip));
@@ -4574,7 +4197,6 @@ namespace ngvr
                     ++s_flip;
                 }
             }
-            // The window: one eye, letterboxed, instead of the game's own copy (the right eye squashed, with the HUD).
             if (gputimer::PassTracing()) gputimer::PassMark("before the window's picture");
             if (hs && g_stereoFrame) {
                 const auto& ms = GetSettings();
@@ -4583,8 +4205,7 @@ namespace ngvr
                 if (eye >= 0 && g_eyeValid[eye] && SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
                     D3D11_TEXTURE2D_DESC wd{}, ed{};
                     bb->GetDesc(&wd); Shown(eye)->GetDesc(&ed);
-                    // Fit the eye's aspect into the window, centred. The headset's projection is asymmetric, so the
-                    // picture's centre isn't the gaze, but it is the right shape.
+                    // the headset's projection is asymmetric, so the picture's centre isn't the gaze, but the shape is right
                     const float ww = static_cast<float>(wd.Width), wh = static_cast<float>(wd.Height);
                     const float ea = static_cast<float>(ed.Width) / static_cast<float>(ed.Height);
                     float w = ww, h = ww / ea;
@@ -4605,9 +4226,7 @@ namespace ngvr
             const auto tp1 = std::chrono::steady_clock::now();
             if (gputimer::PassTracing()) gputimer::PassMark("after the present");
             g_tPresent.add(Ms(tp0, tp1));
-            // iBlackAfterPresents: a loading screen draws over the back buffer without clearing it, so what was last in it stayed under the
-            // next present's panel: the eye mirrored into it, panel and all, shown again smaller each present (the user's F10 of 17:01:00,
-            // run lsc0), or with no mirror the last world the game drew, frozen (lsm1). Black after each such present, the next has its own.
+            // a loading screen draws over the back buffer without clearing it, so old frames showed under the panel
             if (eyesBlack && g_device) {
                 ID3D11Texture2D* bb = nullptr;
                 if (SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
@@ -4621,7 +4240,6 @@ namespace ngvr
                 }
             }
             if (GetSettings().markBackBuffer && g_device) {
-                // Paint the back buffer magenta so a dump shows whether the frame has painted it yet.
                 ID3D11Texture2D* bb = nullptr;
                 if (SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
                     ID3D11RenderTargetView* rtv = nullptr;
@@ -4634,14 +4252,13 @@ namespace ngvr
                 }
             }
             if (hs) {
-                // Blocks until the runtime is ready for the next frame; that pose is what the next camera update uses.
                 const auto tw0 = std::chrono::steady_clock::now();
                 Frame frame = hs->WaitFrame();
-                if (!frame.late) threadtrace::SetPath(true);   // the frame's wait was this one
-                // [VR] bLatePoseWait: no wait was made; the update reads the poses the world was last drawn from, steadied then.
+                if (!frame.late) threadtrace::SetPath(true);
+                // no wait was made here: the update reads the poses the world was last drawn from
                 if (frame.late) TakeLatestPoses(frame);
                 pad::Apply(frame);           // [Input] sPadRegions: the wands' pads, their clicks by region, before anything reads them
-                keyboard::Update(frame);     // [Input] bKeyboard: while it's up, the controllers reach nothing in the game
+                keyboard::Update(frame);
                 if (!frame.late) hands::SteadyHands(frame);   // [Hands] bHandDamping, once a frame, so everything that reads the hands has the same ones
                 SetLatestFrame(frame);
                 g_waitEnded = std::chrono::steady_clock::now();
@@ -4658,8 +4275,8 @@ namespace ngvr
             }
             const auto now = std::chrono::steady_clock::now();
             if (g_lastPresent.time_since_epoch().count()) g_tFrame.add(Ms(g_lastPresent, now));
-            if (std::exchange(g_frameDynamic, false) && g_lastPresent.time_since_epoch().count()) DynamicStep(Ms(g_lastPresent, now), hs);   // [DLSS] bDynamic
-            if (GetSettings().perfMeter && g_lastPresent.time_since_epoch().count()) {   // [PerfMeter]
+            if (std::exchange(g_frameDynamic, false) && g_lastPresent.time_since_epoch().count()) DynamicStep(Ms(g_lastPresent, now), hs);
+            if (GetSettings().perfMeter && g_lastPresent.time_since_epoch().count()) {
                 const auto& s = GetSettings();
                 perfmeter::FrameFacts f;
                 f.frameMs = Ms(g_lastPresent, now);
@@ -4673,11 +4290,11 @@ namespace ngvr
                 f.mode = dlss::ModeNow();
                 f.model = dlss::ModelNow();
                 f.wait = g_meterWait;
-                if (const auto* ui = RE::UI::GetSingleton()) f.menus = ui->menuStack.size() | (ui->menuMode << 16);   // counts only
+                if (const auto* ui = RE::UI::GetSingleton()) f.menus = ui->menuStack.size() | (ui->menuMode << 16);
                 perfmeter::AddFrame(f);
             }
             g_meterWaitMs = 0;
-            if (std::exchange(g_frameWaitJudged, false) && g_lastPresent.time_since_epoch().count()) {   // [VR] bWaitWhenLate
+            if (std::exchange(g_frameWaitJudged, false) && g_lastPresent.time_since_epoch().count()) {
                 if (std::exchange(g_waitPresentsAway, 0) >= 30) {   // a load (or a menu that stops the world): the place may be lighter
                     g_waitGov.NewPlace();
                     if (g_waitGov.on) REX::INFO("wait: a new place: the next try at the world's render in {:.0f} s", g_waitGov.probeSeconds);
@@ -4722,8 +4339,7 @@ namespace ngvr
 
     namespace
     {
-        // [Debug] bTraceTaa: the game's state at the TAA pass's draw call. The engine binds through a shadow state flushed at
-        // the draw, so this has to be read there. Virtual table of ID3D11DeviceContext: DrawIndexed 12, Draw 13.
+        // the engine's shadow state flushes at the draw, so read it there; context vtable DrawIndexed 12, Draw 13
         using DrawIndexedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT);
         using DrawFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT);
         DrawIndexedFn g_drawIndexedOld = nullptr;
@@ -4777,9 +4393,7 @@ namespace ngvr
             }
             if (dsv) dsv->Release();
         }
-        // [Book] bNoteText: the book menu's movie reaches render target 19 (1024 square) in the first interface call of the right eye's
-        // pass, one draw, just before the menu's model is drawn with it on its page; the left eye's call binds 19 and draws nothing, so
-        // its page was blank (nta7's bind trace). As a binding of 19 in that call ends with draws into it, it's kept in NGVR's own texture.
+        // only the right eye's first interface call draws target 19; the left eye's binds it and draws nothing
         void BookTextBind(ID3D11DeviceContext* a_ctx, UINT a_count, ID3D11RenderTargetView* const* a_rtvs)
         {
             auto* const rd = RE::BSGraphics::GetRendererData();
@@ -4809,10 +4423,8 @@ namespace ngvr
             if (now) g_noteBoundAt = g_drawCalls;
             g_noteBound = now;
         }
-        shaderswap::Originals DrawOriginals();   // after the hooks' originals below
-        // [UI] bInspectNoGameCopy: this draw is the game laying the inspected item's target into the menus' layer. The game draws the item
-        // into a target the eye's size (853 square at Quality), then lays it into the 1280x720 layer with the flat screen's mapping, which
-        // cuts and enlarges it (zcF's pixel trace, draw 483: rt45 read into the layer). NGVR draws the target whole itself.
+        shaderswap::Originals DrawOriginals();
+        // the game lays the item's eye-sized target into the 1280x720 layer cut and enlarged; NGVR draws it whole
         bool IsGameItemCopy(ID3D11DeviceContext* a_ctx)
         {
             if (!g_menuLayerBound) return false;
@@ -4829,7 +4441,6 @@ namespace ngvr
             if (copy && g_copiesSkipped++ < 3) REX::INFO("stereo: the game's copy of the inspected item into the menus' layer skipped ([UI] bInspectNoGameCopy)");
             return copy;
         }
-        // Unbinds the render target to read it back: not needed, CopyResource reads a bound target.
         void STDMETHODCALLTYPE HookedDrawIndexed(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_start, INT a_base)
         {
             ++g_drawCalls;
@@ -4897,47 +4508,34 @@ namespace ngvr
             (*g_taaRenderHook)(a_self, a_a, a_b);
             g_inTaa = false;
         }
-        // [Debug] bTraceStages: main thread milliseconds per stage of the world render for each eye, with draw calls. MainAccum (2318292)
-        // is the cull and the scene lists; the stages after it submit them. The split says what drawing each eye once could save.
-        struct StageSpec { const char* name; std::uint32_t site; bool inside; };   // inside: a part of another stage, not added to the total
+        // the cull and scene lists are MainAccum (2318292); the stages after it submit them
+        struct StageSpec { const char* name; std::uint32_t site; bool inside; };   // a part of another stage when inside is set, not added to the total
         constexpr StageSpec kStages[]{
             { "pre", 0x21f9f3b, false }, { "light", 0x21f9f59, false }, { "accum", 0x21f9f5e, false }, { "setup", 0x21f9f69, false }, { "s33f0", 0x21f9f6e, false }, { "prepass", 0x21f9f73, false },
             { "s4de0", 0x21f9ff6, false }, { "s4130", 0x21f9ffb, false }, { "lights", 0x21fa02c, false }, { "composite", 0x21fa031, false }, { "forward", 0x21fa036, false },
             { "p.5ea0a", 0x21f3bb7, true }, { "p.6cd0a", 0x21f3bd0, true }, { "p.6010a", 0x21f3bdc, true }, { "p.6cd0b", 0x21f3c21, true }, { "p.5ea0b", 0x21f3c3b, true },
             { "p.group0", 0x21f3c4c, true }, { "p.8450", 0x21f3cbd, true }, { "p.group1", 0x21f3cd0, true }, { "p.6010b", 0x21f3cdc, true },
-            // Inside MainAccum: FUN_1421b9050 (the shadow scene node and the light culler), and in FUN_1421f1010 precull's pass
-            // (FUN_1421ae5d0) and the light update after it (FUN_1421f0e90). All take four register arguments or fewer.
+            // in MainAccum: FUN_1421b9050, precull FUN_1421ae5d0 and lights FUN_1421f0e90 in FUN_1421f1010; all four register arguments or fewer
             { "a.b9050", 0x21f2417, true }, { "a.precull", 0x21f1184, true }, { "a.lights", 0x21f1189, true },
-            // And the rest of MainAccum (lever 1, the right eye reusing the left eye's scene lists: where its 0.8 ms goes). With
-            // threaded accumulation (FUN_1417de920 true) FUN_1417de930 opens the culling groups' jobs, FUN_1417dea10 (six arguments, not
-            // hooked) posts each group, FUN_1417de950 closes; without, FUN_1417e0270 and FUN_1417e08c0 cull each group here. Then
-            // FUN_1417e1c10 twice, FUN_141800150, and FUN_1421c3c00 three times: the accumulators' lists. FUN_1417de970 after.
+            // rest of MainAccum: jobs opened by FUN_1417de930, closed by FUN_1417de950; FUN_1417dea10 takes six arguments, so not hooked
             { "a.mtopen", 0x21f26d2, true }, { "a.mtclose", 0x21f27db, true }, { "a.cull", 0x21f280a, true }, { "a.e1c10", 0x21f2959, true },
             { "a.00150", 0x21f2974, true }, { "a.acc1", 0x21f29d1, true }, { "a.acc2", 0x21f29ee, true }, { "a.acc3", 0x21f2a19, true },
             { "a.de970", 0x21f2a31, true },
-            // MainAccum's head: FUN_1422cfc00 on each of the two accumulators (0x143e622a8, 0x143e622b0), and the main group's reset
-            // (FUN_1417e0270) just before its cull: what might empty the left eye's lists before the right eye could draw them.
+            // the head: FUN_1422cfc00 on accumulators 0x143e622a8, 0x143e622b0; the main group's reset FUN_1417e0270 before its cull
             { "a.head1", 0x21f2386, true }, { "a.head2", 0x21f2392, true }, { "a.reset", 0x21f27f7, true },
-            // The other groups MainAccum culls the same way: the main group's other (0x142f97c40, when FUN_1421ae520 says no), the
-            // group at 0x142f97db0 with its FUN_1417e0a40 after, and the array at 0x143e62380 (0x170 each, count at 0x143e62390), each
-            // reset, culled and finished. Left out of the right eye with [Debug] bKeepLeftLists, every one, the game hangs at its first
-            // stereo world as with the main group's alone (batch-1316, 26 Nov): lever 1 stays closed.
+            // other groups: 0x142f97c40 (if FUN_1421ae520 says no), 0x142f97db0 then FUN_1417e0a40, array 0x143e62380 (0x170 each, count 0x143e62390)
             { "a.reset2", 0x21f281f, true }, { "a.cull2", 0x21f2832, true }, { "a.reset3", 0x21f2847, true }, { "a.cull3", 0x21f285a, true },
             { "a.fin3", 0x21f286d, true }, { "a.resetN", 0x21f28a0, true }, { "a.cullN", 0x21f28af, true }, { "a.finN", 0x21f28c5, true },
         };
         constexpr int kStageCount = static_cast<int>(std::size(kStages));
         constexpr int kForwardStage = 10;
         using StageFn = std::uint64_t(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);   // the register arguments pass straight through
-        // [Stereo] bZPrePass=0. The game's G-buffer draws only test depth and leave writing it to the z-prepass, so with no z-prepass
-        // whatever's drawn later paints over them. While the G-buffer fills, every draw's state that tests without writing becomes its
-        // writing twin, unless it blends: a decal would claim depth where it's see-through. Shaders that discard would too, until
-        // ShaderPatch takes their forced early depth test off. The game caches what it last set, so both ends of that stretch put the
-        // right state back for it.
+        // without a z-prepass, G-buffer draws must write depth, except blends (decals); the game caches state, so both ends restore it
         using SetDepthFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11DepthStencilState*, UINT);
         using SetBlendFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11BlendState*, const FLOAT*, UINT);
         SetDepthFn g_setDepthOld = nullptr;
         SetBlendFn g_setBlendOld = nullptr;
-        ID3D11DepthStencilState* g_depthAsked = nullptr;   // what the game last asked for
+        ID3D11DepthStencilState* g_depthAsked = nullptr;
         UINT g_depthRefAsked = 0;
         bool g_inGBuffer = false;
         bool g_blendOpaque = true;
@@ -4991,8 +4589,7 @@ namespace ngvr
             g_inGBuffer = a_in;
             g_setDepthOld(g_context, DepthToSet(g_depthAsked), g_depthRefAsked);
         }
-        constexpr std::uint32_t kPrepassSite = 0x21f9f73;   // FUN_1421f38b0: every group that fills the G-buffer
-        // [Stereo] bFoveatedShading: the world stages it shades coarser, by the call site the stage hooks take.
+        constexpr std::uint32_t kPrepassSite = 0x21f9f73;   // calls FUN_1421f38b0, which draws every group that fills the G-buffer
         constexpr int FoveateKind(std::uint32_t a_site)
         {
             return a_site == kPrepassSite ? foveate::kGBuffer : a_site == 0x21fa02c ? foveate::kLights : a_site == 0x21fa031 ? foveate::kComposite : a_site == 0x21fa036 ? foveate::kForward : 0;
@@ -5000,20 +4597,17 @@ namespace ngvr
         void FoveateEnter(int a_kind)
         {
             if (!g_stereoFrame || (g_eyeIndex != 0 && g_eyeIndex != 1)) return;
-            // [Stereo] bSinglePass: the left eye's G-buffer, drawn into NGVR's targets two eyes wide, takes both eyes' rates side by side
             if (a_kind == foveate::kGBuffer && g_eyeIndex == 0 && onepass::Drawing()) foveate::EnterSideBySide(foveate::kGBuffer, MainDepthTexture());
             else foveate::Enter(g_eyeIndex, static_cast<foveate::Stage>(a_kind), MainDepthTexture());
         }
         REL::THook<StageFn>* g_gBufferHook = nullptr;
-        // [VR] bWaitAtGBuffer with iWaitSite 0: the frame's wait, owed since its poses were predicted at the world's render, made as the left
-        // eye's G-buffer starts: what the render thread did before it (the eye's setup, the culls) ran while the GPU finished the frame before.
+        // waiting here lets the eye's setup and culls run while the GPU finishes the frame before
         void WaitAtGBuffer()
         {
             g_waitArmed = false;
             auto* hs = GetHeadset();
             if (!hs) return;
             const auto t0 = std::chrono::steady_clock::now();
-            // [Debug] bTraceStages with bTraceGpu and bTraceGpuFlush: the GPU's stretch over the wait is how long it idled for it
             gputimer::StageStamp(0, "before the pose wait");
             Frame waited;
             hs->WaitBeforeEyes(waited);
@@ -5025,7 +4619,6 @@ namespace ngvr
         }
         std::uint64_t HookedGBuffer(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
-            // [Stereo] bSinglePass: the left eye's G-buffer drawn for both eyes, the right eye's put in from it and left out
             const int eye = g_eyeIndex;
             if (g_waitArmed && eye == 0) WaitAtGBuffer();
             const bool onePass = GetSettings().singlePass && g_stereoFrame && (eye == 0 || eye == 1);
@@ -5039,7 +4632,7 @@ namespace ngvr
             if (onePass) shaderswap::GBufferStage(g_context, eye, false, "prepass");
             return result;
         }
-        // The G-buffer's site, for bZPrePass=0 and bFoveatedShading both, unless bTraceStages has it.
+        // shared by bZPrePass=0 and bFoveatedShading, unless bTraceStages already hooks the site
         bool EnsureGBufferHook()
         {
             if (GetSettings().traceStages) return true;
@@ -5051,8 +4644,7 @@ namespace ngvr
             }();
             return s_ok;
         }
-        // [Stereo] iAoFirstPerson 1. FUN_1421f38b0 draws the first person's group (accumulator 0x143e62330, from its own camera) before
-        // the world's; this is its last call for it. With no z-prepass the depth then holds the first person alone (AoHands.h).
+        // last call in FUN_1421f38b0 for the first person's group (accumulator 0x143e62330), drawn before the world's
         constexpr std::uint32_t kFirstPersonGroupEndSite = 0x21f3bdc;
         REL::THook<StageFn>* g_firstGroupHook = nullptr;
         void AfterFirstPersonGroup()
@@ -5069,11 +4661,10 @@ namespace ngvr
         double g_stageMs[2][kStageCount]{};
         std::uint64_t g_stageDraws[2][kStageCount]{};
         double g_stageBeginMs = 0;
-        double g_stageBeforeMs[2]{}, g_stageAfterMs[2]{};   // from the eye's start to the first stage; from the last stage to the eye's end
+        double g_stageBeforeMs[2]{}, g_stageAfterMs[2]{};
         std::uint64_t g_stageBeforeDraws[2]{};
         std::uint32_t g_stageFrames = 0;
-        // With bTraceStages, on the frame the stages are logged: the first eight lights' +0x17c (which makes FUN_1421fd330 cull a light),
-        // logged wherever it has changed since the last look, to find what sets it between the eyes.
+        // the light's +0x17c makes FUN_1421fd330 cull it
         void TraceLightFlag(const char* a_when, const char* a_where)
         {
             if (!GetSettings().traceStages || g_stageFrames < 598) return;
@@ -5090,9 +4681,7 @@ namespace ngvr
             if (now != s_was) REX::INFO("lights: +0x17c {} {} {} (frame {}, eye {})", now, a_when, a_where, g_stageFrames, g_eyeIndex);
             s_was = now;
         }
-        // With bTraceStages, once per 600 frames as each eye's lights stage (0x1421f4fd0) starts: the tiled lights' double buffer
-        // (index 0x143e710a0, counts 0x143e62630, used when 0x143e62254 is set) and each shadow scene node's (0x143e5df60, five) light lists:
-        // sizes of the lists at +0x158, +0x170, +0x188 and what FUN_1421be060 found visible in each (+0x148, +0x14c, +0x150). 1.11.240.
+        // tiled lights index 0x143e710a0, counts 0x143e62630 (when 0x143e62254 set); shadow scene nodes 0x143e5df60, five; 1.11.240
         void LogLightLists(int a_eye)
         {
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) return;
@@ -5112,8 +4701,7 @@ namespace ngvr
                     text += " states";
                     for (std::uint32_t i = 0; i < size && i < 12; ++i) if (list[i]) text += std::format(" {:x}", *reinterpret_cast<const std::uint32_t*>(list[i] + 0x18));
                 }
-                // Why FUN_1421fd330 gave each of the first six 0xff: the light node's flag bit 0, the light's +0x17c, its colour (with
-                // +0x171), and its sphere (the node's world translate, radius +0x138) against the culler's planes: the least margin.
+                // inputs of FUN_1421fd330's 0xff: node flag bit 0, light +0x17c, colour (+0x171), radius +0x138, culler planes
                 const auto* cull = reinterpret_cast<const std::uint8_t*>(LightCuller(0));
                 for (std::uint32_t i = 0; n == 0 && list && cull && i < size && i < 6; ++i) {
                     const auto* light = list[i];
@@ -5130,12 +4718,7 @@ namespace ngvr
             }
             REX::INFO("{}", text);
         }
-        // [Stereo] bBorrowBeforeForward. The game's forward stage draws the effects (a laser's glow among them) over the lit world. Kept
-        // after it, the left eye's colour took them into the right eye's borrowed pixels by the depth behind them, so a glow with no depth
-        // of its own landed off where the right eye saw it, a step part way along the laser's (play-test item 26: lbr1, and lbr0 without
-        // the borrowing; lbk0: sSkipStage forward:1 took the glow out of the right eye). The left eye is kept as it reaches its forward
-        // stage, and the right eye composed as it reaches its own, so each draws its effects for itself, over every pixel. Only the
-        // first time each eye's world render reaches the stage; without it, the keep and the compose stay at the end of the world.
+        // kept here, not after forward, or the left eye's glows land off where the right eye sees them
         void BeforeForward()
         {
             const int eye = g_eyeWorld;
@@ -5144,8 +4727,7 @@ namespace ngvr
             auto* const rd = RE::BSGraphics::GetRendererData();
             if (!rd) return;
             if (eye == 0) {
-                // Not the highlight mask: kept here it held a stale picture (vhb1); it is kept at the end of the world (KeepLeftHighlight).
-                // [Debug] iBorrowFillTarget: that target kept in the normals' place, to be filled at the right eye's borrowed pixels too
+                // not the highlight mask: kept here it held a stale picture, so KeepLeftHighlight keeps it at the world's end
                 const int fill = s.borrowFillTarget;
                 gputimer::StageStamp(0, "before the keep");
                 borrow::KeepLeft(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), EyeCamera(), nullptr,
@@ -5159,8 +4741,7 @@ namespace ngvr
             } else if (g_borrowThisEye && g_keptBeforeForward) {
                 DepthBounds(false);   // the forward stage draws over every pixel
                 gputimer::StageStamp(1, "before the compose");
-                // [Stereo] bBorrowWaterTarget: the water draws over every pixel here too, and reads render target 24, which the right eye's
-                // world never drew at the borrowed pixels: it bent nothing under it there (21b, F10 10:42:41; bft24 against wpw1).
+                // the water reads target 24, which the right eye's world never drew at the borrowed pixels
                 if (s.borrowWaterTarget) {
                     const bool filled = borrow::FillWater(g_context, GameTarget(rd, kWaterTargetSlot));
                     static int s_said = 0;
@@ -5172,8 +4753,7 @@ namespace ngvr
                     gputimer::StageStamp(1, "water target fill");
                 }
                 if (const int fill = s.borrowFillTarget; fill >= 0) {
-                    // [Debug] iBorrowFillTarget: the left eye's that target at the borrowed pixels too. Binding it to draw nulls any view of it
-                    // the game has bound to read, past the eight SavedDraw puts back: every pixel shader view goes back after.
+                    // binding it nulls any bound read views beyond SavedDraw's eight, so every pixel shader view is put back
                     constexpr UINT kSlots = D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT;
                     ID3D11ShaderResourceView* views[kSlots]{};
                     g_context->PSGetShaderResources(0, kSlots, views);
@@ -5188,7 +4768,7 @@ namespace ngvr
                 g_composedBeforeForward = true;
             }
         }
-        // [Debug] sSkipStage: for each stage, whether each eye leaves it out (bit 0 the left, bit 1 the right).
+        // bit 0 the left eye, bit 1 the right
         int g_skipStage[kStageCount]{};
         template <int N>
         std::uint64_t HookedStage(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
@@ -5198,14 +4778,13 @@ namespace ngvr
             const auto t0 = std::chrono::steady_clock::now();
             const bool inEye = g_stereoFrame && (eye == 0 || eye == 1);
             if constexpr (N == 0) { if (inEye) { g_stageBeforeMs[eye] += Ms(g_stageEyeMark, t0); g_stageBeforeDraws[eye] += g_drawCalls - g_stageEyeDraws; gputimer::StageStamp(eye, "start"); } }
-            if constexpr (kStages[N].site == kPrepassSite) { if (g_waitArmed && eye == 0) WaitAtGBuffer(); }   // [VR] bWaitAtGBuffer
+            if constexpr (kStages[N].site == kPrepassSite) { if (g_waitArmed && eye == 0) WaitAtGBuffer(); }
             if constexpr (kStages[N].site == 0x21fa02c) { if (inEye && g_stageFrames == 599) LogLightLists(eye); }
             TraceLightFlag("before", kStages[N].name);
             // [Stereo] bSinglePass: the right eye's G-buffer, put in from the left eye's pass
             if constexpr (kStages[N].site == kPrepassSite) { if (inEye && eye == 1 && onepass::SkipRight(g_context)) return 0; }
             if (const int skip = g_skipStage[N]; skip && (skip == 3 || (g_stereoFrame && (eye == 0 || eye == 1) && (skip >> eye & 1)))) return 0;
-            // [Debug] bKeepLeftLists: the group this pass draws, as the game names it: FUN_1421d6cd0's fourth argument, FUN_1421d6f50's
-            // second, and 2, 3 and 4 inside FUN_1421d5ea0 and FUN_1421d6010.
+            // group as the game names it: FUN_1421d6cd0's fourth argument, FUN_1421d6f50's second, 2 to 4 in FUN_1421d5ea0, FUN_1421d6010
             if (GetSettings().keepLeftLists && g_stereoFrame && eye == 0) {
                 constexpr std::string_view name = kStages[N].name;
                 if constexpr (name.starts_with("p.6cd0")) KeepGroup(a_1, static_cast<std::int32_t>(a_4));
@@ -5265,13 +4844,9 @@ namespace ngvr
             g_stageFrames = 0;
         }
         void StageFrameDone() { g_stageBeginMs += g_secondBeginMs; LogStages(); }
-        // [Debug] bTraceUiBinds: from the end of the world's last image-space pass of frame iDumpFrame to the next world render, each OMSetRenderTargets:
-        // the targets, their sizes and the depth target's size, with the draws made since the last. What the UI really draws on.
         using OmSetFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*, ID3D11DepthStencilView*);
         OmSetFn g_omSetOld = nullptr;
         std::uint64_t g_uiBindDraws = 0;
-        // [Debug] bTraceGpuPasses: a mark at each change of the bound targets, and at the first of a run of compute dispatches, named by
-        // the eye, the stage and the target (the game's platform slot, -1 for one that isn't the game's, such as NGVR's or the swap chain's).
         bool g_passMarkCompute = false;
         ID3D11RenderTargetView* g_passMarkRtv = nullptr;
         ID3D11DepthStencilView* g_passMarkDsv = nullptr;
@@ -5353,7 +4928,6 @@ namespace ngvr
                 }
                 REX::INFO("uibind: {} draws, then{};{}", g_drawCalls - g_uiBindDraws, line, depth);
                 g_uiBindDraws = g_drawCalls;
-                // A menu's turn starts with the menus' layer (18) bound with a depth target: the layer as the menus before it left it.
                 static int s_dumps = 0;
                 if (g_uiBindSlot == 18 && a_dsv && rd && s_dumps < 12 && GetSettings().dumpTargets)
                     if (auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[18].texture)) {
@@ -5365,8 +4939,8 @@ namespace ngvr
             }
             if (const auto& s = GetSettings(); s.menuTurns && s.freshLayers) MenuTurnBind(a_ctx, a_count, a_rtvs, a_dsv);
             if (GetSettings().inspectLayerWhenDrawn) NoteTargetBind(a_count, a_rtvs);
-            BookTextBind(a_ctx, a_count, a_rtvs);   // [Book] bNoteText
-            if (g_skipCopyOf.load(std::memory_order_relaxed)) {   // [UI] bInspectNoGameCopy
+            BookTextBind(a_ctx, a_count, a_rtvs);
+            if (g_skipCopyOf.load(std::memory_order_relaxed)) {
                 const auto& s = GetSettings();
                 auto* rd = RE::BSGraphics::GetRendererData();
                 g_menuLayerBound = rd && s.menuLayer >= 0 && s.menuLayer < 101 && a_count && a_rtvs && a_rtvs[0] &&
@@ -5380,8 +4954,6 @@ namespace ngvr
             return { reinterpret_cast<void*>(g_drawIndexedOld), reinterpret_cast<void*>(g_drawIndexedInstancedOld), reinterpret_cast<void*>(g_omSetOld),
                 reinterpret_cast<void*>(g_setDepthOld), reinterpret_cast<void*>(g_drawOld), reinterpret_cast<void*>(g_drawInstancedOld) };
         }
-        // [Debug] bTraceUiBinds: each draw into the UI's layers (17, 18), or a target that isn't the game's (-1: the back buffer, or
-        // Scaleform's own), with the viewport, the scissor and whether the rasterizer clips to it.
         void TraceUiDraw(ID3D11DeviceContext* a_ctx, UINT a_count)
         {
             if (g_uiBindSlot != 17 && g_uiBindSlot != 18 && g_uiBindSlot != -1) return;
@@ -5409,7 +4981,6 @@ namespace ngvr
             const std::string blend = !bs ? std::string{ "default" } : !b.BlendEnable ? std::format("off, mask {:x}", b.RenderTargetWriteMask)
                 : std::format("colour {}*src {} {}*dst, alpha {}*src {} {}*dst, mask {:x}", static_cast<int>(b.SrcBlend), static_cast<int>(b.BlendOp), static_cast<int>(b.DestBlend),
                     static_cast<int>(b.SrcBlendAlpha), static_cast<int>(b.BlendOpAlpha), static_cast<int>(b.DestBlendAlpha), b.RenderTargetWriteMask);
-            // What it reads: each of the pixel shader's first four textures, as a game target or its size.
             std::string reads;
             {
                 ID3D11ShaderResourceView* srv[4]{};
@@ -5440,7 +5011,6 @@ namespace ngvr
             if (!GetSettings().traceUiBinds) return;
             static bool s_done = false;
             if (a_on == g_uiBindTrace) return;
-            // At iDumpFrame, or with fDumpAfterSeconds, the frame its stills are taken at.
             const bool atFrame = GetSettings().dumpFrame > 0 && g_worldFrames >= static_cast<std::uint64_t>(GetSettings().dumpFrame);
             if (a_on && (s_done || !(atFrame || g_dumpPending))) return;
             g_uiBindTrace = a_on;
@@ -5531,14 +5101,14 @@ namespace ngvr
                     camera.parts = parts.data();
                 }
                 foveate::Pause();   // the mask's passes write depth and data a pixel at a time
-                if (borrow::MaskRight(g_context, a_dsv, camera)) DepthBounds(true);   // from here to the end of the right eye's world
+                if (borrow::MaskRight(g_context, a_dsv, camera)) DepthBounds(true);
                 foveate::Resume();
                 gputimer::StageStamp(1, "borrow mask");
                 return;
             }
             if (MakeMaskDepth(main)) {
                 g_context->CopyResource(main, g_maskDepth);
-                if (g_boundsThisEye) DepthBounds(true);   // from here to the right eye's copy, every draw with a depth target skips depth 0
+                if (g_boundsThisEye) DepthBounds(true);
             }
         }
         bool HookClearDsv()
@@ -5560,19 +5130,10 @@ namespace ngvr
             }
             return g_dxvkExt != nullptr;
         }
-        // [Stereo] bBorrowAoDepth. The game's AO (ImageSpaceEffectScalableAmbientObscuranceCS) is compute passes from the main depth, which
-        // the depth bounds test can't mask: in the right eye they read the near plane at every borrowed pixel, and the pixels it drew
-        // itself beside them came out darkened, with a line along the first person's zone's straight top and bottom (batch-298: abr1's right
-        // eye, one-row steps of 0.075 and 0.12 in the AO's share; none past 0.01 without borrowing). Its Render, vtable slot 1 (0x14220d540
-        // in 1.11.240), gets the borrowed depth in place of the near plane while it runs.
+        // the AO's compute passes can't be masked by depth bounds; Render is vtable slot 1, 0x14220d540 in 1.11.240
         using SaoRenderFn = void (*)(void*, void*, void*);
         SaoRenderFn g_saoRenderOld = nullptr;
-        // [Stereo] bAoOwnHistory. The AO steadies itself with its last result: two half-size targets, slots 48 and 49, which it takes in
-        // turn by a count at +0x110 that each Render steps and wraps at 2 (0x14220d58b): one way round it writes 48 and reads 49, the other
-        // the reverse. Two Renders a frame give each eye the same way round every frame, so each eye's history was the other eye's
-        // result, reprojected by its own motion vectors: a ghost of the hand in the left eye where the right eye saw it (F10 103949,
-        // agh1's dumps: 49 held the left eye's view, 48 the right's, after both). With it, each eye keeps its own copy of both targets and
-        // its own count, put back before its Render and taken after, so each eye sees what the flat game would.
+        // the AO alternates 48 and 49 by a count at +0x110 (0x14220d58b), so two Renders a frame cross-fed the eyes
         constexpr int kAoHistorySlots[2]{ 48, 49 };
         constexpr std::ptrdiff_t kAoTurnOffset = 0x110;
         struct AoHistory
@@ -5581,7 +5142,7 @@ namespace ngvr
             std::int32_t     turn = 0;
             bool             valid = false;
         };
-        AoHistory g_aoHistory[3];   // the left eye, the right, and [Scope] bRender's render (eye 2), which had been sharing the left's
+        AoHistory g_aoHistory[3];   // the left eye, the right, and [Scope] bRender's render (eye 2)
         bool AoHistoryReady(AoHistory& a_h, ID3D11Texture2D* const (&a_game)[2])
         {
             for (int i = 0; i < 2; ++i) {
@@ -5599,18 +5160,13 @@ namespace ngvr
         }
         void HookedSaoRender(void* a_self, void* a_2, void* a_3)
         {
-            // [Debug] bAoLeftEyeOnly: the right eye's AO not run at all, so the left eye's runs once a frame, its count and both targets
-            // taking turns as in the flat game: the reference the per-eye history is measured against. The right eye's picture is wrong.
             if (GetSettings().aoLeftEyeOnly && g_stereoFrame && g_eyeIndex == 1) return;
-            if (wetao::DrawBlank(g_context)) return;   // [Stereo] bAoForRain
+            if (wetao::DrawBlank(g_context)) return;
             const bool fill = GetSettings().borrowAoDepth && g_stereoFrame && g_eyeIndex == 1;
-            // [Stereo] iAoFirstPerson 1: the first person reads as the far plane while the AO runs, on top of the borrowed fill, and the
-            // depth goes back before the borrowed fill comes out. Its draw wants the depth bounds test off too.
+            // the first person reads as the far plane while the AO runs; its draw wants the depth bounds test off
             const bool hideFirst = GetSettings().aoFirstPerson == 1;
             const bool bounds = g_boundsOn;
             if (fill || hideFirst) DepthBounds(false);
-            // [Stereo] bAoDepthView: the AO reads a depth of NGVR's own, made in one pass, and the game's depth isn't written; else the borrowed
-            // depth and the far plane go into the game's depth and come out after.
             const bool view = g_aoDepthViewReady && (fill || hideFirst);
             bool filled = false, hidFirst = false;
             if (view) {
@@ -5624,7 +5180,7 @@ namespace ngvr
                 hidFirst = hideFirst && aohands::Hide(g_context, MainDepthTexture());
             }
             {
-                // A line when it changes, the first 6: a world render with no first person kept (the scope's) would flip it every frame.
+                // only the first 6 changes: the scope's render, with no first person kept, would flip it every frame
                 static int s_said = -1, s_lines = 0;
                 if (hideFirst && s_said != static_cast<int>(hidFirst) && s_lines < 6) {
                     s_said = hidFirst;
@@ -5632,8 +5188,7 @@ namespace ngvr
                     REX::INFO("ao hands: the AO {} the first person ([Stereo] iAoFirstPerson 1){}", hidFirst ? "doesn't see" : "sees", s_lines == 6 ? "; no more of these lines" : "");
                 }
             }
-            // [Stereo] bBorrowAoNormals: the rest of what the AO reads at a borrowed pixel (its compute pass binds the normals, slot 20, and the
-            // motion vectors, slot 29, beside the depth and its last result: lk31's trace).
+            // the AO's compute pass also binds the normals (slot 20) and motion vectors (slot 29), per lk31's trace
             if (filled && GetSettings().borrowAoNormals) {
                 auto* const rd = RE::BSGraphics::GetRendererData();
                 const bool inputs = rd && borrow::AoInputs(g_context, GameTarget(rd, kAoNormalsSlot), GameTarget(rd, GetSettings().dlssMotionTarget));
@@ -5643,7 +5198,6 @@ namespace ngvr
                     REX::INFO("borrow: the right eye's AO {} the left eye's normals and motion at borrowed pixels ([Stereo] bBorrowAoNormals)", inputs ? "gets" : "doesn't get");
                 }
             }
-            // [Debug] bDumpDepth: the depth as the AO reads it, borrowed pixels filled (eye1-aodepth.raw, eyeN-depth.raw's "NGZ1" layout).
             if (filled && g_dumpPending && GetSettings().dumpDepth) {
                 std::vector<float> depth;
                 D3D11_TEXTURE2D_DESC d{};
@@ -5688,7 +5242,6 @@ namespace ngvr
                 history.turn = *reinterpret_cast<const std::int32_t*>(static_cast<const std::byte*>(a_self) + kAoTurnOffset);
                 history.valid = true;
             }
-            // [Debug] bDumpDepth: each eye's AO as its passes leave it: every half-size target (the AO's passes run at half the eye's size).
             if (g_stereoFrame && g_dumpPending && GetSettings().dumpDepth) {
                 if (auto* rd = RE::BSGraphics::GetRendererData()) {
                     D3D11_TEXTURE2D_DESC md{};
@@ -5702,7 +5255,6 @@ namespace ngvr
                 }
             }
             if (view && g_aoDepthSwap) {
-                // A line the first time, and if a Render's dispatches never read the game's depth (its own was made for nothing).
                 static int s_said = -1;
                 const int swaps = std::min(g_aoDepthSwaps, 2);
                 if (s_said != swaps) {
@@ -5735,7 +5287,6 @@ namespace ngvr
             REX::W32::VirtualProtect(slot, sizeof(void*), oldProtect, &oldProtect);
             REX::INFO("borrow: the AO's Render hooked at {:p} (it was {:p}), for bBorrowAoDepth", static_cast<void*>(slot), reinterpret_cast<void*>(g_saoRenderOld));
         }
-        // [Stereo] iAoFirstPerson 1: the AO's Render hooked, and the depth kept after the first person's group.
         void InstallAoFirstPerson()
         {
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("ao hands: iAoFirstPerson is only for 1.11.240"); return; }
@@ -5749,7 +5300,6 @@ namespace ngvr
             hook.Init();
             REX::INFO("ao hands: the hook after the first person's group {}", hook.Enable() ? "installed" : "FAILED");
         }
-        // [Stereo] bBorrowRightEye.
         void InstallBorrow()
         {
             if (!borrow::Init(g_device) || !HookClearDsv()) return;
@@ -5760,8 +5310,6 @@ namespace ngvr
                 bounds ? "found: the full-screen passes skip borrowed pixels" : "NOT found: without the depth bounds test the lights and the other full-screen passes still run on borrowed pixels");
         }
 
-        // [Debug] bDumpDepth with bBorrowRightEye, at the dump frame: how much of the right eye was borrowed, in the log, and borrow-mask.pgm:
-        // black where the right eye drew for itself, grey where it borrowed sky, white where it borrowed anything else.
         void LogBorrowed()
         {
             std::vector<float> v;
@@ -5798,17 +5346,15 @@ namespace ngvr
             }
         }
 
-        // [Debug] bTracePasses: for each stage of the right eye's world, and its image-space pass, what the draws have bound. A pass could only
-        // skip pixels by a stencil mask if a depth-stencil view is bound, or could be; compute dispatches can't be masked at all.
         struct PassStats
         {
             std::uint32_t draws = 0, dsv = 0, mainDsv = 0, readOnlyDsv = 0, depthTest = 0, depthWrite = 0, stencil = 0, dispatches = 0;
             std::set<std::string> stencilModes;
-            std::set<std::string> targets;   // the render targets drawn to: platform slot, size and format
+            std::set<std::string> targets;
             std::set<int> psReads;           // the game's render targets the draws' pixel shaders have bound (platform slots; 1000 + a depth target's)
-            std::map<std::string, std::pair<int, std::uint32_t>> forwardReads;   // the forward stage's draws by what each slot reads: how many, and the first's place
+            std::map<std::string, std::pair<int, std::uint32_t>> forwardReads;
         };
-        std::vector<std::pair<std::string, PassStats>> g_passStats;   // in the order the stages came
+        std::vector<std::pair<std::string, PassStats>> g_passStats;
         void NotePass(ID3D11DeviceContext* a_ctx, bool a_dispatch)
         {
             const std::string name = g_passStage ? g_passStage : "outside a stage";
@@ -5816,7 +5362,6 @@ namespace ngvr
             auto& p = g_passStats.back().second;
             if (a_dispatch) {
                 ++p.dispatches;
-                // the first UAV's and SRV's texture and size, to compare a compute pass's reach with the eye's (the AO's blur tiles)
                 auto* const rd = RE::BSGraphics::GetRendererData();
                 auto describe = [&](ID3D11Resource* a_r) {
                     if (!a_r) return std::string{ "-" };
@@ -5836,7 +5381,6 @@ namespace ngvr
                 ID3D11Resource* sr = nullptr;
                 if (uav) uav->GetResource(&ur);
                 if (srv) srv->GetResource(&sr);
-                // and every other SRV bound, which the AO's normals showed were there (lk30)
                 std::string more;
                 ID3D11ShaderResourceView* srvs[8]{};
                 a_ctx->CSGetShaderResources(1, 8, srvs);
@@ -5856,7 +5400,6 @@ namespace ngvr
                 return;
             }
             ++p.draws;
-            // which of the game's targets the pixel shader can read: does anything after the AO read its own depth (iAoFirstPerson)?
             {
                 ID3D11ShaderResourceView* views[16]{};
                 a_ctx->PSGetShaderResources(0, 16, views);
@@ -5889,13 +5432,12 @@ namespace ngvr
                     v->GetResource(&r);
                     bool found = false;
                     for (int k = 0; rdr && r && k < 101; ++k) if (reinterpret_cast<ID3D11Resource*>(rdr->renderTargets[k].texture) == r) { p.psReads.insert(k); found = true; break; }
-                    // and the depth targets (platform slot 2 is the main depth on 1.11.240): which the forward stage's water reads (21b)
+                    // depth targets too, platform slot 2 being the main depth on 1.11.240
                     for (int k = 0; !found && rdr && r && k < 13; ++k) if (reinterpret_cast<ID3D11Resource*>(rdr->depthStencilTargets[k].texture) == r) { p.psReads.insert(1000 + k); break; }
                     if (r) r->Release();
                     v->Release();
                 }
                 if (forward) {
-                    // and what it draws to, and its pixel shader, so the water's draw can be told from a copy's
                     ID3D11RenderTargetView* rtv0 = nullptr;
                     a_ctx->OMGetRenderTargets(1, &rtv0, nullptr);
                     std::string to = "none";
@@ -5908,7 +5450,6 @@ namespace ngvr
                     }
                     ID3D11PixelShader* ps = nullptr;
                     a_ctx->PSGetShader(&ps, nullptr, nullptr);
-                    // and its depth and stencil tests: the stencil at borrowed pixels is 0, the left eye's isn't
                     std::string tests = "no depth state";
                     ID3D11DepthStencilState* dss = nullptr;
                     UINT ref = 0;
@@ -5973,8 +5514,7 @@ namespace ngvr
         void LogPasses()
         {
             REX::INFO("passes: the right eye, one frame, {} stretches", g_passStats.size());
-            // The SAO effect's numbers (its UpdateParams, 0x14220cff0 in 1.11.240, fills +0xB0 to +0x10C from the frustum, the render
-            // target manager's size at +0x20 and +0x24 and its dynamic resolution at +0xFB8 and +0xFBC), and that size.
+            // the SAO's UpdateParams (0x14220cff0) fills +0xB0 to +0x10C from the frustum, manager size +0x20, +0x24, ratios +0xFB8, +0xFBC
             if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
                 const auto* rtm = reinterpret_cast<const std::uint8_t*>(REL::Offset{ 0x2f4d750 }.address());
                 REX::INFO("passes: render target manager size {}x{}, dynamic resolution {} {}", *reinterpret_cast<const std::uint32_t*>(rtm + 0x20),
@@ -6022,8 +5562,7 @@ namespace ngvr
         {
             if (gputimer::PassTracing() && a_ctx == g_context) PassMarkDispatch(a_ctx);
             g_lastDispatch[0] = a_x; g_lastDispatch[1] = a_y; g_lastDispatch[2] = a_z;
-            // [Stereo] bAoDepthView: the AO's dispatch that reads the game's depth (its first, linearising it into slot 39) reads NGVR's, and the
-            // game's view goes back after, as the game caches what it bound.
+            // the game's view goes back after, as the game caches what it bound
             ID3D11ShaderResourceView* was = nullptr;
             bool swapped = false;
             if (g_aoDepthSwap) {
@@ -6051,8 +5590,7 @@ namespace ngvr
             g_dispatchIndirectOld(a_ctx, a_args, a_offset);
         }
         void InstallDrawHooks();
-        // [Debug] bTraceMenuDisplay: HUDMenu's PreDisplay (5), AdvanceMovie (4) and PostDisplay (6), each logged with its thread, the render
-        // target bound (its index in the game's list, -1 for another, -2 for none) and the draws counted since PreDisplay.
+        // vtable slots of HUDMenu: PreDisplay 5, AdvanceMovie 4, PostDisplay 6
         using MenuDisplayFn = void (*)(void*);
         using MenuAdvanceFn = void (*)(void*, float, std::uint64_t);
         MenuDisplayFn g_menuPreOld = nullptr;
@@ -6075,7 +5613,7 @@ namespace ngvr
                     if (reinterpret_cast<ID3D11Resource*>(rd->renderTargets[i].texture) == res) { index = i; break; }
                 }
             }
-            if (index == -1 && res) {   // not the game's: its size and format, once each
+            if (index == -1 && res) {
                 static std::vector<ID3D11Resource*> s_told;
                 if (std::ranges::find(s_told, res) == s_told.end() && s_told.size() < 8) {
                     s_told.push_back(res);
@@ -6089,7 +5627,7 @@ namespace ngvr
         }
         void MenuSay(const char* a_what)
         {
-            if (!g_uiBindTrace && g_menuSaid.fetch_add(1) >= 40) return;   // and all of the frame [Debug] bTraceUiBinds traces
+            if (!g_uiBindTrace && g_menuSaid.fetch_add(1) >= 40) return;
             REX::INFO("menu display: HUDMenu {} on thread {}, target {}, {} draws since PreDisplay", a_what, ::GetCurrentThreadId(), BoundTargetIndex(),
                 g_drawCalls - g_menuPreDraws);
         }
@@ -6148,7 +5686,6 @@ namespace ngvr
             g_passHooked = true;
             REX::INFO("passes: tracing the right eye's draws and dispatches once, at world render 600");
         }
-        // [Stereo] bAoDepthView: with bBorrowAoDepth (and borrowing) or iAoFirstPerson=1, the AO reads NGVR's own depth.
         void InstallAoDepthView()
         {
             const auto& s = GetSettings();
@@ -6160,10 +5697,7 @@ namespace ngvr
             REX::INFO("ao depth: on; the AO's Render reads NGVR's depth through the Dispatch hook ([Stereo] bAoDepthView)");
         }
 
-        // [Game] bFixDrawListHang: each call of the game's back-to-front draw of a scene's sorted passes (FUN_1421d7120, nine callers)
-        // checks the accumulator's ordered list first (OrderedListLogic.h), so a head left on it with a count of 0, or a node linked
-        // twice, can't hold the draw in its loop for ever. Logged each time it writes the list: what was wrong, the head's shape and its
-        // parent, the eye, and the view the draw sorts along.
+        // the sorted draw FUN_1421d7120 (nine callers) loops for ever on a head with count 0 or a twice-linked node
         void GuardOrderedList(void* a_accumulator, std::uint32_t a_site)
         {
             if (!a_accumulator) return;
@@ -6178,7 +5712,7 @@ namespace ngvr
                 shape = obj->name.c_str() ? obj->name.c_str() : "";
                 if (obj->parent) parent = obj->parent->name.c_str() ? obj->parent->name.c_str() : "";
             }
-            // NiAccumulator::camera (+0x10): which render this is. Its world place, and its x axis (the way an NiCamera looks).
+            // the accumulator's camera is at +0x10 (NiAccumulator::camera); an NiCamera looks along its x axis
             std::string camera = "none";
             if (const auto* cam = *reinterpret_cast<RE::NiCamera* const*>(acc + 0x10)) {
                 const auto& w = cam->world;
@@ -6191,8 +5725,6 @@ namespace ngvr
                 0x140000000ull + a_site, r.cycle ? "a node linked twice (a cycle, cut)" : "its head set with a count of 0", r.walked, r.countWas,
                 shape, parent, g_eyeIndex, g_stereoFrame ? "" : " (not a stereo frame)", camera, n);
         }
-        // [Debug] bPlantDrawListFault: once, in a stereo frame with the player in a cell, a list with passes on it gets the count 0 the
-        // freezes had, just before the forward stage's sorted draw (and the guard, which runs after this).
         void PlantOrderedListFault(void* a_accumulator)
         {
             static std::atomic<bool> s_planted{ false };
@@ -6210,10 +5742,7 @@ namespace ngvr
                       "bPlantDrawListFault); with [Game] bFixDrawListHang {} the draw {}", count, g_eyeIndex, GetSettings().fixDrawListHang ? 1 : 0,
                 GetSettings().fixDrawListHang ? "is set right next" : "freezes now");
         }
-        // [Game] bFixDrawListHang inside the sorted draw's loop: each look for the next pass (FUN_142221890, called at 0x1421d71df and
-        // 0x1421d7217 with the batch renderer, the accumulator's +0xc8) checks for the freeze's state first, a head with a count of 0, in
-        // two reads; the walk only then. tkk6 froze so with the check before the draw passing: the list went wrong inside the loop.
-        // [Debug] bPlantDrawListFaultInLoop: once, in a stereo frame, the forward stage's list given that state at the loop's second look.
+        // next-pass lookups (FUN_142221890 at 0x1421d71df, 0x1421d7217) check too: the list went wrong inside the loop after the outer check
         template <std::uint32_t Site>
         struct OrderedListPeekHook
         {
@@ -6295,7 +5824,6 @@ namespace ngvr
                 ok, inLoop, GetSettings().fixDrawListHang ? 1 : 0, GetSettings().plantDrawListFault ? 1 : 0, GetSettings().plantDrawListFaultInLoop ? 1 : 0);
         }
 
-        // [Stereo] bFoveatedShading: the lights, composite and forward stages' own hooks, unless bTraceStages has their sites.
         template <std::uint32_t Site>
         struct FoveateStageHook
         {
@@ -6379,7 +5907,6 @@ namespace ngvr
         {
             InstallDrawHooks();
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("stages: only for 1.11.240"); return; }
-            // A list, comma-separated, of stages, each "name" (both eyes) or "name:0" / "name:1" (that eye only).
             std::string_view list = GetSettings().skipStage;
             while (!list.empty()) {
                 const auto comma = list.find(',');
@@ -6400,7 +5927,6 @@ namespace ngvr
             g_forwardHooked = true;
             REX::INFO("stages: trace installed");
         }
-        // [Stereo] bBorrowBeforeForward: the forward stage's hook alone, unless bTraceStages put them all in.
         void InstallBorrowForward()
         {
             if (!g_forwardHooked) {
@@ -6437,14 +5963,10 @@ namespace ngvr
 
     namespace
     {
-        // The renderer keeps one "previous frame" per camera: FUN_14182c050 moves current to previous, once per world render.
-        // With two renders a frame, each eye's previous is the other eye's, and the motion vectors hold the distance between
-        // the eyes: with a still head, x runs -0.17 to -0.07 of the picture. So each eye gets its own last frame put back first.
+        // the renderer's FUN_14182c050 shifts current to previous once per world render, so each eye's previous was the other's
         struct EyeCameraHistory { const void* camera; bool jitter; std::array<std::uint8_t, 0x40> viewProj; std::array<std::uint8_t, 12> position; };
         std::vector<EyeCameraHistory> g_eyeHistory[2];
 
-        // [Debug] bLogEyeHistory: per eye and camera entry, the largest gap between this frame's view-projection (+0x150) and the last
-        // (+0x190), and between the positions (+0x21c, +0x228), over 600 of that eye's shifts. Motion vectors come from these.
         void LogEyeHistory(int a_eye, const char* a_base, std::uint32_t a_count)
         {
             struct Gap { const void* camera; bool jitter; float viewProj = 0, position = 0; int seen = 0, moved = 0; };
@@ -6516,8 +6038,7 @@ namespace ngvr
             if (GetSettings().logEyeHistory) LogEyeHistory(eye, base, count);
         }
 
-        // TAA keeps one history; with two eyes through it per frame each eye reprojects the other's picture and smears.
-        // Until each eye has its own history, [Stereo] bDisableTAA answers IsActive with false while stereo renders.
+        // one TAA history for two eyes a frame makes each reproject the other's picture and smear
         REL::THookVFT<bool(RE::ImageSpaceEffectTemporalAA*)>* g_taaActiveHook = nullptr;
         bool HookedTaaIsActive(RE::ImageSpaceEffectTemporalAA* a_self)
         {
@@ -6526,10 +6047,7 @@ namespace ngvr
             return (*g_taaActiveHook)(a_self);
         }
 
-        // [Stereo] bBokehDepthOfField=0. The game's caller sets the depth of field's strengths before its own image-space call (the
-        // checks in ImageSpaceEffectBokehDepthOfField::IsActive, 0x142215b90, read the ImageSpaceManager's +0x10c and +0x11c), so in
-        // workshop mode it runs in the right eye's pass and not the left's (wst2: effect 20 active in the right's only). After the colour
-        // grading (effect 15) it moves the graded output into render target 3, which NGVR copies and encodes again (wst1).
+        // its IsActive (0x142215b90) reads manager +0x10c, +0x11c, set before the game's call: workshop ran it right eye only
         REL::THookVFT<bool(RE::ImageSpaceEffectBokehDepthOfField*)>* g_bokehActiveHook = nullptr;
         bool HookedBokehIsActive(RE::ImageSpaceEffectBokehDepthOfField* a_self)
         {
@@ -6549,7 +6067,7 @@ namespace ngvr
         g_context = reinterpret_cast<ID3D11DeviceContext*>(rd->context);
         submitq::Install(g_context);   // [Game] iSubmitThread: before any other hook on the context, which go on top of its
         auto* sc = reinterpret_cast<IDXGISwapChain*>(rd->renderWindow[0].swapChain);
-        // IDXGISwapChain's virtual table: IUnknown 0-2, IDXGIObject 3-6, IDXGIDeviceSubObject 7, Present 8.
+        // swap chain vtable: IUnknown 0-2, IDXGIObject 3-6, IDXGIDeviceSubObject 7, Present 8
         auto** vtable = *reinterpret_cast<void***>(sc);
         std::uint32_t oldProtect = 0;
         if (!REX::W32::VirtualProtect(&vtable[8], sizeof(void*), 0x04 /*PAGE_READWRITE*/, &oldProtect)) {
@@ -6563,14 +6081,12 @@ namespace ngvr
         sc->GetDesc(&desc);
         REX::INFO("stereo: Present hooked on swap chain {:p} ({}x{} format {} buffers {} windowed {}); device {:p}", static_cast<void*>(sc),
             desc.BufferDesc.Width, desc.BufferDesc.Height, static_cast<int>(desc.BufferDesc.Format), desc.BufferCount, desc.Windowed, static_cast<void*>(g_device));
-        // ImageSpaceEffect's virtual table: 0 dtor, 1 Render, 2 Dispatch, 3 Setup, 4 Shutdown, 5 BorrowTextures,
-        // 6 ReturnTextures, 7 UpdateComputeShaderParam, 8 IsActive (RE/I/ImageSpaceEffect.h).
+        // vtable slot 8 is IsActive, per RE/I/ImageSpaceEffect.h (1 Render, 2 Dispatch, 3 Setup)
         static REL::THookVFT<bool(RE::ImageSpaceEffectTemporalAA*)> taaHook{ "ImageSpaceEffectTemporalAA::IsActive", REL::Offset{ RE::VTABLE::ImageSpaceEffectTemporalAA[0].offset() }, 8, &HookedTaaIsActive };
         g_taaActiveHook = &taaHook;
         taaHook.Init();
         REX::INFO("stereo: TAA IsActive hook {}", taaHook.Enable() ? "installed" : "FAILED");
-        // CommonLibF4's VTABLE::ImageSpaceEffectBokehDepthOfField (ID 795043, 0x142915fc0), whose RTTI in the exe is
-        // .?AVImageSpaceEffectBokehDepthOfField@@; slot 8, 0x142215b90.
+        // vtable id 795043 (0x142915fc0), RTTI .?AVImageSpaceEffectBokehDepthOfField@@; slot 8 at 0x142215b90
         static REL::THookVFT<bool(RE::ImageSpaceEffectBokehDepthOfField*)> bokehHook{ "ImageSpaceEffectBokehDepthOfField::IsActive",
             REL::Offset{ RE::VTABLE::ImageSpaceEffectBokehDepthOfField[0].offset() }, 8, &HookedBokehIsActive };
         g_bokehActiveHook = &bokehHook;
@@ -6586,21 +6102,20 @@ namespace ngvr
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
         if ((GetSettings().menuTurns && GetSettings().freshLayers) || GetSettings().inspectLayerWhenDrawn || GetSettings().worldTargetOther >= 0 ||
             !GetSettings().itemWorldDepthMenus.empty()) InstallOmSetHook();
-        if (const auto& s = GetSettings(); s.bookWorld && s.bookNoteText) { InstallDrawHooks(); InstallOmSetHook(); }   // [Book] bNoteText
+        if (const auto& s = GetSettings(); s.bookWorld && s.bookNoteText) { InstallDrawHooks(); InstallOmSetHook(); }
         if (const auto& s = GetSettings(); s.inspectNoGameCopy && s.inspectLayerWhenDrawn && s.inspectLayerOtherDrawn && !s.inspectLayerMenus.empty()) {
-            InstallDrawHooks();   // [UI] bInspectNoGameCopy
+            InstallDrawHooks();
             InstallOmSetHook();
             REX::INFO("stereo: the draw and render target hooks for [UI] bInspectNoGameCopy {}", g_drawIndexedOld && g_omSetOld ? "installed" : "FAILED");
         }
         if (GetSettings().singlePass) {
-            // [Stereo] bSinglePass: the left eye's G-buffer binds swapped and its draws made again for the right eye
             InstallDrawHooks();
             InstallOmSetHook();
             REX::INFO("stereo: one pass: the draw and render target hooks {}", g_drawIndexedOld && g_omSetOld ? "installed" : "FAILED");
             if (g_drawIndexedOld && g_omSetOld) onepass::Hooked();
         }
         if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
-        if (GetSettings().traceGpu && GetSettings().traceGpuPasses) {   // [Debug] bTraceGpuPasses: marks at the targets' changes and the dispatches
+        if (GetSettings().traceGpu && GetSettings().traceGpuPasses) {
             InstallOmSetHook();
             InstallDispatchHook();
         }
@@ -6615,9 +6130,8 @@ namespace ngvr
         if (g_borrowReady && GetSettings().borrowBeforeForward) InstallBorrowForward();   // after foveation, whose forward hook it shares
         if (GetSettings().tracePasses) InstallPassTrace();
         if (GetSettings().traceMenuDisplay) InstallMenuDisplayTrace();
-        InstallOwnImageHook();   // [UI] sOwnImageMenus
-        // [UI] iOwnImageHoldFrames: a menu's draw cut short is told by its draws, counted by the hooks on the draw calls (in only for some
-        // settings before: the repo INI's run counted none, mbx4).
+        InstallOwnImageHook();
+        // a cut-short draw is told by its draw count, which needs the draw call hooks
         if (const auto& s = GetSettings(); g_menuRender && s.ownImageHoldFrames > 0 && !s.ownImageMenus.empty()) {
             InstallDrawHooks();
             REX::INFO("stereo: [UI] iOwnImageHoldFrames: the draw calls {} for the menus' own pictures", g_drawIndexedOld ? "counted" : "NOT counted");
@@ -6625,11 +6139,10 @@ namespace ngvr
         threadtrace::Install(g_context);
         pixeltrace::Install(g_device, g_context);
         if (!GetSettings().zPrePass) InstallNoZPrepass();   // after the trace, so bTraceDepth sees the state that's really set
-        else shaderpatch::LogCounts();   // [Stereo] fNormalAwayLimit's count
-        // DrawWorld::Render_PreUI (CommonLibF4 ID 2318321, 0x1421f9c90 in 1.11.240) has one caller, re/text.asm
-        // `call 0x1421f9c90` at 0x140c3831a: the frame's world render, before the UI.
+        else shaderpatch::LogCounts();
+        // one caller of Render_PreUI (id 2318321, 0x1421f9c90): 0x140c3831a in re/text.asm
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
-            // FUN_14182c050 has three callers (re/text.asm); this one, 0x1421f32dd in FUN_1421f30b0, is the one each eye's world render goes through.
+            // of FUN_14182c050's three callers, 0x1421f32dd in FUN_1421f30b0 is the one each eye's world render goes through
             static REL::THook<void(RE::BSGraphics::State*)> shiftHook{ "BSGraphics::State shift cameras", REL::Offset{ 0x21f32dd }, 0, &HookedShiftCameras };
             g_shiftCamerasHook = &shiftHook;
             shiftHook.Init();
@@ -6638,27 +6151,25 @@ namespace ngvr
             g_renderHook = &hook;
             hook.Init();
             REX::INFO("stereo: Render_PreUI call hook {}", hook.Enable() ? "installed" : "FAILED");
-            // BSPreCulledObjects::QEnabled (ID 2317324) is called twice inside Render_PreUI (re/text.asm 0x1421f9d05 and
-            // 0x1421f9f40): the precull setup and the accumulation both ask it.
+            // precull setup and accumulation both ask QEnabled (id 2317324): 0x1421f9d05, 0x1421f9f40 in Render_PreUI
             static REL::THook<bool()> pc0{ "BSPreCulledObjects::QEnabled call 1", REL::Offset{ 0x21f9d05 }, 0, &HookedPrecullEnabled<0> };
             static REL::THook<bool()> pc1{ "BSPreCulledObjects::QEnabled call 2", REL::Offset{ 0x21f9f40 }, 0, &HookedPrecullEnabled<1> };
             g_precullHooks[0] = &pc0; g_precullHooks[1] = &pc1;
             pc0.Init(); pc1.Init();
             REX::INFO("stereo: precull QEnabled call hooks {} {}", pc0.Enable() ? "ok" : "FAILED", pc1.Enable() ? "ok" : "FAILED");
-            // The same caller runs DrawWorld::Imagespace (ID 2318322, 0x1421fa200) at 0x140c383c2, after the world render;
-            // the tonemapped picture is on the back buffer after it, still without the UI.
+            // the same caller runs Imagespace (id 2318322, 0x1421fa200) at 0x140c383c2; after it the back buffer is tonemapped, without UI
             static REL::THook<void()> hook2{ "DrawWorld::Imagespace call", REL::Offset{ 0xc383c2 }, 0, &HookedImagespace };
             g_imagespaceHook = &hook2;
             hook2.Init();
             REX::INFO("stereo: Imagespace call hook {}", hook2.Enable() ? "installed" : "FAILED");
             if (GetSettings().stereoWaitForUiJob) InstallUiJobHooks();   // [Stereo] bWaitForUiJob, read at load
-            uilists::Install();   // [Stereo] bGuardUiLists, [Debug] bTraceUiLists
+            uilists::Install();
             InstallSunShadowHooks();
             InstallIdleFovHooks();
             InstallFirstPersonInWorld();
             InstallRightEyeLights();
             InstallScopeDynamicResolution();
-            InstallImageSpaceTail();   // [Stereo] bImageSpaceTailOnce
+            InstallImageSpaceTail();
             culltrace::Install();
             if (GetSettings().dumpFrame > 0) {
                 static REL::THook<void()> p0{ "probe0", REL::Offset{ kProbeSites[0] }, 0, &HookedProbe<0> };
@@ -6681,6 +6192,6 @@ namespace ngvr
         return true;
     }
 
-    // [Scope] bGameReticle: NGVR's reticle menu is opened only with the menus' draw hooked, which keeps its picture off the HUD.
+    // the reticle menu opens only with the menus' draw hooked, which keeps its picture off the HUD
     bool MenuDrawHooked() { return g_menuRender != nullptr; }
 }

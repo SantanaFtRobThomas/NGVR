@@ -16,12 +16,6 @@
 #include <string_view>
 #include <vector>
 
-// [Scope] step 1: what a scoped gun's scope is, logged once as the gun is drawn (bLog). Its shapes under sScopeNode, each as a box on the
-// gun's frame, the ones whose names have a part of sLensShapes in them marked; and its magnification, from the instance (kHasScope and
-// its zoom data, as the game's own scopes set them) and from each attached mod's properties (kFOVMult, 49, as See-Through Scopes sets
-// it; kZoomData, 67; kCameraOffsetX to Z, 70 to 72: CommonLibF4's BGSMod::Property names).
-// Step 2 (bRender): the eyepiece on the gun, found once a model (ScopeLogic.h's ChooseLens), and each frame where it's drawn, for
-// Stereo.cpp's third render.
 namespace ngvr::scope
 {
     namespace
@@ -29,8 +23,6 @@ namespace ngvr::scope
         namespace m = math;
         using hands::Xform;
 
-        // Does a_name have one of the comma-separated parts of a_list in it, whatever the case? A part starting with ! rules a name with
-        // the rest in it out (sScreenShapes' !Warp: See-Through Scopes' ScreenWarp isn't the screen).
         bool NameHasPart(std::string_view a_name, std::string_view a_list)
         {
             const auto same = [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); };
@@ -57,7 +49,7 @@ namespace ngvr::scope
             return chain;
         }
 
-        // The first node (not a shape) called a_name under a_root: the All American's front sight is a shape called 'Sight' (kam3).
+        // nodes only: the All American's front sight is a shape called 'Sight'
         RE::NiAVObject* FindNamedNode(RE::NiAVObject* a_root, std::string_view a_name, int a_depth = 0)
         {
             auto* const node = a_root && a_depth <= 40 ? a_root->IsNode() : nullptr;
@@ -68,9 +60,7 @@ namespace ngvr::scope
             return nullptr;
         }
 
-        // [Scope] sScopeNode: the first of its comma-separated names the gun's model has, and that name. Weaponsmith Extended 2's All
-        // American hangs every scope on 'P-MarksmanScope', not the game's 'P-Scope' (kam3's tree): no scope was found, no picture drawn, and
-        // its own soft lens shapes were what the eye saw, "a smeary effect" (the user's weapon test of 7 December, 22:59; kam1).
+        // a list, since Weaponsmith Extended 2's All American hangs every scope on 'P-MarksmanScope', not the game's 'P-Scope'
         RE::NiAVObject* FindScopeNode(RE::NiAVObject* a_root, std::string_view a_names, std::string_view* a_which = nullptr)
         {
             while (!a_names.empty()) {
@@ -88,7 +78,7 @@ namespace ngvr::scope
             return nullptr;
         }
 
-        // A shape's points on a_frame's axes, as a box, and each point onto a_points too when it's given. Skinned shapes have none to read.
+        // skinned shapes have no points to read
         shape::Box ShapeOnGun(RE::BSTriShape* a_shape, const RE::NiAVObject* a_frame, std::vector<m::Vec3>* a_points)
         {
             shape::Box box;
@@ -106,8 +96,7 @@ namespace ngvr::scope
             return box;
         }
 
-        // Each shape under a_root, culled or not (See-Through Scopes keeps its see-through parts culled until the gun's graph aims), as a
-        // box round its points on a_frame's axes.
+        // culled ones too: See-Through Scopes keeps its see-through parts culled until the gun's graph aims
         void LogShapes(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, std::string_view a_lens, int& a_budget, int a_depth = 0)
         {
             if (!a_root || a_depth > 16 || a_budget <= 0) return;
@@ -129,7 +118,7 @@ namespace ngvr::scope
                     box.Centre().x, box.Centre().y, box.Centre().z);
         }
 
-        // A shape's effect shader material, or null: the scopes' reticles are drawn by effect shaders.
+        // the scopes' reticles are drawn by effect shaders
         RE::BSEffectShaderMaterial* EffectMaterialOf(RE::BSTriShape* a_shape)
         {
             auto* const property = a_shape ? a_shape->properties[1].get() : nullptr;
@@ -137,18 +126,13 @@ namespace ngvr::scope
             return effect ? static_cast<RE::BSEffectShaderMaterial*>(effect->material) : nullptr;
         }
 
-        // [Scope] sReticleShapes: a texture the game didn't find is bound as its stand-in, the 1x1 'DefaultTexture_DiffuseMap', which
-        // drawn in the picture was a square: black for the Crossbow's and the DKS-501's Combat Scopes, whose CSCrossbowReticle.dds and
-        // CSHuntingRifleReticle.dds aren't installed (the user's weapon test of 8 December, F10 12:23:07 and 12:24:50; runs sdz3 and sdz4).
-        // Such a shape still counts as one of the two kept, so no other shape takes its place; with none drawn, the crosshair is.
+        // a missing texture is bound as the game's 1x1 'DefaultTexture_DiffuseMap', drawn in the picture as a black square
         bool StandIn(const RE::NiTexture* a_texture)
         {
             const char* const name = a_texture ? a_texture->name.c_str() : nullptr;
             return name && std::string_view(name).starts_with("DefaultTexture");
         }
 
-        // [Scope] sReticleShapes: the shapes under a_root named with a part of a_list and drawn by an effect shader, each with its box on
-        // a_frame's axes, in the model's order.
         void GatherReticles(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, std::string_view a_list, std::vector<std::pair<RE::BSTriShape*, shape::Box>>& a_out,
             int a_depth = 0)
         {
@@ -163,7 +147,6 @@ namespace ngvr::scope
             if (!box.Empty()) a_out.emplace_back(shape, box);
         }
 
-        // Every shape under a_root, culled or not, as a box on a_frame's axes with its lens mark, and all their points.
         void GatherShapes(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, std::string_view a_lens, std::string_view a_screen, std::vector<ShapeBox>& a_boxes,
             std::vector<m::Vec3>& a_points, int a_depth = 0)
         {
@@ -179,7 +162,6 @@ namespace ngvr::scope
             if (!box.Empty()) a_boxes.push_back({ box.lo, box.hi, NameHasPart(name, a_lens), !a_screen.empty() && NameHasPart(name, a_screen) });
         }
 
-        // The mods on a_gun's equipped stack, each as plugin|id.
         std::vector<std::string> EquippedModKeys(RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun)
         {
             std::vector<std::string> out;
@@ -199,7 +181,6 @@ namespace ngvr::scope
             return out;
         }
 
-        // The gun's magnification as the instance has it, and as each mod attached to the equipped stack sets it.
         void LogMagnification(RE::PlayerCharacter* a_player, const equipped::Weapon& a_gun)
         {
             if (a_gun.instance) {
@@ -256,7 +237,7 @@ namespace ngvr::scope
                 REX::INFO("scope: '{}' has none of '{}'", a_held->name.c_str(), s.scopeNode);
                 return;
             }
-            // The model's put together over a few frames: wait until the scope has something under it.
+            // the model's put together over a few frames, so wait until the scope has something under it
             auto* const node = scope->IsNode();
             if (!node || node->children.empty()) return;
             s_logged = a_held;
@@ -267,23 +248,21 @@ namespace ngvr::scope
             LogMagnification(player, equipped::First(player));
         }
 
-        // The drawn gun's eyepiece on its frame and its magnification, worked out once a model.
         struct Found
         {
-            RE::NiPointer<RE::NiAVObject> held;   // held, so another gun's model can't come at its address and keep this one's lens
+            RE::NiPointer<RE::NiAVObject> held;   // a reference, so another gun's model can't come at its address and keep this one's lens
             bool            done = false;
             Lens            lens;
             float           magnification = 0;
             bool            nightVision = false;
-            int             emptyFrames = 0;   // frames with no scope node while sEyepieces gives an eyepiece (its wait)
-            int             stillFrames = 0;   // [Scope] bMeasureWhenStill: frames the scope has held still on the gun, and of the wait
+            int             emptyFrames = 0;
+            int             stillFrames = 0;
             int             waitFrames = 0;
             Xform           lastChain;
             bool            chainKnown = false;
             bool            waitSaid = false;
-            int             overlay = -1;   // [Scope] bGameReticle: the zoom data's overlay, for an instance with kHasScope (the flat game's ScopeMenu)
-            bool            projects = false;   // [Scope] fReflexReticleUnits: its own reticle out where you aim, a reflex sight's
-            // [Scope] sReticleShapes: the scope's own reticle shapes, held, and where each is from the eyepiece; the furthest first.
+            int             overlay = -1;
+            bool            projects = false;
             struct OwnReticle
             {
                 RE::NiPointer<RE::BSTriShape> shape;
@@ -292,7 +271,6 @@ namespace ngvr::scope
             std::vector<OwnReticle> reticles;
         };
         Found& g_found = Forever<Found>();
-        // [Scope] sHideNodes with no scope picture (bRender and bLogAim off): the drawn gun's model whose listed parts are hidden.
         struct Hidden
         {
             RE::NiPointer<RE::NiAVObject> held;
@@ -303,7 +281,7 @@ namespace ngvr::scope
         View g_view;
         bool g_viewValid = false;
 
-        // [Debug] bLogAim's copy of the eyepiece, for the game's thread as it fires.
+        // read on the game's thread as it fires ([Debug] bLogAim)
         std::mutex g_eyeMutex;
         bool       g_eyeKnown = false;
         m::Vec3    g_eyeOnGun;
@@ -314,7 +292,6 @@ namespace ngvr::scope
             g_eyeOnGun = a_onGun;
         }
 
-        // [Scope] sHideNodes: each object under a_root named in a_names is culled; how many.
         int CullNamed(RE::NiAVObject* a_root, const std::vector<std::string>& a_names, int a_depth = 0)
         {
             if (!a_root || a_depth > 16) return 0;
@@ -329,7 +306,6 @@ namespace ngvr::scope
             return culled;
         }
 
-        // [Scope] sHideNodes: the parts listed for the equipped gun's mods, culled under the scope's node.
         void HideListed(RE::NiAVObject* a_scope, RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun)
         {
             const auto& list = GetSettings().scopeHideNodes;
@@ -343,7 +319,6 @@ namespace ngvr::scope
             REX::INFO("scope: {} of the scope's parts not drawn, for mod {} ([Scope] sHideNodes)", culled, mods);
         }
 
-        // [Scope] sEyepieces: whether it gives an eyepiece for one of the equipped gun's mods.
         bool EyepieceGiven(RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun)
         {
             const auto& list = GetSettings().scopeEyepieces;
@@ -355,8 +330,7 @@ namespace ngvr::scope
             return false;
         }
 
-        // [Scope] sHideNodes with no scope picture: Find never runs, but the parts are drawn wrong flat too (the MK14 magnifier's dark disc,
-        // mkf1), so they're hidden all the same, under the scope node once it's put together, or the gun's own after 30 frames with none.
+        // with no picture Find never runs, but the listed parts draw wrong flat too (the MK14 magnifier's dark disc)
         void HideOnly(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)
         {
             const auto& s = GetSettings();
@@ -382,16 +356,10 @@ namespace ngvr::scope
             auto* const player = RE::PlayerCharacter::GetSingleton();
             const equipped::Weapon gun = equipped::First(player);
             if (node && node->children.empty()) return;   // still being put together
-            // With no sScopeNode at all, sEyepieces may still give the eyepiece for one of the gun's mods: Weaponsmith Extended 2's M82a3
-            // AMR has its scope in its receiver's own model and its scope mods none, so the game makes no P-Scope (m8t1) and no picture was
-            // ever drawn (the user's weapon test of 8 December, F10 15:31:37: "no scope picture"). Its eyepiece is then on the gun's own
-            // node, after 30 frames, in case a scope node is still to come.
+            // the M82a3 AMR (Weaponsmith Extended 2) has no scope node, so wait 30 frames in case one's still to come
             const bool given = !node && EyepieceGiven(player, gun.form);
             if (given && ++g_found.emptyFrames < 30) return;
-            // [Scope] bMeasureWhenStill: measured with the game running, the gun drawn and not being drawn, and the scope still on the gun
-            // kStillFrames frames, waiting kWaitFrames of the game running at most. The Pipe Grenade Launcher's scope rides its barrel, which
-            // swings out 100 degrees to load; as the Pip-Boy closed it was measured swung part way, its eyepiece at (3.29 -2.24 8.25) on the
-            // gun for (0 4.63 7.09), and the picture went (the user's weapon test of 8 December, F10 18:51:52).
+            // the Pipe Grenade Launcher's scope rides its swinging barrel; measured mid-swing as the Pip-Boy closed, the picture went
             if (s.scopeMeasureWhenStill && node) {
                 constexpr int kStillFrames = 6, kWaitFrames = 135;
                 auto* const ui = RE::UI::GetSingleton();
@@ -432,7 +400,6 @@ namespace ngvr::scope
             if (gun.instance && gun.instance->zoomData) {
                 g_found.magnification = gun.instance->zoomData->zoomData.fovMult;
                 if (gun.instance->flags.all(RE::WEAPON_FLAGS::kHasScope)) g_found.overlay = static_cast<int>(gun.instance->zoomData->zoomData.overlay);
-                // [Scope] bNightVision: the zoom data's image-space modifier, by its editor ID or its form ID in hex.
                 if (auto* const mod = gun.instance->zoomData->isMod; mod && s.scopeNightVision) {
                     const std::string names = std::format("{} {:08X}", mod->formEditorID.c_str(), mod->GetFormID());
                     g_found.nightVision = NameHasPart(names, s.scopeNightVisionModifiers);
@@ -444,15 +411,11 @@ namespace ngvr::scope
             std::vector<m::Vec3> points;
             GatherShapes(scope, a_weaponNode, s.scopeLensShapes, s.scopeScreenShapes, boxes, points);
             g_found.lens = ChooseLens(boxes, points, TubeFit{ .on = s.scopeFitTube }, 1.0f, 0.5f, 0.75f, s.scopeLensWindowAspect);
-            // [Scope] bLensRearFace: a lens shape's picture on its back, not in its middle. With bEyepieceDepth the picture is hidden where
-            // the eye's depth has something nearer than it, and a lens that bulges back toward the eye was nearer at its middle: the Combat
-            // Scope (2.5x)'s showed its own glass as a disc in the middle of the picture (the user's weapon test of 27 November, the Combat
-            // Shotgun and the Deliverer, F10 23:26:33).
+            // with bEyepieceDepth a lens bulging toward the eye hid the picture's middle behind its own glass (Combat Scope)
             if (s.scopeLensRearFace && g_found.lens.byName && g_found.lens.rearY < g_found.lens.middle.y) {
                 REX::INFO("scope: the lens shape's picture on its back, {:.2f} behind its middle ([Scope] bLensRearFace)", g_found.lens.middle.y - g_found.lens.rearY);
                 g_found.lens.middle.y = g_found.lens.rearY;
             }
-            // [Scope] sEyepieces: the eyepiece given for one of the gun's mods, over the one found.
             if (!s.scopeEyepieces.empty())
                 for (const std::string& key : EquippedModKeys(player, gun.form)) {
                     m::Vec3 middle;
@@ -470,7 +433,6 @@ namespace ngvr::scope
                     set.middle = at;
                     const float scale = m::Length(m::Sub(hands::Apply(onGun, m::Add(middle, m::Vec3{ 1, 0, 0 })), at));
                     set.radius = radius * scale;
-                    // Five numbers: a window, the picture filling its rectangle (Weaponsmith Extended 2's Holo Sight).
                     if (halfHeight > 0) {
                         set.window = true;
                         set.halfWidth = set.radius;
@@ -496,7 +458,6 @@ namespace ngvr::scope
             else if (l.ringWays >= 0 && !l.byTube && !l.bySetting)
                 REX::INFO("scope: the back of the scope's box had points {} ways round of 16, {} ([Scope] bFitTube)", l.ringWays,
                     l.ringWays >= TubeFit{}.keepWays ? "so it's kept" : "too few, but no tube's ring was found there, so it's kept");
-            // [Scope] sReticleShapes: the scope's own reticle, drawn in the picture where the scope points in place of NGVR's crosshair.
             if (!l.found || l.byScreen || s.scopeReticleShapes.empty()) return;
             std::vector<std::pair<RE::BSTriShape*, shape::Box>> shapes;
             GatherReticles(scope, a_weaponNode, s.scopeReticleShapes, shapes);
@@ -519,7 +480,7 @@ namespace ngvr::scope
                 if (kept) g_found.reticles.push_back({ RE::NiPointer<RE::BSTriShape>(shape), at });
                 aheads.push_back(at.ahead);
             }
-            // [Scope] fReflexReticleUnits: a reticle out where you aim is a reflex sight's: no picture.
+            // a reticle out where you aim is a reflex sight's: no picture
             g_found.projects = ProjectsReticle(aheads, s.scopeReflexReticleUnits);
             if (g_found.projects && g_found.magnification >= s.scopeMinMagnification)
                 REX::INFO("scope: its own reticle is more than {:.0f} units in front of the glass, a reflex sight's: no picture, though it magnifies {:.2f} ([Scope] fReflexReticleUnits)",
@@ -532,7 +493,7 @@ namespace ngvr::scope
     {
         const auto& s = GetSettings();
         g_viewValid = false;
-        // [Scope] bGameReticle: the overlay frame this scope's picture wants, asked of the reticle menu however Update ends.
+        // the reticle menu is asked however Update ends
         int gameFrame = -1;
         struct Ask { int& frame; ~Ask() { gamereticle::Want(frame); } } ask{ gameFrame };
         if (!a_held || !a_weaponNode) {
@@ -547,7 +508,6 @@ namespace ngvr::scope
         PublishEye(l.found, l.middle);
         if (!s.scopeRender) return;
         if (!l.found || g_found.magnification < s.scopeMinMagnification || g_found.projects) return;
-        // The gun's frame as it's drawn now: the eyepiece, and the barrel's way and the gun's up from it, whatever the frame's scale.
         const Xform gun = hands::ToXform(a_weaponNode->world);
         const m::Vec3 at = hands::Apply(gun, l.middle);
         g_view.at = at;
@@ -562,14 +522,11 @@ namespace ngvr::scope
                                     : PictureTanHalf(s.scopeFieldDegrees, g_found.magnification);
         g_view.nightVision = g_found.nightVision;
         g_view.window = l.window;
-        // [Scope] bGameReticle: a scope with kHasScope, which the flat game draws through ScopeMenu, takes that overlay's frame as its
-        // reticle, before any shape of its own: the flat game culls the gun while ScopeMenu is up, so such a shape is never seen there.
-        // A round eyepiece only: a window's sight or a recon screen keeps its own.
+        // the flat game culls the gun while ScopeMenu is up, so a kHasScope scope's own shapes are never seen
         if (s.scopeGameReticle && s.scopeDraw && g_found.overlay >= 0 && !l.byScreen && !l.window)   // [Scope] bDraw: else no picture to put it in
             gameFrame = s.scopeGameReticleFrame >= 0 ? s.scopeGameReticleFrame : g_found.overlay;
         g_view.gameFrame = gameFrame;
-        // [Scope] sReticleShapes: each of the scope's own reticle shapes whose texture the game has loaded, read each frame (a material can
-        // be given another texture).
+        // read each frame, as a material can be given another texture
         g_view.reticleCount = 0;
         for (const auto& r : g_found.reticles) {
             auto* const material = EffectMaterialOf(r.shape.get());
@@ -615,8 +572,7 @@ namespace ngvr::scope
             return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         }
 
-        // Actor.IsInIronSights as the game's native has it (0x141107a80 in 1.11.240: the gun state, bits 14 to 17 of the word at +0x134,
-        // is 6, sighted, or 8, firing sighted), and also true for the player while an eye looks through NGVR's scope.
+        // the game's native at 0x141107a80 in 1.11.240 tests gunState (bits 14 to 17 at +0x134) for 6 or 8
         bool IsInIronSights(RE::Actor& a_self)
         {
             const auto state = a_self.gunState;

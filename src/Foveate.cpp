@@ -27,28 +27,25 @@ namespace ngvr::foveate
             virtual void STDMETHODCALLTYPE SetBarrierControl(UINT) = 0;
             virtual bool STDMETHODCALLTYPE LaunchCubinShaderNVX(IUnknown*, std::uint32_t, std::uint32_t, std::uint32_t, const void*, std::uint32_t,
                 void* const*, std::uint32_t, void* const*, std::uint32_t) = 0;
-            // An R8_UINT texture made with D3D11_RESOURCE_MISC_RESOURCE_CLAMP, a texel a 16 by 16 tile; render passes exactly a_w by a_h
-            // take it. Null stops it.
+            // takes an R8_UINT RESOURCE_CLAMP texture, a texel per 16x16 tile; only passes exactly w by h use it; null stops
             virtual void STDMETHODCALLTYPE SetShadingRateImage(ID3D11Resource*, UINT, UINT) = 0;
         };
         constexpr GUID kIIDNgvr{ 0x5b3ab8b1, 0xdf8e, 0x4fbe, { 0xbd, 0x16, 0x1d, 0x56, 0xb7, 0x33, 0xa9, 0x2c } };
 
         ID3D11Device* g_device = nullptr;
         IDxvkExtContextNgvr* g_ext = nullptr;
-        // An image is made for each kind (the left eye's, the right eye's, both side by side for [Stereo] bSinglePass's G-buffer), size,
-        // and part of each eye's target drawn (the renderer's dynamic resolution, [Debug] iDynamicResTestMode 3: the eye draws only its
-        // target's top left corner, so the rates follow the corner's own axis), and kept.
+        // one image per kind, size and drawn part: dynamic resolution draws only the target's top left, moving the axis
         constexpr int kBoth = 2;
-        constexpr int kSteps = 64;   // the drawn part in 64ths of a side: the axis within 8 pixels of its place at an eye 2100 wide
+        constexpr int kSteps = 64;   // 64ths of a side put the axis within 8 pixels of its place at an eye 2100 wide
         struct EyeImage { ID3D11Texture2D* tex = nullptr; int kind = 0; UINT w = 0, h = 0; int drawnX = kSteps, drawnY = kSteps; };
         std::vector<EyeImage> g_images;
-        constexpr std::size_t kMaxImages = 96;   // past it all are let go and made again as met
-        bool g_readBack[3]{};    // the first image of each kind was read back
+        constexpr std::size_t kMaxImages = 96;
+        bool g_readBack[3]{};
         int g_logged = 0;
-        int g_drawnX = kSteps, g_drawnY = kSteps;   // this frame's (SetDrawn)
-        bool g_on = false;       // an image is set
-        bool g_paused = false;   // one was, and Resume sets it again
-        int g_set = -1;          // which of g_images is set
+        int g_drawnX = kSteps, g_drawnY = kSteps;
+        bool g_on = false;
+        bool g_paused = false;
+        int g_set = -1;
 
         math::ImagePoint Axis(int a_eye)
         {
@@ -59,9 +56,7 @@ namespace ngvr::foveate
             return { 0.5f, 0.5f };
         }
 
-        // a_eye 0 or 1: that eye's image, a_w by a_h. kBoth: a_w is two eyes wide, the left eye's rates in the left half and the
-        // right eye's in the right, each tile taking the eye its centre is in. a_drawnX and a_drawnY: the part of each eye's side drawn,
-        // in kSteps, from its top left (the right eye's at a_w / 2 in kBoth: single pass moves its viewport by an eye's width).
+        // in kBoth the right eye's rates start half way, as single pass moves its viewport by an eye's width
         bool Make(EyeImage& im, int a_eye, UINT a_w, UINT a_h, int a_drawnX, int a_drawnY)
         {
             im.kind = a_eye;
@@ -96,11 +91,11 @@ namespace ngvr::foveate
             d.SampleDesc.Count = 1;
             d.Usage = D3D11_USAGE_DEFAULT;
             d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-            d.MiscFlags = D3D11_RESOURCE_MISC_RESOURCE_CLAMP;   // NGVR's DXVK makes such an R8_UINT texture a shading-rate image
+            d.MiscFlags = D3D11_RESOURCE_MISC_RESOURCE_CLAMP;   // the flag marks an R8_UINT texture as a shading-rate image to NGVR's DXVK
             D3D11_SUBRESOURCE_DATA init{ rates.data(), tw, 0 };
             constexpr const char* kNames[3]{ "the left eye", "the right eye", "both eyes side by side" };
             if (FAILED(g_device->CreateTexture2D(&d, &init, &im.tex))) { REX::WARN("foveate: {}'s {}x{} rate image FAILED", kNames[a_eye], tw, th); return false; }
-            // What the texture holds, read back: proof the rates reached it. The first of each kind only: a read back waits for the GPU.
+            // only the first of each kind is read back, as proof: a read back waits for the GPU
             if (!std::exchange(g_readBack[a_eye], true)) {
                 D3D11_TEXTURE2D_DESC sd = d;
                 sd.Usage = D3D11_USAGE_STAGING;
@@ -135,7 +130,7 @@ namespace ngvr::foveate
             return true;
         }
 
-        // In the context's order with [Game] iSubmitThread: the call is DXVK's extension's, past the context's calls.
+        // queued so it keeps the context's order under [Game] iSubmitThread: the extension call bypasses the context's calls
         void Set(ID3D11Texture2D* a_tex, UINT a_w, UINT a_h)
         {
             if (a_tex) a_tex->AddRef();   // held till the queued call runs: the image cache may let the texture go first
@@ -165,7 +160,7 @@ namespace ngvr::foveate
     {
         void EnterImage(int a_image, Stage a_stage, ID3D11Texture2D* a_mainDepth)
         {
-            // [Stereo] bFoveatedForward=0 leaves the forward stage at full rate: its effects showed their meshes' lines (v18a, v18e).
+            // forward-stage effects showed their meshes' lines when foveated, so bFoveatedForward=0 keeps full rate
             const int stages = GetSettings().foveatedStages & (GetSettings().foveatedForward ? ~0 : ~static_cast<int>(kForward));
             if (!g_ext || !a_mainDepth || !(stages & a_stage)) return;
             D3D11_TEXTURE2D_DESC d{};

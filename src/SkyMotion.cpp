@@ -1,4 +1,3 @@
-// SkyMotion.cpp - see SkyMotion.h.
 #include "SkyMotion.h"
 #include "SavedDraw.h"
 
@@ -17,7 +16,7 @@ namespace ngvr::skymotion
 cbuffer Sky : register(b0)
 {
     float4 r0, r1, r2, r3;   // this eye's clip space to a frame ago's, row major for row vectors
-    float4 info;             // x, y: the drawn corner's size in pixels; z: the far plane's depth; w: 1 if depth runs from 1 near to 0 far
+    float4 info;             // xy drawn corner's size in pixels, z far plane's depth, w 1 when depth runs 1 near to 0 far
 };
 Texture2D<float> depth : register(t0);
 
@@ -27,8 +26,7 @@ float4 VSMain(uint id : SV_VertexID) : SV_Position
     return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
 }
 
-// The sky is cleared to the far plane's depth exactly (1.0 in ngD1's dump; the farthest ground 0.99993), so only it passes. Its motion:
-// where a point at infinity seen there now was a frame ago, less where it is, in fractions of the drawn picture, as the game's are.
+// the sky is cleared to exactly the far plane's depth (farthest ground 0.99993), so only sky passes
 float2 PSSky(float4 pos : SV_Position) : SV_Target
 {
     float d = depth.Load(int3(pos.xy, 0));
@@ -57,12 +55,11 @@ float2 PSSky(float4 pos : SV_Position) : SV_Target
         ID3D11BlendState*         g_blendOff = nullptr;
         bool                      g_ready = false;
         bool                      g_failed = false;
-        // Views of the game's targets, made once for each texture they're of.
         ID3D11Texture2D*          g_motionTex = nullptr;
         ID3D11RenderTargetView*   g_motionRtv = nullptr;
         ID3D11Texture2D*          g_depthTex = nullptr;
         ID3D11ShaderResourceView* g_depthSrv = nullptr;
-        ID3D11Texture2D*          g_depthCopy = nullptr;   // when the depth itself can't be read: a copy of it that can
+        ID3D11Texture2D*          g_depthCopy = nullptr;
 
         bool Init(ID3D11Device* a_device)
         {
@@ -96,7 +93,6 @@ float2 PSSky(float4 pos : SV_Position) : SV_Target
             return ok;
         }
 
-        // The format a shader reads a depth texture's depth through.
         DXGI_FORMAT ReadFormat(DXGI_FORMAT a_f)
         {
             switch (a_f) {
@@ -111,7 +107,7 @@ float2 PSSky(float4 pos : SV_Position) : SV_Target
             }
         }
 
-        // A typeless format of the same layout, for a copy that's read: a typed depth format takes no shader view.
+        // a typed depth format takes no shader view, so the readable copy needs the typeless layout
         DXGI_FORMAT Typeless(DXGI_FORMAT a_f)
         {
             switch (a_f) {
@@ -209,8 +205,7 @@ float2 PSSky(float4 pos : SV_Position) : SV_Target
         c.info[0] = static_cast<float>(w); c.info[1] = static_cast<float>(h); c.info[2] = a_depthInverted ? 0.0f : 1.0f; c.info[3] = a_depthInverted ? 1.0f : 0.0f;
         std::memcpy(mapped.pData, &c, sizeof c);
         a_ctx->Unmap(g_cb, 0);
-        // Binding the motion vectors to draw nulls every view of them the game has bound to read (the ambient occlusion reads them in a
-        // compute shader), and the game caches its binds: every pixel and compute shader view goes back after, past the eight SavedDraw keeps.
+        // drawing to motion nulls its bound reads (AO's compute too); the game caches binds and SavedDraw keeps only eight
         constexpr UINT kSlots = D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT;
         ID3D11ShaderResourceView* psViews[kSlots]{};
         ID3D11ShaderResourceView* csViews[kSlots]{};

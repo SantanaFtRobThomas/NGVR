@@ -25,7 +25,7 @@ namespace ngvr::dlss
 {
     namespace
     {
-        // This mod's own identity for NGX, which asks for one when there's no id from NVIDIA.
+        // made up for NGX, which asks for an id when NVIDIA has given none
         constexpr char kProjectId[] = "a193ff8c-9f86-4479-801d-a2669e4ca551";
         constexpr sl::Feature kFeatures[]{ sl::kFeatureDLSS };
 
@@ -46,21 +46,16 @@ namespace ngvr::dlss
         PFun_slEvaluateFeature* g_evaluate = nullptr;
         PFun_slDLSSSetOptions* g_setOptions = nullptr;
         PFun_slDLSSGetOptimalSettings* g_optimal = nullptr;
-        float g_minShare[2]{};   // MinDrawnShare: each eye's at rung 0, 0 until its options are set
-        // [DLSS] bDynamic: the bias follows the share of each side drawn (FollowRatio), so it's log2 of what's drawn over the output, less
-        // 1, at every ratio. A set of the table's biased samplers is made for each twentieth met, and kept.
-        struct BiasedEntry { std::size_t index; D3D11_SAMPLER_DESC desc; };   // the table's index and the game's own desc
+        float g_minShare[2]{};
+        // with [DLSS] bDynamic the bias follows the drawn share, so a biased sampler set is made per twentieth and kept
+        struct BiasedEntry { std::size_t index; D3D11_SAMPLER_DESC desc; };
         std::vector<BiasedEntry> g_biased;
-        std::unordered_map<int, std::vector<ID3D11SamplerState*>> g_biasSets;   // by the ratio in twentieths: one for each of g_biased
+        std::unordered_map<int, std::vector<ID3D11SamplerState*>> g_biasSets;
         int g_biasKey = 20;
         float g_baseBias = 0;
         ID3D11Device* g_biasDevice = nullptr;
         constexpr int kBiasSteps = 20;
-        // [Debug] bTraceMotion: the game's motion vectors at five points, each beside what the frame's two camera matrices say that
-        // point's move on screen should be, for a far point. prev = cur + mv in texture space is what Streamline wants, so a fit of
-        // read against predicted gives the scale [DLSS] fMotionScale needs: 1 is right, -1 is a flipped sign, 0.5 means clip units.
-        // a_drawnW, a_drawnH: the top left corner the eye drew ([DLSS] bDynamic, [Debug] iDynamicResTestMode 3), 0 = the whole. The points
-        // are the drawn part's, and the prediction is in its UV, as DLSS reads the vectors against its input extent.
+        // prev = cur + mv in texture space is what Streamline wants; DLSS reads it against the drawn input extent
         void TraceMotion(ID3D11DeviceContext* a_context, ID3D11Device* a_device, int a_eye, std::uint64_t a_frame, ID3D11Texture2D* a_motion, const sl::float4x4& a_clipToPrev,
             std::uint32_t a_drawnW, std::uint32_t a_drawnH)
         {
@@ -127,36 +122,28 @@ namespace ngvr::dlss
             return r;
         }
 
-        std::string g_presetNow;   // [Debug] sDlssSwitchTest: the model switched to mid-run; empty = [DLSS] sPreset
-        // [DLSS] bDynamic's ladder: rung 0 sMode and sPreset, 1 sDynamicLowModel under fDynamicModelBelow, 2 UltraPerformance's third
-        // (bDynamicUltra), 3 Quality at the targets' whole size for a whole-size guard's frames when sMode can't take that size (a live
-        // UltraPerformance on larger targets, WholeRung). With bDynamicRungViewports rung 0's eyes are Streamline viewports 0 and 1 and
-        // the other rungs' 2 and 3, each its own DLSS, so a switch between rung 0 and another doesn't make one again; between two others
-        // it does (their options differ). Streamline allows 4 DLSS viewports: a viewport per rung and eye (6 with the ultra rung) had it
-        // warn "Exceeded max number (4) of allowed viewports for DLSS" every frame from the ultra rung's first use, and M's picture came
-        // back streaked after it (lad11, batch-1982).
+        std::string g_presetNow;
+        // only 4 DLSS viewports are allowed by Streamline; one per rung and eye warned every frame and streaked M's picture
         constexpr int kViewports = 4;
         int         g_rung = 0;
-        bool        g_resetNext[2]{};   // the eye's next evaluate on a rung whose history is old
+        bool        g_resetNext[2]{};
         bool        g_madeOnce[kViewports]{};
-        std::uint32_t g_minRender[kViewports][2]{};   // each viewport's least input at its output, as DLSS reports it
-        std::uint32_t g_maxRender[kViewports][2]{};   // and the largest
+        std::uint32_t g_minRender[kViewports][2]{};
+        std::uint32_t g_maxRender[kViewports][2]{};
         bool        g_forceOptions[2]{};
-        float       g_targetShare = 1.0f;   // TargetShare: set at Init, for the session
-        // LatchFrame: what the settings said when last looked at, and what the frames run.
+        float       g_targetShare = 1.0f;
         struct Seen { bool valid = false; std::string mode, preset; float fraction = 0; } g_seen;
         struct Live { std::string mode = "DLAA", preset = "Default"; float share = 1.0f; } g_live;
-        int g_sayDrawn = 0;   // evaluates still to log the size drawn, after a change
-        int g_watch = 0;      // frames still to log the evaluate's time and the frame's ([Debug] sDlssSwitchTest, a rung switch)
+        int g_sayDrawn = 0;
+        int g_watch = 0;
 
-        // The names as fixed strings, for the meter, which keeps them past this frame.
+        // the meter keeps these views past this frame, so they must point at static strings
         std::string_view Fixed(std::string_view a_name)
         {
             static constexpr std::string_view kNames[]{ "DLAA", "Quality", "Balanced", "Performance", "UltraPerformance", "Default", "E", "F", "J", "K", "L", "M" };
             for (const auto n : kNames) if (n == a_name) return n;
             return "?";
         }
-        // The rung's mode and model ([Debug] sDlssSwitchTest's model over rung 0's).
         std::string_view RungMode()
         {
             if (g_rung == 2) return "UltraPerformance";
@@ -171,8 +158,7 @@ namespace ngvr::dlss
         }
         int Viewport(int a_eye) { return a_eye + (GetSettings().dlssDynamicRungViewports && g_rung > 0 ? 2 : 0); }
 
-        // Asking for the options again each frame is cheap, but Streamline treats a change as a new feature, so ask only on one: a new
-        // output size, mode or model on the viewport.
+        // set only on a new size, mode or model: Streamline treats an options change as a new feature
         bool SetOptions(int a_eye, std::uint32_t a_w, std::uint32_t a_h)
         {
             static std::uint32_t s_w[kViewports]{}, s_h[kViewports]{};
@@ -195,7 +181,6 @@ namespace ngvr::dlss
             REX::INFO("dlss: options for eye {} (viewport {}, rung {}): {} preset {}, {}x{}: result {} ({})", a_eye, vp, g_rung, mode, presetName, a_w, a_h, static_cast<int>(r), Name(r));
             if (r != sl::Result::eOk) return false;
             s_w[vp] = a_w; s_h[vp] = a_h; s_key[vp] = key;
-            // [DLSS] bDynamic: the least input this mode takes at this output, for the controller's floor (MinDrawnShare)
             if (g_optimal) {
                 sl::DLSSOptimalSettings out{};
                 if (g_optimal(o, out) == sl::Result::eOk && out.renderWidthMin && out.renderHeightMin) {
@@ -209,7 +194,6 @@ namespace ngvr::dlss
             return true;
         }
 
-        // The GPU's memory in use, MB, for the log as a DLSS is made: 0 when the adapter can't say.
         std::uint64_t VramUsedMb()
         {
             std::uint64_t mb = 0;
@@ -281,7 +265,7 @@ namespace ngvr::dlss
         p.pathsToPlugins = pluginPaths;
         p.numPathsToPlugins = 1;
         p.pathToLogsAndData = pluginPath.c_str();
-        // Manual hooking: Streamline stays out of every D3D call but those we hand it. No update downloads: what's installed is what runs.
+        // manual hooking keeps Streamline out of D3D calls we don't hand it; no update downloads: what's installed is what runs
         p.flags = sl::PreferenceFlags::eUseManualHooking | sl::PreferenceFlags::eUseFrameBasedResourceTagging;
         p.featuresToLoad = kFeatures;
         p.numFeaturesToLoad = static_cast<std::uint32_t>(std::size(kFeatures));
@@ -295,7 +279,7 @@ namespace ngvr::dlss
         REX::INFO("dlss: slInit result {} ({})", static_cast<int>(r), Name(r));
         g_ready = r == sl::Result::eOk;
         if (!g_ready) return;
-        // The render targets are made before the game hands over its device, and their size depends on whether DLSS will run: so ask now, of the cards there are.
+        // render targets are sized before the game hands over its device and depend on DLSS running, so check cards now
         IDXGIFactory1* factory = nullptr;
         if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory)))) {
             IDXGIAdapter1* adapter = nullptr;
@@ -360,7 +344,7 @@ namespace ngvr::dlss
         const int was = std::exchange(g_rung, a_rung);
         g_resetNext[0] = g_resetNext[1] = true;
         g_sayDrawn = 2;
-        g_watch = 6;   // the switch's frames: a DLSS made, or not
+        g_watch = 6;
         static int s_said = 0;
         if (s_said++ < 200 || s_said % 50 == 0)
             REX::INFO("dlss: rung {} now, was {}: {} model {}{}", a_rung, was, RungMode(), RungModel(),
@@ -368,8 +352,7 @@ namespace ngvr::dlss
                 : std::format(", viewports {} and {}{}", Viewport(0), Viewport(1), was > 0 && a_rung > 0 ? ", DLSS made again for it" : ""));
     }
 
-    // Not once Evaluate has given up (more than 3 failures): the eyes then go as without DLSS ([Stereo] bDisableTAA), not jittered with nothing
-    // to resolve it.
+    // false past 3 failures, so the eyes go as without DLSS, not jittered with nothing to resolve it
     bool Ready() { return g_supported && g_setOptions && g_failures <= 3; }
 
     int WholeRung() { return dlss::WholeRung(g_live.mode, g_targetShare); }
@@ -424,14 +407,12 @@ namespace ngvr::dlss
 
     namespace
     {
-        // DLSS adds up jittered frames into more detail than one frame holds, so textures are sampled a level sharper than the render size
-        // alone would pick, DLAA included (dlss::MipBias). The game's samplers live in one table (BSGraphics.h, by address mode, filter and
-        // minimum level), so they're remade with the bias.
+        // jittered frames sum to more detail than one holds, so textures are sampled a level sharper, DLAA included
         void ApplyMipBias(ID3D11Device* a_device)
         {
             const auto& s = GetSettings();
             if (!s.dlssMipBias) return;
-            const float bias = dlss::MipBias(TargetShare(), s.dlssMipBiasValue);   // FollowRatio adds the drawn corner's log2
+            const float bias = dlss::MipBias(TargetShare(), s.dlssMipBiasValue);   // the drawn corner's log2 is added later by FollowRatio
             if (bias == 0) return;
             auto& table = RE::BSGraphics::GetSamplerStateTable();
             auto* const flat = &table[0][0][0];
@@ -502,7 +483,7 @@ namespace ngvr::dlss
         void* setOptions = nullptr;
         const auto rso = g_getFunction(sl::kFeatureDLSS, "slDLSSSetOptions", setOptions);
         if (rso == sl::Result::eOk) g_setOptions = reinterpret_cast<PFun_slDLSSSetOptions*>(setOptions);
-        // Manual hooking asks for the swap chain to go through Streamline, so that its per-frame work runs at Present.
+        // manual hooking needs the swap chain wrapped by Streamline so its per-frame work runs at Present
         if (a_swapChain && *a_swapChain) {
             void* proxy = *a_swapChain;
             const auto ru = g_upgrade(&proxy);
@@ -550,10 +531,9 @@ namespace ngvr::dlss
             if (g_failures == 4) REX::ERROR("dlss: given up after 4 failures; for the rest of the session the eyes are as without DLSS ([Stereo] bDisableTAA: TAA or none), not jittered");
             return nullptr;
         };
-        // [Debug] sDlssSwitchTest and fDlssExtentTest: what a model change, or a changing input size, costs the frames around it
         const auto& ts = GetSettings();
         int& s_watch = g_watch;
-        static std::size_t s_switchNext = 0;   // the next "SECONDS:PRESET" of the list
+        static std::size_t s_switchNext = 0;
         static std::chrono::steady_clock::time_point s_lastEye0{};
         static std::uint64_t s_testFrames = 0;
         static double s_extentMs[2]{}; static int s_extentN[2]{};
@@ -576,7 +556,7 @@ namespace ngvr::dlss
                     g_forceOptions[0] = g_forceOptions[1] = true;
                     s_watch = 12;
                     REX::INFO("dlss: [Debug] sDlssSwitchTest: the model to {} now, {:.1f} s after the load", g_presetNow, since);
-                } else if (since >= at - 0.2f && since > 0.0f && s_watch == 0) s_watch = 14;   // the frames before it
+                } else if (since >= at - 0.2f && since > 0.0f && s_watch == 0) s_watch = 14;
             }
         }
         const bool extentFrame = ts.dlssExtentTest > 0.0f && (s_testFrames & 1);
@@ -585,8 +565,7 @@ namespace ngvr::dlss
         const int vp = Viewport(a_eye);
         if (g_rung < 2 && g_minRender[vp][0] && outW && outH)   // the floor is sMode's, not the ultra rung's or the guard's Quality
             g_minShare[a_eye] = std::max(static_cast<float>(g_minRender[vp][0]) / static_cast<float>(outW), static_cast<float>(g_minRender[vp][1]) / static_cast<float>(outH));
-        // An input outside the mode's range fails the evaluate, and four failures end DLSS for the session: a corner a pixel off what the
-        // mode takes (UltraPerformance takes one size) is told DLSS as the nearest it takes, within the drawn target.
+        // an input outside the mode's range fails the evaluate and four failures end DLSS, so clamp to what it takes
         if (g_minRender[vp][0] && g_maxRender[vp][0]) {
             const auto keep = [&](std::uint32_t a_v, int a_i, std::uint32_t a_cap) {
                 return std::min(std::clamp(a_v, g_minRender[vp][a_i], std::max(g_minRender[vp][a_i], g_maxRender[vp][a_i])), a_cap); };
@@ -616,7 +595,7 @@ namespace ngvr::dlss
         sl::matrixFullInvert(clipToWorld, current);
         sl::matrixMul(c.clipToPrevClip, clipToWorld, previous);
         sl::matrixFullInvert(c.prevClipToClip, c.clipToPrevClip);
-        // [DLSS] bSkyCameraMotion: the sky's pixels given the camera's move before DLSS reads them (SkyMotion.h). Before the trace, so it shows what DLSS gets.
+        // before the trace, so the trace shows what DLSS gets
         if (GetSettings().dlssSkyCameraMotion)
             skymotion::Apply(g_device, a_context, a_f.motion, a_f.depth, reinterpret_cast<const float*>(c.clipToPrevClip.row), a_f.inputWidth, a_f.inputHeight, GetSettings().dlssDepthInverted);
         if (GetSettings().traceMotion) TraceMotion(a_context, g_device, a_eye, a_f.frame, a_f.motion, c.clipToPrevClip, a_f.inputWidth, a_f.inputHeight);

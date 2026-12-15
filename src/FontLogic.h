@@ -24,7 +24,7 @@ namespace ngvr::font
     struct Point
     {
         std::int32_t x = 0, y = 0;   // font units, y up
-        bool on = true;              // on the outline; false: a quadratic curve's control point
+        bool on = true;
     };
     using Contour = std::vector<Point>;
 
@@ -40,13 +40,11 @@ namespace ngvr::font
         std::string name;
         bool bold = false, italic = false;
         std::int32_t unitsPerEm = 1024;
-        std::int32_t ascent = 0, descent = 0, leading = 0;   // descent counted down from the baseline, as Flash has it
+        std::int32_t ascent = 0, descent = 0, leading = 0;   // the descent counts down from the baseline, as Flash has it
         std::vector<Glyph> glyphs;
     };
 
-    // ---- Reading a Flash movie ----
 
-    // MSB-first bit fields, as Flash packs them. Reading past the end sets bad and gives 0.
     class Bits
     {
     public:
@@ -82,7 +80,6 @@ namespace ngvr::font
         return a_at + 4 <= a_d.size() ? static_cast<std::uint32_t>(a_d[a_at] | (a_d[a_at + 1] << 8) | (a_d[a_at + 2] << 16) | (static_cast<std::uint32_t>(a_d[a_at + 3]) << 24)) : 0;
     }
 
-    // The movie after its 8-byte header: as it is (FWS) or inflated (CWS). LZMA (ZWS) isn't read.
     inline std::optional<Bytes> MovieBody(std::span<const std::uint8_t> a_file, const Inflate& a_inflate)
     {
         if (a_file.size() < 8) return std::nullopt;
@@ -96,8 +93,7 @@ namespace ngvr::font
         return std::nullopt;
     }
 
-    // One glyph's shape: its edges, from Flash's coordinates (a_scale of them to a font unit, y down) to font units, y up. Each move
-    // starts a contour. A contour's closing point, the same as its first, is dropped: TrueType closes contours itself.
+    // a contour's closing point, the same as its first, is dropped because TrueType closes contours itself
     inline std::vector<Contour> ShapeContours(std::span<const std::uint8_t> a_tag, std::size_t a_at, std::int32_t a_scale, bool& a_bad)
     {
         std::vector<Contour> out;
@@ -154,7 +150,7 @@ namespace ngvr::font
         return out;
     }
 
-    // A DefineFont3 (tag 75, coordinates at 20 to a unit) or DefineFont2 (tag 48, at 1) tag's body, or nothing if it doesn't read.
+    // tag 75 is DefineFont3, coordinates at 20 to a unit; tag 48 is DefineFont2, at 1
     inline std::optional<Font> ReadDefineFont(std::span<const std::uint8_t> a_tag, int a_code)
     {
         const std::int32_t scale = a_code == 75 ? 20 : 1;
@@ -197,7 +193,6 @@ namespace ngvr::font
         return f;
     }
 
-    // Every font a movie body holds, in order.
     inline std::vector<Font> FontsIn(std::span<const std::uint8_t> a_body)
     {
         std::vector<Font> out;
@@ -222,7 +217,6 @@ namespace ngvr::font
         return out;
     }
 
-    // ---- Writing TrueType ----
 
     class Writer
     {
@@ -248,9 +242,7 @@ namespace ngvr::font
         return b;
     }
 
-    // A TrueType font of a_font's glyphs: glyph 0 empty (.notdef), then each glyph in code order, mapped from its code by a format 4
-    // cmap. The tables are the ones stb_truetype, and so ImGui, reads: cmap, glyf, head, hhea, hmtx, loca, maxp; no hinting and no
-    // checksums, which it doesn't check.
+    // only the tables stb_truetype (so ImGui) reads, without hinting or checksums, which it doesn't check
     inline Bytes BuildTrueType(const Font& a_font)
     {
         std::vector<const Glyph*> glyphs;
@@ -265,7 +257,7 @@ namespace ngvr::font
         Box all;
         std::int32_t maxAdvance = 0, minLeft = 0, minRight = 0, maxExtent = 0;
         std::uint32_t maxPoints = 0, maxContours = 0;
-        std::vector<std::pair<std::int32_t, std::int32_t>> metrics{ { a_font.unitsPerEm / 2, 0 } };   // advance and left side bearing
+        std::vector<std::pair<std::int32_t, std::int32_t>> metrics{ { a_font.unitsPerEm / 2, 0 } };
         for (const Glyph* g : glyphs) {
             const Box b = BoundsOf(g->contours);
             metrics.emplace_back(std::max(g->advance, 0), b.any ? b.x0 : 0);
@@ -298,7 +290,7 @@ namespace ngvr::font
         std::vector<Table> tables;
         auto tagOf = [](const char* a_s) { return static_cast<std::uint32_t>(a_s[0]) << 24 | static_cast<std::uint32_t>(a_s[1]) << 16 | static_cast<std::uint32_t>(a_s[2]) << 8 | static_cast<std::uint32_t>(a_s[3]); };
 
-        {   // cmap: one format 4 subtable, Windows Unicode BMP. Runs of codes whose glyphs follow on make one segment each, then 0xFFFF's.
+        {
             struct Segment { std::uint16_t start, end; std::uint16_t delta; };
             std::vector<Segment> segments;
             for (std::size_t i = 0; i < glyphs.size(); ++i) {
@@ -313,7 +305,7 @@ namespace ngvr::font
             while (power * 2 <= n) { power *= 2; ++selector; }
             Writer w;
             w.U16(0); w.U16(1);           // version, one subtable
-            w.U16(3); w.U16(1); w.U32(12);  // Windows, Unicode BMP, at 12
+            w.U16(3); w.U16(1); w.U32(12);  // platform Windows, encoding Unicode BMP, offset 12
             const std::size_t start = w.bytes.size();
             w.U16(4); w.U16(0); w.U16(0);   // format 4, its length (below), language
             w.U16(n * 2); w.U16(power * 2); w.U16(selector); w.U16(n * 2 - power * 2);
@@ -378,14 +370,11 @@ namespace ngvr::font
         return out.bytes;
     }
 
-    // ---- Finding the files ----
 
-    // FontConfig.txt: the font an alias such as "$MAIN_Font" maps to ("Roboto Condensed"), or the name itself if it isn't an alias. And
-    // the movies the fonts come from, its fontlib lines, in order.
     struct FontConfig
     {
         std::vector<std::string> libraries;
-        std::vector<std::pair<std::string, std::string>> map;   // alias, font
+        std::vector<std::pair<std::string, std::string>> map;
     };
     inline FontConfig ReadFontConfig(std::string_view a_text)
     {
@@ -437,7 +426,6 @@ namespace ngvr::font
         }
         return true;
     }
-    // a_read(offset, count, out) reads the archive. The name compares without case, / as \.
     inline std::optional<ArchiveEntry> FindInArchive(const std::function<bool(std::uint64_t, std::size_t, std::uint8_t*)>& a_read, std::string_view a_name)
     {
         std::uint8_t head[24];

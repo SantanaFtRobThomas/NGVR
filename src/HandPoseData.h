@@ -7,10 +7,10 @@
 
 namespace ngvr::hands
 {
-    // Three rows of the game's NiMatrix3 each: closed is a fist, open a flat hand.
+    // three rows of the game's NiMatrix3 each; closed is a fist, open a flat hand
     struct FingerBonePose { float closed[9], open[9]; };
 
-    // [0 left, 1 right][0 thumb to 4 little finger][0 knuckle to 2 tip]. The bones are {L,R}Arm_Finger{1-5}{1-3}.
+    // [0 left, 1 right][0 thumb to 4 little finger][0 knuckle to 2 tip]; bones {L,R}Arm_Finger{1-5}{1-3}
     inline constexpr FingerBonePose kFingerPoses[2][5][3] = {
         {
             {

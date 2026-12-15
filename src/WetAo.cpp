@@ -8,12 +8,12 @@ namespace ngvr::wetao
 {
     namespace
     {
-        // The half-size picture the effect's last pass writes (its set-up, 0x14220c0f0, texture 17) and the composite reads; slot 28 as a rule.
+        // the half-size picture the effect's last pass writes (set-up 0x14220c0f0, texture 17) and the composite reads
         constexpr auto kAoTarget = static_cast<std::size_t>(RE::BSGraphics::RenderTargetID::kAmbientOcclusionHalf);
         bool g_watch = false;
-        bool g_blank = false;   // it's wet and the effect isn't to draw
+        bool g_blank = false;
 
-        // The world's scene node, which the weather's update writes the wetness into (0x1406b7a30) and the composite reads (0x1421f82a0).
+        // the world's scene node, wetness written by the weather's update (0x1406b7a30) and read by the composite (0x1421f82a0)
         float Wetness()
         {
             static REL::Relocation<const std::byte**> scene{ REL::Offset{ 0x3e5df60 } };

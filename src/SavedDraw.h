@@ -1,14 +1,12 @@
 #pragma once
-// SavedDraw.h - the graphics pipeline state a full-screen draw of NGVR's touches, saved and put back: the game caches its own state and
-// never expects anyone else to draw. Header-only; needs <d3d11.h> before it.
+// the game caches its own pipeline state and never expects anyone else to draw
 #include <d3d11.h>
 
 namespace ngvr::d3d
 {
     template <class T> void Drop(T*& a_p) { if (a_p) { a_p->Release(); a_p = nullptr; } }
 
-    // The graphics pipeline state a full-screen draw touches, saved and put back. Output merger first on the way back, so a
-    // shader resource the game had bound isn't refused for being our output still.
+    // output merger first on the way back, so a game-bound shader resource isn't refused as still our output
     struct SavedDraw
     {
         ID3D11DeviceContext*      ctx;

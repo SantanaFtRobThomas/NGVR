@@ -1,4 +1,3 @@
-// BipodTests.cpp - the bipod's latch, its aim about the point it rests on, and its way back.
 #include "BipodLogic.h"
 #include <cmath>
 #include <cstdio>
@@ -19,7 +18,6 @@ namespace
         return Near(a.t, b.t, e) && Near(a.s, b.s, e);
     }
 
-    // A gun along y, its palm at its origin, resting 30 units ahead of the palm and 3 below the barrel.
     struct Scene { Xform gun; math::Vec3 anchor{ 0, 130, 97 }; math::Vec3 grip{}; };
 
     void Latches()
@@ -29,12 +27,9 @@ namespace
         Rest rest;
         CHECK(Latch(rest, sc.gun, {}, sc.anchor, sc.grip, 0.25f));
         CHECK(rest.latched && Near(rest.support, math::Vec3{ 0, 30, -3 }));
-        CHECK(Near(Rested(rest, sc.gun, 0.25f), sc.gun));   // not moved: it stays as it latched
-        // The palm on the point it rests on gives no aim.
+        CHECK(Near(Rested(rest, sc.gun, 0.25f), sc.gun));
         Rest none;
         CHECK(!Latch(none, sc.gun, {}, sc.gun.t, sc.grip, 0.25f) && !none.latched);
-        // Drawn pushed back from a wall as it latched: the controllers' gun unmoved is no pull, and moving it 20 right moves the palm on the
-        // line as it would have from the gun as drawn.
         Rest pushed;
         const math::Vec3 push{ 0, -15, 0 };
         Xform drawn = sc.gun;
@@ -56,8 +51,6 @@ namespace
         sc.gun.t = { 0, 100, 100 };
         Rest rest;
         Latch(rest, sc.gun, {}, sc.anchor, sc.grip, 0.25f);
-        // The hand 20 to the right: the point stays, the palm lies on the line to the hand, as far from the point as it was; the barrel
-        // swings left about the point.
         Xform wanted = sc.gun;
         wanted.t.x += 20;
         const Xform r = Rested(rest, wanted, 0.25f);
@@ -66,11 +59,9 @@ namespace
         CHECK(Near(math::Normalized(math::Sub(palm, sc.anchor)), math::Normalized(math::Sub(wanted.t, sc.anchor)), 1e-4f));
         CHECK(Near(math::Length(math::Sub(palm, sc.anchor)), math::Length(math::Sub(sc.gun.t, sc.anchor))));
         CHECK(math::Column(r.r, 1).x < -0.3f);
-        // Pulled back along the line by 10: 10 off.
         Xform back = sc.gun;
         back.t = math::Add(sc.gun.t, math::Scale(math::Normalized(math::Sub(sc.gun.t, sc.anchor)), 10));
         CHECK(Near(PulledOff(rest, back, Rested(rest, back, 0.25f)), 10, 1e-3f));
-        // The palm onto the point: where it was last.
         Xform onIt = sc.gun;
         onIt.t = sc.anchor;
         CHECK(Near(Rested(rest, onIt, 0.25f), Rested(rest, back, 0.25f)));
@@ -86,13 +77,11 @@ namespace
         rested.r = math::FromColumns({ 1, 0, 0 }, { 0, 0, 1 }, { 0, -1, 0 });
         const Xform d = DeltaOf(free, rested);
         CHECK(Near(ngvr::hands::Compose(free, d), rested));
-        // Moved only: the same delta puts it in the moved frame.
         Xform moved = free;
         moved.t.z += 50;
         Xform movedRested = rested;
         movedRested.t.z += 50;
         CHECK(Near(ngvr::hands::Compose(moved, d), movedRested));
-        // Easing off: all of it, none of it, and part way.
         CHECK(Near(EaseOff(d, 0), d) && Near(EaseOff(d, 1), Xform{}));
         const Xform half = EaseOff(d, 0.5f);
         CHECK(Near(half.t, math::Scale(d.t, 0.5f)));
@@ -104,7 +93,7 @@ namespace
         under[0] = { true, 4.0f, { 0, 0, 0 } };
         under[1] = { true, 1.5f, { 0, 1, 0 } };
         under[2] = { false, 0, {} };
-        under[3] = { true, -3.0f, { 0, 3, 0 } };   // too far into it
+        under[3] = { true, -3.0f, { 0, 3, 0 } };
         CHECK(RestsOn(under, -2.5f, 3.0f) == 1);
         CHECK(RestsOn(under, -2.5f, 1.0f) == -1);
         under[3].gap = -1;

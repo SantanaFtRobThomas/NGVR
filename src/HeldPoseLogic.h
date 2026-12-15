@@ -1,6 +1,5 @@
 #pragma once
-// HeldPoseLogic.h - magpose's holds for a held magazine or round (tools/magpose/README.md, "The keys, for NGVR"): a right hand's own hold,
-// the fingers' curls, and a magazine mod's own set. Pure, tested in HeldPoseTests.cpp.
+// the keys' format: tools/magpose/README.md, "The keys, for NGVR"
 #include "SideLogic.h"
 #include <algorithm>
 #include <array>
@@ -12,8 +11,7 @@
 
 namespace ngvr::hands
 {
-    // One hand's hold and its fingers. The hold is a Grip in that hand's controller's axes. The fingers are 15 curls, thumb to little
-    // finger, each finger's joints base to tip ({L,R}Arm_Finger{1-5}{1-3}): 0 is HandPoseData.h's open hand, 1 its fist, as PoseFingers turns them.
+    // fingers thumb to little finger, base to tip; 0 is HandPoseData.h's open hand, 1 its fist
     struct HeldPose
     {
         bool                  hasHold = false;
@@ -22,22 +20,20 @@ namespace ngvr::hands
         std::array<float, 15> fingers{};
     };
 
-    // A set: [0] the left hand (sMagazine, sMagazineFingers), [1] the right (sMagazineRight, sMagazineFingersRight). The same for a round.
+    // index 0 is the left hand (sMagazine keys), 1 the right (sMagazineRight keys); the same for a round
     struct HoldSet
     {
         HeldPose side[2];
         bool     Any() const { return side[0].hasHold || side[0].hasFingers || side[1].hasHold || side[1].hasFingers; }
     };
 
-    // What a weapon's section holds beyond sMagazine and sRound, which LoadGrips reads itself: the gun's right holds and fingers, and each
-    // magazine mod's four keys, by the mod's plugin|id in lower case.
+    // plain sMagazine and sRound aren't here: LoadGrips reads them itself; mods keyed by plugin|id in lower case
     struct WeaponHolds
     {
         HoldSet                        magazine, round;
         std::map<std::string, HoldSet> magazineByMod;
     };
 
-    // 15 numbers, comma-separated, each held to 0 to 1. False unless there are exactly 15.
     inline bool FingersFromText(std::string_view a_text, std::array<float, 15>& a_out)
     {
         std::array<float, 15> f{};
@@ -58,7 +54,7 @@ namespace ngvr::hands
         return true;
     }
 
-    // A kept line's key in lower case and its value, the comment left out, as config::Values reads a line.
+    // reads a line as config::Values does: key lower-cased, comment left out
     inline bool SplitKeptLine(std::string_view a_line, std::string& a_key, std::string& a_value)
     {
         const std::string_view content = config::trim(a_line.substr(0, config::CommentStart(a_line)));
@@ -69,14 +65,14 @@ namespace ngvr::hands
         return true;
     }
 
-    // The holds in a weapon section's kept lines (KeptGripFileLines). A key that doesn't read is left out, so its fallback stands.
+    // a key that doesn't read is left out, so its fallback stands
     inline WeaponHolds HoldsFromLines(const std::vector<std::string>& a_lines)
     {
         WeaponHolds out;
         for (const auto& line : a_lines) {
             std::string key, value;
             if (!SplitKeptLine(line, key, value)) continue;
-            // The name before any '.', and the mod after it: "smagazinefingersright.fallout4.esm|18896f".
+            // the key's name, then its mod: "smagazinefingersright.fallout4.esm|18896f"
             const auto dot = key.find('.');
             const std::string name = key.substr(0, dot);
             const std::string mod = dot == std::string::npos ? std::string{} : key.substr(dot + 1);
@@ -95,13 +91,11 @@ namespace ngvr::hands
                 if (FingersFromText(value, set->side[1].fingers)) set->side[1].hasFingers = true;
             }
         }
-        // A mod with nothing that read isn't a set: the gun's keys stand for it.
+        // a mod with nothing that read isn't a set, so the gun's keys stand for it
         for (auto it = out.magazineByMod.begin(); it != out.magazineByMod.end();) it = it->second.Any() ? std::next(it) : out.magazineByMod.erase(it);
         return out;
     }
 
-    // The magazine set in use: the first of a_fittedMods (the equipped gun's mods, plugin|id) that has a set of its own, else the gun's.
-    // a_modOut gets that mod, or nothing for the gun's.
     inline const HoldSet& MagazineSetFor(const WeaponHolds& a_holds, const std::vector<std::string>& a_fittedMods, std::string& a_modOut)
     {
         for (const auto& mod : a_fittedMods)
@@ -113,7 +107,6 @@ namespace ngvr::hands
         return a_holds.magazine;
     }
 
-    // Where a hand's hold comes from: the right hand's own, as it is, or else the left's mirrored (SideLogic.h).
     enum class HoldFrom { kNone, kLeft, kLeftMirrored, kRight };
     struct ShownHold
     {
@@ -128,8 +121,7 @@ namespace ngvr::hands
         return { HoldFrom::kLeft, a_set.side[0].hold };
     }
 
-    // HoldFor backwards, for the adjust mode: a_grip, in a_side's axes, put where that hand's hold comes from. The right hand's own when it
-    // has one; else the left's, mirrored back for the right hand, as a hold saved left-handed has always been.
+    // mirrored back to the left's hold when the right has none, as a hold saved left-handed has always been
     inline void PutShownHold(HoldSet& a_set, int a_side, const Grip& a_grip)
     {
         if (a_side == 1 && a_set.side[1].hasHold) { a_set.side[1].hold = a_grip; return; }
@@ -137,8 +129,7 @@ namespace ngvr::hands
         a_set.side[0].hasHold = true;
     }
 
-    // The grip the adjust mode's sticks change for a_side's hold, as it's kept: the right hand's own when it has one, else the left's, whichever
-    // hand holds. The sticks turn and move it in its own axes, so left-handed with no right hold they act mirrored, as the gun's grip does.
+    // unmirrored, so left-handed with no right hold the sticks act mirrored, as the gun's grip does
     inline const Grip& StoredHold(const HoldSet& a_set, int a_side)
     {
         return a_side == 1 && a_set.side[1].hasHold ? a_set.side[1].hold : a_set.side[0].hold;
@@ -150,7 +141,6 @@ namespace ngvr::hands
         a_set.side[0].hasHold = true;
     }
 
-    // The key PutShownHold's or SetStoredHold's change is saved to: "sMagazine" or "sRound", "Right" when it went to the right hand's own, then ".<mod>".
     inline std::string ShownHoldKey(const HoldSet& a_set, int a_side, bool a_round, std::string_view a_mod)
     {
         std::string key = a_round ? "sRound" : "sMagazine";
@@ -159,7 +149,7 @@ namespace ngvr::hands
         return key;
     }
 
-    // A hand's finger curls while it holds: its own, else the left's as they are (curls don't mirror), else none.
+    // the left's curls serve the right as they are: curls don't mirror
     inline const std::array<float, 15>* FingersFor(const HoldSet& a_set, int a_side)
     {
         if (a_set.side[a_side].hasFingers) return &a_set.side[a_side].fingers;
@@ -167,10 +157,8 @@ namespace ngvr::hands
         return nullptr;
     }
 
-    // A joint's curl in magpose's 15: a_finger thumb (0) to little finger (4), a_joint base (0) to tip (2).
     inline float JointCurl(const std::array<float, 15>& a_fingers, int a_finger, int a_joint) { return a_fingers[a_finger * 3 + a_joint]; }
 
-    // The key FingersFor's curls came from: "sMagazineFingers" or "sRoundFingers", "Right" when they're the right hand's own, then ".<mod>".
     inline std::string FingersKey(const HoldSet& a_set, int a_side, bool a_round, std::string_view a_mod)
     {
         std::string key = a_round ? "sRoundFingers" : "sMagazineFingers";
@@ -217,8 +205,6 @@ namespace ngvr::hands
         return out;
     }
 
-    // a_key's line in a section's kept lines set to a_value, its key spelled as it was. With a_append, a line is added when there's none.
-    // False when there was none and nothing was added.
     inline bool SetKeptLine(std::vector<std::string>& a_lines, std::string_view a_key, const std::string& a_value, bool a_append)
     {
         const std::string want = config::lower(a_key);

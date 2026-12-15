@@ -1,4 +1,3 @@
-// HeldPoseTests.cpp - magpose's holds: the right hand's own, the fingers, a magazine mod's set, and where the adjust mode saves.
 #include "HeldPoseLogic.h"
 #include <cmath>
 #include <cstdio>
@@ -18,7 +17,7 @@ namespace
 int main()
 {
     using namespace ngvr::hands;
-    {   // the fingers' text: 15 curls, held to 0 to 1, nothing else
+    {
         std::array<float, 15> f{};
         CHECK(FingersFromText("0.10,0.20,0.30,0.40,0.50,0.60,0.70,0.80,0.90,1.00,0.00,0.25,0.50,0.75,1.00", f));
         CHECK(Near(f[0], 0.1f) && Near(f[9], 1.0f) && Near(f[14], 1.0f));
@@ -29,7 +28,7 @@ int main()
         CHECK(!FingersFromText("0,0,0,0,0,0,0,x,0,0,0,0,0,0,0", f));
         CHECK(!FingersFromText("0,0,0,0,0,0,0,0,0,0,0,0,0,0,", f));
     }
-    {   // a section's kept lines, as magpose writes them: the gun's right hold and fingers, a round's, and a mod's four
+    {
         const std::vector<std::string> lines{
             "sMagazineRight=10,20,30,0.01,0.02,0.03",
             "sMagazineFingers=0,1,1,0,0,0,1,1,1,1,1,1,1,1,1",
@@ -54,13 +53,12 @@ int main()
         const HoldSet& drum = h.magazineByMod.at("fallout4.esm|18896f");
         CHECK(drum.side[0].hasHold && Near(drum.side[0].hold.pitch, 45) && drum.side[1].hasHold && Near(drum.side[1].hold.right, -0.1f));
         CHECK(drum.side[0].hasFingers && drum.side[1].hasFingers && Near(drum.side[1].fingers[14], 1));
-        // the set in use: the fitted mod's when it has one, else the gun's
         std::string mod = "stale";
         CHECK(&MagazineSetFor(h, { "fallout4.esm|000123", "fallout4.esm|18896f" }, mod) == &drum && mod == "fallout4.esm|18896f");
         CHECK(&MagazineSetFor(h, { "fallout4.esm|000123" }, mod) == &h.magazine && mod.empty());
         CHECK(&MagazineSetFor(h, {}, mod) == &h.magazine);
     }
-    {   // a hand's hold: the right's own as it is, else the left's mirrored; none is the zero grip
+    {
         HoldSet set;
         CHECK(HoldFor(set, 0).from == HoldFrom::kNone && HoldFor(set, 1).from == HoldFrom::kNone && Same(HoldFor(set, 1).grip, Grip{}));
         set.side[0].hasHold = true;
@@ -72,7 +70,7 @@ int main()
         CHECK(HoldFor(set, 1).from == HoldFrom::kRight && Same(HoldFor(set, 1).grip, Grip{ 90, 0, 0, 0, 0, 0 }));
         CHECK(HoldFor(set, 0).from == HoldFrom::kLeft);   // the left hand doesn't take the right's
     }
-    {   // the adjust mode: what it changes is what's shown, and it's saved where that came from
+    {
         const Grip g{ 5, -15, 25, 0.05f, -0.02f, 0.01f };
         for (int side = 0; side < 2; ++side) {
             HoldSet none;
@@ -103,7 +101,7 @@ int main()
         CHECK(ShownHoldKey(right, 1, true, "") == "sRoundRight" && ShownHoldKey(right, 1, false, "fallout4.esm|18896f") == "sMagazineRight.fallout4.esm|18896f");
         CHECK(ShownHoldKey(right, 0, false, "fallout4.esm|18896f") == "sMagazine.fallout4.esm|18896f");
     }
-    {   // the sticks change the grip as it's kept: the right's own, else the left's, so left-handed they act mirrored as before
+    {   // left-handed with no right hold the sticks act mirrored, as before
         HoldSet set;
         const Grip g{ 3, 6, 9, 0.03f, 0.06f, 0.09f };
         SetStoredHold(set, 1, g);
@@ -114,7 +112,7 @@ int main()
         SetStoredHold(set, 0, Grip{});
         CHECK(Same(set.side[0].hold, Grip{}) && Near(set.side[1].hold.pitch, 90));
     }
-    {   // the fingers: a hand's own, else the left's as they are
+    {
         HoldSet set;
         CHECK(!FingersFor(set, 0) && !FingersFor(set, 1));
         set.side[0].hasFingers = true;
@@ -132,7 +130,7 @@ int main()
         for (int i = 0; i < 15; ++i) f[i] = static_cast<float>(i);
         CHECK(Near(JointCurl(f, 0, 0), 0) && Near(JointCurl(f, 0, 2), 2) && Near(JointCurl(f, 1, 0), 3) && Near(JointCurl(f, 4, 2), 14));
     }
-    {   // a kept line set: its key spelled as it was, its comment dropped; added only when asked
+    {
         std::vector<std::string> lines{ "sMagazineRight=1,2,3,0,0,0 ; mine", "sMagazineFingers=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0" };
         CHECK(SetKeptLine(lines, "smagazineright", "4,5,6,0,0,0", false) && lines[0] == "sMagazineRight=4,5,6,0,0,0");
         CHECK(!SetKeptLine(lines, "sRoundRight", "1,1,1,0,0,0", false) && lines.size() == 2);
@@ -140,7 +138,7 @@ int main()
         CHECK(Near(HoldsFromLines(lines).magazineByMod.at("fallout4.esm|18896f").side[0].hold.pitch, 9));
         CHECK(Near(HoldsFromLines(lines).magazine.side[1].hold.pitch, 4));
     }
-    {   // a thing's saved holds: read as written, the right's own or none, names kept, a section with nothing that reads dropped
+    {
         const std::string text = "; a comment\r\n[fallout4.esm|0deded]\r\nsName=Wine Bottle\r\nsHold=10,20,30,0.01,0.02,0.03\r\n"
                                  "[Fallout4.esm|0822CB]\r\nsHoldRight=-45,0,90,0,0.05,0\r\n[mine.esp|000800]\r\nsHold=nonsense\r\n";
         std::map<std::string, std::string> names;
@@ -151,7 +149,6 @@ int main()
         CHECK(HoldFor(bottle, 1).from == HoldFrom::kLeftMirrored);   // the right hand takes the left's mirrored
         const HoldSet& shovel = holds.at("fallout4.esm|0822cb");      // sections in lower case, as the reader has them
         CHECK(!shovel.side[0].hasHold && shovel.side[1].hasHold && HoldFor(shovel, 1).from == HoldFrom::kRight && HoldFor(shovel, 0).from == HoldFrom::kNone);
-        // Written and read again, the same.
         std::map<std::string, std::string> again;
         const auto back = ObjectHoldsFromText(ObjectHoldsText(holds, names), again);
         CHECK(back.size() == 2 && again == names);

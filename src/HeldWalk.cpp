@@ -1,23 +1,4 @@
-// HeldWalk.cpp - [Grab] bHeldWalks: PLANCK's UpdateGrabbedActorMovementState and its Actor_CheckAndHandleMotionOrAnimationDrivenChange,
-// the part that can strafe, on Fallout 4's movement controller, which has Skyrim's interfaces: IMovementPlannerDirectControl at +0x140
-// of MovementControllerNPC (its five calls, read again in 1.11.240: 0x140dc9a40 to 0x140dc9be0) and the controller at Actor +0x318
-// (the console's ToggleMotionDriven reads it there, 0x140c9ab20).
-//
-// Where PLANCK fits the held ragdoll to its animation (a Kabsch fit), here it's the hand against where it took hold: the palm's place
-// from the actor's root, in the actor's own turn, kept at the take. Pulled past fHeldWalkStartUnits from there (two hands
-// fHeldWalkStartUnitsTwoHanded) they walk, the pull times fHeldWalkInfluence a second, till it's under fHeldWalkStopUnits; under
-// fHeldWalkLeastUnitsPerSecond they stand. They keep their facing, and standing they're sent the way they face. Let go, the planner is
-// cleared and their package evaluated again (Papyrus's Actor.EvaluatePackage), as PLANCK does.
-//
-// [Grab] bHeldWalkThroughClips: PLANCK's hook keeps a held one motion-driven, the walk's, unless its graph wants it animation-driven
-// and it isn't about to start moving. Fallout 4's graph wants that for its start and turn clips, which walk it the way it faces, away
-// from a hand pulling it sideways (hwg0, hwg1, 3 December). Here the controller's own switches to animation-driven are hooked and
-// skipped for one NGVR walks, unless it attacks, staggers, is knocked down, sits or is in a paired animation, which play as PLANCK lets
-// an attack. NGVR's own rule, not PLANCK's.
-//
-// [Grab] bLog: what drives a held one is logged as it changes (the controller's movement type, the planner's flag, the graph's
-// bAnimationDriven), its animation graph's events, its travel against where it's sent and its facing, and PLANCK's whole-body fit beside
-// the pull. With bHeldWalks off it's only watched: logged, its planner never taken.
+// after PLANCK's UpdateGrabbedActorMovementState and Actor_CheckAndHandleMotionOrAnimationDrivenChange, driving the game's own movement planner
 #include "HeldWalk.h"
 #include "CallSite.h"
 #include "Config.h"
@@ -48,23 +29,21 @@ namespace ngvr::heldwalk
         struct Walker
         {
             RE::ObjectRefHandle handle;
-            bool                has[2]{};      // a hand's take is kept
-            m::Vec3             local[2]{};    // the palm from the root at the take, in the actor's turn (x right, y forward)
-            m::Vec3             palm[2]{};     // this frame's
-            bool                held[2]{};     // this frame
+            bool                has[2]{};
+            m::Vec3             local[2]{};
+            m::Vec3             palm[2]{};
+            bool                held[2]{};
             bool                walking = false;
-            bool                planner = false;   // ours now
+            bool                planner = false;
             int                 said = 0;
-            std::array<float, 4> speeds{};         // its forward stand, walk, run and sprint, read at the take
+            std::array<float, 4> speeds{};
             bool                speedsRead = false;
-            void*               kept = nullptr;   // [Grab] bHeldWalkThroughClips: its motion interface, its switches skipped
+            void*               kept = nullptr;
             std::string         clipsWhy = "-";   // why its clips play now, empty if held off; "-" before the first frame
-            bool                turning = false;  // [Grab] bHeldWalkTurns: standing, turning to face the pull
+            bool                turning = false;
             std::uintptr_t      turnAt = 0;       // the address its turn is kept by, to clear it if its reference goes
             float               turnTo = 0;       // the pull's heading when the turn began, radians: kept, as the pull swings with the body
-            bool                halted = false;   // [Grab] bHeldWalkTurns: the pull behind it, so the hook keeps it where it stands
-            // [Grab] bLog: what its controller and graph say, logged when it changes; its root and the time at the last line; the
-            // parts its ragdoll has bodies for, found once, for the whole-body fit logged beside the pull.
+            bool                halted = false;
             std::string                             drive;
             m::Vec3                                 lastRoot{};
             double                                  lastAt = -1;
@@ -74,9 +53,7 @@ namespace ngvr::heldwalk
         };
         std::unordered_map<std::uint32_t, Walker> g_walkers;   // the game's update thread only
 
-        // [Grab] bLog: the held actors' animation graph events, logged as they come (on the animation's threads). Their sink is the
-        // reference's BSTEventSink<BSAnimationGraphEvent> at +0x38, slot 1, ProcessEvent, as AimBlock's for the player; every Character
-        // shares its vtable, so the held ones are picked out by form id.
+        // sink at +0x38, slot 1, as AimBlock's; animation threads call it, every Character shares the vtable, so match form ids
         using GraphEvent_t = std::uint32_t(void*, const RE::BSAnimationGraphEvent&, void*);
         GraphEvent_t*                             g_graphEventOld = nullptr;
         std::array<std::atomic<std::uint32_t>, 4> g_graphWatched{};
@@ -123,8 +100,7 @@ namespace ngvr::heldwalk
             }
         }
 
-        // The controller's planner interface, if it's the one read in 1.11.240: MovementControllerNPC's vtable (1428146) at +0, the
-        // planner's (1321193) at +0x140.
+        // trusted only on the layout read in 1.11.240: MovementControllerNPC's vtable (id 1428146) at +0, the planner's (id 1321193) at +0x140
         RE::IMovementPlannerDirectControl* PlannerOf(RE::Actor* a_actor)
         {
             auto* const controller = a_actor->movementController.get();
@@ -135,11 +111,7 @@ namespace ngvr::heldwalk
             return controller->GetIMovementPlannerDirectControl();
         }
 
-        // The controller's IMovementMotionDrivenControl, at +0x128 when its vtable there is MovementControllerNPC's third (630620). Its slots
-        // read in 1.11.240 (0x14256fbb0): 1 0x140dc82f0 and 2 0x140dc80f0 and 3 0x140dc8360 each either change the movement type at the
-        // controller's +0x198 or, mid-update, leave a request of 2, 1 or 3 at +0x19c; 2 picks flight (3) or land by the actor, so it's
-        // SetMotionDriven, and PLANCK says that reads the direct control. 4 0x140dc8450 is IsMotionDriven (types 1, 2, 3, 7, 8, 10, 11,
-        // 12, 15), 5 IsAnimationDriven (0, 4, 5, 9). Skyrim's order is different: PLANCK's misc.h has SetMotionDriven at 4.
+        // read in 1.11.240: interface at +0x128, vtable id 630620 (0x14256fbb0); slot 2 SetMotionDriven, 4 IsMotionDriven, 5 IsAnimationDriven; Skyrim's differs
         void* MotionOf(RE::Actor* a_actor)
         {
             auto* const controller = a_actor->movementController.get();
@@ -149,13 +121,7 @@ namespace ngvr::heldwalk
             return *reinterpret_cast<const std::uintptr_t*>(at + 0x128) == motion ? at + 0x128 : nullptr;
         }
 
-        // [Grab] bHeldWalkThroughClips: the motion interface's two switches to animation-driven, slot 1 (0x140dc82f0, movement type 0)
-        // and slot 3 (0x140dc8360, type 4), hooked in its vtable (630620), which every NPC's controller shares. In 1.11.240 nothing calls
-        // either but through it, the controller's own deferred request (0x140dca4d0) too. The graph's events call them, through the
-        // actor's table of animation event handlers (0x140cc87b3), not the reference's sink, which never sees these: slot 1 from
-        // AnimationDrivenHandler (0x140dfee80, StartAnimationDriven), slot 3 from AllowRotationHandler (0x140dfef40, StartAllowRotation),
-        // as the callers logged in batch-2017 show. For an interface kept here they're skipped unless WhyClipsPlay gave a reason on the
-        // update thread. The game's animation threads call them, so what's kept is in atomics, and the hook reads no actor.
+        // every NPC shares vtable 630620 and animation threads call these, so state is atomic and the hook reads no actor
         using Switch_t = void(void*);
         Switch_t*                                   g_toAnimationOld = nullptr;
         Switch_t*                                   g_toRotationOld = nullptr;
@@ -167,8 +133,8 @@ namespace ngvr::heldwalk
             std::atomic<std::uint32_t> form{ 0 };   // for the log
         };
         std::array<Kept, 4>                         g_kept{};
-        std::atomic<std::uint32_t>                  g_skips{ 0 };      // switches skipped, for the log's travel lines
-        std::array<std::atomic<std::uintptr_t>, 16> g_skipCallers{};  // each caller logged once ([Grab] bLog)
+        std::atomic<std::uint32_t>                  g_skips{ 0 };
+        std::array<std::atomic<std::uintptr_t>, 16> g_skipCallers{};
 
         std::uintptr_t GameBase()
         {
@@ -176,17 +142,14 @@ namespace ngvr::heldwalk
             return s_base;
         }
 
-        // An address as re/text.asm has it (the game's preferred base), or 0 if it isn't the game's.
+        // so logged addresses match re/text.asm, which uses the game's preferred base
         std::uintptr_t AsGame(const void* a_at)
         {
             const auto at = reinterpret_cast<std::uintptr_t>(a_at);
             return at >= GameBase() && at < GameBase() + 0x5000000 ? at - GameBase() + 0x140000000 : 0;
         }
 
-        // Why its clips are let take the walk over, or nullptr: its attack (as PLANCK lets an attack play), a stagger, a knockdown,
-        // furniture, a paired animation the game is running (a placed actor's inSyncAnim can stay set; hwn0 skipped nothing, likely that,
-        // not logged then), a kill move. Worked out once an update: the switches are one-shot events, so one that comes before the gate
-        // opens is skipped for its whole clip and not sent again. None of these came up in a test run.
+        // decided once an update; switches are one-shot, so one skipped before the gate opens is lost for its whole clip
         const char* WhyClipsPlay(RE::Actor* a_actor)
         {
             if (a_actor->meleeAttackState != 0) return "it attacks";
@@ -233,7 +196,6 @@ namespace ngvr::heldwalk
             (Slot == 1 ? g_toAnimationOld : g_toRotationOld)(a_iface);
         }
 
-        // Both slots patched once, if they hold 1.11.240's switches; otherwise neither, and it's said once.
         bool HookSwitches()
         {
             if (g_switchesTried) return g_toAnimationOld != nullptr;
@@ -265,13 +227,13 @@ namespace ngvr::heldwalk
         struct Turning
         {
             std::atomic<std::uintptr_t> actor{ 0 };
-            std::atomic<float>          to{ 0 };      // the heading it turns to
+            std::atomic<float>          to{ 0 };
             std::atomic<float>          rate{ 0 };    // radians a second
         };
         std::array<Turning, 4>     g_turning{};
-        std::atomic<std::uint32_t> g_turnFrames{ 0 };   // frames the hook turned one, for the log's travel lines
+        std::atomic<std::uint32_t> g_turnFrames{ 0 };
 
-        // A rate of 0 is a halt: no turn and no step, so a walk given speed 0 stops where it is instead of coasting on (hwq4-6).
+        // rate 0 halts: no turn and no step, so a walk given speed 0 stops instead of coasting on
         void HookedModify(RE::Actor* a_this, float a_delta, RE::NiPoint3& a_move, RE::NiPoint3& a_angle)
         {
             (*g_modifyHook)(a_this, a_delta, a_move, a_angle);
@@ -304,7 +266,6 @@ namespace ngvr::heldwalk
             return true;
         }
 
-        // a_actor turned to a_to (radians) at a_rate a second, or not turned (a_on false). False if it can't be (four at once, no hook).
         bool SetTurn(RE::Actor* a_actor, bool a_on, float a_to, float a_rate)
         {
             const auto self = reinterpret_cast<std::uintptr_t>(a_actor);
@@ -327,7 +288,6 @@ namespace ngvr::heldwalk
             return false;
         }
 
-        // Its motion interface kept, a_letPlay as WhyClipsPlay has it now; the interface, or nullptr if it can't be (four at once).
         void* Keep(RE::Actor* a_actor, bool a_letPlay)
         {
             void* const iface = MotionOf(a_actor);
@@ -353,8 +313,6 @@ namespace ngvr::heldwalk
                 if (k.iface.load() == a_iface) k.iface.store(nullptr, std::memory_order_release);
         }
 
-        // Its forward speeds (stand, walk, run, sprint) as its movement type has them now: IMovementState's DoGetCurrentMaxSpeeds, by
-        // ActorState.
         bool ForwardSpeeds(RE::Actor* a_actor, std::array<float, 4>& a_out)
         {
             RE::Movement::MaxSpeeds speeds{};
@@ -379,10 +337,7 @@ namespace ngvr::heldwalk
 
         double Seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-        // [Grab] bLog: what drives it now. The controller's movement type (+0x198) and pending request (+0x19c); the planner's own flag,
-        // the byte SetPlannerDirectControl sets and ClearPlannerDirectControl clears (its interface's +0x63, 0x140dc9a40 and 0x140dc9be0,
-        // read in 1.11.240); the motion interface's slots 4 and 5 (motion-driven, animation-driven); and the behaviour graph's
-        // bAnimationDriven and bAllowRotation, which PLANCK's ShouldDoMotionDriven reads (-1: not found).
+        // type +0x198 and request +0x19c as motion slots 1-3 write them; planner's +0x63 set by 0x140dc9a40, cleared by 0x140dc9be0
         std::string DriveOf(RE::Actor* a_actor)
         {
             auto* const controller = a_actor->movementController.get();
@@ -404,7 +359,6 @@ namespace ngvr::heldwalk
                 type, request, direct, motion, animation, graphAnimation, graphRotation);
         }
 
-        // [Grab] bLog: the parts of its 3D with a ragdoll body (a bhkNPCollisionObject), as PLANCK fits each of the ragdoll's bodies.
         void FindFitBones(RE::NiAVObject* a_object, int a_depth, Walker& a_w)
         {
             if (!a_object) return;
@@ -417,8 +371,6 @@ namespace ngvr::heldwalk
                 for (auto& child : node->children) FindFitBones(child.get(), a_depth - 1, a_w);
         }
 
-        // [Grab] bLog: PLANCK's whole-body fit (SolvePlanarYaw) of where the ragdoll's parts are against where the animation has them,
-        // both from the root: its move in the plane and its turn. False if the animation's pose isn't known.
         bool BodyFit(RE::Actor* a_actor, Walker& a_w, const m::Vec3& a_root, planck::PlanarFit& a_fit, int& a_parts)
         {
             if (!a_w.fitFound) {
@@ -441,8 +393,7 @@ namespace ngvr::heldwalk
             return a_fit.fitted;
         }
 
-        // [Grab] bLog, at the take: its walk speed each way (left, right, forward, back). One that can't sidestep has none to the sides:
-        // NGVR's stand-in for PLANCK's IMovementState_CanStrafe, whose Fallout 4 address isn't known.
+        // stands in for PLANCK's IMovementState_CanStrafe, whose Fallout 4 address isn't known: one that can't sidestep has no side speed
         std::string WalkSpeedsOf(RE::Actor* a_actor)
         {
             RE::Movement::MaxSpeeds speeds{};
@@ -453,12 +404,12 @@ namespace ngvr::heldwalk
                 walk(RE::Movement::SPEED_DIRECTION::kBack), left > 0 && right > 0 ? "it can sidestep" : "it can't sidestep");
         }
 
-        // Papyrus's Actor.EvaluatePackage (2251587): (vm, stack, self, reset AI), its body 2229805 unless self is deleted or disabled.
+        // id 2251587 is Papyrus's Actor.EvaluatePackage(vm, stack, self, reset AI); it calls body id 2229805 unless self is deleted or disabled
         void EvaluatePackage(RE::Actor* a_actor)
         {
             using Native_t = void(void*, std::uint32_t, RE::Actor*, bool);
             static Native_t* const fn = [] {
-                const bool ok = callsite::CallsTo(2251587, 0x16, 2229805, 0xE9);   // 0x13 before 30 Nov: never matched, never called
+                const bool ok = callsite::CallsTo(2251587, 0x16, 2229805, 0xE9);
                 if (!ok) REX::WARN("held walk: Actor.EvaluatePackage isn't as expected, so a let-go NPC's package isn't evaluated again");
                 return ok ? reinterpret_cast<Native_t*>(REL::ID{ 2251587 }.address()) : nullptr;
             }();
@@ -493,7 +444,6 @@ namespace ngvr::heldwalk
 
     void Held(RE::Actor* a_actor, int a_side, const m::Vec3& a_palm)
     {
-        // With bHeldWalks off and [Grab] bLog on, it's only watched: what drives it logged, its planner never taken.
         if ((!GetSettings().grabHeldWalks && !GetSettings().grabLog) || !a_actor || a_side < 0 || a_side > 1) return;
         const bool fresh = !g_walkers.contains(a_actor->GetFormID());
         auto& w = g_walkers[a_actor->GetFormID()];
@@ -536,7 +486,7 @@ namespace ngvr::heldwalk
             const auto ref = w.handle.get();
             auto* const actor = ref ? ref->As<RE::Actor>() : nullptr;
             const bool heldNow = w.held[0] || w.held[1];
-            const bool watchOnly = !s.grabHeldWalks;   // with [Grab] bLog: watched, not walked
+            const bool watchOnly = !s.grabHeldWalks;
             if (!actor || actor->IsDead(false) || actor->knockState != 0 || !heldNow || (watchOnly && !s.grabLog) || (watchOnly && w.planner)) {
                 if (actor) GiveBack(actor, w, !heldNow ? "no hand holds it" : actor->IsDead(false) ? "dead" : actor->knockState != 0 ? "knocked down" : "bHeldWalks is off");
                 if (w.kept) Unkeep(w.kept);   // gone from the world too
@@ -593,7 +543,7 @@ namespace ngvr::heldwalk
                 const std::uint32_t before = MovementType(actor);
                 planner->SetPlannerDirectControl();
                 w.planner = true;
-                // [Grab] bHeldWalkMotionDriven: PLANCK's StartMotionDriven, after the planner's direct control, which it reads.
+                // comes after the planner's direct control, which PLANCK's StartMotionDriven reads
                 void* const motion = s.grabHeldWalkMotionDriven ? MotionOf(actor) : nullptr;
                 if (motion) MotionSlot(motion, 2);
                 if (s.grabLog) {
@@ -602,7 +552,6 @@ namespace ngvr::heldwalk
                     REX::INFO("held walk: {:08X}'s walk speeds {}", it->first, WalkSpeedsOf(actor));
                 }
             }
-            // [Grab] bHeldWalkNormalised: the planner takes its speed as PLANCK gives it, against the NPC's own walk, run and sprint.
             if (s.grabHeldWalkNormalised && !w.speedsRead) {
                 w.speedsRead = true;
                 const bool read = ForwardSpeeds(actor, w.speeds);
@@ -621,12 +570,7 @@ namespace ngvr::heldwalk
                 Unkeep(w.kept);
                 w.kept = nullptr;
             }
-            // [Grab] bHeldWalkTurns: pulled more than fHeldWalkTurnStartDegrees off the way it faces, by fHeldWalkTurnStartUnits or more, it
-            // stands and turns to face the pull, and walks once it faces it within fHeldWalkTurnStopDegrees. With the pull behind it, it
-            // never walks: it can't step back, so it walked on forward, away from the hand, after overshooting a sideways pull (hwq0, hwq3:
-            // the pull swung behind it, 28 units, and the arm was let go 3.4 s after the take). The units keep a small overshoot from
-            // turning it round. The heading it turns to is the pull's when the turn began: the held part moves as the body turns, so the
-            // pull swung after it, and the turn stopped 13 deg short of a pull that had moved 70 deg (hwq0).
+            // a pull behind never walks it: it can't step back, so it walked on forward, away from the hand
             const float pullHeading = std::atan2(pull.x, pull.y);
             const float offDeg = std::abs(m::WrapPi(pullHeading - heading)) * 57.29578f;
             const float toDeg = std::abs(m::WrapPi(w.turnTo - heading)) * 57.29578f;
@@ -640,9 +584,7 @@ namespace ngvr::heldwalk
                         far, w.turnTo * 57.29578f);
                 w.turning = turnNow;
             }
-            // Behind it and short of a turn, the pull halts it: given speed 0, its walk coasted on some 20 units past the hand stopped
-            // beside it, which put the pull behind it, turned it round, and it rocked back and forth (hwq4-6). From 95 deg off and the
-            // walk's stop distance, kept to 60 deg and half that: kept to 85, it went on and off every few frames (hwq8, hwr2).
+            // hysteresis: in past 95 deg and the stop distance, out under 60 and half that; 85 flickered every few frames
             const bool halt = s.grabHeldWalkTurns && !w.turning && offDeg > (w.halted ? 60.0f : 95.0f) && far >= (w.halted ? stop * 0.5f : stop);
             if (halt != w.halted && s.grabLog)
                 REX::INFO("held walk: {:08X} {} (the pull {:.0f} deg off its facing {:.0f}, {:.1f} units)", it->first,
@@ -655,11 +597,9 @@ namespace ngvr::heldwalk
                 w.turnAt = on && set ? reinterpret_cast<std::uintptr_t>(actor) : 0;
                 if (!w.turnAt) w.turning = w.halted = false;
             }
-            // More than fHeldWalkTurnStartDegrees off, short of a turn, it stands: walking on along its facing took it sideways past the
-            // hand (hwr2, 85 deg off at 7 units).
+            // more than fHeldWalkTurnStartDegrees off it stands: walking on along its facing took it sideways past the hand
             if (w.turning || w.halted || (s.grabHeldWalkTurns && offDeg > s.grabHeldWalkTurnStartDegrees)) speed = 0;
-            // Standing, it's sent the way it faces: never given a direction, a taken settler turned in place for 3 s, animation-driven,
-            // its held part left behind (hwe1, hwe2, 3 December).
+            // standing, it's sent the way it faces: given no direction, a taken settler turned in place for 3 s
             const float set = (s.grabHeldWalkNormalised ? grab::PlannerSpeed(speed, w.speeds) : speed) * s.grabHeldWalkSpeedScale;
             planner->SetTargetDirection(RE::NiPoint3{ 0, 0, speed > 0 ? std::atan2(pull.x, pull.y) : heading });
             planner->SetTargetSpeed(set);
@@ -673,7 +613,6 @@ namespace ngvr::heldwalk
             if (s.grabLog && w.said++ % 30 == 0) {
                 REX::INFO("held walk: {:08X} pulled {:.1f} units ({} hand{}) toward heading {:.0f} deg; speed {:.0f} units a second, set {:.2f}; at ({:.0f} {:.0f})", it->first, far, hands,
                     hands > 1 ? "s" : "", std::atan2(pull.x, pull.y) * 57.29578f, speed, set, root.x, root.y);
-                // Where it went since the last line, against where it was sent and where it faces; and the whole-body fit beside the pull.
                 const double now = Seconds();
                 std::string went = "first line";
                 if (w.lastAt >= 0) {

@@ -14,7 +14,7 @@ namespace ngvr::minigames
     {
         std::uintptr_t OffsetOf(std::uint64_t a_id) { return REL::ID{ a_id }.address() - REX::FModule::GetExecutingModule().GetBaseAddress(); }
 
-        // Each game function used here, by its Address Library ID, at the offset read in text.asm: none is called unless all match.
+        // address library ids with the offsets read in text.asm: none is called unless all match
         struct Known { std::uint64_t id; std::uintptr_t offset; const char* what; };
         constexpr Known kKnown[]{
             { 2209069, 0x6cea10, "CanHackGateCheck" },
@@ -27,15 +27,14 @@ namespace ngvr::minigames
             { 2232866, 0xd52190, "the TerminalHacked event" },
         };
 
-        // ---- Lockpicking ----
-        constexpr std::uintptr_t kLockAdvance = 0x106b200;     // LockpickingMenu::AdvanceMovie, IMenu slot 4
+        constexpr std::uintptr_t kLockAdvance = 0x106b200;     // slot 4 of LockpickingMenu's vtable: AdvanceMovie
         constexpr std::uintptr_t kUnlockTime = 0x33130a0;      // the unlock's tick count, 0 till the lock turns all the way
         constexpr std::uintptr_t kLockTarget = 0x33130a8;      // the locked reference
         REL::THookVFT<void(RE::IMenu*, float, std::uint64_t)>* g_advance = nullptr;
-        bool                      g_lockSkipHooked = false;   // [Lockpick] bSkip with the hook in
-        std::atomic<std::int64_t> g_lockSkippedAt{ 0 };       // the last skip, steady ms; 0 once its tutorial box is answered
-        std::int64_t              g_lockStampedAt = 0;        // this menu's unlock stamped, steady ms (the menu's thread)
-        std::atomic<bool>         g_lockGaveUp{ false };      // this menu never closed after its stamp: shown as without bSkip
+        bool                      g_lockSkipHooked = false;
+        std::atomic<std::int64_t> g_lockSkippedAt{ 0 };
+        std::int64_t              g_lockStampedAt = 0;        // steady ms, the menu's thread only
+        std::atomic<bool>         g_lockGaveUp{ false };
 
         std::int64_t NowMs()
         {
@@ -45,14 +44,11 @@ namespace ngvr::minigames
         void HookedLockAdvance(RE::IMenu* a_menu, float a_delta, std::uint64_t a_time)
         {
             auto* const target = *reinterpret_cast<RE::TESObjectREFR**>(REL::Offset{ kLockTarget }.address());
-            // [Lockpick] bSkip: the menu opens only for a lock the player can pick, its target set first (OpenLockpickingMenu,
-            // 0x14106b740), so none of it is shown or worked: no bVR, no bWorld copy (made the frame before the skip and left 250 ms in
-            // the world: the play log of 2 December, item 61), its picture and lock hidden, the world drawn behind it (HideForSkip).
+            // the menu opens only for a pickable lock, its target set first (OpenLockpickingMenu, 0x14106b740), so nothing of it need show
             auto& unlockTime = *reinterpret_cast<std::uint64_t*>(REL::Offset{ kUnlockTime }.address());
             if (unlockTime == 0) g_lockGaveUp = false;   // a new lock (OpenLockpickingMenu zeroes it, 0x14106b755), or not yet stamped
             bool skip = GetSettings().lockpickSkip && a_menu && target && !g_lockGaveUp;
-            // The success runs the frame after the stamp. Should the menu still be up 2 s on, it's shown as without bSkip, not left
-            // invisible, modal and pausing.
+            // success runs the frame after the stamp, so a menu still up 2 s later is shown, not left invisible
             if (skip && unlockTime != 0 && g_lockStampedAt && NowMs() - g_lockStampedAt > 2000) {
                 g_lockGaveUp = true;
                 skip = false;
@@ -60,7 +56,7 @@ namespace ngvr::minigames
                 REX::WARN("minigames: the lock on {:08X} still up 2 s after its skip: its menu shown ([Lockpick] bSkip)", target->GetFormID());
             }
             if (!skip) {
-                lockpick::OnAdvance(a_menu);   // [Lockpick] bVR, bLog
+                lockpick::OnAdvance(a_menu);
             } else {
                 const bool ready = *reinterpret_cast<const bool*>(reinterpret_cast<const std::byte*>(a_menu) + 0x1b0);   // its 3D set up
                 if (ready && unlockTime == 0) {
@@ -71,22 +67,21 @@ namespace ngvr::minigames
                 }
             }
             (*g_advance)(a_menu, a_delta, a_time);
-            if (skip) lockpick::HideForSkip(a_menu);   // [Lockpick] bSkip
-            else lockpick::AfterAdvance(a_menu);       // [Lockpick] bWorld
+            if (skip) lockpick::HideForSkip(a_menu);
+            else lockpick::AfterAdvance(a_menu);
         }
 
-        // ---- Hacking ----
-        constexpr std::uintptr_t kTerminalActivate = 0x4424e0;   // BGSTerminal::Activate, slot 0x40
+        constexpr std::uintptr_t kTerminalActivate = 0x4424e0;   // slot 0x40 of BGSTerminal's vtable: Activate
         constexpr std::uintptr_t kHackGateCall = 0x4428ea;       // its call to CanHackGateCheck
         constexpr std::uintptr_t kHackXpBase = 0x2929750;        // the float hack success passes GetExperienceReward
-        constexpr std::uintptr_t kHackEventIndex = 0x2f29ba0;    // BGSHackTerminal's story event index, as hack success reads it
+        constexpr std::uintptr_t kHackEventIndex = 0x2f29ba0;    // story event index of BGSHackTerminal, as hack success reads it
 
         struct Activation { RE::BGSTerminal* terminal = nullptr; RE::TESObjectREFR* ref = nullptr; RE::TESObjectREFR* by = nullptr; bool gatePassed = false; };
         thread_local Activation t_activation;
         REL::THookVFT<bool(RE::BGSTerminal*, RE::TESObjectREFR*, RE::TESObjectREFR*, RE::TESBoundObject*, std::int32_t)>* g_activate = nullptr;
         REL::THook<bool(RE::LOCK_LEVEL)>* g_gate = nullptr;
 
-        // The game's hack success (0x140b124f0's), for the terminal just activated, before its menu is up.
+        // replays the game's hack success (0x140b124f0) before the terminal's menu is up
         void Hack(const Activation& a_a)
         {
             auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -129,8 +124,7 @@ namespace ngvr::minigames
             const bool result = (*g_activate)(a_terminal, a_ref, a_by, a_object, a_count);
             const Activation done = t_activation;
             t_activation = was;
-            // After Activate, not at the gate: its crime check for hacking (0x140442928 on) reads the lock after the gate, and the menu is
-            // only queued here, set up hacked or not as the UI opens it (0x140b0ba14).
+            // not at the gate: Activate's crime check (0x140442928) reads the lock after it; the menu opens later (0x140b0ba14)
             if (result && done.gatePassed && GetSettings().terminalSkipHacking) {
                 auto* const lock = done.ref->GetLock();
                 if (lock && (lock->flags & 1)) Hack(done);
@@ -147,7 +141,7 @@ namespace ngvr::minigames
     void Install()
     {
         const auto& s = GetSettings();
-        const bool lockFrames = s.lockpickSkip || s.lockpickVR || s.lockpickLog || s.lockpickWorld;   // the menu's frames: the skip, and Lockpick.cpp's
+        const bool lockFrames = s.lockpickSkip || s.lockpickVR || s.lockpickLog || s.lockpickWorld;
         if (!lockFrames && !s.terminalSkipHacking) return;
         if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
             REX::WARN("minigames: only known for 1.11.240: [Lockpick] bSkip, bVR and [Terminal] bSkipHacking do nothing");

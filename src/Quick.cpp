@@ -23,19 +23,19 @@ namespace ngvr::quick
 {
     namespace
     {
-        // The sections and switchers, and which are on the wheel: changed on the render thread as it opens, read on the main thread.
+        // changed on the render thread as it opens, read on the main thread
         std::mutex                g_registryMutex;
         std::vector<Section>      g_sections;
         std::vector<AmmoSwitcher> g_switchers;
-        std::vector<std::string>  g_order;     // [Quick] sSections as it opened
+        std::vector<std::string>  g_order;
         bool                      g_started = false;
 
-        // What the sections read last, on the main thread; drawn on the render thread.
+        // read on the main thread, drawn on the render thread
         struct Shown
         {
             std::string       id, name;
             std::vector<Item> items;
-            int               slots = 0;      // the section's
+            int               slots = 0;
             bool              fixed = false;
             bool              button = false;
         };
@@ -44,10 +44,10 @@ namespace ngvr::quick
         std::atomic<bool>      g_reading{ false };
         std::atomic<int>       g_choosing{ 0 };   // choices queued and not yet done: a reading waits for them
 
-        // The wheel as the render thread has it.
-        std::string g_section;   // the section on show, by id
+        // render thread only
+        std::string g_section;
         int         g_page = 0;
-        // Prefer's section for the next opening, and the section on show while open, for Showing: any thread.
+        // for Prefer and Showing, which any thread may call
         std::mutex  g_preferMutex;
         std::string g_prefer, g_showing;
         std::chrono::steady_clock::time_point g_readAt{};
@@ -59,7 +59,7 @@ namespace ngvr::quick
             if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([text = a_text] { RE::SendHUDMessage::ShowHUDMessage(text.c_str(), nullptr, false, false); });
         }
 
-        // The section's items, on the main thread.
+        // main thread only
         std::vector<Shown> ReadAll()
         {
             std::vector<Section> sections;
@@ -85,7 +85,6 @@ namespace ngvr::quick
             return out;
         }
 
-        // A fresh reading on the main thread, unless one is already on its way.
         void AskForReading()
         {
             if (g_reading.exchange(true)) return;
@@ -126,7 +125,6 @@ namespace ngvr::quick
             g_readAt = {};   // read again at once: what's equipped has changed
         }
 
-        // ---- The inventory, after PALM's Inventory.cpp and Equipment.cpp ----
 
         enum class Kind { Weapons, Grenades, Aid, Food, Armor, Ammo };
 
@@ -148,7 +146,6 @@ namespace ngvr::quick
             return std::nullopt;
         }
 
-        // A stack's own name, as the game gives a renamed or modded one, else its form's.
         std::string NameOf(RE::TESBoundObject* a_object, const RE::BGSInventoryItem::Stack* a_stack)
         {
             if (a_stack && a_stack->extra)
@@ -158,7 +155,6 @@ namespace ngvr::quick
 
         constexpr std::size_t kMaxItems = 256, kMaxStacks = 4096;
 
-        // [Quick] sAmmoItems as forms in the game now, those not in it left out; empty unless the Items switcher is on.
         std::vector<RE::TESBoundObject*> AmmoItems()
         {
             std::vector<RE::TESBoundObject*> out;
@@ -171,7 +167,6 @@ namespace ngvr::quick
             return out;
         }
 
-        // How many of a form the player carries.
         std::uint32_t CountOf(const RE::TESForm* a_form)
         {
             auto* player = RE::PlayerCharacter::GetSingleton();
@@ -186,13 +181,12 @@ namespace ngvr::quick
             return static_cast<std::uint32_t>(std::min<std::uint64_t>(count, UINT32_MAX));
         }
 
-        // Weapons and armour by stack, those alike by name taken together, the equipped one's stack kept; the rest by form, counted.
         void ReadKind(Kind a_kind, std::vector<Item>& a_out)
         {
             auto* player = RE::PlayerCharacter::GetSingleton();
             if (!player || !player->inventoryList) return;
             const bool equipment = a_kind == Kind::Weapons || a_kind == Kind::Armor;
-            const auto skip = a_kind == Kind::Aid || a_kind == Kind::Food ? AmmoItems() : std::vector<RE::TESBoundObject*>{};   // the Ammo section's
+            const auto skip = a_kind == Kind::Aid || a_kind == Kind::Food ? AmmoItems() : std::vector<RE::TESBoundObject*>{};
             const RE::BSAutoReadLock lock{ player->inventoryList->rwLock };
             for (auto& entry : player->inventoryList->data) {
                 if (a_out.size() >= kMaxItems) break;
@@ -230,8 +224,7 @@ namespace ngvr::quick
             std::sort(a_out.begin(), a_out.end(), [](const Item& a, const Item& b) { return a.name == b.name ? a.form < b.form : a.name < b.name; });
         }
 
-        // The stack of a_item now, by its form, its name and, of those, the equipped one first; and its instance. Under the inventory's
-        // lock, which the equip manager mustn't be called under.
+        // taken under the inventory's lock, which the equip manager mustn't be called under
         struct Found
         {
             RE::TESBoundObject*                       object = nullptr;
@@ -262,7 +255,6 @@ namespace ngvr::quick
             return out;
         }
 
-        // Weapons and armour: equip it, or take it off if it's on (PALM's toggleEquipment, without ROCK).
         std::string Toggle(const Item& a_item)
         {
             auto* player = RE::PlayerCharacter::GetSingleton();
@@ -271,8 +263,7 @@ namespace ngvr::quick
             if (!player || !manager) return "Equipping isn't available";
             if (!found) return a_item.name + " isn't carried now";
             const RE::BGSObjectInstance instance(found->object, found->instance.get());
-            // What these answer isn't whether it happened: an unequip answered false and the 10mm was off (qk5), as PALM found for
-            // ROCK's. The wheel's next reading, lit or not, says.
+            // its answer isn't whether it happened: an unequip answered false and was done; the next reading says
             const bool answered = found->equipped
                 ? manager->UnequipObject(player, &instance, 1, nullptr, found->stack, false, false, true, true, nullptr)
                 : manager->EquipObject(player, instance, found->stack, 1, nullptr, false, false, true, true, false);
@@ -280,7 +271,6 @@ namespace ngvr::quick
             return {};
         }
 
-        // Aid, food and grenades: use it, or take the grenade in hand (PALM's useInventoryItem).
         std::string Use(const Item& a_item)
         {
             auto* player = RE::PlayerCharacter::GetSingleton();
@@ -289,17 +279,14 @@ namespace ngvr::quick
             if (!player || !manager) return "Using things isn't available";
             if (!found) return a_item.name + " isn't carried now";
             const RE::BGSObjectInstance instance(found->object, found->instance.get());
-            // Not applied now, so its answer isn't whether it was used: a Stimpak used this way answered false and was used (qk2). The
-            // count read again says.
+            // not applied now, so the answer isn't whether it was used: a Stimpak answered false and was used
             const bool answered = manager->EquipObject(player, instance, found->stack, 1, nullptr, false, false, true, false, false);
             REX::INFO("quick: use {:08X} stack {} '{}' (answered {})", a_item.form, found->stack, a_item.name, answered);
             return {};
         }
 
-        // ---- Favourites: the game's quick keys ----
 
-        // Each quick key's stack: the one whose favourite extra holds that key, in the wheel's order (kFavouriteAt). An empty key is an
-        // item with no name and its index, so it keeps its place.
+        // an empty key is a nameless item with its index, so it keeps its place
         void ReadFavourites(std::vector<Item>& a_out)
         {
             a_out.assign(kFavourites, Item{});
@@ -328,25 +315,20 @@ namespace ngvr::quick
             }
         }
 
-        // ---- [Quick] bFavouriteWheel: the Pip-Boy's favouriting on the wheel ----
 
-        // The inventory page shows its cross by giving it the stage's focus (Pipboy_InvPage.ShowHotkeys: stage.focus =
-        // _FavoritesMenu.Cross_mc), in the game's SWF and FallUI's alike; the cross's index is the quick key's (FS_LEFT_3 0 to
-        // FS_DOWN_3 11, as FAVORITE_SLOT). The page passes its events on to the cross while it shows: "QuickkeyN" picks key N - 1
-        // and presses it, which favourites the list's item there ("SetQuickkey") and hides the cross 0.45 s later; "Cancel" hides it.
-        enum class Assign { kIdle, kOpen, kDone };   // no cross; the wheel open over it; the wheel gone and the cross not yet
+        // the inventory page passes its events to the cross: "QuickkeyN" favourites as key N - 1, "Cancel" hides it
+        enum class Assign { kIdle, kOpen, kDone };
         std::atomic<Assign> g_assign{ Assign::kIdle };   // the render thread's
         std::atomic<bool>   g_crossShown{ false };       // the UI thread's last look
         std::atomic<int>    g_assignKey{ -1 };           // a key picked on the wheel, for the UI thread to send
-        std::atomic<bool>   g_assignChose{ false };      // the wheel closed on a pick, not Cancel
+        std::atomic<bool>   g_assignChose{ false };
         std::atomic<bool>   g_assignCancel{ false };     // the UI thread to send Cancel
         std::atomic<bool>   g_looking{ false };
         std::chrono::steady_clock::time_point g_lookAt{};
 
         std::atomic<bool>   g_everHid{ false };      // a cross was hidden: keep looking, to give the next one back if the setting goes off
 
-        // On the UI thread: is the cross up, and what's queued for it. While it's up, each look hides it (its menu's alpha 0) as the
-        // wheel takes its place, or shows it with the setting off; nothing of the movie is kept between looks, as it may go meanwhile.
+        // on the UI thread; nothing of the movie is kept between looks, as it may go meanwhile
         void LookAtCross(bool a_hide)
         {
             using GV = Scaleform::GFx::Value;
@@ -387,7 +369,6 @@ namespace ngvr::quick
             if (shown != g_crossShown.exchange(shown) && GetSettings().quickLog) REX::INFO("quick: the Pip-Boy's favourites cross {}", shown ? "up" : "gone");
         }
 
-        // The game's own use of a quick key, as its cross does it: a weapon drawn, armour put on, aid used, a grenade readied.
         std::string ChooseFavourite(const Item& a_item)
         {
             auto* manager = RE::FavoritesManager::GetSingleton();
@@ -399,17 +380,13 @@ namespace ngvr::quick
             return {};
         }
 
-        // ---- Ammo ----
 
-        // The gun in the hand and the ammo it fires now. The equip index the game's fire and reload paths pass: 0x1430f9f80, as
-        // Reload.cpp has it.
+        // equip index the game's fire and reload paths pass: 0x1430f9f80, as Reload.cpp has it
         using equipped::GunIndex;
         RE::TESObjectWEAP* GunInHand(RE::PlayerCharacter* a_player) { return equipped::InHand(a_player).form; }
 
         std::string g_ammoBy;   // which switcher has the section now; main thread only
 
-        // The first switcher, in the order below, that takes a_gun: its options into a_out (a patch's with how many are carried), its id
-        // into a_by, and whether it's a patch's into a_patch. False with none.
         bool SwitcherOptions(RE::TESObjectWEAP* gun, std::vector<Item>& a_out, std::string& a_by, bool& a_patch)
         {
             {
@@ -418,7 +395,6 @@ namespace ngvr::quick
                     std::scoped_lock l(g_registryMutex);
                     switchers = g_switchers;
                 }
-                // The patches' switchers sAmmoSwitchers doesn't name first, in the order they came, then those it names in its order.
                 std::vector<std::string> order;
                 const auto named = SectionsOf(GetSettings().quickAmmoSwitchers, [&] {
                     std::vector<std::string_view> ids;
@@ -433,7 +409,7 @@ namespace ngvr::quick
                     if (at == switchers.end() || !at->options || (at->off && at->off())) continue;
                     std::vector<Item> options;
                     if (at->options(gun->GetFormID(), options)) {
-                        // A patch names its ammo; how many you carry is NGVR's to count.
+                        // a patch names its ammo; how many you carry is NGVR's to count
                         if (at->patch)
                             for (auto& item : options)
                                 if (item.form) item.count = CountOf(RE::TESForm::GetFormByID(item.form));
@@ -455,12 +431,10 @@ namespace ngvr::quick
             std::vector<Item> options;
             bool patch = false;
             if (gun && SwitcherOptions(gun, options, g_ammoBy, patch)) {
-                // Those you carry none of are left out unless bAmmoNoneCarried (the one loaded now stays), for a patch's.
                 if (patch && !GetSettings().quickAmmoNoneCarried) std::erase_if(options, [](const Item& i) { return i.form && i.count == 0 && !i.active; });
                 a_out = std::move(options);
                 return;
             }
-            // No switcher has this gun: the ammo carried, the gun's own lit.
             ReadKind(Kind::Ammo, a_out);
             const auto* now = player && gun ? player->GetCurrentAmmo(GunIndex()) : nullptr;
             for (auto& item : a_out) {
@@ -485,7 +459,6 @@ namespace ngvr::quick
             return "That ammo switcher has gone";
         }
 
-        // ---- The Items switcher: a mod's own aid items that switch the gun's ammo, Loads of Ammo's from NGVR-LoadsOfAmmo.dll ----
 
         bool ItemsOptions(std::uint32_t, std::vector<Item>& a_out)
         {
@@ -510,7 +483,6 @@ namespace ngvr::quick
             return Use(a_item);
         }
 
-        // ---- Workshop: into and out of workshop mode, and the [Workshop] switches ----
 
         struct Switch
         {
@@ -529,8 +501,7 @@ namespace ngvr::quick
             if (workshop::InMode()) {
                 a_out.push_back({ "Leave workshop", {}, 0, false, 0, 0, "leave" });
             } else {
-                // The game's own search for the workshop to enter: Address Library 2194970, 0x140385720 in 1.11.240, as the disassembly
-                // found it (docs/BASE-BUILDING.md).
+                // id 2194970, 0x140385720 in 1.11.240, as the disassembly found it (docs/BASE-BUILDING.md)
                 auto* near = player ? RE::Workshop::FindNearestValidWorkshop(*player) : nullptr;
                 if (near) a_out.push_back({ "Enter workshop", {}, 0, false, near->GetFormID(), 0, "enter" });
                 else a_out.push_back({ "No workshop near", {}, 0, false, 0, 0, "none" });
@@ -542,7 +513,7 @@ namespace ngvr::quick
         std::string ChooseWorkshop(const Item& a_item)
         {
             if (a_item.key == "leave") {
-                // Address Library 2195135, 0x140396770: it only asks, setting the two flags the workshop's update acts on.
+                // id 2195135, 0x140396770: it only asks, setting the two flags the workshop's update acts on
                 RE::Workshop::RequestExitWorkshop(false);
                 return {};
             }
@@ -551,20 +522,15 @@ namespace ngvr::quick
                 auto* near = player ? RE::Workshop::FindNearestValidWorkshop(*player) : nullptr;
                 if (!near) return "No workshop near";
                 REX::INFO("quick: entering workshop mode at {:08X}", near->GetFormID());
-                RE::Workshop::StartWorkshop(near);   // Address Library 2195134, 0x1403960a0, as the console's StartWorkshop
+                RE::Workshop::StartWorkshop(near);   // id 2195134, 0x1403960a0, as the console's StartWorkshop
                 return {};
             }
             if (a_item.key == "none") return "No workshop near";
             if (a_item.key.rfind("Workshop.", 0) == 0) ApplySetting("Workshop", a_item.key.substr(9), a_item.active ? "0" : "1");
-            // [Workshop] bNudgeOnClosesWheel: nudge mode switched on, the wheel goes, the hands free to take something (the user's play
-            // test, 2026-11-19, item 7).
             if (a_item.key == "Workshop.bNudge" && !a_item.active && GetSettings().workshopNudgeOnClosesWheel) menu::CloseQuick("nudge mode on ([Workshop] bNudgeOnClosesWheel)");
             return {};
         }
 
-        // ---- Nudge ([Workshop] bNudge, sNudgeButtons; Workshop.h Nudge) ----
-        //
-        // A nudge button as the wheel shows it, with what it does now under its name.
         Item NudgeItem(const std::string& a_name)
         {
             const auto& s = GetSettings();
@@ -586,8 +552,6 @@ namespace ngvr::quick
             return item;
         }
 
-        // [Workshop] sNudgeRingButtons: the nudge buttons on the middle ring, each its own button section "Nudge.<name>" after Nudge (the
-        // user, 2026-11-17: the frame was on the third page). Only names sNudgeButtons has.
         std::vector<std::string> RingButtons()
         {
             const auto& s = GetSettings();
@@ -598,7 +562,6 @@ namespace ngvr::quick
             return s.workshopNudgeRingButtons.empty() ? std::vector<std::string>{} : out;
         }
 
-        // The buttons while something's held in nudge mode, each with what it does now; otherwise nudge mode's switch.
         void ReadNudge(std::vector<Item>& a_out)
         {
             const auto& s = GetSettings();
@@ -615,7 +578,7 @@ namespace ngvr::quick
         {
             if (a_item.key == "Workshop.bNudge") return ChooseWorkshop(a_item);
             if (a_item.key == "place") {
-                // The game puts it down on its own Accept: the wheel closes, and A is pressed once the pad's free (Input.cpp).
+                // the game puts it down on its own Accept: A is pressed once the pad's free (Input.cpp)
                 menu::CloseQuick("Place");
                 workshop::AskPlace();
                 return {};
@@ -631,15 +594,12 @@ namespace ngvr::quick
             return false;
         }
 
-        // ---- Drawing ----
 
         constexpr ImU32 kFill = IM_COL32(16, 28, 20, 215), kFillHover = IM_COL32(40, 96, 60, 235), kFillOn = IM_COL32(28, 70, 44, 230);
         constexpr ImU32 kEdge = IM_COL32(70, 160, 100, 255), kEdgeOn = IM_COL32(140, 255, 170, 255);
         constexpr ImU32 kText = IM_COL32(190, 255, 205, 255), kTextDim = IM_COL32(120, 180, 135, 255);
         constexpr ImU32 kCancelFill = IM_COL32(60, 22, 22, 220), kCancelHover = IM_COL32(120, 40, 40, 240);
 
-        // An annular sector of the wheel: sector a_index of a_count from a_inner to a_outer, fractions of a_side, gaps at its edges.
-        // a_glass, if not 0, is filled under it first ([Quick] fSegmentGap's sheet under each part).
         void Sector(ImDrawList* a_dl, ImVec2 a_c, float a_side, float a_inner, float a_outer, int a_index, int a_count, ImU32 a_fill, ImU32 a_edge, float a_edgeWidth,
                     ImU32 a_glass = 0)
         {
@@ -647,8 +607,7 @@ namespace ngvr::quick
             const float mid = -math::kPi / 2 + static_cast<float>(a_index) * step;
             const int   n = std::max(8, static_cast<int>(48.0f / static_cast<float>(a_count)));
             const float ri = a_inner * a_side, ro = a_outer * a_side;
-            // [Quick] fSegmentGap: each edge a_gap/2 from the spoke, parallel to it, so the gap is as wide in as out, as the rings' gaps
-            // (the user's play test, 2026-11-19, item 4). At radius r that's asin(gap/2 / r) of angle. 0: kGap of the part's angle.
+            // each edge gap/2 from the spoke and parallel to it, so the gap is as wide in as out
             const float gapHalf = GetSettings().quickSegmentGap * a_side / 2;
             const auto edges = [&](float a_r) {
                 if (a_count == 1) return std::pair{ mid - math::kPi, mid + math::kPi };
@@ -665,12 +624,10 @@ namespace ngvr::quick
             } else if (a_glass) {
                 a_dl->AddCircle(a_c, (ri + ro) / 2, a_glass, 96, ro - ri);
             }
-            // [Quick] bWholeParts: the part filled as one shape. As n quads each got its own anti-aliased edge, so where two met the
-            // fringes left a faint line from the middle out, a fan of them in each part, plainest on the lit one (the user's F10 of 18
-            // November 18:25, item 5).
+            // separate quads each got their own anti-aliased edge, so faint lines showed where two met
             if (GetSettings().quickWholeParts) {
                 if (a_count == 1) {
-                    a_dl->AddCircle(a_c, (ri + ro) / 2, a_fill, 96, ro - ri);   // the whole ring: one stroke round it
+                    a_dl->AddCircle(a_c, (ri + ro) / 2, a_fill, 96, ro - ri);
                 } else {
                     a_dl->PathArcTo(a_c, ro, a0, a1, n);
                     a_dl->PathArcTo(a_c, ri, b1, b0, n);
@@ -689,7 +646,6 @@ namespace ngvr::quick
             a_dl->PathStroke(a_edge, a_count == 1 ? 0 : ImDrawFlags_Closed, a_edgeWidth);
         }
 
-        // Text centred on a_at, in one line or two, made smaller to fit a_width if it must.
         void Label(ImDrawList* a_dl, ImVec2 a_at, float a_width, float a_size, std::string_view a_text, ImU32 a_colour)
         {
             ImFont* font = menu::QuickFont();
@@ -791,7 +747,6 @@ namespace ngvr::quick
                 if (g_section != prefer) { g_section = prefer; g_page = 0; }
             }
             if (Assigning()) { order = { std::string("Favourites") }; g_section = order.front(); g_page = 0; }   // the key to give the Pip-Boy's item
-            // [Workshop] sNudgeRingButtons: each after Nudge, wherever Nudge is.
             if (auto nudge = std::find(order.begin(), order.end(), std::string("Nudge")); nudge != order.end()) {
                 auto at = nudge + 1;
                 for (const auto& name : ring) at = order.insert(at, "Nudge." + name) + 1;
@@ -812,7 +767,7 @@ namespace ngvr::quick
     {
         Wheel out;
         const auto now = std::chrono::steady_clock::now();
-        if (g_choosing == 0 && now >= g_readAt) {   // twice a second while it's open, and at once after a choice
+        if (g_choosing == 0 && now >= g_readAt) {
             AskForReading();
             g_readAt = now + std::chrono::milliseconds(500);
         }
@@ -832,11 +787,10 @@ namespace ngvr::quick
         const Shown* current = nullptr;
         for (const auto& s : shown) if (s.id == g_section) current = &s;
         const int total = current ? static_cast<int>(current->items.size()) : 0;
-        // Eight, as PALM has, so a thing keeps its place; a section of fixed slots (the favourites' twelve) has its own, all on show.
+        // eight slots as PALM has, so a thing keeps its place; fixed slots (the favourites' twelve) all show
         const bool fixed = current && current->fixed;
         const int slots = current && current->slots > 0 ? current->slots : kSlots;
         const Page page = fixed ? Page{ 0, std::min(total, slots), false } : PageOf(total, g_page, slots);
-        // [Quick] bFavouriteWheel: a pick gives that key to the Pip-Boy's item, empty or not, and the wheel goes.
         const bool assigning = Assigning() && fixed;
         const auto assign = [&](const Item& a_item) {
             g_assignKey = std::atoi(a_item.key.c_str());
@@ -845,7 +799,7 @@ namespace ngvr::quick
         };
 
         const Colours look = Look();
-        const bool hud = GetSettings().quickHudStyle;   // its pick has black words; NGVR's green keeps its own
+        const bool hud = GetSettings().quickHudStyle;
         Hit hit;
         if (a_at) hit = HitWheel(a_at->first - 0.5f, a_at->second - 0.5f, sections, slots);
 
@@ -853,13 +807,10 @@ namespace ngvr::quick
         const ImVec2 c{ a_side / 2, a_side / 2 };
         const float size = ImGui::GetFontSize();
 
-        // [Quick] fSegmentGap with bHudStyleGlassPerRing: the sheet under each part, not each ring.
         const ImU32 partGlass = look.glass && GetSettings().quickHudGlassPerRing && GetSettings().quickSegmentGap > 0 ? look.glass : 0;
-        if (look.glass) {   // [Quick] bHudStyleOneGlass
+        if (look.glass) {
             if (GetSettings().quickHudGlassPerRing) {
-                // [Quick] bHudStyleGlassPerRing: one disc left the gaps between the rings dark too, one big circle (the user, 2026-11-17,
-                // item 9). A sheet per ring: the spokes within a ring stay filled, the gaps between rings clear. With fSegmentGap, a sheet
-                // per part instead, under each in Sector, so the spokes are clear gaps too (2026-11-19, item 4).
+                // one disc left the gaps between the rings dark too, so a sheet per ring instead
                 dl->AddCircleFilled(c, kCancel * a_side, look.glass, 48);
                 const auto ring = [&](float a_in, float a_out) { dl->AddCircle(c, (a_in + a_out) / 2 * a_side, look.glass, 96, (a_out - a_in) * a_side); };
                 if (partGlass == 0) {
@@ -870,19 +821,16 @@ namespace ngvr::quick
                 dl->AddCircleFilled(c, kItemsOuter * a_side, look.glass, 96);
             }
         }
-        // Cancel in the middle.
         dl->AddCircleFilled(c, kCancel * a_side, hit.cancel ? look.cancelHover : look.cancelFill, 48);
         dl->AddCircle(c, kCancel * a_side, look.edge, 48, 2);
         Label(dl, c, kCancel * a_side * 1.6f, size, "Cancel", hit.cancel && hud ? look.textHover : look.text);
         out.places.push_back({ "Cancel", PlaceAt({}) });
         if (hit.cancel) out.hovered = "Cancel";
 
-        // The sections round it.
         const float sectionMiddle = (kSectionsInner + kSectionsOuter) / 2;
         for (int i = 0; i < sections; ++i) {
             const Shown* sec = nullptr;
             for (const auto& s : shown) if (s.id == order[i]) sec = &s;
-            // [Workshop] sNudgeRingButtons: a button among the sections, its one item's name and what it does now.
             const Item* button = sec && sec->button && !sec->items.empty() ? &sec->items.front() : nullptr;
             const bool on = i == active, over = hit.section == i;
             Sector(dl, c, a_side, kSectionsInner, kSectionsOuter, i, sections, over ? look.fillHover : on ? look.fillOn : look.fill, on ? look.edgeOn : look.edge, on ? 3.0f : 1.5f, partGlass);
@@ -901,13 +849,12 @@ namespace ngvr::quick
             if (over) out.hovered = name;
         }
 
-        // The section's things round those, a page at a time.
         const float itemMiddle = (kItemsInner + kItemsOuter) / 2;
         const float itemArc = 2 * math::kPi * itemMiddle * a_side / static_cast<float>(slots);
         std::map<std::string, int> seen;
         for (int k = 0; k < slots; ++k) {
             const bool more = page.more && k == slots - 1;
-            const bool empty = fixed && k < page.count && !current->items[k].form;   // a fixed slot with nothing in it
+            const bool empty = fixed && k < page.count && !current->items[k].form;
             if (empty) {
                 Sector(dl, c, a_side, kItemsInner, kItemsOuter, k, slots, hit.slot == k && hud ? look.fillHover : look.fill, look.edge, 1.0f, partGlass);
                 const auto m = SectorMiddle(k, slots, itemMiddle);
@@ -917,7 +864,7 @@ namespace ngvr::quick
                 out.places.push_back({ "slot " + std::to_string(k + 1), PlaceAt(m) });   // for tests
                 if (hit.slot == k && a_click) {
                     if (assigning) assign(current->items[k]);
-                    else Choose(g_section, current->items[k]);   // says it's empty
+                    else Choose(g_section, current->items[k]);
                 }
                 continue;
             }
@@ -939,7 +886,7 @@ namespace ngvr::quick
                 Label(dl, ImVec2(at.x, at.y + size * 0.9f), width, size * 0.6f, std::to_string((((g_page % PageCount(total, slots)) + PageCount(total, slots)) % PageCount(total, slots)) + 1) + " of " + std::to_string(PageCount(total, slots)), over && hud ? look.textHover : look.textDim);
             } else {
                 label = item->name;
-                if (const int n = ++seen[label]; n > 1) label += " #" + std::to_string(n);   // two alike: the second's label has its number
+                if (const int n = ++seen[label]; n > 1) label += " #" + std::to_string(n);
                 Label(dl, ImVec2(at.x, at.y - (item->count > 1 || !item->detail.empty() ? size * 0.3f : 0)), width, size * 0.85f, item->name, over && hud ? look.textHover : item->tint ? item->tint : item->active ? look.text : look.textDim);
                 std::string under = item->detail;
                 if (item->count > 1) under = (under.empty() ? "" : under + "  ") + "x " + std::to_string(item->count);
@@ -985,7 +932,6 @@ namespace ngvr::quick
         const auto& s = GetSettings();
         const bool on = s.quickFavouriteWheel && s.quickEnabled;
         const auto now = std::chrono::steady_clock::now();
-        // Ten looks a second, while it's on or since it last hid a cross (one may need showing again).
         if ((on || g_everHid) && now >= g_lookAt && !g_looking.exchange(true)) {
             g_lookAt = now + std::chrono::milliseconds(100);
             if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([on] { LookAtCross(on); g_looking = false; });
@@ -1006,7 +952,7 @@ namespace ngvr::quick
                 g_assign = Assign::kIdle;
                 menu::CloseQuick("the Pip-Boy's favourites cross went");
             } else if (!menu::QuickOpen()) {
-                if (!g_assignChose) g_assignCancel = true;   // Cancel or B: the cross goes too
+                if (!g_assignChose) g_assignCancel = true;   // closed by Cancel or B: the cross goes too
                 g_assign = Assign::kDone;
             }
             break;
@@ -1031,7 +977,6 @@ namespace ngvr::quick
             GV root;
             std::string said = "no inventory page on show";
             bool sent = false;
-            // The inventory page: the one with the list, the item card and the components' list (Pipboy_InvPage's own clips), on show.
             std::function<void(GV&, int)> look = [&](GV& a_at, int a_depth) {
                 if (sent || !shows(a_at)) return;
                 GV list, card, components, count;
@@ -1081,7 +1026,6 @@ namespace ngvr::quick
     {
         const auto& s = GetSettings();
         if (!s.quickHudStyle) return { kFill, kFillHover, kFillOn, kEdge, kEdgeOn, kText, kTextDim, kText, kCancelFill, kCancelHover };
-        // As the game's menus: a list's lines and words in the HUD's colour on dark glass, its pick a bar of that colour, black words on it.
         const float* hud = panel::HudShows();
         const auto in = [&](float a_alpha) {
             const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
@@ -1089,11 +1033,10 @@ namespace ngvr::quick
         };
         const int glass = static_cast<int>(s.quickHudBackground * 255.0f + 0.5f);
         const ImU32 black = IM_COL32(0, 0, 0, glass);
-        // What's on (the section shown, the thing in use): the glass tinted with a quarter of the colour, as dark, so its words read.
+        // tinted a quarter of the HUD colour, as dark, so its words read
         const auto quarter = [&](int i) { return static_cast<int>(std::clamp(hud[i], 0.0f, 1.0f) * 0.25f * 255.0f + 0.5f); };
         const ImU32 tint = IM_COL32(quarter(0), quarter(1), quarter(2), glass);
-        // [Quick] bHudStyleOneGlass: each part on its own glass left the gaps between them clear, light spokes and rings over a bright
-        // world (the user's F10 of 23:44:26). One sheet under it all: the parts clear on it, what's on its tint, now over the sheet.
+        // each part on its own glass left the gaps clear, light spokes and rings over a bright world
         if (s.quickHudOneGlass) {
             const ImU32 clear = IM_COL32(0, 0, 0, 0);
             const ImU32 onSheet = IM_COL32(quarter(0) * 4 / 3, quarter(1) * 4 / 3, quarter(2) * 4 / 3, glass / 2);

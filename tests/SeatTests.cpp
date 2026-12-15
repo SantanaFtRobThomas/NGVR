@@ -1,4 +1,3 @@
-// SeatTests.cpp - SeatLogic.h: the seat view's feet over the game's jumps, and bFadeIntoSitting's alpha.
 #include "SeatLogic.h"
 #include <cmath>
 #include <cstdio>
@@ -12,7 +11,7 @@ int main()
 {
     using ngvr::math::Vec3;
     namespace seat = ngvr::seat;
-    {   // The first update shows where the view was, whatever the target; then the gap eases out at the speed given.
+    {
         seat::Glide g;
         const Vec3 from{ 4000, -1296, 0 }, target{ 4002.6f, -1294.3f, 0 };
         CHECK(Near(seat::Step(g, target, from, 0.011f, 70), from, 0.8f));
@@ -20,8 +19,7 @@ int main()
         for (int i = 0; i < 20; ++i) shown = seat::Step(g, target, from, 0.011f, 70);
         CHECK(Near(shown, target));
     }
-    {   // fur0's way in: the head as it was before the move, then 48 units on at once. The view doesn't jump, and the 48 ease out in
-        // about 0.7 s at 70 units a second.
+    {   // the way in: 48 units at once, eased out in about 0.7 s at 70 units a second
         seat::Glide g;
         const Vec3 from{ 4000, -1296.2f, 0 };
         Vec3 shown = seat::Step(g, { 4002.6f, -1294.3f, 0.0f }, from, 0.011f, 70);
@@ -35,8 +33,7 @@ int main()
         CHECK(updates > 55 && updates < 70);   // 48 units at 0.77 units an update
         CHECK(Near(shown, { 4004.6f, -1246.2f, 0.0f }));
     }
-    {   // fur0's way out: a stale frame 38 units off, then the head 2.2 units from the seated place. The view stays within a step of
-        // the seated place through both, and only the 2.2 is left to ease out.
+    {   // the way out: a stale frame 38 units off, then 2.2 from the seat; only the 2.2 eases out
         seat::Glide g;
         const Vec3 seated{ 4002.8f, -1199.1f, -40.8f }, out{ 4001.5f, -1200.8f, -41.1f };
         seat::Step(g, seated, seated, 0.011f, 70);
@@ -51,7 +48,7 @@ int main()
         for (int i = 0; i < 5; ++i) shown = seat::Step(g, out, seated, 0.011f, 70);
         CHECK(Near(shown, out));
     }
-    {   // The body's own movement, about a unit an update, is followed, not eased.
+    {
         seat::Glide g;
         Vec3 t{ 0, 0, 0 };
         seat::Step(g, t, t, 0.011f, 70);
@@ -62,7 +59,7 @@ int main()
             CHECK(!jumped);
         }
     }
-    {   // bFadeIntoSitting's alpha: out over the fade in phases 1 and 3, back in over it in 2 and 4, none at 0.
+    {
         CHECK(Near(seat::FadeAlpha(0, 5, 0.3f), 0));
         CHECK(Near(seat::FadeAlpha(1, 0.15f, 0.3f), 0.5f));
         CHECK(Near(seat::FadeAlpha(1, 1, 0.3f), 1));

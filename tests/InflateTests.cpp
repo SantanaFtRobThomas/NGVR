@@ -15,7 +15,6 @@ static const std::uint8_t kStored[]{
     32, 116, 104, 101, 32, 108, 97, 122, 121, 32, 100, 111, 103, 46, 32, 84, 104, 101, 32, 113, 117, 105, 99, 107, 32, 98, 114, 111, 
     119, 110, 32, 102, 111, 120, 32, 106, 117, 109, 112, 115, 32, 111, 118, 101, 114, 32, 116, 104, 101, 32, 108, 97, 122, 121, 32, 
     100, 111, 103, 46, 32, 249, 60, 48, 118 };
-// 135 bytes
 static const std::uint8_t kFixed[]{
     120, 1, 243, 72, 205, 201, 201, 215, 81, 240, 192, 164, 20, 1, 125, 44, 8, 214 };
 // 2647 bytes, Adler-32 0x08f6ed99, starts b'food power d', block type 2
@@ -46,20 +45,15 @@ static std::string Text(const std::vector<std::uint8_t>& a_b) { return std::stri
 int main()
 {
     std::vector<std::uint8_t> out;
-    // Stored: the text as it is, in one block.
     CHECK(inflate::Zlib(kStored, 1000, out));
     CHECK(Text(out) == std::string("The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. "));
-    // Fixed Huffman codes, with lengths and distances back over what's out.
     CHECK(inflate::Zlib(kFixed, 1000, out));
     CHECK(Text(out) == "Hello, Hello, Hello, Hello!");
-    // Dynamic codes over 2647 bytes; the checksum inside proves every byte, and the start is checked here too.
     CHECK(inflate::Zlib(kDynamic, 4000, out));
     CHECK(out.size() == 2647 && std::memcmp(out.data(), "food power d", 12) == 0);
     CHECK(inflate::Adler32(out) == 0x08f6ed99u);
-    // A stored block that isn't the last, then a fixed one.
     CHECK(inflate::Zlib(kTwoBlocks, 1000, out));
     CHECK(Text(out) == "stored part, then a fixed one, fixed one, fixed one.");
-    // Refused: more out than allowed, a wrong checksum, a cut-off stream, a bad header, nothing.
     CHECK(!inflate::Zlib(kDynamic, 2646, out));
     std::vector<std::uint8_t> bad(std::begin(kDynamic), std::end(kDynamic));
     bad.back() ^= 1;
@@ -70,11 +64,9 @@ int main()
     bad[1] ^= 1;
     CHECK(!inflate::Zlib(bad, 1000, out));
     CHECK(!inflate::Zlib({}, 1000, out));
-    // A body changed in the middle fails one way or another: a bad code, or the checksum.
     bad.assign(std::begin(kDynamic), std::end(kDynamic));
     bad[bad.size() / 2] ^= 0x10;
     CHECK(!inflate::Zlib(bad, 4000, out));
-    // Adler-32 of nothing is 1, and of "Wikipedia" is 0x11E60398.
     CHECK(inflate::Adler32({}) == 1u);
     const std::uint8_t wiki[]{ 'W', 'i', 'k', 'i', 'p', 'e', 'd', 'i', 'a' };
     CHECK(inflate::Adler32(wiki) == 0x11E60398u);

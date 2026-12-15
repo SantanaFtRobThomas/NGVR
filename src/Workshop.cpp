@@ -33,11 +33,7 @@ namespace ngvr::workshop
                 REX::WARN("workshop: the object limit is only known for 1.11.240; settlements keep it");
                 return;
             }
-            // How full a settlement's budget is: max(draws / max draws, triangles / max triangles), capped at 1.0 (Address Library 2194881,
-            // 0x14037d6c0 in 1.11.240; no name in CommonLibF4). Its only six callers are WorkshopMenu's (re/text.asm): the menu's input at
-            // 0x140b2d771, 0x140b2d811 and 0x140b2d8a3, CheckAndSetItemForPlacement (2224991) at 0x140b2e98f, UpdateButtonText (2224992) at
-            // 0x140b2ed39, each comparing it with 1.0, and 0x140b336d4, whose result goes to WorkshopMenu::lastBudget (+0x420), the meter.
-            // Answering 0 passes every gate and empties the meter, while the game still counts what's built.
+            // id 2194881 at 0x14037d6c0 in 1.11.240; only WorkshopMenu calls it, so answering 0 passes every gate
             const auto at = REL::Relocation<std::uintptr_t>{ REL::ID{ 2194881 } }.address();
             const std::uint8_t expected[]{ 0x8B, 0x05 };   // mov eax,[rip+...], the draw count
             if (std::memcmp(reinterpret_cast<const void*>(at), expected, sizeof expected) != 0) {
@@ -59,11 +55,7 @@ namespace ngvr::workshop
             return name && *name ? name : "(no name)";
         }
 
-        // ---- Ticks in the hand ([Workshop] bHaptics) ----
-        //
-        // FO4VR pulses its primary hand (0.01 s at 0.3, fWorkshopEditRumbleDuration and fWorkshopEditRumbleIntensity:VRInput) when the
-        // ref pointed at changes and at two places in its solver (0x1402170a0, 0x140202240 and 0x140202384 in 1.2.72). Here: what's
-        // pointed at changing, a snap and a placing. At most one each 0.05 s, so a sweep over many things isn't a buzz.
+        // at most one tick each 0.05 s, so a sweep over many things isn't a buzz
         void Tick(const char* a_why)
         {
             const auto& s = GetSettings();
@@ -92,24 +84,19 @@ namespace ngvr::workshop
         };
 
         std::atomic<bool> g_inMode{ false };
-        std::atomic<bool> g_holding{ false };   // something's held to place, as of the last Update
-        std::atomic<bool> g_holdingWire{ false };   // and it's a wire (a bendable spline), one end on what the game's Attach Wire took
-        std::atomic<bool> g_takesWire{ false };     // or it's a thing a wire goes to (the game's PowerConnection keyword or actor value)
-        std::atomic<bool> g_taken{ false };     // really held, not only pointed at, as of the last Update (UpdateNudge)
+        std::atomic<bool> g_holding{ false };
+        std::atomic<bool> g_holdingWire{ false };
+        std::atomic<bool> g_takesWire{ false };
+        std::atomic<bool> g_taken{ false };
         std::mutex        g_heldNameMutex;
-        std::string       g_heldName;           // what's held to place, by name, as of the last Update ([Workshop] bNudgeBox)
-        std::atomic<bool> g_pointing{ false };  // the game's pick has something, as of the last Update
-        std::atomic<bool> g_menuWanted{ false };   // [Workshop] bTwoModes: Spawn's menu wanted; General as the mode starts
+        std::string       g_heldName;
+        std::atomic<bool> g_pointing{ false };
+        std::atomic<bool> g_menuWanted{ false };
 
-        // ---- The game's clock while building ([Workshop] fBuildTimescale) ----
-        //
-        // Place Everywhere VR slows the game's clock while building (its buildTimescale, 0.01), so the sun and shadows hold still. Here: the
-        // Calendar's TimeScale global (game time per real time, 20 by default) is set while workshop mode is on and put back as it ends.
-        // Globals go into saves, so it's put back before each save and set again after (F4SE's PreSaveGame and PostSaveGame), and put back
-        // before a load. The mode's event comes on the main thread and Update on a job thread, so it's under a lock.
+        // the mode's event comes on the main thread and Update on a job thread
         std::mutex        g_timeMutex;
         std::atomic<bool> g_timeSet{ false };  // written under g_timeMutex, as is g_timeWas
-        std::atomic<bool> g_saving{ false };   // between PreSaveGame and PostSaveGame: not set again, whatever frames pass
+        std::atomic<bool> g_saving{ false };   // globals go into saves, so between PreSaveGame and PostSaveGame the clock isn't set again
         float             g_timeWas = 0;
 
         void SetBuildTime(bool a_on, const char* a_why)
@@ -133,7 +120,6 @@ namespace ngvr::workshop
             }
         }
 
-        // Workshop mode starting and ending: for InMode, and the log's workshop.
         struct ModeLog final : RE::BSTEventSink<RE::Workshop::WorkshopModeEvent>
         {
             RE::BSEventNotifyControl ProcessEvent(const RE::Workshop::WorkshopModeEvent& a_event, RE::BSTEventSource<RE::Workshop::WorkshopModeEvent>*) override
@@ -149,7 +135,6 @@ namespace ngvr::workshop
             }
         };
 
-        // For the log: the workshop's own menu sounds, which say whether a press placed something (PutDown) or was refused (PutDownFail).
         REL::THook<void*(const char*)>* g_soundHook = nullptr;
         void* HookedSoundLookup(const char* a_name)
         {
@@ -158,32 +143,22 @@ namespace ngvr::workshop
             return (*g_soundHook)(a_name);
         }
 
-        // ---- What workshop mode points with ([Workshop] sPointer) ----
-        //
-        // Workshop::ContextData's constructor (0x1403897f0 in 1.11.240, no Address Library name) fills where the player looks:
-        // lookPos at +0 and lookDir at +0xC, from the player's virtual at +0x738 (GetEyeVector). Its code matches CommonLibF4's inline
-        // ContextData field for field: zAngle at +0x18 from the actor's +0xC8, parentCell at +0x20 from +0xB8, the worldspace at +0x28,
-        // then GetEyeVector(lookPos, lookDir, false) (re/text.asm 0x1403897f0 to 0x14038989a). Its 17 callers (Ghidra's references) are
-        // the placement solver's (0x140bd56ac, 0x1403a1a5e), WorkshopMenu's input, placing and scrapping (0x140b2...), and the rest of
-        // the workshop's: so hooking every call, and not the virtual, moves placing, picking and scrapping together without moving
-        // activation or line of sight. After the original, in workshop mode, the line becomes the chosen hand's.
+        // constructor at 0x1403897f0 in 1.11.240, no Address Library id; hooking its 17 calls, not the virtual, leaves activation alone
         using ContextCtor = RE::Workshop::ContextData*(RE::Workshop::ContextData*, RE::Actor*);
         constexpr std::uintptr_t kContextCtor = 0x3897f0;
         constexpr std::uintptr_t kContextCalls[]{ 0x37d102, 0x37d39c, 0x37d66b, 0x3a1a5e, 0x3b8308, 0x3c1c05, 0xb2e9ad, 0xb2b8e5, 0xb2c1b5,
             0xb2e425, 0xb2e889, 0xb2ded4, 0xb2e103, 0xbd56ac, 0xbd5999, 0x115eaa2, 0xa09ff4 };
         ContextCtor*               g_contextCtor = nullptr;
-        std::atomic<std::uint32_t> g_pointed{ 0 };   // contexts given the hand's line, for the log
+        std::atomic<std::uint32_t> g_pointed{ 0 };
 
-        // [Workshop] fSmoothSeconds: the hand's line, averaged (WorkshopLogic.h), for every caller alike.
         std::mutex   g_smoothMutex;
         LineSmoother g_smoother;
-        // [Workshop] bPushAlongGround: how far the line handed to the game is lifted, in radians, while one thing's held (LiftToHoldPoint);
-        // and the line as last handed over, lift and all (under g_smoothMutex).
+        // the given line below (g_givenFrom, g_givenAlong, g_given) is under g_smoothMutex
         std::atomic<float>    g_groundLift{ 0 };
-        constexpr float       kGroundLiftLimit = 1.4f;   // about 80 degrees from level, either way
+        constexpr float       kGroundLiftLimit = 1.4f;
         math::Vec3            g_givenFrom{}, g_givenAlong{};
         bool                  g_given = false;
-        // [Workshop] bPointerBeam: the line handed to the game, from the hand to what it meets. From Update, for the render thread.
+        // written in Update, read on the render thread
         std::mutex            g_beamMutex;
         bool                  g_beamOn = false;
         math::Vec3            g_beamFrom{}, g_beamTo{};
@@ -191,50 +166,40 @@ namespace ngvr::workshop
 
         double NowSeconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-        // How far off what's held is: Address Library 4797254, 0x1430f76e4 in 1.11.240, which StartWorkshop sets to 300 and the
-        // solver holds the item at along the look line (docs/BASE-BUILDING.md; its push and pull below writes it too).
+        // id 4797254 at 0x1430f76e4 in 1.11.240, which StartWorkshop sets to 300 (docs/BASE-BUILDING.md)
         float HoldDistance()
         {
             const float d = *REL::Relocation<float*>{ REL::ID{ 4797254 } }.get();
             return std::isfinite(d) && d > 0 ? d : 300.0f;
         }
 
-        // ---- Nudge mode ([Workshop] bNudge and the rest; docs/BASE-BUILDING.md, "The off-hand palette and nudge mode") ----
-        //
-        // The solver holds the item at lookPos plus lookDir times the hold distance, plus the move mode's two offsets (re/text.asm
-        // 0x14037ed46 to 0x14037ee1c), before the drop and the snaps. So with the ContextData's line frozen where it was as the item was
-        // taken, the item stays put whatever the hand and head do, and lookPos moved by a nudge moves the item with it. zAngle, the
-        // player's heading, is frozen too, so turning yourself doesn't turn it. Yaw is the game's own rotate (its turn at 4797155 is added
-        // to the solver's facing); pitch and roll are the reference's angle x and y, which the hold and the game's put-down keep (tilt1,
-        // tilt2). The game puts it down as anything placed, wires and all. With bNudgeStopsSnaps the snaps are off while nudging, and the
-        // drop nudge lets the solver's own drop run once, its change kept in the offset.
+        // the solver holds the item along the ContextData's line (re/text.asm 0x14037ed46), so freezing that line freezes the item
         struct NudgeState
         {
             bool          frozen = false;
-            bool          logged = false;   // the freeze is in the log
-            std::uint32_t ref = 0;          // what's held, by form ID: another is frozen anew
+            bool          logged = false;
+            std::uint32_t ref = 0;
             math::Vec3    from{}, along{}, offset{};
             float         zAngle = 0;
-            math::Vec3    anchor{};               // where the game had it the frame before the freeze
+            math::Vec3    anchor{};
             bool          anchorSet = false;
-            bool          anchorPending = false;  // the freeze's frame: its drop puts it at the anchor, not the line's point
-            double        placingSince = -1;      // [Workshop] bNudgeOffPlaces: nudge mode went off with it held, and Place was asked then
+            bool          anchorPending = false;
+            double        placingSince = -1;
         };
         std::mutex                          g_nudgeMutex;
         NudgeState                          g_nudge;        // under g_nudgeMutex
         std::vector<workshop::NudgeAction>  g_nudgeQueue;   // under g_nudgeMutex: asked of Nudge, done by Update
-        std::atomic<bool>                   g_nudging{ false };     // bNudge with something held, as of the last Update
-        std::atomic<bool>                   g_nudgePlacing{ false };   // nudge mode off with it held: the line stays frozen till it's down
-        std::atomic<bool>                   g_dropAsked{ false };   // the drop nudge, for the solver's next drop
+        std::atomic<bool>                   g_nudging{ false };
+        std::atomic<bool>                   g_nudgePlacing{ false };
+        std::atomic<bool>                   g_dropAsked{ false };
         const std::int8_t*                  g_placeStatus = nullptr;   // the solver's status (4797145), on 1.11.240
-        std::atomic<bool>                   g_placeAsked{ false };     // the wheel's Place, for Input.cpp's A
+        std::atomic<bool>                   g_placeAsked{ false };
         std::atomic<double>                 g_placeAskedAt{ 0 };
-        // The axes' beams ([Workshop] fNudgeAxisMetres): from Update, for the render thread.
+        // written in Update, read on the render thread
         std::mutex                          g_axesMutex;
         bool                                g_axesOn = false;
         math::Vec3                          g_axesOrigin{}, g_axes[3]{};
 
-        // After the pointing hand's line: the frozen line, with the nudges' offset, in place of whatever it was.
         void NudgeLine(RE::Workshop::ContextData& a_context)
         {
             if (!g_nudging && !g_nudgePlacing) return;
@@ -255,7 +220,6 @@ namespace ngvr::workshop
             a_context.zAngle = n.zAngle;
         }
 
-        // [Workshop] sPointer: the hand's line in place of the eye's.
         void PointWithHand(RE::Workshop::ContextData& a_context)
         {
             const int hand = GetSettings().workshopPointerHand;
@@ -276,9 +240,7 @@ namespace ngvr::workshop
             }
             a_context.lookPos = { from.x, from.y, from.z };
             a_context.lookDir = { along.x, along.y, along.z };
-            // [Workshop] sFacing=pointer: the facing the solver turns what's held by (zAngle, the actor's heading, which follows the
-            // headset) becomes the line's heading, as the look's is in the flat game: turning the head turned the Cat Cage held (the user's
-            // play test of 2026-11-29, F10s 15:24:20 to 15:24:22). Straight down keeps the last line's.
+            // the solver turns what's held by zAngle, which follows the headset; straight down keeps the last line's heading
             if (GetSettings().workshopFacingPointer) {
                 std::scoped_lock l(g_smoothMutex);
                 static float s_facing = a_context.zAngle;
@@ -317,29 +279,14 @@ namespace ngvr::workshop
             REX::INFO("workshop: {} of {} of ContextData's callers take [Workshop] sPointer's line", hooked, std::size(kContextCalls));
         }
 
-        // ---- Place in red ([Workshop] bPlaceInRed, sPlaceInRedReasons) ----
-        //
-        // Two gates refuse a red spot, and both are passed for the reasons let through (docs/BASE-BUILDING.md, "Red or green").
-        //
-        // 1. The placement solver (Address Library 2194908, 0x14037e6a0 in 1.11.240) writes its status byte (Address Library 4797145,
-        //    0x1430f6ee6) at a few sites from 0x140381bc8 to 0x140381d9e, then at 0x140381fef copies it to the published status
-        //    (0x1430f6ee7) and sends PlacementStatusEvent if it changed. PlaceCurrentReference places only with the published status 1,
-        //    and the menu asks the same of it. Between the two, at solver+0x386b (0x140381f0b), is a call to a local array's destructor
-        //    (Address Library 2195421) on every path that has an item: the only jump past it, at 0x14037eb64, is taken with no item, and
-        //    the solver's one return is after the publish. Hooked there, the status is set to Valid after the solver's last write, so the
-        //    menu and the event see a good spot. The highlight was chosen before (0x140381da5), so it stays red.
-        // 2. PlaceCurrentReference (Address Library 2195155, CommonLibF4's ID for it) asks its own test (Address Library 2195129,
-        //    0x140394930) at +0x298 (0x140398f48). The test writes 7, 4 or 5 when the spot is outside the build area, terrain only or
-        //    water, and for the item being placed says no when the solver's floating or intersecting flag is up (its last clause, which
-        //    reads 0x1430f6ee0 and 0x1430f6ee1, the flags the solver sets as it chooses 2 and 3 at 0x140381c78 and 0x140381c49). If it
-        //    says no for a reason let through, the hook says yes.
+        // solver 2194908 (0x14037e6a0): +0x386b follows its last status write on every item path; test 2195129 (0x140394930) at 0x140398f48
         using SolverTail = void(void*);
         using PlaceTest = bool(RE::TESObjectREFR*);
         SolverTail*            g_solverTail = nullptr;
         PlaceTest*             g_placeTest = nullptr;
         std::int8_t*           g_status = nullptr;
-        std::atomic<int>       g_solverStatus{ -1 };   // the solver's status this frame, before the override
-        std::atomic<std::uint32_t> g_letThrough{ 0 };  // frames given Valid, for the log
+        std::atomic<int>       g_solverStatus{ -1 };
+        std::atomic<std::uint32_t> g_letThrough{ 0 };
 
         void HookedSolverTail(void* a_array)
         {
@@ -381,7 +328,6 @@ namespace ngvr::workshop
             return true;
         }
 
-        // The function a_function+a_offset calls, if it's an E8 call to a_target's Address Library address; 0, with a warning, if not.
         std::uintptr_t CallTarget(REL::ID a_function, std::ptrdiff_t a_offset, REL::ID a_target, const char* a_what)
         {
             const auto at = a_function.address() + a_offset;
@@ -408,15 +354,7 @@ namespace ngvr::workshop
                 reinterpret_cast<std::uintptr_t>(g_status), GetSettings().workshopPlaceInRed ? 1 : 0, GetSettings().workshopPlaceInRedMask);
         }
 
-        // ---- Ground snap ([Workshop] bGroundSnap) ----
-        //
-        // The solver holds the item along the look ray at its holding distance (lookPos + lookDir times 0x1430f76e4, decompiled at
-        // 0x14037ea00 and after), then drops it to the ground with one function (Address Library 2195553, 0x1403b9e30), called twice:
-        // at solver+0xd98 (0x14037f438) before the snap search, and at solver+0x2631 (0x140380cd1) when the item didn't snap and isn't
-        // one that clamps up or casts forward (CurrentPlacementItemData's clampUp and forwardCast, +0xB5 and +0xB6). Both write the
-        // dropped position over the held one (the r8 argument) and the first sets the query's "nothing under it" byte (+0x58, read at
-        // 0x14037f43d). With ground snap off, in workshop mode, neither runs: the item stays where it's held, and its answer is "not
-        // dropped", which is the game's own answer when nothing is under it.
+        // id 2195553 at 0x1403b9e30, called at solver+0xd98 and +0x2631; "not dropped" is the game's answer for nothing under it
         using DropCast = bool(void*, RE::Workshop::PlacementItemData*, RE::NiPoint3*, bool);
         DropCast*                  g_dropCast = nullptr;
         std::atomic<std::uint32_t> g_dropsSkipped{ 0 };
@@ -431,8 +369,7 @@ namespace ngvr::workshop
                 return g_dropCast(a_query, a_data, a_out, a_flag);
             }
             if (nudging && a_out) {
-                // The freeze's frame: held where the game had it, not at the frozen line's point, which is where it would be before
-                // the drop (a placed wall jumped 46 units up in nudge1). The offset takes the difference, so it stays there.
+                // the frozen line's point is before the drop, so holding it there made a placed wall jump 46 units up
                 std::unique_lock l(g_nudgeMutex);
                 if (auto& n = g_nudge; n.anchorPending) {
                     const RE::NiPoint3 raw = *a_out;
@@ -447,7 +384,6 @@ namespace ngvr::workshop
                 }
             }
             if (!nudging || !a_out || !g_dropAsked.exchange(false)) { ++g_dropsSkipped; return false; }
-            // The drop nudge: the solver's own drop once, from where the frozen line holds it, and what it moved kept in the offset.
             const RE::NiPoint3 before = *a_out;
             const bool dropped = g_dropCast(a_query, a_data, a_out, a_flag);
             const math::Vec3 by{ a_out->x - before.x, a_out->y - before.y, a_out->z - before.z };
@@ -477,18 +413,7 @@ namespace ngvr::workshop
             REX::INFO("workshop: ground snap {}; [Workshop] bGroundSnap={}", ok ? "hooked" : "FAILED", GetSettings().workshopGroundSnap ? 1 : 0);
         }
 
-        // ---- The stick on what's held ([Workshop] fRotateSpeed, fRotateFineSpeed, bRotateFine, bStickPushPull) ----
-        //
-        // The game's own two steps, called from Update with what the stick asks this frame (Input.cpp, through SetStick):
-        // - Rotate (Address Library 2195211, 0x1403a1f80 in 1.11.240): WorkshopMenu's handler calls it for the triggers (re/text.asm
-        //   0x140b2c2a2 to 0x140b2c320, cl 0 for RTrigger, 1 for LTrigger, the event's value in xmm1, r8b set only on a first press,
-        //   which steps through the snap points instead). It turns the item's angle (Address Library 4797155) by fItemRotationSpeed
-        //   (+0x8C reads it) degrees times the value, which it caps at 1; cl 0 takes the angle down, anticlockwise seen from above.
-        // - Push and pull (Address Library 2195139, 0x140396da0): the handler's ZoomIn and ZoomOut call it (0x140b2c230, the mouse wheel),
-        //   with the ContextData it made, farther in dl and the amount in xmm2. It moves the hold distance (4797254) by
-        //   fItemHoldDistantSpeed (its first read) times the amount, up to fMaxPushAwayDistance or down to the least (4797158), then asks
-        //   0x1403a3b60 (2195217) whether the spot still holds, with the ContextData, and puts the distance back if not.
-        // Each reads its game setting first thing; that the setting is the one named is checked once, at the first use.
+        // rotate 2195211 at 0x1403a1f80 (+0x8C reads fItemRotationSpeed), push and pull 2195139 at 0x140396da0; cl 0 turns anticlockwise from above
         using RotateFn = void(bool, float, bool);
         using PushPullFn = void(RE::Workshop::ContextData*, bool, float);
         RotateFn*    g_rotate = nullptr;
@@ -497,11 +422,11 @@ namespace ngvr::workshop
         PushPullFn*  g_vertical = nullptr;   // 2195141, 0x140396e80: its height offset, the stick's y with LB held (0x140b2df4d)
         std::atomic<float> g_moveX{ 0 }, g_moveY{ 0 };
         std::atomic<bool>  g_moveUp{ false };
-        const float* g_rotateDegrees = nullptr;   // fItemRotationSpeed:Workshop's value, as Rotate reads it
-        const float* g_pushUnits = nullptr;       // fItemHoldDistantSpeed:Workshop's value, as push and pull reads it
+        const float* g_rotateDegrees = nullptr;
+        const float* g_pushUnits = nullptr;
         std::atomic<float> g_stickTurn{ 0 }, g_stickPush{ 0 };
 
-        // The rip-relative movss at a_at (F3 0F 10, a ModRM of mod 0 and rm 5, into xmm0 to xmm7): the address it reads.
+        // rip-relative movss: F3 0F 10, ModRM mod 0 rm 5, into xmm0 to xmm7
         const float* MovssTarget(std::uintptr_t a_at)
         {
             const auto* op = reinterpret_cast<const std::uint8_t*>(a_at);
@@ -528,7 +453,7 @@ namespace ngvr::workshop
                 g_pushPull = reinterpret_cast<PushPullFn*>(push);
             else
                 REX::WARN("workshop: the game's push and pull isn't as expected at {:#x}; bStickPushPull does nothing", push);
-            // The move mode's other two steps read the same setting first thing, as push and pull does.
+            // the move mode's other two steps read the same setting first thing, as push and pull does
             const auto side = REL::Relocation<std::uintptr_t>{ REL::ID{ 2195140 } }.address();
             const auto up = REL::Relocation<std::uintptr_t>{ REL::ID{ 2195141 } }.address();
             for (const auto [at, out] : { std::pair{ side, &g_sideways }, std::pair{ up, &g_vertical } }) {
@@ -537,7 +462,7 @@ namespace ngvr::workshop
             }
         }
 
-        // Once the game runs: each step's setting is the one it should be, by the name the Setting keeps 8 bytes past its value.
+        // checked once the game runs: a Setting's value is 8 bytes past the Setting
         bool StepsChecked()
         {
             static int s_ok = -1;
@@ -554,8 +479,7 @@ namespace ngvr::workshop
             return true;
         }
 
-        // [Workshop] fMoveSpeed: in the game's move mode, the left stick through the game's three steps at so many units a second, with its
-        // handler's signs (re/text.asm 0x140b2deee to 0x140b2df4d): y up further off, or up with LB; x right is the sideways step's dl 0.
+        // signs as the game's handler gives them (re/text.asm 0x140b2deee to 0x140b2df4d): x right is the sideways step's dl 0
         void StepMove(float a_dt)
         {
             const auto& s = GetSettings();
@@ -582,11 +506,7 @@ namespace ngvr::workshop
             if (const auto side = StepFor(x, s.workshopMoveSpeed, a_dt, *g_pushUnits, 0); side.amount > 0) g_sideways(context, !side.positive, side.amount);
         }
 
-        // [Workshop] bPushAlongGround: the game's push and pull move only the hold distance and put it back if the spot doesn't hold. With
-        // the line pointed down, the point that far along is under the ground what's held stands on, wherever the stick takes it, so
-        // every step's put back (gmr3: 369 to 369 both ways, the line 20 degrees down from 87 over a Wall on the ground; pointed up in
-        // gmr1, it went 369 to 669). The line's lifted till that point is 10 units over what's held, and the game's next steps hold.
-        // False if it's that high already: the step was refused for something else.
+        // with the line pointed down the hold point is underground, so the game put back every push and pull step
         bool LiftToHoldPoint(float* a_lift = nullptr)
         {
             const auto* handle = RE::Workshop::GetPlacementItem();
@@ -654,19 +574,12 @@ namespace ngvr::workshop
             s_pushing = pushing;
         }
 
-        // ---- Pick reach ([Workshop] fPickReach) ----
-        //
-        // Workshop mode's per-frame pick for what to move or scrap (2194909, 0x1403820f0 in 1.11.240) calls two casts, 0x1403abf60 (Address
-        // Library 2195314) and 0x1403ab130 (2195312). Each casts as far as a function-local static of its own, 4797560 (0x1430f882c) and
-        // 4797565 (0x1430f8844), times 0.0142875 for Havok: each reads it at +0xCF, and its first run sets it to 600 (0x142483e54) under a
-        // thread-safe static's guard (4797561 and 4797566: 0 before, -1 while being set, then the epoch it was set in, which MSVC counts up
-        // from INT_MIN, so negative; the cast runs the set-up while the guard is above the thread's epoch). FO4VR's VR path takes
-        // fPrimaryWorkshopGrabDistance:VR (1200) instead. Written once a guard says it's set.
+        // casts 2195314 and 2195312 read reach at +0xCF; MSVC guards are 0, then -1 while setting 600: write after
         struct Reach
         {
             float*              value = nullptr;
             const std::int32_t* guard = nullptr;
-            float               game = 0;   // the game's own, 600, before any change
+            float               game = 0;
         };
         Reach g_reaches[2];
 
@@ -695,12 +608,7 @@ namespace ngvr::workshop
             }
         }
 
-        // ---- Snap radius ([Workshop] fSnapRadiusScale) ----
-        //
-        // CurrentPlacementItemData (CommonLibF4's ID, 4797261, 0x1430f7700 in 1.11.240) keeps the held item's snapPointQueryRadius at +0x8C,
-        // and the solver reads it there for its snap search (re/text.asm 0x14037f789, 0x1430f778c; its only read), each frame. FO4VR multiplies
-        // the same read by fWorkshopSnapRadiusMultiplier:VRInput (2.5). It's set with each item, so a value that isn't the one NGVR wrote is the
-        // game's own, and NGVR's is that times the scale.
+        // snapPointQueryRadius is read only at solver+0x10E9 (0x14037f789); set per item, so a value NGVR didn't write is the game's
         void UpdateSnapRadius()
         {
             static int s_checked = -1;
@@ -724,11 +632,7 @@ namespace ngvr::workshop
             s_written = radius;
         }
 
-        // ---- What's pointed at, and a snap: for bHaptics, and the log ----
-        //
-        // The pick for what to move or scrap (2194909, 0x1403820f0) keeps the ref it found as a handle at 4797235 (0x1430f7680), clearing it
-        // when that's gone (0x1403821c3). The solver sets 0x1430f6ed0 as it snaps, with the snap sound (0x140380e75), and clears it on its
-        // path with no snap (0x140380bea).
+        // id 4797235 at 0x1430f7680: the pick's (2194909) found ref as a handle, cleared when it's gone (0x1403821c3)
         void WatchPointedAndSnap()
         {
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 } || !g_inMode) { g_pointing = false; return; }
@@ -756,7 +660,6 @@ namespace ngvr::workshop
             s_snapped = snapped;
         }
 
-        // Nudge mode, each frame: whether something's held to nudge, a new one frozen anew, and the nudges asked since the last frame.
         void UpdateNudge()
         {
             const auto& s = GetSettings();
@@ -772,18 +675,13 @@ namespace ngvr::workshop
                 if (!s_warned) REX::WARN("workshop: what's held and what's pointed at are only known for 1.11.240; [Workshop] bTwoModes stays in General and Spawn, its trigger and A do nothing in General");
                 s_warned = true;
             }
-            // Held, not just pointed at. The item's handle is set while a placed thing is only pointed at, with the status NoEditItem; but
-            // after a put-down the status stays as it was (Valid, nudge1) while the handle follows what's pointed at, Codsworth included.
-            // So also: the solver's own item data (CurrentPlacementItemData, set by its Set as a thing is taken) is set, and for this one.
+            // the handle follows what's only pointed at and the status stays Valid after a put-down, so the item data decides
             auto* data = RE::Workshop::GetCurrentPlacementItemData();
             const auto* handle = RE::Workshop::GetPlacementItem();
             const bool taken = g_inMode && g_placeStatus && *g_placeStatus != kNoEditItem && data && data->isSet && handle && data->placementItem == *handle;
             g_taken = taken;
             const auto item = taken ? handle->get() : RE::NiPointer<RE::TESObjectREFR>{};
-            // Placed already, so a thing selected from the world and not the build menu's new one: linked to its workshop by
-            // WorkshopItemKeyword (Fallout4.esm 00054BA6), as the game links what it places. [Workshop] bNudgeNew takes new ones too.
-            // [Workshop] bNudgeCarried: or taken in Carry, from the world and not the build menu (bTwoModes), linked or not. Not every
-            // thing already in a settlement is linked (the test cell's chem bench, run nwk1), and those were moved, not nudged.
+            // the game links what it places by WorkshopItemKeyword (Fallout4.esm 00054BA6), but not every settlement thing is linked
             static auto* const s_workshopItem = RE::TESForm::GetFormByID<RE::BGSKeyword>(0x54BA6);
             const bool linked = item && s_workshopItem && item->GetLinkedRef(s_workshopItem);
             const bool carried = item && s.workshopTwoModes && s.workshopNudgeCarried && !g_menuWanted;
@@ -811,10 +709,7 @@ namespace ngvr::workshop
             {
                 std::scoped_lock l(g_nudgeMutex);
                 asked.swap(g_nudgeQueue);
-                // [Workshop] bNudgeOffPlaces: nudge mode turned off with the thing still held puts it down where the nudges left it, as
-                // the wheel's Place does, the line kept frozen till the game has it down. Let go of the line at once, the game's hold
-                // took it back to the pointing hand's line and it jumped there (the user's play test, 2026-11-19). Given up after 3 s,
-                // as Input.cpp drops a Place that old.
+                // the line stays frozen till it's down, else it jumps to the hand; 3 s as Input.cpp drops older Places
                 const bool offHeld = g_nudge.frozen && !s.workshopNudge && s.workshopNudgeOffPlaces && item && g_nudge.ref == item->GetFormID();
                 if (offHeld && g_nudge.placingSince < 0) {
                     g_nudge.placingSince = NowSeconds();
@@ -835,11 +730,10 @@ namespace ngvr::workshop
             }
             g_nudging = on;
             if (askPlace) {
-                // As the wheel's Place: the wheel shut first (switched off from its Workshop section, it stayed open), then A once the pad's free.
+                // shut the wheel first: switched off from its Workshop section, it stayed open
                 if (menu::QuickOpen()) menu::CloseQuick("nudge mode off with something held");
                 AskPlace();
             }
-            // [Workshop] bNudgeWheel: the quick menu at its Nudge section while something's held to nudge.
             if (static bool s_was = false; on != s_was) {
                 s_was = on;
                 if (s.workshopNudgeWheel && s.quickEnabled) {
@@ -856,7 +750,7 @@ namespace ngvr::workshop
                 std::scoped_lock l(g_axesMutex);
                 g_axesOn = on && s.workshopNudgeAxisMetres > 0;
                 if (g_axesOn) {
-                    // Where it's drawn, as the beams are lined up against what's seen; its reference's place if it has no 3D yet.
+                    // the drawn place, since the beams are lined up against what's seen
                     auto* drawn = item->Get3D();
                     const auto& at = drawn ? drawn->world.translate : item->data.location;
                     g_axesOrigin = { at.x, at.y, at.z };
@@ -876,7 +770,6 @@ namespace ngvr::workshop
                 REX::INFO("workshop: nudge: {} ({:08X}) frozen at ({:.1f} {:.1f} {:.1f}) facing {:.1f}, pitch {:.1f}, roll {:.1f}; the line from ({:.1f} {:.1f} {:.1f}) along ({:.3f} {:.3f} {:.3f}), {:.0f} out",
                     NameOf(item.get()), item->GetFormID(), p.x, p.y, p.z, math::Deg(a.z), math::Deg(a.x), math::Deg(a.y), was.from.x, was.from.y, was.from.z,
                     was.along.x, was.along.y, was.along.z, HoldDistance());
-            // Where it is each time it moves or turns, so a nudge's effect is in the log the frame the solver shows it.
             static RE::NiPoint3 s_at{}, s_angle{};
             if (s.workshopLog && (p.GetDistance(s_at) > 0.05f || std::abs(math::WrapPi(a.x - s_angle.x)) + std::abs(math::WrapPi(a.y - s_angle.y)) + std::abs(math::WrapPi(a.z - s_angle.z)) > 0.001f))
                 REX::INFO("workshop: nudge: {:08X} at ({:.1f} {:.1f} {:.1f}), facing {:.1f}, pitch {:.1f}, roll {:.1f}", item->GetFormID(), p.x, p.y, p.z, math::Deg(a.z), math::Deg(a.x), math::Deg(a.y));
@@ -901,10 +794,7 @@ namespace ngvr::workshop
                 } else if (n.kind == NudgeAction::Kind::Turn) {
                     const float degrees = NudgeStep(s.workshopNudgeTurnSteps, kNudgeTurnStepsDefault, s.workshopNudgeTurnStep);
                     if (n.axis == 2) {
-                        // Yaw: the game's turn (4797155), which the solver adds to the facing, written as its rotate writes it: plus the
-                        // step, then fmod 2 pi and up into 0 to 2 pi (re/text.asm 0x1403a203b to 0x1403a205a); clockwise from above, as the
-                        // engine's heading goes. Not the rotate itself: it also keeps its last step (0x1430f6f00, 0x1403a2033), which the
-                        // facing carries too, so in nudge1 three calls of 5 degrees turned the wall 20 and three back turned it 25.
+                        // written as the rotate writes it (0x1403a203b), not by calling it: its kept last step (0x1430f6f00) adds to the facing
                         auto* turn = REL::Relocation<float*>{ REL::ID{ 4797155 } }.get();
                         const float before = *turn;
                         float after = std::fmod(before + math::Rad(degrees) * static_cast<float>(n.sign), 2.0f * math::kPi);
@@ -913,7 +803,6 @@ namespace ngvr::workshop
                         if (s.workshopLog)
                             REX::INFO("workshop: nudge: yaw {:+.1f}: the game's turn {:.1f} to {:.1f}", degrees * static_cast<float>(n.sign), math::Deg(before), math::Deg(after));
                     } else {
-                        // Pitch and roll: the reference's own angle x and y, z left as the game has it.
                         RE::NiPoint3 angle = a;
                         float& which = n.axis == 0 ? angle.x : angle.y;
                         which = math::WrapPi(which + math::Rad(degrees) * static_cast<float>(n.sign));
@@ -946,8 +835,7 @@ namespace ngvr::workshop
 
     bool Adjusting()
     {
-        // The game's move mode (Accept held past 0.25 s): 0x140396f20 (Address Library 2195143) sets it from dl, the solver and the spot's
-        // check read it (0x14037ebce, 0x1403a3c5f): Address Library 4797137, 0x1430f6ede in 1.11.240.
+        // the game's move mode (Accept held past 0.25 s): id 4797137 at 0x1430f6ede, set by 2195143
         static const bool known = REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 };
         return known && g_inMode && *REL::Relocation<const std::uint8_t*>{ REL::ID{ 4797137 } }.get() != 0;
     }
@@ -959,8 +847,7 @@ namespace ngvr::workshop
         static PlacedLog placed;   // the log's, with bLog, and bHaptics' tick
         RE::Workshop::RegisterForItemPlaced(&placed);
         if (!GetSettings().workshopLog && !GetSettings().logMenuSounds) return;
-        // UIUtils::PlayMenuSound (Address Library 2249707, 0x141086570 in 1.11.240; WorkshopMenu calls it with the sounds' names, re/text.asm
-        // 0x140b2d6a3 to 0x140b2d7da) still holds the name in rcx at its first call, +0xD. Only for the log, and only on 1.11.240.
+        // id 2249707 (UIUtils::PlayMenuSound) at 0x141086570 still holds the sound's name in rcx at its first call, +0xD
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
             static REL::THook<void*(const char*)> sound{ "workshop log: menu sounds", REL::ID{ 2249707 }, 0xD, &HookedSoundLookup };
             g_soundHook = &sound;
@@ -1082,7 +969,7 @@ namespace ngvr::workshop
         if (!action) { REX::WARN("workshop: nudge: no nudge '{}'", a_name); return {}; }
         const auto& s = GetSettings();
         using Kind = NudgeAction::Kind;
-        // The step, turn step and frame are settings, changed at once, kept in NGVR.ini only by the menu's save.
+        // these are settings, changed at once but kept in NGVR.ini only by the menu's save
         if (action->kind == Kind::Step || action->kind == Kind::TurnStep) {
             const bool move = action->kind == Kind::Step;
             const auto& list = move ? s.workshopNudgeSteps : s.workshopNudgeTurnSteps;
@@ -1122,7 +1009,7 @@ namespace ngvr::workshop
                 StepStick(dt);
                 StepMove(dt);
             } else if (auto* task = F4SE::GetTaskInterface()) {
-                // [Workshop] bStepsAsTasks: one task at a time; a frame whose task hasn't run yet adds its time to it.
+                // one task at a time; a frame whose task hasn't run yet adds its time to it
                 static std::atomic<bool> s_queued{ false };
                 static std::atomic<float> s_owed{ 0 };
                 for (float was = s_owed.load(); !s_owed.compare_exchange_weak(was, was + dt);) {}
@@ -1139,17 +1026,13 @@ namespace ngvr::workshop
                 }
             }
         }
-        // What's held to place, for [Workshop] bStickRotates (StickRotates, read by the input and the camera).
         {
             const auto* handle = RE::Workshop::GetPlacementItem();
             const auto held = handle ? handle->get() : RE::NiPointer<RE::TESObjectREFR>{};
             g_holding = g_inMode && held;
             const auto* base = g_holding ? held->GetObjectReference() : nullptr;
             g_holdingWire = base && base->GetFormType() == RE::ENUM_FORM_ID::kBNDS;
-            // [Workshop] bOffTriggerWires: in General the game's placement item is what's pointed at. Its own test for a wire's end
-            // (PowerUtils::ItemIsPowerConnection, 0x14038e380: the PowerConnection keyword, "a wire from the workshop can be connect to
-            // the item", or its actor value) says whether its Y attaches one there: pointed at a wooden floor its Y was the player's
-            // Jump (wir6, 79 units), at a generator a wire (wir2).
+            // in General the placement item is what's pointed at; the game's test at 0x14038e380 says whether Y attaches a wire
             g_takesWire = g_holding && !g_holdingWire && RE::PowerUtils::ItemIsPowerConnection(held.get());
             if (static bool s_said = false; GetSettings().workshopLog && g_takesWire.load() != s_said) {
                 s_said = g_takesWire;
@@ -1164,7 +1047,6 @@ namespace ngvr::workshop
                 if (s_said) REX::INFO("workshop: holding {} ({:08X}) to place", NameOf(held.get()), held->GetFormID());
                 else REX::INFO("workshop: nothing held to place");
             }
-            // bPushAlongGround's lift lasts while the one thing's held: put down, let go or another taken, the hand's line is the hand's.
             static const RE::TESObjectREFR* s_liftFor = nullptr;
             if (const auto* now = g_holding ? held.get() : nullptr; now != s_liftFor) {
                 if (g_groundLift.load() != 0 && GetSettings().workshopLog) REX::INFO("workshop: the line's lift of {:.1f} degrees is let go", math::Deg(g_groundLift.load()));
@@ -1172,15 +1054,11 @@ namespace ngvr::workshop
                 s_liftFor = now;
             }
         }
-        // [Workshop] bPointerBeam: the hand's line as the game was handed it, out to the hold distance while something's held (what's
-        // held is near its end) or fPointerBeamUnits, stopped at the first thing it meets. The game's pick and its hold both go along it.
         {
             const auto& s = GetSettings();
             bool on = false;
             math::Vec3 from{}, along{}, to{};
             float reach = 0;
-            // [Workshop] bPointerBeamOffInQuick: none while the quick menu's open, as the menus' laser hides then (the play test of
-            // 2026-11-19, item 2: "the yellow laser pointer ... does not disappear whilst PALM is open").
             const bool quickHides = s.workshopPointerBeamOffInQuick && menu::QuickOpen();
             if (s.workshopPointerBeam && g_inMode && s.workshopPointerHand >= 0 && !quickHides) {
                 {
@@ -1215,12 +1093,8 @@ namespace ngvr::workshop
             g_beamReach = reach;
         }
         if (!GetSettings().workshopStepsAsTasks) UpdateNudge();
-        // [Workshop] bNudgeStopsSnaps: grid and object snap off while nudging, as the drop is (HookedDropCast).
         const bool snapsStopped = g_nudging && GetSettings().workshopNudgeStopsSnaps;
-        // [Workshop] bGridSnap and bOutlines onto the game's own settings as each changes, kept out of Fallout4Prefs.ini. In 1.11.240
-        // their values are at 0x142edf7c0 and 0x142edf148 (the Setting objects 8 bytes before), and the game reads them where it uses
-        // them, so a change takes at once: grid snap in the placement solver (re/text.asm 0x140380ce1), the outline in seven places,
-        // among them the highlight's own function (0x1403c52a9).
+        // the game reads these settings where it uses them (0x140380ce1, 0x1403c52a9), so a change takes at once
         {
             static int s_grid = -1, s_outlines = -1;
             const auto set = [](const char* a_name, bool a_value, int& a_was) {
@@ -1236,10 +1110,7 @@ namespace ngvr::workshop
             set("bWorkshopEnableGridBasedSnapping:Workshop", GetSettings().workshopGridSnap && !snapsStopped, s_grid);
             set("bWorkshopShaderOutlineByDefault:Workshop", GetSettings().workshopOutlines, s_outlines);
         }
-        // [Workshop] bObjectSnap through uWorkshopSnapTargetOnlyThreshold:Workshop (75 by default, at 0x142edf070 in 1.11.240). The
-        // solver searches the snap points only while the item's count of them (0x1430f7748, in CurrentPlacementItemData at +0x48) is
-        // under it, and goes on to grid snap when not (re/text.asm 0x14037f59d to the jae at 0x14037f5b2, which jumps to the grid snap's
-        // read at 0x140380ce1); nothing else reads it. 0 turns the search off; on, it goes back to the value it had.
+        // the solver searches snap points only while their count is under uWorkshopSnapTargetOnlyThreshold (0x14037f59d), so 0 turns it off
         {
             static int s_objectSnap = -1;
             static std::uint32_t s_threshold = 0;
@@ -1276,12 +1147,11 @@ namespace ngvr::workshop
         auto* workshopMenu = menu ? static_cast<RE::WorkshopMenu*>(menu.get()) : nullptr;
         if (!workshopMenu) { if (g_menuSeen) REX::INFO("workshop: the menu is gone"); g_menuSeen = false; g_lastBudget = -1; return; }
         g_menuSeen = true;
-        // The meter's value, which WorkshopMenu keeps from the budget function each frame (re/text.asm 0x140b336d4 to the compare at 0x140b33751).
+        // set from the budget function each frame (re/text.asm 0x140b336d4 to 0x140b33751)
         const double budget = static_cast<double>(workshopMenu->lastBudget);
         if (budget != g_lastBudget) REX::INFO("workshop: the meter reads {:.3f}", budget);
         g_lastBudget = budget;
-        // What's being placed and whether it may go down: the placement status (Address Library 4797145, 0x1430f6ee6 in 1.11.240, written
-        // with PlacementStatusValue's values by the placement solver, re/text.asm 0x140381d19 and the sites near it; docs/BASE-BUILDING.md).
+        // id 4797145 at 0x1430f6ee6 in 1.11.240, written by the solver (re/text.asm 0x140381d19)
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
             static std::int32_t lastStatus = -1;
             static std::uint32_t lastItem = 0xFFFFFFFF;
@@ -1293,8 +1163,7 @@ namespace ngvr::workshop
             if (status != lastStatus || item != lastItem || row != lastRow)
                 REX::INFO("workshop: placing {:08X} {}, status {}, menu row {}", item, itemRef ? NameOf(itemRef.get()) : "(nothing)", status, row);
             lastStatus = status; lastItem = item; lastRow = row;
-            // The game's pause between placings (status 13, Timer): the solver counts 0x1430f6f04 down by 0x14339f430 each run
-            // (re/text.asm 0x14037e7c5) and gives 13 while it's above 0 (0x140381c2c). Logged each second it lasts, with the step.
+            // the solver counts 0x1430f6f04 down by 0x14339f430 each run (0x14037e7c5) and gives 13 while it's above 0
             if (static auto s_next13 = std::chrono::steady_clock::time_point{}; status == kTimer && std::chrono::steady_clock::now() >= s_next13) {
                 s_next13 = std::chrono::steady_clock::now() + std::chrono::seconds(1);
                 REX::INFO("workshop: the pause between placings: {:.3f} s left, counted down {:.4f} a run",
@@ -1304,7 +1173,6 @@ namespace ngvr::workshop
                 s_edit = workshopMenu->inEditMode ? 1 : 0;
                 REX::INFO("workshop: the menu's inEditMode {}", s_edit);
             }
-            // Where the thing being placed is, against the player and the line pointed along, each fLogItemSeconds: the look ray's test.
             static auto s_next = std::chrono::steady_clock::time_point{};
             if (const auto now = std::chrono::steady_clock::now(); itemRef && now >= s_next) {
                 s_next = now + std::chrono::microseconds(static_cast<std::int64_t>(GetSettings().workshopLogItemSeconds * 1e6f));
@@ -1314,14 +1182,13 @@ namespace ngvr::workshop
                 const bool pointing = hand >= 0 && hands::WorldPointing(hand, from, along);
                 const auto& p = itemRef->data.location;
                 const auto& me = player ? player->data.location : RE::NiPoint3{};
-                // 0x1430f6ed0: snapped, set with the snap sound (re/text.asm after 0x140380e58) and cleared on the path with no snap (0x140380bea).
+                // 0x1430f6ed0 is set with the snap sound (after 0x140380e58) and cleared on the no-snap path (0x140380bea)
                 const bool snapped = *reinterpret_cast<const std::uint8_t*>(REL::Offset{ 0x30f6ed0 }.address()) != 0;
                 REX::INFO("workshop: the item at ({:.0f} {:.0f} {:.0f}), {:.0f} from the player at bearing {:.0f}, {:.0f} above the player's feet, facing {:.1f}; {} along ({:.2f} {:.2f} {:.2f}) at bearing {:.0f}; {} contexts pointed; snapped {}; {} drops skipped; {} in the highlight list ({})",
                     p.x, p.y, p.z, std::hypot(p.x - me.x, p.y - me.y), math::Deg(std::atan2(p.x - me.x, p.y - me.y)), p.z - me.z, math::Deg(itemRef->data.angle.z),
                     pointing ? "the hand" : "the head", along.x, along.y, along.z, math::Deg(std::atan2(along.x, along.y)), g_pointed.load(), snapped, g_dropsSkipped.load(), highlight::GameListed(), highlight::GameFlags());
             }
         }
-        // The workshop's own count of what's built, which placing adds to whatever the meter says.
         RE::ObjectRefHandle handle;
         { std::scoped_lock l(g_workshopMutex); handle = g_workshop; }
         const auto workshop = handle.get();

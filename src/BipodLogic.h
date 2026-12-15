@@ -17,24 +17,22 @@ namespace ngvr::bipod
     struct Rest
     {
         bool       latched = false;
-        Xform      capture;           // the gun as it latched, in the world
-        math::Vec3 anchor;            // the point it rests on, in the world
-        math::Vec3 support;           // that point in the gun's own frame
-        math::Vec3 grip;              // the gun hand's palm, in the gun's own frame
-        math::Vec3 gripAt;            // where the palm was in the world as it latched
-        Xform      last;              // where it was put last
-        math::Vec3 shift;             // what moved the gun as drawn off the controllers' gun as it latched (a wall's push), kept after
+        Xform      capture;
+        math::Vec3 anchor;
+        math::Vec3 support;
+        math::Vec3 grip;
+        math::Vec3 gripAt;
+        Xform      last;
+        math::Vec3 shift;
     };
 
-    // The controllers' gun moved as it was drawn when it latched.
     inline Xform Shifted(const Rest& a_rest, Xform a_wanted)
     {
         a_wanted.t = math::Add(a_wanted.t, a_rest.shift);
         return a_wanted;
     }
 
-    // Latch the gun as drawn, the controllers' a_wanted moved by a_shift, resting on a_anchor. Not with the palm nearer the point than
-    // a_least: it gives no aim.
+    // refused with the palm nearer the point than a_least, as that gives no aim
     inline bool Latch(Rest& a_rest, const Xform& a_wanted, const math::Vec3& a_shift, const math::Vec3& a_anchor, const math::Vec3& a_grip, float a_least)
     {
         Xform gun = a_wanted;
@@ -45,9 +43,6 @@ namespace ngvr::bipod
         return true;
     }
 
-    // Where the latched gun is, with the controllers wanting it at a_wanted: turned from as it latched the least that lays the line from
-    // the point it rests on to its palm along the line to where a_wanted, shifted as it latched, has the palm, and moved so the point it
-    // rests on stays put. The palm nearer the point than a_least, it stays where it was last.
     inline Xform Rested(Rest& a_rest, const Xform& a_wanted, float a_least)
     {
         const math::Vec3 to = math::Sub(hands::Apply(Shifted(a_rest, a_wanted), a_rest.grip), a_rest.anchor);
@@ -59,18 +54,15 @@ namespace ngvr::bipod
         return out;
     }
 
-    // How far the palm where the controllers have it, shifted as it latched, is from the palm on the rested gun: the hand pulled back or
-    // pushed on along the line to the point it rests on, as walking away does. A wall's push as it latched isn't pulling off.
+    // shifted as it latched, so a wall's push as it latched isn't read as pulling off
     inline float PulledOff(const Rest& a_rest, const Xform& a_wanted, const Xform& a_rested)
     {
         return math::Length(math::Sub(hands::Apply(Shifted(a_rest, a_wanted), a_rest.grip), hands::Apply(a_rested, a_rest.grip)));
     }
 
-    // The rested gun in the frame of the gun as the controllers have it, so any frame that differs from that one by a move only can put it
-    // on its own: rested = Compose(free, DeltaOf(free, rested)).
+    // any frame differing from a_free by a move only can rebuild it: rested = Compose(free, DeltaOf(free, rested))
     inline Xform DeltaOf(const Xform& a_free, const Xform& a_rested) { return hands::Compose(hands::Inverse(a_free), a_rested); }
 
-    // Back from a_delta to none, a_share of the way, eased at both ends.
     inline Xform EaseOff(const Xform& a_delta, float a_share)
     {
         const float x = std::clamp(a_share, 0.0f, 1.0f);
@@ -82,7 +74,6 @@ namespace ngvr::bipod
         return out;
     }
 
-    // What a ray down from a point on the barrel found: the surface's point, and the gap from the barrel's underside to it, negative in it.
     struct Under
     {
         bool       hit = false;
@@ -90,7 +81,6 @@ namespace ngvr::bipod
         math::Vec3 point;
     };
 
-    // The one it rests on: the least gap from a_least to a_most. -1 if none.
     template <std::size_t N>
     int RestsOn(const Under (&a_under)[N], float a_least, float a_most)
     {

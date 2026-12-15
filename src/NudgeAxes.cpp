@@ -20,7 +20,7 @@ namespace ngvr::nudgeaxes
         if (!headset || !a_ctx || !a_eye || !a_frame.head.valid || s.workshopNudgeAxisMetres <= 0) return;
         math::Vec3 origin, axes[3];
         const bool any = workshop::NudgeAxes(origin, axes);
-        // The game's world to tracking space as the last frame had it, end by end, so the beams sit on what's held as it's drawn.
+        // each end converted to tracking space as the last frame had it, so beams sit on what's held as drawn
         math::Vec3 from{};
         const bool tracked = any && hands::TrackFromWorld(origin, from);
         if (s.workshopLog && a_eyeIndex == 0) {
@@ -36,14 +36,14 @@ namespace ngvr::nudgeaxes
         const math::Vec3 headPos = PosOf(a_frame.head);
         const math::Mat3 headRot = MatOf(a_frame.head);
         const auto eyePos = EyeAt(a_frame.head, e);
-        // X red, Y green, Z blue, as the wheel's buttons are tinted.
+        // x red, y green, z blue, matching the wheel's button tints
         constexpr float kColours[3][4]{ { 1.0f, 0.25f, 0.2f, 0.9f }, { 0.25f, 0.95f, 0.3f, 0.9f }, { 0.3f, 0.5f, 1.0f, 0.9f } };
         for (int i = 0; i < 3; ++i) {
             math::Vec3 to;
             if (!hands::TrackFromWorld(math::Add(origin, math::Scale(axes[i], s.workshopNudgeAxisMetres * math::kUnitsPerMetre)), to)) continue;
             math::Vec3 corners[4];
             float clip[4][4];
-            // As wide as fNudgeAxisWidthDegrees at what's held, however far off: a laser's width there is under a pixel.
+            // sized by angle at what's held: a laser's width there is under a pixel
             const float half = math::Length(math::Sub(from, eyePos)) * std::tan(math::Rad(s.workshopNudgeAxisWidthDegrees) * 0.5f);
             ui::BeamCorners(from, to, eyePos, half, corners);
             panel::EyeClip(corners, headPos, headRot, e, clip);
@@ -58,12 +58,7 @@ namespace ngvr::nudgeaxes
         if (!headset || !a_ctx || !a_eye || !a_frame.head.valid || !s.workshopPointerBeam) return;
         math::Vec3 fromWorld, toWorld, from, to;
         if (!workshop::PointerBeam(fromWorld, toWorld)) return;
-        // [Workshop] bPointerBeamAtHand: along the hand's line as it is now, not the line the game was handed, which fSmoothSeconds eases
-        // and so trails a moving hand (the user's play test, 2026-11-12, F10 125815), as far out as the game's pick ends. Its start alone
-        // wasn't enough: a turning hand barely moves the line's start, and the beam's end, on the eased line, still swung behind (bpa1).
-        // Its own ray along that line, as the laser sight casts one from the muzzle: the eased line's length, put on the hand's line,
-        // ran through walls and the ground the hand's line met sooner, and stopped short in the air where it met later (the user's play
-        // test, 2026-11-13: "doesn't interact with the world"). Cast once a frame, for the left eye, and the right eye takes the same.
+        // the game's line is eased by fSmoothSeconds and trails the hand; own ray since its length ran through walls
         if (s.workshopPointerBeamAtHand && s.workshopPointerHand >= 0) {
             static math::Vec3 s_from{}, s_to{};
             static bool s_have = false;
@@ -94,9 +89,7 @@ namespace ngvr::nudgeaxes
         panel::EyeClip(corners, headPos, headRot, e, clip);
         const float* c = s.workshopPointerBeamColour;
         const float colour[4]{ c[0], c[1], c[2], c[3] };
-        // [Workshop] bPointerBeamDepth: hidden where the eye's depth has something in front of it, the hand that holds it or what it
-        // passes behind, as the laser sight is: drawn over all, it crossed the fingers (the user's F10 of 17:10:53). Solid all through, as
-        // DrawSolid draws it.
+        // solid all through like DrawSolid, but depth tested: drawn over all, the beam crossed the fingers
         blit::GlowLook look;
         look.coreShare = 1.0f;
         look.farShare = 1.0f;
@@ -108,7 +101,7 @@ namespace ngvr::nudgeaxes
             else blit::DrawSolid(a_ctx, a_eye, a_clip, colour);
         };
         draw(clip);
-        // And a dot where it ends, as wide as fPointerBeamDotDegrees from the eye, so the end shows however far off it is.
+        // end dot sized by angle from the eye so it shows however far off it is
         const float half = math::Length(math::Sub(to, eyePos)) * std::tan(math::Rad(s.workshopPointerBeamDotDegrees) * 0.5f);
         if (half > 0) {
             const auto along = math::Sub(to, from);

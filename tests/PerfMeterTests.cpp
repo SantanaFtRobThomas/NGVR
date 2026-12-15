@@ -1,6 +1,3 @@
-// PerfMeterTests.cpp - [PerfMeter]'s figures: no reprojections at a held rate, the right count when frames run long or one hitches,
-// those at menus and loading screens apart, the window kept to 30 s, means over the last frames, the nearest DLSS mode, the meter's
-// fill and colour bands.
 #include "PerfMeterLogic.h"
 #include <cstdio>
 #include <cstdlib>
@@ -16,7 +13,7 @@ namespace
     {
         Presents p;
         double t = 0;
-        for (int i = 0; i < 72 * 40; ++i) { t += (kPeriod + ((i % 2) ? 0.3 : -0.3)) / 1000.0; p.Add(t, 30.0); }   // jitter both ways
+        for (int i = 0; i < 72 * 40; ++i) { t += (kPeriod + ((i % 2) ? 0.3 : -0.3)) / 1000.0; p.Add(t, 30.0); }
         std::printf("held: %d reprojected over %.1f s\n", p.Reprojected(kPeriod), p.Span());
         CHECK(p.Reprojected(kPeriod) == 0);
         CHECK(p.Span() <= 30.0 && p.Span() > 29.9);
@@ -24,7 +21,7 @@ namespace
 
     void Long()
     {
-        // 14.3 ms frames at 72 Hz: 30 s holds 2160 refreshes and 2098 frames, so 62 shown again.
+        // 14.3 ms frames at 72 Hz: 30 s holds 2160 refreshes and 2098 frames, so 62 shown again
         Presents p;
         double t = 0;
         for (int i = 0; i < 72 * 40; ++i) { t += 14.3 / 1000.0; p.Add(t, 30.0); }
@@ -35,7 +32,7 @@ namespace
 
     void Hitch()
     {
-        // A held rate with one 250 ms frame: 17 refreshes without a new frame.
+        // one 250 ms frame at a held rate: 17 refreshes without a new frame
         Presents p;
         double t = 0;
         for (int i = 0; i < 72 * 10; ++i) { t += (i == 300 ? 250.0 : kPeriod) / 1000.0; p.Add(t, 30.0); }
@@ -46,8 +43,7 @@ namespace
 
     void Menus()
     {
-        // A held rate, a menu opened at 5 s with a 250 ms frame 0.4 s later (17 refreshes without a new frame), a loading screen's
-        // 300 ms frame at 12 s (20.6), and a 250 ms hitch in play at 20 s (17): 55 in all, 38 at menus.
+        // 17 at the menu's stall, 20.6 at the loading screen, 17 at the hitch: 55 in all, 38 at menus
         Presents p;
         double t = 0;
         std::uint32_t menus = 3;
@@ -66,7 +62,6 @@ namespace
         CHECK(all == 17 + 21 + 17);
         CHECK(at == 17 + 21);
         CHECK(p.AtMenus(kPeriod, 0.1) == 21);   // with a 0.1 s window the stall 0.4 s after the change is play's: the loading screen's alone
-        // Nothing near a change: none at menus.
         Presents q;
         t = 0;
         for (int i = 0; i < 72 * 10; ++i) { t += (i == 300 ? 250.0 : kPeriod) / 1000.0; q.Add(t, 30.0, 7, true); }
@@ -77,7 +72,7 @@ namespace
     {
         Recent r;
         CHECK(!r.Any() && r.Mean() == 0);
-        for (int i = 0; i < 100; ++i) r.Add(i < 64 ? 20.0f : 10.0f);   // the last 36 are 10
+        for (int i = 0; i < 100; ++i) r.Add(i < 64 ? 20.0f : 10.0f);
         CHECK(std::fabs(r.Mean() - 10.0f) < 1e-4f);
         CHECK(Fill(6.945f, 13.89f) == 0.5f && Fill(30.0f, 13.89f) == 1.25f && Fill(5.0f, 0.0f) == 0.0f);
         CHECK(BandOf(0.5f) == Band::kGood && BandOf(0.9f) == Band::kTight && BandOf(1.05f) == Band::kOver);

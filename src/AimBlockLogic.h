@@ -1,8 +1,5 @@
 #pragma once
-// AimBlockLogic.h - which of the game's SecondaryAttack button events [Input] bBlockAim keeps from it. Tested in tests/AimBlockTests.cpp.
-//
-// A press is kept or passed whole: once a press is swallowed, everything up to its release is too, so the game never sees half of one
-// (a release with no press, or a hold that starts mid-way). A fresh press always starts again, in case a menu ate a release.
+// a fresh press always starts again, in case a menu ate a release
 
 namespace ngvr::aimblock
 {

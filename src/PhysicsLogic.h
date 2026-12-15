@@ -1,4 +1,3 @@
-// PhysicsLogic.h - the sums for physics bodies that follow your hands. No game types, so it's tested off the game.
 #pragma once
 
 #include "MathLogic.h"
@@ -17,8 +16,7 @@ namespace ngvr::physics
         math::Vec3 linear, angular;   // per second
     };
 
-    // What a keyframed body needs to go from one pose to another in a_dt. Havok moves it: a body told where to go rather than how fast
-    // would pass through what's in the way and push nothing. a_most caps the speed, and anything further is a teleport for the caller.
+    // a body told where to go rather than how fast passes through what's in the way and pushes nothing
     inline Velocities DriveTo(const math::Vec3& a_fromAt, const math::Mat3& a_fromRot, const math::Vec3& a_toAt, const math::Mat3& a_toRot, float a_dt, float a_most)
     {
         Velocities out;
@@ -35,7 +33,7 @@ namespace ngvr::physics
         return out;
     }
 
-    // A ray along a line, a_margin past its far end, so that what's about to touch is found before it does.
+    // past the far end by a_margin, so what's about to touch is found before it does
     inline math::Vec3 Beyond(const math::Vec3& a_from, const math::Vec3& a_to, float a_margin)
     {
         const math::Vec3 along = math::Sub(a_to, a_from);
@@ -43,14 +41,13 @@ namespace ngvr::physics
         return length > 1e-5f ? math::Add(a_to, math::Scale(along, a_margin / length)) : a_to;
     }
 
-    // How far the line's far end must come back along it, when that ray hit a_fraction of the way. Nothing at 1, the ray's whole length at 0.
     inline math::Vec3 ComeBack(const math::Vec3& a_from, const math::Vec3& a_to, float a_margin, float a_fraction)
     {
         if (a_fraction >= 1) return {};
         return math::Scale(math::Sub(a_from, Beyond(a_from, a_to, a_margin)), 1.0f - std::max(a_fraction, 0.0f));
     }
 
-    // At once when it has further to come back, since it would be through the wall otherwise, and easing out again.
+    // a bigger push back applies at once, or it would be through the wall; a smaller one eases out
     inline math::Vec3 StepPush(const math::Vec3& a_now, const math::Vec3& a_wanted, float a_dt, float a_seconds)
     {
         if (math::Length(a_wanted) >= math::Length(a_now)) return a_wanted;
@@ -58,14 +55,13 @@ namespace ngvr::physics
         return math::Add(a_now, math::Scale(math::Sub(a_wanted, a_now), step));
     }
 
-    // The far end of a thing whose bound is known, from the node it hangs off: a bat's centre is halfway along it, and its radius the rest.
+    // a bat's bound centre is halfway along it, and its radius the rest
     inline math::Vec3 TipOfBound(const math::Vec3& a_centre, float a_radius)
     {
         const float away = math::Length(a_centre);
         return away > 1e-5f ? math::Scale(a_centre, (away + a_radius) / away) : math::Vec3{ 0, a_radius, 0 };
     }
 
-    // [Physics] bWeaponLineFromMeshes: how far the points reach along the line from a_a towards a_b, past a_a; 0 with none ahead of it.
     inline float FarthestAlong(const std::vector<std::vector<math::Vec3>>& a_parts, const math::Vec3& a_a, const math::Vec3& a_b)
     {
         const math::Vec3 ab = math::Sub(a_b, a_a);
@@ -78,7 +74,6 @@ namespace ngvr::physics
         return most;
     }
 
-    // The point of a_parts farthest from a_a (a_a itself with none): a blade's tip from where it's held.
     inline math::Vec3 FarthestFrom(const std::vector<std::vector<math::Vec3>>& a_parts, const math::Vec3& a_a)
     {
         math::Vec3 best = a_a;
@@ -89,7 +84,6 @@ namespace ngvr::physics
         return best;
     }
 
-    // A collision-layer row: a bit for each layer in the list.
     inline std::uint64_t LayerMask(const std::vector<int>& a_layers)
     {
         std::uint64_t mask = 0;
@@ -97,8 +91,7 @@ namespace ngvr::physics
         return mask;
     }
 
-    // The game's matrix is symmetric: row a's bit b and row b's bit a. This puts a_layer's row in, and takes it out of every other row it
-    // isn't in. a_rows has 64 entries.
+    // the game's layer matrix is symmetric: row a's bit b is row b's bit a, so other rows change too
     inline void SetLayerRow(std::uint64_t* a_rows, int a_layer, std::uint64_t a_mask)
     {
         a_rows[a_layer] = a_mask;
@@ -110,7 +103,6 @@ namespace ngvr::physics
         }
     }
 
-    // The longest side of the box round some points; 0 for none.
     inline float LongestSide(const std::vector<math::Vec3>& a_points)
     {
         if (a_points.empty()) return 0;
@@ -122,8 +114,6 @@ namespace ngvr::physics
         return std::max({ hi.x - lo.x, hi.y - lo.y, hi.z - lo.z });
     }
 
-    // [Physics] bWeaponShape: which of a weapon's parts get a body of their own. Those with at least 4 points whose box's longest side is
-    // a_least or more (a round inside a magazine isn't), the longest first, at most a_most of them.
     inline std::vector<std::size_t> BiggestParts(const std::vector<std::vector<math::Vec3>>& a_parts, float a_least, int a_most)
     {
         std::vector<std::pair<float, std::size_t>> sized;
@@ -140,11 +130,7 @@ namespace ngvr::physics
         return out;
     }
 
-    // [Physics] iWeaponHullDirections: a part's points thinned before its hull's built, to the one furthest along each of a_directions
-    // directions spread evenly over the sphere (a Fibonacci lattice), each kept once, in their first order. Every one is on the points'
-    // hull, so the hull round them lies inside it, touching it in each of those directions. The game's builder keeps at most 252
-    // vertices of a hull anyway; given all 6709 points of the 10mm's receiver it took 9.4 ms (run drw4), a hitch as the gun's drawn.
-    // Fewer points than directions, or a_directions 0: all of them.
+    // the game's hull builder keeps at most 252 vertices anyway; all 6709 of the 10mm receiver's points took 9.4 ms
     inline std::vector<math::Vec3> ExtremePoints(const std::vector<math::Vec3>& a_points, int a_directions)
     {
         if (a_directions <= 0 || a_points.size() <= static_cast<std::size_t>(a_directions)) return a_points;

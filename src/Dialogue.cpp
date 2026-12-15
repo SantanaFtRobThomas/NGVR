@@ -1,17 +1,4 @@
-// Dialogue.cpp - [UI] bDialogueChoicesStay: a conversation's choices stay up while you look away from the one speaking.
-//
-// Flat, the game takes the choices away whenever the crosshair leaves the speaker. Its conversation update (0x140baf9c0, Address
-// Library 2227151) works out each frame whether the player faces the speaker: the camera in its dialogue state (PlayerCamera::
-// QCameraEquals(kDialogue), ID 2248421, called at +0x679), or the crosshair on the speaker, or the speaker's own flag; and no menu
-// such as the Pip-Boy open. Facing, it shows the choices (0x141084000) once fAIDelayShowDialogueMenuonFocus has passed; not facing,
-// it hides them (0x141084110) that frame, and tells DialogueMenu (DialogueLookingAtSpeaker, 0x141083cc0, ID 2249660, at +0x7a0)
-// as it changes. Before it shows them it asks for the dialogue camera again (+0x891), or the speaker in sight. In VR the crosshair
-// goes where the head does, so a glance round the room emptied the panel (the user's F10s, 2026-11-19 12:56).
-//
-// With this on, both questions are answered as the third person's dialogue camera answers them, so the update sees a player who
-// always faces the speaker, as flat third person's conversations are. The choices stay as they open; a menu over them still hides
-// them; walking away ends the conversation as the game does (run dlg1e). The looking event was hooked first (dlg1d): it kept
-// DialogueMenu's flag but not the choices, which the update hid itself.
+// the conversation's update (id 2227151, 0x140baf9c0) asks QCameraEquals (id 2248421) at +0x679 and +0x891 whether the player faces the speaker
 #include "Dialogue.h"
 
 #include "CallSite.h"
@@ -27,13 +14,12 @@ namespace ngvr::dialogue
         REL::THook<CameraIsFn>* g_facing = nullptr;
         REL::THook<CameraIsFn>* g_showing = nullptr;
 
-        constexpr std::uint32_t kDialogueState = 0xC;   // RE::CameraState::kDialogue
+        constexpr std::uint32_t kDialogueState = 0xC;   // value of RE::CameraState::kDialogue
 
         bool Answer(REL::THook<CameraIsFn>* a_hook, RE::PlayerCamera* a_camera, std::uint32_t a_state, const char* a_what)
         {
             const bool real = (*a_hook)(a_camera, a_state);
             if (real || a_state != kDialogueState || !GetSettings().dialogueChoicesStay) return real;
-            // Logged at most every 10 s.
             using Clock = std::chrono::steady_clock;
             static Clock::time_point s_said{};
             const auto now = Clock::now();

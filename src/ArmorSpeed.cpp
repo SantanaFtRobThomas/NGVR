@@ -8,22 +8,7 @@
 #include <format>
 #include <string>
 
-// [Camera] fPowerArmorTransitionSpeed. The way into and out of power armor is the player's furniture animation, played in camera
-// state 9 (furniture): 3.1 s in and 3.0 s out in the harness from the press (pxs0, pxs2, pat1), 8.4 s and 3.4 s in the user's log with
-// the walk up. Speeding only the player's animation (TESObjectREFR::UpdateAnimation's delta, pat4 and pat8) left both at 3.1 s and
-// 3.0 s, so it's not the player's clock that times them. The game's whole clock does: at 8 (sgtm 8, pxs1, pxs3) they took 0.74 s and
-// 1.05 s. So while it lasts the game's time multiplier (BSTimer::SetGlobalTimeMultiplier, what sgtm sets) is this, and the same game
-// time passes as ever, in less of yours: the world runs fast for that moment. It starts only when the camera's in state 9 in a power
-// armor frame (its base has the keyword FurnitureTypePowerArmor, Fallout4.esm 0x3430B, on 52 FURN records; chairs and benches don't),
-// being entered or occupied, and only with the multiplier and its target both at 1, so never in VATS or another slow time. It ends,
-// back to 1, when the state does, after kMaxSeconds of real time whatever happens (not to start again until the state is over), or if
-// anything else changed the multiplier meanwhile (then it's left as that set it).
-// [Camera] fSitTransitionSpeed does the same for a seat, with bFadeIntoSitting, while the way into or out of it is behind the black
-// (Camera.cpp's SeatWayInBlack): the user's play test of 4 December, "if fadeIntoSitting is active, increase the animation speed by 150%".
-// The way in was 3.8 s from the press to seated at Power Noodles (12:23:02.1 to 05.9 in the user's log).
-// [Camera] bSitSpeedAnimationOnly (on): a seat's way is the player's own animation, so the player's animation delta alone at 2.5 takes
-// it as fast as the clock did, 1.39 s in and 0.85 s out (sat0, as sit6 with the clock; sit7 at 1: 3.45 s and 2.11 s), with the clock,
-// voices and the world as ever (the user's play test of 5 December: voice lines sped up).
+// power armor's way follows the game's whole clock, not the player's animation delta, so the time multiplier speeds it
 namespace ngvr::armorspeed
 {
     namespace
@@ -33,15 +18,12 @@ namespace ngvr::armorspeed
         Clock::time_point g_since{};
         float g_set = 1.0f;
         bool g_capped = false;   // the time limit ended it: not again until camera state 9 is over, else it starts again the next frame
-        bool g_seat = false;     // the faster clock is a seat's (fSitTransitionSpeed), not the armor's
+        bool g_seat = false;
         constexpr RE::TESFormID kFurnitureTypePowerArmor = 0x3430B;
         constexpr double kMaxSeconds = 2.5;
         constexpr double kSeatMaxSeconds = 4.0;
 
-        // [Camera] bSitSpeedAnimationOnly: fSitTransitionSpeed speeds the player's animation, not the game's clock, so voices and the
-        // world keep their speed (the user's play test of 5 December: "voice lines speed up ... can you speed up the animation without
-        // speeding up the time clock?"). The player's TESObjectREFR::UpdateAnimation (slot 0x9F) with its delta multiplied: the way
-        // into a seat is the player's own furniture animation, where power armor's is timed by the frame's (pat4, pat8).
+        // slot 0x9F is TESObjectREFR::UpdateAnimation; a seat's way is the player's animation, so scaling its delta leaves voices alone
         using UpdateAnimation_t = void(RE::TESObjectREFR*, float);
         UpdateAnimation_t* g_updateAnimationOld = nullptr;
         std::atomic<float> g_animationSpeed{ 1.0f };
@@ -50,8 +32,6 @@ namespace ngvr::armorspeed
         Clock::time_point g_animationSince{};
         bool g_animationCapped = false;
 
-        // [Hands] fEquipAnimationSpeed: a draw's own factor, with the seat's (they multiply), from DrawFaster(true) till DrawFaster(false)
-        // or kDrawMaxSeconds of real time, whichever is first.
         std::atomic<float> g_drawSpeed{ 1.0f };
         std::atomic<std::int64_t> g_drawSince{ 0 };
         constexpr double kDrawMaxSeconds = 1.0;
@@ -102,7 +82,7 @@ namespace ngvr::armorspeed
             auto* process = a_player ? a_player->currentProcess : nullptr;
             auto* middle = process ? process->middleHigh : nullptr;
             if (!middle) return false;
-            // The way in has the frame as the furniture being entered (currentFurniture), the way out as the one occupied.
+            // the way in has the frame as currentFurniture, the way out as occupiedFurniture
             for (const auto* handle : { &middle->currentFurniture, &middle->occupiedFurniture }) {
                 const auto ref = handle->get();
                 auto* base = ref ? ref->GetObjectReference() : nullptr;
@@ -143,13 +123,11 @@ namespace ngvr::armorspeed
 
     namespace
     {
-        // [Camera] fPowerArmorFadeSeconds: when the way in or out was last seen (camera state 9 in a power armor frame), and since when.
         std::atomic<bool> g_way{ false };
         std::atomic<std::int64_t> g_wayStart{ 0 }, g_wayEnd{ 0 };
-        // [Camera] fPowerArmorFadeHoldSeconds: since when Activate's been held in the armor (0 = it isn't), and when the hold's fade began (0 = none).
         std::atomic<std::int64_t> g_heldSince{ 0 }, g_holdFade{ 0 };
-        bool g_holdLatched = false;   // this press has started its fade: not again until it's let go
-        std::atomic<float> g_lastHold{ -1 };   // how long the last press was held, once let go; -1 while it's held
+        bool g_holdLatched = false;
+        std::atomic<float> g_lastHold{ -1 };
         constexpr double kHoldWaitSeconds = 1.5;   // a hold's fade with no way out by then (the armor won't let you out here) comes back
         std::int64_t Now() { return Clock::now().time_since_epoch().count(); }
         double Seconds(std::int64_t a_ticks) { return std::chrono::duration<double>(Clock::duration(a_ticks)).count(); }
@@ -159,11 +137,11 @@ namespace ngvr::armorspeed
             const float fade = GetSettings().powerArmorFadeSeconds;
             if (fade <= 0) return 0;
             const auto now = Now();
-            if (g_way) return static_cast<float>(std::clamp(Seconds(now - g_wayStart) / fade, 0.0, 1.0));   // out to black as it starts
+            if (g_way) return static_cast<float>(std::clamp(Seconds(now - g_wayStart) / fade, 0.0, 1.0));
             if (const auto hold = g_holdFade.load(); hold != 0) return static_cast<float>(std::clamp(Seconds(now - hold) / fade, 0.0, 1.0));
             const auto end = g_wayEnd.load();
             if (end == 0) return 0;
-            // Black a moment more as the view lets go and settles where the body now is, then back in.
+            // black a moment longer while the view lets go and settles where the body now is
             const double after = Seconds(now - end) - fade * 0.5;
             return after < 0 ? 1.0f : static_cast<float>(std::clamp(1.0 - after / fade, 0.0, 1.0));
         }
@@ -171,7 +149,6 @@ namespace ngvr::armorspeed
 
     float FadeAlpha()
     {
-        // [Camera] bFadeIntoSitting: a seat's fade (Camera.cpp) and the armor's, whichever is blacker.
         const float seat = SeatFadeAlpha();
         const float armor = ArmorFadeAlpha();
         return seat > armor ? seat : armor;
@@ -191,13 +168,11 @@ namespace ngvr::armorspeed
     void Update(const RE::PlayerCamera* a_cam)
     {
         const float speed = GetSettings().powerArmorTransitionSpeed;
-        // [Camera] fSitTransitionSpeed: a seat's way in or out, behind bFadeIntoSitting's black.
         const float seatSpeed = GetSettings().sitTransitionSpeed;
         const bool seatWayAny = GetSettings().fadeIntoSitting && seatSpeed > 1.0f && SeatWayInBlack();
-        // [Camera] bSitSpeedAnimationOnly: the seat's way faster by the player's animation alone; the clock left to the armor.
         const bool animationOnly = GetSettings().sitSpeedAnimationOnly;
         if (animationOnly || g_animationOn) {
-            if (animationOnly && seatWayAny) HookUpdateAnimation(RE::PlayerCharacter::GetSingleton());   // only once a seat's way needs it
+            if (animationOnly && seatWayAny) HookUpdateAnimation(RE::PlayerCharacter::GetSingleton());
             const bool want = animationOnly && seatWayAny && g_updateAnimationOld && !g_animationCapped;
             if (want && !g_animationOn) {
                 g_animationOn = true;
@@ -217,10 +192,8 @@ namespace ngvr::armorspeed
         if (!seatWayAny) g_animationCapped = false;
         const bool seatWay = seatWayAny && !animationOnly;
         const bool furniture = a_cam && a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFurniture;
-        // [Camera] fPowerArmorFadeSeconds: the way in or out, whatever its speed.
         if (GetSettings().powerArmorFadeSeconds > 0) {
             const bool way = furniture && InArmorFurniture(RE::PlayerCharacter::GetSingleton());
-            // fPowerArmorFadeHoldSeconds: a hold of Activate in the armor starts the fade before the way out's camera does. Once a press.
             const float holdFor = GetSettings().powerArmorFadeHold;
             const auto since = g_heldSince.load();
             if (since == 0) g_holdLatched = false;
@@ -229,7 +202,7 @@ namespace ngvr::armorspeed
                 g_holdLatched = true;
                 REX::INFO("armor speed: Activate held {:.2f} s in power armor: fading to black ([Camera] fPowerArmorFadeHoldSeconds)", holdFor);
             }
-            // Let go before the game's own hold was up, there's no way out: back at once. After it, the way out is coming.
+            // released before the game's own exit hold (fPowerArmorExitDelay), no way out comes, so fade back at once
             static RE::Setting* const s_exitDelay = RE::GetINISetting("fPowerArmorExitDelay:Controls");
             const float exitDelay = s_exitDelay && s_exitDelay->GetType() == RE::Setting::SETTING_TYPE::kFloat ? s_exitDelay->GetFloat() : 0.4f;
             const float lastHold = g_lastHold.load();

@@ -1,4 +1,3 @@
-// OrderedListLogic.h: [Game] bFixDrawListHang's check of the ordered draw list.
 #include "OrderedListLogic.h"
 
 #include <cstdio>
@@ -26,12 +25,10 @@ namespace
 
 int main()
 {
-    // No list, and an empty one: nothing to do.
     CHECK(!Check(nullptr).fixed);
     List empty;
     CHECK(!Check(empty.raw).fixed && Check(empty.raw).walked == 0);
 
-    // A healthy list of three, its count 3: walked, left alone.
     Node a, b, c;
     Link(a, &b); Link(b, &c); Link(c, nullptr);
     List ok;
@@ -41,7 +38,7 @@ int main()
         CHECK(!r.fixed && !r.cycle && r.walked == 3 && r.countWas == 3 && Count(ok) == 3);
     }
 
-    // The freeze: the head set, the count 0 (the harness's dumps). Counted again, the tail set to the last.
+    // the freeze the harness dumped: head set, count 0
     List lost;
     Set(lost, &a, &b, 0);
     {
@@ -49,7 +46,7 @@ int main()
         CHECK(r.fixed && !r.cycle && r.walked == 3 && r.countWas == 0 && Count(lost) == 3 && Tail(lost) == B(c));
     }
 
-    // A node linked twice: c put at the head again while it was on the list, so c -> a -> b -> c. Cut after b; the count 3.
+    // a node linked twice, put at the head again while still on the list
     Node d, e, f;
     Link(d, &e); Link(e, &f); Link(f, &d);
     List cyc;
@@ -59,7 +56,7 @@ int main()
         CHECK(r.fixed && r.cycle && r.walked == 3 && Count(cyc) == 3 && Tail(cyc) == B(f) && Read(B(f) + kNodeNext) == nullptr);
     }
 
-    // A cycle while the count is still above 0 (it would freeze once the count ran out): cut too.
+    // a cycle with the count above 0 would freeze once the count ran out, so it's cut too
     Node g, h;
     Link(g, &h); Link(h, &h);
     List cyc2;
@@ -69,14 +66,14 @@ int main()
         CHECK(r.fixed && r.cycle && r.walked == 2 && Count(cyc2) == 2 && Read(B(h) + kNodeNext) == nullptr);
     }
 
-    // A count that disagrees but isn't 0, with no cycle: left as it is (what else the count means isn't known).
+    // a disagreeing nonzero count with no cycle stays: what else the count means isn't known
     Node i, j;
     Link(i, &j); Link(j, nullptr);
     List odd;
     Set(odd, &i, &j, 7);
     CHECK(!Check(odd.raw).fixed && Count(odd) == 7);
 
-    // A list longer than the walk's cap, with no node twice: too long to tell, so left as it is.
+    // longer than the walk's cap with no node twice: too long to tell, so left as it is
     {
         static Node many[kMaxWalk + 2];
         for (unsigned k = 0; k + 1 < kMaxWalk + 2; ++k) Link(many[k], &many[k + 1]);

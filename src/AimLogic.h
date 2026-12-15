@@ -1,14 +1,11 @@
 #pragma once
-// AimLogic.h - [Debug] bLogAim: where a shot was aimed against where it hit. Pure sums, tested (tests/AimTests.cpp).
 
 #include "MathLogic.h"
 #include <cmath>
 
 namespace ngvr::aim
 {
-    // A hit measured against a line: how far along the line it is, and how far off it to the line's right and up, in the line's units;
-    // and the same off as angles seen from the line's start, in degrees. Right is level; up is square to the line and to right, so a
-    // line pointed upwards has its up tilted back.
+    // right is level; up is square to the line and right, so an upward line's up tilts back
     struct Miss
     {
         float along = 0;
@@ -18,8 +15,7 @@ namespace ngvr::aim
         float upDegrees = 0;
     };
 
-    // a_from and a_way (any length) give the line, a_hit where the shot hit. The world's up is +z. A line straight up or down has no
-    // level right: the world's +x stands in.
+    // the world's up is +z; a line straight up or down has no level right, so +x stands in
     inline Miss Measure(const math::Vec3& a_from, const math::Vec3& a_way, const math::Vec3& a_hit)
     {
         const math::Vec3 way = math::Normalized(a_way);
@@ -36,8 +32,7 @@ namespace ngvr::aim
         return m;
     }
 
-    // The way a shot goes for the game's launch angles: heading a_z from north (+y) towards east (+x), pitch a_x down. HandLogic's
-    // AnglesFor, the other way round.
+    // the game's launch angles: heading a_z from north (+y) toward east (+x), pitch a_x down; HandLogic's AnglesFor reversed
     inline math::Vec3 WayOf(float a_z, float a_x)
     {
         return { std::sin(a_z) * std::cos(a_x), std::cos(a_z) * std::cos(a_x), -std::sin(a_x) };

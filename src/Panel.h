@@ -1,6 +1,5 @@
 #pragma once
-// Panel.h - the panel in the room that carries menus and flat frames, and the laser that works it. The laser sets the
-// game's mouse cursor and clicks it through the window's own messages, so it works every menu, and any UI mod's.
+// the laser moves the game's cursor and clicks by window messages so it works every menu, UI mods' too
 #include "Headset.h"
 #include "MathLogic.h"
 #include "UiLogic.h"
@@ -13,59 +12,40 @@ struct ID3D11Texture2D;
 namespace ngvr::panel
 {
     bool InstallHooks();   // at plugin load
-    // Four points in the room as clip coordinates for this eye, for blit::DrawQuad.
     void EyeClip(const math::Vec3 a_points[4], const math::Vec3& a_headPos, const math::Mat3& a_headRot, const EyeInfo& a_eye, float a_out[4][4]);
     void InstallMenuBlurPatch();   // at plugin load: [UI] bNoMenuBlur
     void InstallNoTestCard();      // at plugin load: [UI] bNoTestCard
-    // A screen of its own within the flat picture: the Pip-Boy's, which the game renders to a texture and treats as this part of the window.
-    // crop: the part of the texture shown, u0 v0 u1 v1 ([Pipboy] sPowerArmorCrop); the laser's point goes back through it.
-    // a_menu: the menu whose movie is drawn into tex and hears the laser on it (PipboyMenu, or TerminalMenu with [Terminal] bProjected).
-    // a_windowCursor: the window's cursor goes onto the screen where the game has it (u0..v1, the Pip-Boy's MenuCursor constraints);
-    // false: the movie alone hears the laser, and the window's cursor stays put while the screen is up.
-    // drawOnly ([Book] bNoteOnUi's note): only drawn, at the projected layout with its own aspect (width over height), over laid over tex
-    // by its alpha, unframed and untinted; the laser works the panel as if there were no screen.
+    // the game renders the Pip-Boy to a texture it treats as the window's u0..v1, its MenuCursor constraints
     struct Screen { ID3D11Texture2D* tex = nullptr; float u0 = 0, v0 = 0, u1 = 1, v1 = 1; float crop[4]{ 0, 0, 1, 1 }; const char* menu = "PipboyMenu"; bool windowCursor = true;
                     ID3D11Texture2D* over = nullptr; float aspect = 0; bool drawOnly = false; };
-    // Once a frame, before Draw. a_up: the panel is on show this frame. a_aspect: the flat picture's width over its height. a_screen: or null.
+    // once a frame, before Draw; a_aspect is the flat picture's width over height, a_screen may be null
     void Update(const Frame& a_frame, bool a_up, float a_aspect, int a_windowW, int a_windowH, const Screen* a_screen);
-    // a_flat on the panel in eye a_eyeIndex, then the screen and the laser. a_clear: black first; a_blend: over what's there, by a_flat's alpha.
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_flat, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame, bool a_clear, bool a_blend);
-    // The hand whose trigger is a click right now, or -1: that trigger shouldn't also reach the game as the pad's.
+    // the clicking trigger shouldn't also reach the game as the pad's; -1 for none
     int ClickHand();
-    // [Laser] sHintClickMenus: the pad's button a hint the laser clicked names, while it's held (0.12 s), as Headset.h's bits with the
-    // triggers 0x10000 (LT) and 0x20000 (RT); 0 otherwise. Any thread.
+    // any thread; Headset.h's bits plus 0x10000 for LT and 0x20000 for RT, held 0.12 s
     std::uint32_t HintTap();
-    // [Laser] bHandStickSteps: the laser's hand while it works a menu that takes input, whose stick then steps that menu; -1 otherwise.
     int StickHand();
-    // The panel is up and the laser is working it: the game should be in its mouse mode, with no gamepad connected.
     bool MouseMode();
-    bool Up();   // a panel is showing
-    // The menu [UI] sSmallPanelMenus made the panel that menu's part for, as the last Update chose (empty: none). Render thread.
+    bool Up();
+    // render thread; as the last Update chose, empty for none
     std::string_view PartMenu();
-    // The Pip-Boy screen's colour the panel gives it with [Pipboy] bScreenEffects=0 (rgba): the game's Display setting, or power armor's.
     const float* PipboyScreenColour();
-    bool LaserShows();   // the laser is drawn this frame (any thread: read as Up is)
-    // The point of the panel the laser meets at a_u, a_v (0 to 1 from its top left), in tracking space, while it's up: for the fake
-    // input's RQ. The render thread's pose, read unguarded as the terminal's is.
+    bool LaserShows();   // any thread: read as Up is
+    // reads the render thread's pose unguarded, as the terminal's does; for the fake input's RQ
     bool PicturePoint(float a_u, float a_v, math::Vec3& a_track);
-    bool HoldsPlayer();   // a panel is showing a menu you stop for, not one that keeps the world in view such as a conversation
-    // The HUD's colour as the game's Display settings have it (iHUDColorR, G and B), 0 to 1, alpha 1. The game's menus keep it in power
-    // armor: the pause menu was green there (run pac1).
+    bool HoldsPlayer();
+    // from iHUDColorR, G and B; the game's menus keep it even in power armor
     const float* HudColour();
-    // The colour the HUD's own elements show in now: in power armor with [UI] bPowerArmorColour, the power armor's (its HUD and its
-    // Pip-Boy were amber, runs pac1 and pac2); otherwise HudColour.
     const float* HudShows();
-    // [UI] bSmallPanelFits: what of a_menu shows, as fractions of the screen (u0 v0 u1 v1), from the UI thread as it's read, so
-    // sSmallPanelMenus' part for it can grow to hold it (the workshop's tutorial box was cut at the top, the user's play test of 29
-    // November). Any thread.
+    // any thread; lets sSmallPanelMenus' part grow to hold the menu, as the workshop's tutorial box was cut at the top
     void NoteMenuShows(std::string_view a_menu, const float a_part[4]);
-    // The power armor's colour, the Pip-Boy settings fPAEffectColorR, G and B, which the game's HUD takes in power armor; 0 to 1, alpha 1.
+    // from the Pip-Boy settings fPAEffectColorR, G and B, which the game's HUD takes in power armor
     const float* PowerArmorColour();
-    // On the UI thread: the player is in power armor. Its HUD menu alone doesn't say: the game leaves PowerArmorHUDMenu open after
-    // they get out (the user's 12:50 play test, 2026-11-12).
+    // on the UI thread; PowerArmorHUDMenu can't tell alone, as the game leaves it open after the player gets out
     bool InPowerArmorNow();
-    // Any thread: InPowerArmorNow as the UI thread last read it, while [UI] bPowerArmorColour is on; false otherwise.
+    // any thread: the UI thread's last InPowerArmorNow, and false while [UI] bPowerArmorColour is off
     bool InPowerArmor();
-    // The game's menu stack, each menu's name, flags and input context, for ui::NeedsPanel. The names live as long as their menus.
+    // each name lives only as long as its menu
     std::vector<ui::MenuUp> MenusUp();
 }

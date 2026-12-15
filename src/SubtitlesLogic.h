@@ -1,6 +1,4 @@
 #pragma once
-// SubtitlesLogic.h - [Subtitles] bOwn's pure parts: the panel's turn, following the head with a lag as FO4VR's info panel does, and when
-// a line can be skipped. No game or D3D: tests/SubtitlesTests.cpp.
 #include "MathLogic.h"
 #include <algorithm>
 #include <cmath>
@@ -8,15 +6,11 @@
 
 namespace ngvr::subtitles
 {
-    // FO4VR hangs its subtitles on UprightHmdLagNode: level, turned as the head turns but behind it. Its VRUI settings name the lag:
-    // fHmdRotationLagMinDistance 2.5, fHmdRotationLagMaxDistance 45, fHmdRotationLagRecoveryAcceleration 20, RecoveryMaxSpeed 45 (their
-    // values read from Fallout4VR.exe; their meaning, degrees and seconds, inferred). Here: the panel's yaw stays put while the head is
-    // within a_min of it; past that it sets off towards the head, speeding up by a_accel a second up to a_maxSpeed, till it's there; it's
-    // never more than a_max behind. Radians and seconds.
+    // as FO4VR's UprightHmdLagNode: Fallout4VR.exe VRUI fHmdRotationLagMinDistance 2.5, MaxDistance 45, RecoveryAcceleration 20, RecoveryMaxSpeed 45 (degrees, seconds, inferred)
     struct Lag
     {
         float yaw = 0;      // the panel's turn, radians: forward is (sin yaw, 0, -cos yaw)
-        float speed = 0;    // radians a second, while catching up
+        float speed = 0;
         bool  moving = false;
         bool  set = false;
     };
@@ -45,9 +39,7 @@ namespace ngvr::subtitles
         a_lag.yaw = math::WrapPi(a_lag.yaw + std::copysign(step, d));
     }
 
-    // A line can be skipped while a conversation is open and its line is showing, but not once the choices are up: the right A then
-    // picks the bottom choice. MenuTopicManager's +0x4E (CommonLibF4's canSkip) was 0 through each line, the player's and the speaker's,
-    // and 1 with the choices up (skp1, skp2); the press skipped each line, even the greeting, where the flag stayed 0 (skp2).
+    // skip only while MenuTopicManager +0x4E (CommonLibF4's canSkip) is 0; it's 1 with choices up, where A picks the bottom one
     inline bool Skippable(bool a_conversation, bool a_lineShown, std::uint8_t a_choicesFlag)
     {
         return a_conversation && a_lineShown && a_choicesFlag == 0;

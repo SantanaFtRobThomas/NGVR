@@ -1,4 +1,3 @@
-// SinglePassCopy.cpp - see SinglePassCopy.h.
 #include "SinglePassCopy.h"
 #include "SavedDraw.h"
 #include "ShaderCompile.h"
@@ -24,12 +23,10 @@ float4 VSMain(uint id : SV_VertexID) : SV_Position
     float2 uv = float2((id << 1) & 2, id & 2);
     return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
 }
-// the source's depth at this pixel moved by g_from
 float PSDepth(float4 pos : SV_Position) : SV_Depth
 {
     return depthIn.Load(int3(int2(pos.xy) + g_from, 0));
 }
-// kept only where the source's stencil has g_bit
 void PSStencil(float4 pos : SV_Position)
 {
     if ((stencilIn.Load(int3(int2(pos.xy) + g_from, 0)).y & g_bit) == 0) discard;
@@ -42,15 +39,15 @@ void PSStencil(float4 pos : SV_Position)
             ID3D11VertexShader* vs = nullptr;
             ID3D11PixelShader* psDepth = nullptr;
             ID3D11PixelShader* psStencil = nullptr;
-            ID3D11DepthStencilState* depthAll = nullptr;       // depth always written; the stencil replaced by the reference (0)
-            ID3D11DepthStencilState* stencilBit[8]{};          // no depth; the stencil replaced by the reference (ff) under one bit's mask
+            ID3D11DepthStencilState* depthAll = nullptr;
+            ID3D11DepthStencilState* stencilBit[8]{};
             ID3D11RasterizerState* raster = nullptr;
             ID3D11BlendState* blend = nullptr;
             ID3D11Buffer* cb = nullptr;
         };
         Kit g_kit;
         struct Views { ID3D11ShaderResourceView* depth = nullptr; ID3D11ShaderResourceView* stencil = nullptr; };
-        std::unordered_map<ID3D11Texture2D*, Views> g_views;   // a source's two views; textures NGVR or the game keeps for their life
+        std::unordered_map<ID3D11Texture2D*, Views> g_views;   // never evicted: its sources are textures NGVR or the game keeps for their life
 
         bool Make(ID3D11Device* a_device)
         {
@@ -128,7 +125,6 @@ void PSStencil(float4 pos : SV_Position)
         }
     }
 
-    // Bytes a pixel for the formats a G-buffer and its depth use; 0 for others.
     int FormatBytes(DXGI_FORMAT a_format)
     {
         switch (a_format) {
@@ -155,7 +151,6 @@ void PSStencil(float4 pos : SV_Position)
             return 0;
         }
     }
-    // How CompareTarget reads a format's components.
     singlepass::Kind KindOf(DXGI_FORMAT a_format)
     {
         switch (a_format) {
@@ -181,7 +176,6 @@ void PSStencil(float4 pos : SV_Position)
         return tex;
     }
 
-    // A texture's pixels, row after row with no padding.
     bool ReadBack(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_tex, int a_bytes, std::vector<std::uint8_t>& a_out, std::size_t& a_pitch)
     {
         D3D11_TEXTURE2D_DESC d{};

@@ -1,8 +1,3 @@
-// Melee.cpp - a swing that lands where it touches. See HANDOFF, "Melee".
-//
-// Each frame a weapon is out and moving fast enough, rays go from where its far end and its middle were to where they are now, and along it as it is
-// now. A ray that ends on a living actor lands a blow through the game's own function, the one its hit frame calls for each target it finds, so damage, perks, sneak attacks,
-// crimes, hit reactions and sound all stay the game's.
 #include "Melee.h"
 #include "Aggression.h"
 #include "Block.h"
@@ -39,8 +34,7 @@ namespace ngvr::melee
     {
         namespace m = math;
 
-        // Actor's melee hit on one target: (attacker, target, equip index, the projectile if a thrown thing). The hit frame's own target loop calls
-        // it at 0x140cd5564 and 0x140cd55a7. It makes the HitData at 0x140e36ad0 and queues DoHitMe.
+        // the hit frame's target loop calls it at 0x140cd5564 and 0x140cd55a7; it builds HitData at 0x140e36ad0 and queues DoHitMe
         void LandBlow(RE::Actor* a_me, RE::Actor* a_target)
         {
             using Hit_t = void (*)(RE::Actor*, RE::Actor*, std::uint32_t, void*);
@@ -55,50 +49,38 @@ namespace ngvr::melee
         };
 
         Striker   g_strikers[2];
-        Striker   g_heldStrikers[2];   // [Grab] bHeldHits: what each hand holds
-        float     g_heldSince[2]{ -1, -1 };   // [Grab] bHeldHits: when each hand's held thing was first seen as held, -1 for none
-        // [Grab] bHeldHits: the held line as the hand carries it, fixed in the hand's frame once the hold settles. A swing is the hand's as
-        // well as the body's: someone walking into what's held pushes it about in the hand, which read as a 2.4 m/s swing (hhN3).
+        Striker   g_heldStrikers[2];
+        float     g_heldSince[2]{ -1, -1 };
+        // kept in the hand's frame, as someone walking into a held thing pushed it, reading as a 2.4 m/s swing
         Striker   g_heldCarried[2];
         Segment   g_heldInHand[2];
         bool      g_heldInHandSet[2]{};
-        // The carried line's fastest in the last 0.1 s, and when: the body follows the hand a frame or more behind, so the two don't peak in
-        // the same frame (hhN5: the hand 10.5 m/s, then the body 6.7 with the hand 1.6).
+        // peak held 0.1 s: the body follows the hand a frame or more behind, so they don't peak together
         float     g_handPeak[2]{};
         float     g_handPeakAt[2]{ -1, -1 };
         m::Vec3   g_playerWas{};
         float     g_turnWas = 0;
         Cooldowns g_cooldowns;
-        Cooldowns g_shoves;   // [Melee] bShove's, by fShoveCooldownSeconds; a hand letting go of someone starts it too (LetGoOf)
-        Cooldowns g_shoveLogs;   // bLog's "no shove" lines, one a target each fShoveCooldownSeconds
-        Cooldowns g_thrustLogs;  // [Melee] bLogThrusts' lines of a touch too slow to hit, or within the cooldown, one a target at a time
+        Cooldowns g_shoves;   // a hand letting go of someone starts it too (LetGoOf)
+        Cooldowns g_shoveLogs;
+        Cooldowns g_thrustLogs;
 
-        // [Melee] bShove's speed: each hand's tip over the last kShoveWindowSeconds or a little more, its places carried along with the
-        // camera root and its turns. One frame's can be a step of a centimetre in a frame of a millisecond or two, which reads as metres a
-        // second: the harness's fake hand stepping without bHandDamping did it (swn0, 11.3 m/s from a hand moving at 0.2). The window
-        // slides, so a push is measured as it meets someone, not a window late (apc4 missed with a window that only ended every 1/30 s).
+        // a sliding window, as one frame's centimetre step in a millisecond or two reads as metres a second
         struct TipPlace
         {
             m::Vec3 at{};
             float   age = 0;
         };
         std::deque<TipPlace> g_shoveTips[2];
-        m::Vec3              g_pivotWas{};   // the places are carried by the camera root's moves, so the speed is the hand's in the room, as
-        bool                 g_pivotHave = false;   // PLANCK's: the root's height jumped 8.5 units between frames in swn5, and shoved
+        m::Vec3              g_pivotWas{};   // places carried by the root's moves: its height jumped 8.5 units between frames and shoved
+        bool                 g_pivotHave = false;
         constexpr float kShoveWindowSeconds = 1.0f / 30;
         constexpr std::size_t kShoveTipsMost = 64;
 
-        // The cooldowns' clock: seconds since the plugin loaded.
         const auto g_start = std::chrono::steady_clock::now();
         float      Now() { return std::chrono::duration<float>(std::chrono::steady_clock::now() - g_start).count(); }
 
-        // [Melee] iShoveStagger: the game's own stagger, as its hits make one (ID 2230135, 0x140c92870 in 1.11.240). It takes a level, 1
-        // (small) to 4 (extra large), the action and a hit, which may be null. It refuses an actor staggered already (ActorState +0x134
-        // bit 9) or dead, sets staggerMagnitude in the graph and the high process (ID 2231846), performs the action, and marks the actor
-        // staggered. FO4's staggerMagnitude is that level: PLANCK's 0.35, Skyrim's share of 1, was less than the smallest, and the user's
-        // 28 Nov shoves "staggered" with the settler not moving. The way is set first, as the game's own from a hit's source (ID 2231138):
-        // the high process's (ID 2231844, which GetActorStaggerDirection reads), the graph's staggerDirection, and cHitReactionDir, the
-        // quarter it's from (direction times 4 plus a half, mod 4).
+        // id 2230135 (0x140c92870) sets staggerMagnitude via 2231846; +0x134 bit 9 is staggered; way set first, as 2231138 via 2231844
         bool StaggerLikeGame(RE::Actor* a_target, int a_level, float a_direction, RE::BGSAction* a_action, bool& a_already)
         {
             static const bool there = callsite::CallsTo(2230135, 0xe8, 2231846) && callsite::CallsTo(2231138, 0xb7, 2231844);
@@ -120,9 +102,7 @@ namespace ngvr::melee
             return (bits() >> 9) & 1;
         }
 
-        // [Melee] bShove: PLANCK's StaggerActor and UpdateActorShove. The game's stagger takes staggerDirection, a share of a turn from
-        // where the actor faces (0 and 1 back, 0.5 forward), and staggerMagnitude, then the race's ActionStaggerStart; a refusal tries
-        // ActionBumpedInto. a_way: the hand's way, in the world.
+        // as PLANCK's StaggerActor and UpdateActorShove; staggerDirection is a turn share from facing, 0 and 1 back, 0.5 forward
         void Shove(RE::Actor* a_target, const m::Vec3& a_way, float a_speed)
         {
             const auto& s = GetSettings();
@@ -136,9 +116,7 @@ namespace ngvr::melee
             bool staggered = false, already = false;
             const bool likeGame = s.meleeShoveStagger > 0 && stagger;
             if (likeGame) {
-                // bShoveStaggerMirrored: the game's stagger reads the way with its sides swapped. The raider facing south, pushed east
-                // from its west: 0.25 took it 73 units west (shs2), 0.75 74 east (shs5); pushed north from its front, 0 took it 74 north
-                // (shf0). So a turn the other way: 1 less the share.
+                // the game's stagger reads the way with its sides swapped, so a turn the other way: 1 less the share
                 const float way = s.meleeShoveStaggerMirrored && direction > 0 ? 1.0f - direction : direction;
                 staggered = StaggerLikeGame(a_target, s.meleeShoveStagger, std::min(way, 0.9999f), stagger, already);
             } else {
@@ -155,43 +133,35 @@ namespace ngvr::melee
                 staggered ? "staggered" : already ? "staggered already" : bumped ? "bumped, the stagger refused" : !stagger ? "no ActionStaggerStart" : "refused",
                 likeGame ? std::format(", the game's stagger at level {} (iShoveStagger)", s.meleeShoveStagger) : std::format(", magnitude {:.2f} (fShoveMagnitude)", s.meleeShoveMagnitude));
         }
-        // [Melee] bPainGrunts: one a target each fPainGruntCooldownSeconds, from any thread that calls PainGrunt.
+        // any thread may call PainGrunt
         std::mutex g_gruntMutex;
         Cooldowns  g_grunts;
         struct Said { std::uint32_t id = 0; float at = 0; bool grunt = true; };
-        std::vector<Said> g_saidLog;   // with bLog: each grunt's speaker is looked at again 0.5 s later, while its line plays; with
-                                       // bPainGrunts off, the one handled, so a stagger's own voice shows
+        std::vector<Said> g_saidLog;
 
         float     g_scale = 1;     // during LandBlow
-        bool      g_power = false; // during LandBlow: [Melee] bTriggerPowerAttack, the striking hand's trigger held
-        float     g_damage = 0;    // the last blow's, as LandBlow made it
-        const RE::TESForm* g_blowWeapon = nullptr;   // the weapon the last blow's HitData was made with
-        std::uint32_t g_blowsMade = 0;   // the HitData setup's calls: whether LandBlow made a blow at all (the game skips a ghost or a disabled target)
-        bool      g_blowInstanceData = false;   // whether the last blow's weapon came with its own instance data
-        float     g_blowFromGame = 0;   // the last blow's health damage as the game made it, before the swing's scale
-        // [Grab] bHeldHitsAsPunch: during a held thing's LandBlow, the blow made as the attacker's race's unarmed weapon, as the game makes it
-        // with nothing equipped (UnarmedHuman 000C2C27 for the player, hhN1), whatever weapon's equipped or drawn.
+        bool      g_power = false; // during LandBlow
+        float     g_damage = 0;
+        const RE::TESForm* g_blowWeapon = nullptr;
+        std::uint32_t g_blowsMade = 0;   // counts setup calls, since the game makes no blow on a ghost or a disabled target
+        bool      g_blowInstanceData = false;
+        float     g_blowFromGame = 0;
+        // the race's unarmed weapon, as the game makes a blow with nothing equipped (UnarmedHuman 000C2C27 for the player)
         bool      g_heldPunch = false;
-        // [Melee] bStab: who the blade was last stuck in, and until when it's still coming out of them (-1 once it's out). A blade drawn
-        // out strikes nothing it's still in: once it's let go, the one it was in can't be struck until the weapon's whole line doesn't
-        // end on them, or for a second at most. Damage once (the user's decisions).
+        // a stab damages once: who it was in can't be struck until the blade clears them, a second at most
         std::uint32_t g_stuckIn = 0;
         bool          g_stuckWas = false;
         float         g_clearUntil = -1;
 
-        // Where and which way it landed, during LandBlow. The game's melee leaves these empty, and when a blow kills it looks for the body part nearest
-        // the location, which for an empty one is whichever is nearest the world's origin. The normal goes against the swing: a ray's on a body reads
-        // (0, 1, 0) however it arrives.
+        // filled because the game's melee leaves it empty, and a killing blow picks the body part nearest the world's origin
         struct Contact
         {
             bool    have = false;
             m::Vec3 point{}, normal{}, velocity{};
-            bool    first = false;   // bLimbAtContact: the setup's limb finder looks along the swing (HookedEyeVector)
+            bool    first = false;
         };
         Contact   g_contact;
 
-        // [Melee] fStabDamageDepth: a stab's blow waits for the blade to get that far in (the user, 2026-11-17, item 63: "the hit is
-        // counted before the knife plunges in"). Who, and the blow as it met them.
         struct PendingStab
         {
             std::uint32_t target = 0;
@@ -202,7 +172,6 @@ namespace ngvr::melee
         };
         std::optional<PendingStab> g_pendingStab;
 
-        // The game's own hit frame, for the player: nothing. Everyone else's goes on as it did.
         using NativeHit_t = void(RE::Actor*, std::uint32_t, bool);
         REL::THook<NativeHit_t>* g_nativeHook = nullptr;
 
@@ -215,8 +184,7 @@ namespace ngvr::melee
             (*g_nativeHook)(a_actor, a_equipIndex, a_flag);
         }
 
-        // [Melee] bTriggerPowerAttack: the player's race's power attack, as the flat game's attack data has it (its flags' bit 2, not a
-        // bash's bit 1). sPowerAttackEvent names one; empty or not the race's, the first by name. Read once per race; bLog lists them all.
+        // attack data flags: bit 2 is a power attack, bit 1 a bash
         RE::BGSAttackData* PowerAttackData(RE::Actor* a_actor)
         {
             static RE::TESRace* s_race = nullptr;
@@ -229,7 +197,7 @@ namespace ngvr::melee
             s_race = race;
             s_want = s.meleePowerAttackEvent;
             s_data = nullptr;
-            // A race without its own attack data has a default race's (BGSAttackDataMap::defaultDataRace).
+            // a race without its own attack data uses its default race's
             const RE::BGSAttackDataMap* map = race->attackDataMap.get();
             if (map && map->attackDataMap.empty() && map->defaultDataRace && map->defaultDataRace->attackDataMap) map = map->defaultDataRace->attackDataMap.get();
             std::vector<std::pair<std::string, RE::BGSAttackData*>> powers;
@@ -261,7 +229,6 @@ namespace ngvr::melee
             return s_data;
         }
 
-        // The equipped weapon as the hit has it (the first weapon among the equipped items); none for bare fists.
         RE::BGSObjectInstance EquippedWeapon(RE::Actor* a_actor)
         {
             auto* const process = a_actor ? a_actor->currentProcess : nullptr;
@@ -273,9 +240,7 @@ namespace ngvr::melee
             return { nullptr, nullptr };
         }
 
-        // The blow a power attack if the player has the action points for it, as the game's attack does (0x140cec656: refused with fewer
-        // than its cost, and the meter flashes). Its cost is the game's (GetAttackActionPointsCost, 0x1406cbca0): (fActionPointsAttackWeaponBase
-        // + the weapon's weight × fActionPointsAttackWeaponMult) × fPowerAttackActionPointsPenalty and the perks' entry point 0x1b.
+        // as the game's attack at 0x140cec656: refused short of the cost, which is GetAttackActionPointsCost at 0x1406cbca0
         bool PowerUp(RE::Actor* a_attacker, RE::HitData* a_hit, float& a_cost)
         {
             auto* const data = PowerAttackData(a_attacker);
@@ -299,11 +264,11 @@ namespace ngvr::melee
             return true;
         }
 
-        // HitData's melee setup, so the blow's damage can go by the swing's speed.
+        // hooked so the blow's damage can go by the swing's speed
         using InitMelee_t = void(RE::HitData*, RE::Actor*, RE::Actor*, void*, std::uint64_t, std::uint8_t);
         REL::THook<InitMelee_t>* g_initHook = nullptr;
 
-        // DamageImpactData at the start of HitData: location 00, normal 10, velocity 20, as three floats in each. Its members are private in the library.
+        // raw, as the library keeps DamageImpactData's members private: location at 00, normal 10, velocity 20 in HitData
         void PutContact(RE::HitData* a_hit)
         {
             auto* const impact = reinterpret_cast<float*>(a_hit);
@@ -313,17 +278,10 @@ namespace ngvr::melee
             put(8, g_contact.velocity);
         }
 
-        // The limb a blow damages and by how much, where the setup leaves them: the limb at +D0 (CommonLib's header has it at D4) and the limb's
-        // damage at +9C (targetedLimbDamage), both from the setup's call at +0x677 to its limb finder (2236863). 0x140c92bd0, called by DoHitMe,
-        // reads +D0 as a limb for the body part data's lookup 0x140617b40.
+        // limb at +D0, not CommonLib's D4, as 0x140c92bd0 under DoHitMe reads it; set via limb finder 2236863
         std::int32_t LimbOf(const RE::HitData* a_hit) { return *reinterpret_cast<const std::int32_t*>(reinterpret_cast<const std::byte*>(a_hit) + 0xD0); }
 
-        // bLimbAtContact. A blow has no projectile, so for the player the limb finder looks along the player's eye: GetEyeVector (Actor's vfunc
-        // 0xE7, CommonLib) called at 2236863+0x51D, then a pick into the target's 3D (0x140e47570) up to 512 units, and the limb is the one of the
-        // node the pick ends on. On every NPC tried that pick finds nothing, along the eye or along the swing (lc4k, lc5k), and the finder takes
-        // the node nearest a point by the attacker instead (0x1406ad670 at +0x727, the point from 0x140cd0ad0 in Havok units): the left upper arm
-        // of a raider facing the player, wherever the blow landed. The impact's location isn't read. So while the setup runs for a blow of
-        // NGVR's, the eye is put kEyeBack units back along the swing, looking along it through the contact, and the point is the contact.
+        // limb finder's eye pick missed every NPC tried, falling back near the attacker, so both move to the contact
         bool g_eyeAtContact = false;
         constexpr float kEyeBack = 24.0f;
         constexpr float kHavokPerUnit = havok::kPerUnit;   // the finder scales its point by it
@@ -344,9 +302,7 @@ namespace ngvr::melee
             a_direction = { along.x, along.y, along.z };
         }
 
-        // What the limb finder's own path finds, at its calls: the pick along the eye into the target's 3D (0x140e47570, +0x54D), else the
-        // node nearest a point by the attacker (0x1406ad670, +0x727; bLimbAtContact moves the point), and the limb of the node found
-        // (0x140c87e40, +0x752). Logged with bLog.
+        // the limb finder's calls: pick 0x140e47570 at +0x54D, nearest node 0x1406ad670 at +0x727, node to limb 0x140c87e40 at +0x752
         using FinderPick_t = RE::NiAVObject*(RE::NiAVObject*, RE::NiPoint3*, RE::NiPoint3*, float*, bool);
         using FinderNearest_t = RE::NiAVObject*(RE::NiAVObject*, const float*, std::uint32_t);
         using FinderLimb_t = std::int32_t(RE::Actor*, RE::NiAVObject*);
@@ -398,15 +354,10 @@ namespace ngvr::melee
             g_blowWeapon = a_weapon ? static_cast<const RE::BGSObjectInstance*>(a_weapon)->object : nullptr;
             g_blowInstanceData = a_weapon && static_cast<const RE::BGSObjectInstance*>(a_weapon)->instanceData;
             g_eyeAtContact = g_contact.have && g_contact.first;
-            // [Melee] bTriggerPowerAttack: given the power attack's data, the setup makes the blow one itself: it takes the data only if the hit
-            // has none (0x140e36cee; else the attacker's current attack's), sets the power attack flag (+C4 bit 17, from the data's flags,
-            // 0x140e3708f), runs the perks' power attack damage entry point (0x1c, 0x140e370cb) and multiplies the damage by the data's
-            // (0x140e370f8).
+            // the setup takes attack data only if the hit has none (0x140e36cee), then sets the power flag itself (0x140e3708f)
             float powerCost = 0;
             const bool power = g_power && a_hit && !a_hit->attackData && a_attacker == RE::PlayerCharacter::GetSingleton() && PowerUp(a_attacker, a_hit, powerCost);
-            // Its stagger (ID 2209012, called at 0x140e3704f) reads the attacker's current attack data from its process, not the hit's
-            // (pow4: +AC 0): the power attack's is put there for the setup, and what was there put back after. The game's own getter
-            // (ID 2231102: the middle-high process's +0x320 in 1.11.240) gives the slot.
+            // stagger id 2209012, called at 0x140e3704f, reads the process's attack data, not the hit's; slot from id 2231102
             RE::NiPointer<RE::BGSAttackData>* slot = nullptr;
             RE::NiPointer<RE::BGSAttackData>  was;
             if (power && a_attacker->currentProcess && a_attacker->currentProcess->middleHigh) {
@@ -435,18 +386,18 @@ namespace ngvr::melee
                 a_hit->physicalDamage *= g_scale;
             }
             g_damage = a_hit->totalDamage;
-            // [Melee] bRaiseToBlock: a blow the game made a blocked one (flag 1, set in the hit's block step 2236862 at 0x140e38eb5) on the player.
+            // flag 1 is blocked, set in the hit's block step 2236862 at 0x140e38eb5
             if (a_target && a_target == RE::PlayerCharacter::GetSingleton()) {
                 if (a_hit->flags.underlying() & 1) block::OnBlockedHit();
-                else block::OnUnblockedHit(a_hit->totalDamage);   // and one that wasn't breaks the guard
+                else block::OnUnblockedHit(a_hit->totalDamage);
             }
             if (g_contact.have) PutContact(a_hit);
             if (GetSettings().meleeLog && a_attacker && a_target) {
                 const auto* const health = RE::ActorValue::GetSingleton()->health;
                 const auto atD4 = *reinterpret_cast<const std::int32_t*>(reinterpret_cast<const std::byte*>(a_hit) + 0xD4);
-                const auto atAC = *reinterpret_cast<const std::int32_t*>(reinterpret_cast<const std::byte*>(a_hit) + 0xAC);   // with the target blocking, nonzero keeps the hit from being blocked (re/text.asm 0x140e38ea7)
-                // The attack data the setup used (+50: its event at +10, the damage it multiplies by at +18, 0x140e3712d) and the ammo it took
-                // from the equip index (+80, 0x140e36d81): what else of the equipped weapon goes into a blow.
+                // nonzero +0xAC keeps a blocking target from blocking the hit (re/text.asm 0x140e38ea7)
+                const auto atAC = *reinterpret_cast<const std::int32_t*>(reinterpret_cast<const std::byte*>(a_hit) + 0xAC);
+                // hit +50 is the attack data (0x140e3712d): event at +10, damage multiplier at +18; ammo at +80 (0x140e36d81)
                 const auto* const attack = reinterpret_cast<const std::byte*>(a_hit->attackData.get());
                 const auto* const event = attack ? reinterpret_cast<const RE::BSFixedString*>(attack + 0x10) : nullptr;
                 REX::INFO("melee: {:X} strikes {:X}: the game makes it {:.2f} of health, {:.2f} of that lands, flags {:X}, limb {} (+D4 holds {}, +AC {}) with {:.2f} of limb damage; it has {:.1f}, facing {:.1f} deg; "
@@ -457,7 +408,6 @@ namespace ngvr::melee
             }
         }
 
-        // bLog: a target's limbs' conditions at a blow and half a second later, when the game has applied it.
         struct LimbWatch
         {
             std::uint32_t form = 0;
@@ -475,7 +425,6 @@ namespace ngvr::melee
                 of(avs->rightMobilityCondition), of(avs->health));
         }
 
-        // bLog: the target's node nearest where the blow landed, to compare with the limb the game picks.
         void NearestNode(RE::NiAVObject* a_object, const m::Vec3& a_point, int a_depth, const RE::NiAVObject*& a_best, float& a_bestGap)
         {
             if (!a_object || a_depth < 0) return;
@@ -487,7 +436,6 @@ namespace ngvr::melee
             for (auto& child : node->children) NearestNode(child.get(), a_point, a_depth - 1, a_best, a_bestGap);
         }
 
-        // The drawn weapon is on a_list (sStabWeapons, sTriggerWeapons), by itself or by a keyword it or its mods carry, as plugin|id.
         std::string KeyOf(const RE::TESForm* a_form) { return hands::FormKey(a_form); }
         bool WeaponOnList(RE::Actor* a_me, const std::string& a_list)
         {
@@ -506,7 +454,6 @@ namespace ngvr::melee
         }
         bool StabWeaponOut(RE::Actor* a_me) { return WeaponOnList(a_me, GetSettings().stabWeapons); }
 
-        // [Melee] bLogThrusts: the drawn weapon's name and plugin|id, for its lines.
         std::string WeaponNamed(RE::Actor* a_me)
         {
             const auto w = equipped::First(a_me);
@@ -514,9 +461,8 @@ namespace ngvr::melee
             return std::format("{} ({})", RE::TESFullName::GetFullName(*w.form), KeyOf(w.form));
         }
 
-        std::atomic<bool> g_triggerWeapon{ false };   // [Melee] sTriggerWeapons: the drawn weapon is on it, for the input thread
+        std::atomic<bool> g_triggerWeapon{ false };   // read on the input thread
 
-        // Whoever that ray ended on, if it's someone living who isn't you.
         RE::Actor* ActorHit(const rays::Hit& a_hit, RE::Actor* a_me)
         {
             if (!a_hit.hit || !a_hit.object) return nullptr;
@@ -536,8 +482,6 @@ namespace ngvr::melee
 
     namespace
     {
-        // [Grab] bHeldHits: each hand's held thing, from its middle to its far side, swung into someone lands a blow as a fist's does: the
-        // game's own blow (LandBlow), scaled by the swing's speed, once per [Melee] fCooldownSeconds on each. Not on what it holds.
         void HeldStrikes(RE::Actor* a_me, bool a_on, const m::Vec3& a_moved, const m::Vec3& a_pivot, float a_turned, float a_dt, float a_now, float a_slowest, float a_fastest)
         {
             const auto& s = GetSettings();
@@ -557,7 +501,7 @@ namespace ngvr::melee
                 striker.was = seg;
                 striker.have = true;
                 if (!had) continue;
-                // Not while it's coming into the hand: a caught thing's last stretch to the palm read as a swing of 27 m/s (hhI1).
+                // not while coming into the hand: a caught thing's last stretch to the palm read as a 27 m/s swing
                 if (g_heldSince[i] < 0) g_heldSince[i] = a_now;
                 if (a_now - g_heldSince[i] < 0.3f) continue;
                 const m::Mat3 back = m::Transpose(hand.r);
@@ -615,7 +559,7 @@ namespace ngvr::melee
                         g_blowInstanceData ? "its instance data" : "no instance data", g_blowFromGame, before, s.grabHeldHitsAsPunch ? 1 : 0);
                     g_scale = 1;
                     g_contact.have = false;
-                    g_limbWatch = { target->GetFormID(), a_now + 0.5f };   // its health once the game's blow is in
+                    g_limbWatch = { target->GetFormID(), a_now + 0.5f };   // 0.5 s later, when the game has applied the blow
                     if (auto* const headset = GetHeadset()) headset->Haptic(i, s.meleeHapticSeconds, s.meleeHapticStrength);
                     break;
                 }
@@ -639,15 +583,12 @@ namespace ngvr::melee
         }
         const auto reset = [] { g_shoveTips[0].clear(); g_shoveTips[1].clear(); g_pivotHave = false; g_strikers[0].have = g_strikers[1].have = g_heldStrikers[0].have = g_heldStrikers[1].have = g_heldCarried[0].have = g_heldCarried[1].have = g_heldInHandSet[0] = g_heldInHandSet[1] = false;
             g_heldSince[0] = g_heldSince[1] = g_handPeakAt[0] = g_handPeakAt[1] = -1; g_handPeak[0] = g_handPeak[1] = 0; };
-        // A throwable in the hand ([Throw]): the swing is a throw, and the gun's out of sight, so neither hand strikes.
         {
-            // [Melee] sTriggerWeapons: read here, on the game's thread, for the input's (TriggerWeaponOut).
+            // on the game's thread, for the input thread's TriggerWeaponOut
             const bool on = s.meleeEnabled && !g_gameLoading && me && me->GetWeaponMagicDrawn() && WeaponOnList(me, s.meleeTriggerWeapons);
             if (on != g_triggerWeapon.exchange(on))
                 REX::INFO("melee: the drawn weapon {} on [Melee] sTriggerWeapons: the trigger {} the game", on ? "is" : "is no longer", on ? "goes to" : "is kept from");
         }
-        // The game's own melee attack state (ActorState), as it changes, with a weapon on sTriggerWeapons or [Melee] bLog: whether the
-        // trigger the game has starts its attack (the Ripper's rev).
         if (me && (g_triggerWeapon || s.meleeLog)) {
             static int s_state = -1;
             if (const int state = static_cast<int>(me->meleeAttackState); state != s_state) {
@@ -655,10 +596,8 @@ namespace ngvr::melee
                 REX::INFO("melee: the game's melee attack state is {}", state);
             }
         }
-        // [Grab] bHeldHits: what a hand holds strikes too, with or without a weapon out.
         const bool heldHits = s.grabHeldHits && !g_gameLoading && me && !throwing::Active() && (grab::Holding(0) || grab::Holding(1));
         const bool weaponHits = s.meleeEnabled && !g_gameLoading && me && me->GetWeaponMagicDrawn() && !throwing::Active();
-        // [Melee] bShove: with no weapon drawn, a bare hand moving fast into someone shoves them (PLANCK's disableShoveWhileWeaponsDrawn).
         const bool shoves = s.meleeShove && s.meleeEnabled && !g_gameLoading && me && !me->GetWeaponMagicDrawn() && !throwing::Active();
         if (!weaponHits && !heldHits && !shoves) { reset(); return; }
         if (!weaponHits && !shoves) g_strikers[0].have = g_strikers[1].have = false;
@@ -678,25 +617,23 @@ namespace ngvr::melee
         const m::Vec3 moved = m::Sub(player, g_playerWas);
         g_playerWas = player;
 
-        // Tracking space is turned into the game's by the anchor's yaw less the heading (HandLogic.h): a change in that is the stick or a snap turn taking
-        // everything round the camera. Turning your head doesn't change it.
+        // a change in yaw less heading is a stick or snap turn, never a head turn
         const float turn = PlayYaw() - PlayHeading();
         const float turned = std::remainder(turn - g_turnWas, 2 * std::numbers::pi_v<float>);
         g_turnWas = turn;
         auto* const camera = RE::PlayerCamera::GetSingleton();
         auto* const root = camera ? camera->cameraRoot.get() : nullptr;
         if (!root) { reset(); return; }
-        // With [Physics] bHandsAtView the segments are on the headset's root, which a turn takes them round, not the game's (hands::ViewShift).
+        // with [Physics] bHandsAtView, turns take the segments round the headset's root, not the game's
         const m::Vec3 pivot = m::Add({ root->world.translate.x, root->world.translate.y, root->world.translate.z }, hands::ViewShift());
         const m::Vec3 rootMoved = g_pivotHave ? m::Sub(pivot, g_pivotWas) : m::Vec3{};
         g_pivotWas = pivot;
         g_pivotHave = true;
 
-        // What's striking: what's in the right hand, a gun if bashing is allowed, or both fists if nothing is.
         Segment now_[2];
         bool    on[2]{};
-        bool    fists = false;   // the strikers are bare fists, each its own hand's
-        bool    shoving = false; // [Melee] bShove: bare hands with no weapon drawn, which shove
+        bool    fists = false;
+        bool    shoving = false;
         hands::Xform frame;
         hands::WeaponLine line;
         if (!weaponHits) {
@@ -704,7 +641,7 @@ namespace ngvr::melee
                 fists = shoving = true;
                 for (int i = 0; i < 2; ++i) {
                     hands::Xform hand;
-                    if (!hands::WorldHand(i, hand) || grab::Holding(i) || grab::Dragging(i)) continue;   // a hand that holds a thing or a body
+                    if (!hands::WorldHand(i, hand) || grab::Holding(i) || grab::Dragging(i)) continue;
                     on[i] = true;
                     now_[i] = { hand.t, hands::Apply(hand, { s.physicsHandLength, 0, 0 }) };
                 }
@@ -725,7 +662,6 @@ namespace ngvr::melee
             }
         }
 
-        // With bLog, about once a second: the weapon's line in the world and the way it points, hilt to tip.
         if (s.meleeLog && on[1]) {
             static float s_saidAt = -1;
             if (now - s_saidAt >= 1.0f) {
@@ -735,11 +671,10 @@ namespace ngvr::melee
                     now_[1].b.x, now_[1].b.y, now_[1].b.z, way.x, way.y, way.z, hands::BladeStuck() ? "; a blade's stuck" : "");
             }
         }
-        // A line measured afresh jumps: that isn't a swing.
+        // a line measured afresh jumps: that isn't a swing
         static std::uint32_t s_serial = 0;
         if (line.serial != s_serial) { s_serial = line.serial; g_strikers[0].have = g_strikers[1].have = false; }
 
-        // [Melee] fStabDamageDepth: the stab's blow once the blade's in far enough; none if it came out first.
         if (g_pendingStab) {
             const auto p = *g_pendingStab;
             const float share = hands::BladeDepthShare();
@@ -764,7 +699,6 @@ namespace ngvr::melee
             }
         }
 
-        // [Melee] bStab: a blade let go of is coming out of whoever it was in until the weapon's whole line clears them.
         if (const bool stuck = hands::BladeStuck(); stuck != g_stuckWas) {
             g_stuckWas = stuck;
             if (!stuck && g_stuckIn) g_clearUntil = now + 1.0f;
@@ -783,9 +717,9 @@ namespace ngvr::melee
         for (int i = 0; i < 2; ++i) {
             auto& striker = g_strikers[i];
             auto& tips = g_shoveTips[i];
-            if (!on[i] || (i == 1 && hands::BladeStuck())) { striker.have = false; tips.clear(); continue; }   // [Melee] bStab: a stuck blade strikes nothing
+            if (!on[i] || (i == 1 && hands::BladeStuck())) { striker.have = false; tips.clear(); continue; }
             float shoveSpeed = 0;
-            m::Vec3 shoveWay{};   // the window's move, room carried: the stagger's way, as PLANCK's averaged velocity is
+            m::Vec3 shoveWay{};
             if (!shoving) tips.clear();
             else {
                 for (auto& tip : tips) {
@@ -807,12 +741,9 @@ namespace ngvr::melee
             if (!had) continue;
             const Segment carried = Carried(was, moved, pivot, turned);
             const float speed = shoving ? shoveSpeed : TipSpeed(carried, now_[i], dt);
-            // [Melee] fGunBashSlowestMetresPerSecond: a gun's muzzle is far from the wrist, so a flick of it is past fSlowestMetresPerSecond
-            // (the play test of 28 Nov: blows at 1.6 to 1.8 m/s as the barrel was moved slowly into someone).
+            // a gun's muzzle is far from the wrist, so a mere flick of it is past fSlowestMetresPerSecond
             const bool gun = !fists && i == 1 && hands::GunOut();
             const float least = shoving ? s.meleeShoveMetresPerSecond * 70.0f : gun ? std::max(slowest, s.meleeGunBashSlowestMetres * 70.0f) : slowest;
-            // [Melee] bLogThrusts: a blade touching someone too slowly to hit: the blade's own line, once a second a target, if it's on
-            // sStabWeapons. A push of a blade into someone is no hit at all, stab or blow, under fSlowestMetresPerSecond.
             const bool logThrusts = s.stab && s.stabLogThrusts && i == 1 && !shoving && !fists && !gun && line.any;
             if (speed < least) {
                 if (logThrusts && speed >= 0.2f * 70.0f) {
@@ -837,13 +768,10 @@ namespace ngvr::melee
                 }
                 if (!target) continue;
                 if (shoving) {
-                    // softbody::WhyNotShoved: a living human, ghoul or super mutant on its feet, not a child, not in power armor or furniture
-                    // (PLANCK's ShouldShoveActor goes by race size instead).
                     const char* const why = softbody::WhyNotShoved(target);
                     if (why && s.meleeLog && g_shoveLogs.Take(target->GetFormID(), now, s.meleeShoveCooldownSeconds))
                         REX::INFO("melee: no shove on {:X}: {}", target->GetFormID(), why);
                     if (!why && g_shoves.Take(target->GetFormID(), now, s.meleeShoveCooldownSeconds)) {
-                        // [Melee] fShoveActionPoints: PLANCK's shoveStaminaCost; short of it, the hand meets them and nothing more.
                         auto* const avs = RE::ActorValue::GetSingleton();
                         const float points = avs && avs->actionPoints ? me->GetActorValue(*avs->actionPoints) : 0;
                         if (s.meleeShoveActionPoints > 0 && points < s.meleeShoveActionPoints) {
@@ -856,14 +784,12 @@ namespace ngvr::melee
                     }
                     break;
                 }
-                if (i == 1 && g_clearUntil >= 0 && target->GetFormID() == g_stuckIn) {   // [Melee] bStab: still coming out of them
-                    // [Melee] bLogThrusts: a thrust here is refused too, once a second a target.
+                if (i == 1 && g_clearUntil >= 0 && target->GetFormID() == g_stuckIn) {
                     if (s.meleeLog || (logThrusts && g_thrustLogs.Take(target->GetFormID(), now, 1.0f)))
                         REX::INFO("melee: no blow on {:X}: the blade's coming out of them (a stab's blade strikes them again once it's clear of them)", target->GetFormID());
                     continue;
                 }
                 if (!g_cooldowns.Take(target->GetFormID(), now, s.meleeCooldownSeconds)) {
-                    // [Melee] bLogThrusts: only a hit's first frame is judged; the frames after it, within the cooldown, are none.
                     if (logThrusts && g_thrustLogs.Take(target->GetFormID(), now, s.meleeCooldownSeconds)) {
                         REX::INFO("melee: thrust check: {} meets {:X} again at {:.2f} m/s within {:.2f} s of a hit on them ([Melee] fCooldownSeconds): no hit. "
                                   "Its tip moved {:.0f} degrees off the blade's way, its hilt {:.0f}",
@@ -872,24 +798,16 @@ namespace ngvr::melee
                     }
                     continue;
                 }
-                // [Melee] bStab: a thrust with a blade on the list goes in and stays (StabLogic.h).
-                // [Melee] bStabByHilt: or the hilt's move. On a long blade a little turn of the wrist moves the tip across its way: the Super Mutant
-                // Shishkebab is 137 units long, and its tip went down and back at 1.7 to 1.8 m/s on each thrust, three blows and no stab (the
-                // user's play test of 4 December, 12:34:52 to 12:34:56).
-                // [Melee] fStabHiltLeastMetresPerSecond: a hilt that hardly moves has no way to judge: the Chinese Greatsword's moved 29
-                // degrees off its blade at 0.11 m/s while its tip swung across at 1.8 (the user's play test of 6 December, 15:18:55).
+                // the hilt too, as a wrist turn moves a long blade's tip across its way; a near-still hilt can't judge
                 const float hiltSpeed = dt > 1e-5f ? m::Length(m::Sub(now_[i].a, carried.a)) / dt / 70.0f : 0;
                 const bool hiltMoves = hiltSpeed >= s.stabHiltLeastSpeed;
-                // [Melee] fStabHiltConeDegrees, fStabHiltMostTurn: the hilt's move is a push, the whole blade going along point first, whichever
-                // way it points (the user's play test of 6 December: "surely it should be any thrusting motion?"), and not a slash's swing
-                // round a hand that moves a little along it: four of the Chinese Greatsword's slashes stuck in when only the hilt's way was judged.
-                constexpr float kTurnRadius = 30.0f;   // units along the blade the tip's turn is taken at (stab::TurnShare)
+                // a push, not a slash's swing round the hand: four slashes stuck in when only the hilt's way was judged
+                constexpr float kTurnRadius = 30.0f;
                 const bool tipThrust = stab::IsThrust(carried.b, now_[i].a, now_[i].b, s.stabConeDegrees);
                 const bool thrust = tipThrust ||
                                     (s.stabByHilt && hiltMoves && stab::IsPush(carried.a, carried.b, now_[i].a, now_[i].b, s.stabHiltConeDegrees, s.stabHiltMostTurn, kTurnRadius));
                 const bool listed = s.stab && i == 1 && line.any && StabWeaponOut(me);
                 const bool stabbing = listed && thrust;
-                // [Melee] bLogThrusts: each gate of the stab, as this hit met it.
                 if (logThrusts) {
                     const float tipDegrees = stab::ThrustDegrees(carried.b, now_[i].a, now_[i].b);
                     const float hiltDegrees = stab::ThrustDegrees(carried.a, now_[i].a, now_[i].b, true);
@@ -916,9 +834,7 @@ namespace ngvr::melee
                 const auto* const health = RE::ActorValue::GetSingleton()->health;
                 const float before = health ? target->GetActorValue(*health) : 0;
                 g_scale = DamageScale(speed, slowest, fastest, s.meleeDamageAtSlowest, s.meleeDamageAtFastest);
-                // [Melee] bTriggerPowerAttack: the striking hand's trigger held, with a melee weapon (the weapon's hand) or bare fists (each
-                // its own) out, not a gun's bash (its trigger fires it), and not while the trigger swings the game's own (bTriggerSwings),
-                // nor with a weapon on sTriggerWeapons, whose trigger is the game's (the Ripper's rev): every touch while revving would be one.
+                // not a gun bash, whose trigger fires; not on sTriggerWeapons, or every touch while revving a Ripper would power attack
                 if (s.meleeTriggerPowerAttack && !s.meleeTrigger && !(!fists && g_triggerWeapon) && (fists || hands::SwungOut())) {
                     const int hand = fists ? i : s.gunHand;
                     g_power = GetLatestFrame().hand[hand].trigger >= s.meleePowerAttackTrigger;
@@ -937,7 +853,6 @@ namespace ngvr::melee
                     g_limbWatch = { target->GetFormID(), now + 0.5f };
                 }
                 g_damage = 0;
-                // [Melee] fStabDamageDepth: a stab's blow waits till the blade's in (above, each frame).
                 const bool waits = stabbing && s.stabDamageDepth > 0;
                 if (waits) g_pendingStab = PendingStab{ target->GetFormID(), g_scale, g_contact, now, g_power };
                 else LandBlow(me, target);
@@ -945,8 +860,7 @@ namespace ngvr::melee
                 REX::INFO("melee: a {} on {:X} at {:.1f} m/s, {:.2f} of the damage{}{}; it had {:.1f} health", stabbing ? "stab" : "blow", target->GetFormID(), speed / 70.0f, g_scale,
                     g_power ? ", the trigger held (a power attack if there are the action points)" : "", waits ? ", its blow once the blade's in" : "", before);
                 if (stabbing) {
-                    // What it went into: the part of the body the ray met, or the node nearest where it met it when that's none or the whole
-                    // of them (a living body's capsule is on its root, 'skeleton.nif', which a stagger moves while the chest stays: stb2).
+                    // a hit on the whole body is its root capsule, 'skeleton.nif', which a stagger moves while the chest stays
                     RE::NiAVObject* into = hit.object != target->Get3D() ? hit.object : nullptr;
                     float gap = 0;
                     if (!into) {
@@ -956,8 +870,7 @@ namespace ngvr::melee
                         into = const_cast<RE::NiAVObject*>(nearest);
                     }
                     if (into) {
-                        // The weapon's frame now and its line on it, where it's drawn, which is the hold's place (Hands.cpp): without
-                        // [Physics] bHandsAtView, WorldWeapon's has the game's camera root in it, not the headset's (hands::DrawnShift).
+                        // without [Physics] bHandsAtView, WorldWeapon's has the game's camera root in it, not the headset's
                         const m::Vec3 shift = hands::DrawnShift();
                         hands::Xform drawn = frame;
                         drawn.t = m::Add(frame.t, shift);
@@ -985,23 +898,22 @@ namespace ngvr::melee
 
     void InstallHooks()
     {
-        // Hooks here are at a call, each checked to go where text.asm has it (1.11.240) before it goes in: a call that's moved is left
-        // alone, with a warning, not hooked with the wrong signature.
+        // each call site is checked against text.asm (1.11.240) first, so a moved call isn't hooked with the wrong signature
         int failed = 0;
         const auto at = [&](REL::FHook& a_hook, std::uint64_t a_in, std::ptrdiff_t a_offset, std::uint64_t a_to, const char* a_what) {
             if (!callsite::CallsTo(a_in, a_offset, a_to)) { REX::WARN("melee: {} isn't where expected ({} +{:#x} to {}); not hooked", a_what, a_in, a_offset, a_to); ++failed; return false; }
             if (!a_hook.Init() || !a_hook.Enable()) { REX::WARN("melee: {}'s hook didn't go on", a_what); ++failed; return false; }
             return true;
         };
-        // The hit frame (2231149) is called from one place, case 9 of the game's queue of deferred actor commands (2229323).
+        // the hit frame 2231149 has one caller: case 9 of the deferred actor command queue 2229323
         static REL::THook<NativeHit_t> native{ "the queue's melee hit frame", REL::ID{ 2229323 }, 0x7BA, &HookedNativeHit };
         g_nativeHook = &native;
         at(native, 2229323, 0x7BA, 2231149, "the queue's melee hit frame");
-        // And HitData's melee setup (2236845) from the blow itself (2231181), for a blow of ours or of the game's.
+        // the HitData melee setup 2236845, called from the blow 2231181, ours or the game's
         static REL::THook<InitMelee_t> init{ "the blow's HitData setup", REL::ID{ 2231181 }, 0x28B, &HookedInitMelee };
         g_initHook = &init;
         at(init, 2231181, 0x28B, 2236845, "the blow's HitData setup");
-        // The limb finder (2236863): its nearest node (2208700), and with bLog its pick (2237016) and node to limb (2230052).
+        // the limb finder 2236863: nearest node 2208700; with bLog, pick 2237016 and node to limb 2230052
         static REL::THook<FinderNearest_t> nearest{ "the limb finder's nearest node", REL::ID{ 2236863 }, 0x727, &HookedFinderNearest };
         g_finderNearest = &nearest;
         at(nearest, 2236863, 0x727, 2208700, "the limb finder's nearest node");
@@ -1013,8 +925,7 @@ namespace ngvr::melee
             at(pick, 2236863, 0x54D, 2237016, "the limb finder's pick");
             at(limb, 2236863, 0x752, 2230052, "the limb finder's node to limb");
         }
-        // And the eye the setup's limb finder looks along (above): FF 90 38 07 00 00, call [rax+0x738]. THook knows only FF 15 and FF 25 calls;
-        // FF 15 through a trampoline slot is as long, so it goes in place. Read in text.asm and against CommonLib's vfunc 0xE7.
+        // call [rax+0x738], vfunc 0xE7: THook knows only FF 15 and FF 25, so an as-long FF 15 goes in place
         const auto eyeAt = REL::ID{ 2236863 }.address() + 0x51D;
         static constexpr std::uint8_t kEyeCall[]{ 0xFF, 0x90, 0x38, 0x07, 0x00, 0x00 };
         if (std::memcmp(reinterpret_cast<const void*>(eyeAt), kEyeCall, sizeof(kEyeCall)) == 0) {
@@ -1028,8 +939,6 @@ namespace ngvr::melee
 
     namespace
     {
-        // sPainTopics' topic for a_actor: its race's entry (the race's editor ID, a colon, the topic's form ID in hex), or the first
-        // entry with no race. 0 for none.
         std::uint32_t PainTopicOf(RE::Actor* a_actor, std::string_view a_list)
         {
             const char* const race = a_actor->race ? a_actor->race->formEditorID.c_str() : "";   // a race keeps its editor ID
@@ -1056,10 +965,7 @@ namespace ngvr::melee
         }
     }
 
-    // [Melee] bPainGrunts: the one handled says its race's Hit topic, as a hit makes it: the game's ObjectReference.Say (its native,
-    // ID 2253528, jumps to ID 2254291 with the speaker, the topic, null, whom it speaks as, a target and whether in the player's head).
-    // The 28 Nov answer to "shoves and holds say nothing": "Pain grunts". Fallout4.esm's DialogueGeneric Hit topic (219CC) has six
-    // lines with no conditions, each voiced by the generic voice types; the super mutants' and the feral ghouls' are their own.
+    // the game's Say: native id 2253528 jumps to id 2254291 (speaker, topic, null, speak-as, target, in-head)
     void PainGrunt(RE::Actor* a_actor, const char* a_why)
     {
         const auto& s = GetSettings();

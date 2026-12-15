@@ -16,12 +16,12 @@ namespace ngvr::inflate
         struct In
         {
             std::span<const std::uint8_t> d;
-            std::size_t   at = 0;     // the next byte not yet taken into bits
-            std::uint32_t bits = 0;   // taken but not used, the first at the bottom
+            std::size_t   at = 0;
+            std::uint32_t bits = 0;
             int           count = 0;
-            bool          bad = false;   // ran off the end
+            bool          bad = false;
 
-            // The next a_n bits (0 to 16), the first at the bottom, as DEFLATE packs everything but Huffman codes.
+            // first bit at the bottom, as DEFLATE packs everything but Huffman codes; at most 16 bits
             std::uint32_t Take(int a_n)
             {
                 std::uint32_t v = bits;
@@ -40,11 +40,11 @@ namespace ngvr::inflate
         constexpr int kMaxBits = 15;
         struct Huffman
         {
-            std::array<std::uint16_t, kMaxBits + 1> count{};   // how many codes have each length
-            std::vector<std::uint16_t> symbol;                   // the symbols in code order
+            std::array<std::uint16_t, kMaxBits + 1> count{};
+            std::vector<std::uint16_t> symbol;
         };
 
-        // A canonical code from each symbol's length. Below 0: more codes than the lengths allow. Above 0: fewer (an incomplete code).
+        // returns below 0 when oversubscribed, above 0 for an incomplete code, 0 when complete
         inline int Build(Huffman& a_h, std::span<const std::uint8_t> a_lengths)
         {
             a_h.count.fill(0);
@@ -63,7 +63,7 @@ namespace ngvr::inflate
             return left;
         }
 
-        // The next symbol, or -1. A Huffman code comes first bit first, so the code is built up from the top.
+        // codes come most significant bit first, so each is built up from the top
         inline int Decode(In& a_in, const Huffman& a_h)
         {
             int code = 0, first = 0, index = 0;
@@ -79,7 +79,6 @@ namespace ngvr::inflate
             return -1;
         }
 
-        // One block's symbols to the end-of-block code: literals, and lengths with distances back into what's out already.
         inline bool Codes(In& a_in, std::vector<std::uint8_t>& a_out, std::size_t a_limit, const Huffman& a_lengths, const Huffman& a_distances)
         {
             static constexpr std::uint16_t kLength[29]{ 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 };
@@ -159,7 +158,7 @@ namespace ngvr::inflate
             }
             if (l[256] == 0) return false;   // no end-of-block code
             Huffman lengths, distances;
-            // An incomplete code is allowed only when it has one code, as RFC 1951 allows for a single distance.
+            // an incomplete code is allowed only with a single code, as RFC 1951 permits for one distance
             const int a = Build(lengths, std::span(l.data(), nlen));
             if (a < 0 || (a > 0 && nlen != static_cast<std::size_t>(lengths.count[0] + lengths.count[1]))) return false;
             const int b = Build(distances, std::span(l.data() + nlen, ndist));
@@ -191,7 +190,7 @@ namespace ngvr::inflate
             const bool ok = type == 0 ? detail::Stored(in, a_out, a_limit) : type == 1 ? detail::Fixed(in, a_out, a_limit) : type == 2 ? detail::Dynamic(in, a_out, a_limit) : false;
             if (!ok || in.bad) return false;
         }
-        // The checksum follows in the next whole byte, the most significant first.
+        // the Adler-32 starts at the next whole byte, most significant first
         if (in.at + 4 > in.d.size()) return false;
         const std::uint32_t sum = (static_cast<std::uint32_t>(in.d[in.at]) << 24) | (in.d[in.at + 1] << 16) | (in.d[in.at + 2] << 8) | in.d[in.at + 3];
         return sum == Adler32(a_out);

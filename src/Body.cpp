@@ -1,7 +1,3 @@
-// Body.cpp - the third-person model as your own body. The game keeps it, posed by its own graph, and culled in first person.
-//
-// It's shown, stood under the head and its arms laid on the same hands as the first-person ones. The first-person pass draws its arms and weapon over
-// the world, so those show where the two overlap. See HANDOFF, "The body".
 #include "Body.h"
 #include "Forever.h"
 
@@ -24,8 +20,7 @@ namespace ngvr::body
 {
     namespace
     {
-        std::atomic<float> g_scale{ 0.0f };   // the model's size as last shown, for Scale()
-        // [Holsters]: the anchors as last drawn, and when
+        std::atomic<float> g_scale{ 0.0f };
         std::mutex                            g_anchorsMutex;
         Anchors                               g_anchors;
         std::chrono::steady_clock::time_point g_anchorsAt{};
@@ -40,26 +35,24 @@ namespace ngvr::body
             float eyes = 0;   // the camera bone's height in the model, at its own size
             int com = -1;
             int thigh[2]{ -1, -1 }, calf[2]{ -1, -1 }, foot[2]{ -1, -1 };
-            // As first seen, which the game's animation doesn't touch again while you're in first person. The legs start from here each frame.
+            // captured once: the game's animation leaves these alone in first person, and the legs start from them each frame
             hands::Xform comRest, thighRest[2], calfRest[2], footRest[2];
             int spine1 = -1, spine2 = -1, neck = -1, head = -1;
-            int anchor[holsters::kBones]{ -1, -1, -1, -1, -1, -1 };   // [Holsters]: the bones its slots hang on
+            int anchor[holsters::kBones]{ -1, -1, -1, -1, -1, -1 };
             hands::Xform spine1Rest, spine2Rest, headRest;
             m::Vec3 neckOnRoot;
-            m::Vec3 spineToNeck{};        // SPINE1 to the neck at rest, on the root, in the model's units: what [Body] bFrikPosture pitches about
-            hands::Xform footOnRoot[2];   // where each foot stands, on the root
+            m::Vec3 spineToNeck{};        // on the root, in the model's units: [Body] bFrikPosture pitches about it
+            hands::Xform footOnRoot[2];
             bool legs = false;
         };
 
         Bones g_bones;
 
-        // The rest pose is what the game's animation left it in, the first time a skeleton is seen in first person. That's only good once:
-        // power armor rebuilds the skeleton, and the new one comes posed mid-step with its camera bone off on the exit's camera move, which made
-        // a body 7% too small. So each kind of skeleton keeps its first rest for the session.
+        // each skeleton kind keeps its first rest: power armor's rebuilt one comes posed mid-step, making the body 7% too small
         Bones& BonesOf(RE::NiAVObject* a_third, RE::BSFlattenedBoneTree* a_tree)
         {
             auto& s = g_bones;
-            // The address alone won't do: a load can free one skeleton and allocate a different kind in its place.
+            // address alone won't do: a load can free one skeleton and allocate a different kind in its place
             if (s.tree == a_tree && s.boneCount == a_tree->boneCount) return s;
             static std::map<int, Bones> s_kinds;
             auto* const me = RE::PlayerCharacter::GetSingleton();
@@ -116,7 +109,6 @@ namespace ngvr::body
             return s;
         }
 
-        // A leg from its hip to a_foot: each of its two bones turned the least, from where they rest, to get the knee to where it must go. The foot takes a_foot's rotation.
         void LayLeg(const Bones& a_b, int a_i, const hands::Xform& a_foot, const m::Vec3& a_hint)
         {
             auto* tree = a_b.tree;
@@ -149,7 +141,6 @@ namespace ngvr::body
             return a_b.weapon >= 0 ? a_b.tree->bone[a_b.weapon].node.get() : nullptr;
         }
 
-        // [Body] bLogFace (dev): each shape under the face node, its flags (1 = culled), fade and scale, logged as they change.
         void Describe(RE::NiAVObject* a_object, int a_depth, std::string& a_out)
         {
             if (!a_object || a_depth > 8) return;
@@ -174,11 +165,11 @@ namespace ngvr::body
             REX::INFO("body: the face node, camera state {}:{} ([Body] bLogFace)", a_state, what);
         }
 
-        // What's worn in the listed biped slots (armor slot numbers less 30): the camera is inside a helmet as much as a head.
+        // worn items hide too: the camera is inside a helmet as much as a head
         void ShowHeadParts(RE::Actor* a_me, RE::NiAVObject* a_third, bool a_show)
         {
             const auto& s = GetSettings();
-            // Looked up each time and never kept: the game replaces the face behind our back, and a load frees it. Keeping it crashed on loading a save.
+            // looked up each time, never kept: the game replaces the face and a load frees it; keeping it crashed loads
             static RE::BSFixedString& s_face = Forever<RE::BSFixedString>("BSFaceGenNiNodeSkinned");
             Show(a_third->GetObjectByName(s_face), a_show);
             if (auto* biped = a_me->biped.get()) {
@@ -188,9 +179,7 @@ namespace ngvr::body
                     Show(biped->object[index].partClone.get(), a_show);
                 }
             }
-            // Power armor's helmets are skinned straight onto the model, so no slot has them. A look once a second finds what's put on
-            // later, ten times a second in the armor: once a second left its helmet round the view for most of a second after getting
-            // in (pau25, pau26).
+            // power armor helmets are skinned onto the model, in no slot; in armor once a second left one in view
             static bool s_was = true;
             static auto s_next = std::chrono::steady_clock::time_point{};
             const auto now = std::chrono::steady_clock::now();
@@ -211,11 +200,7 @@ namespace ngvr::body
     {
         void UpdateBody();
 
-        // Objects under a_root, down to a_most levels, whose names have one of a_words: hidden while a_hide, and shown again after, only
-        // those this hid. Looked at ten times a second, since an armor's pieces come a moment after its skeleton (pad3: none at the first
-        // look, the chest hidden by the next, a second later then); a change in what's found is logged.
-        // What this hid is kept by address, never read through (a load frees the model, as ShowHeadParts says), and shown again only if
-        // it's found again then: one the game had hidden itself stays hidden, and so does one on a model of before.
+        // kept by address, never read through: a load frees the model; re-checked 10 Hz since armor pieces trail its skeleton
         struct HiddenByName
         {
             bool                                  hidden = false;
@@ -247,34 +232,27 @@ namespace ngvr::body
             for (auto* object : found) {
                 const bool ours = std::ranges::find(a_state.ours, static_cast<const void*>(object)) != a_state.ours.end();
                 if (a_hide) {
-                    if (!ours && object->GetAppCulled()) continue;   // the game's
+                    if (!ours && object->GetAppCulled()) continue;   // hidden by the game itself, so left alone
                     if (!ours) a_state.ours.push_back(object);
                 } else if (!ours) continue;
                 Show(object, !a_hide);
                 named += std::format(" '{}'", object->name.c_str());
             }
             if (!a_hide) a_state.ours.clear();
-            named.insert(0, a_hide ? "h" : "s");   // logged again when the list or the way changes (pau21's back-in hid the same five, unlogged)
+            named.insert(0, a_hide ? "h" : "s");   // so a change of way logs too: a back-in hiding the same five went unlogged
             if (named != a_state.named)
                 REX::INFO("body: {} ([Body] {}):{}", a_hide ? a_hidden : a_shown, a_key, named.size() == 1 ? std::string(" none named so") : named.substr(1));
             a_state.named = named;
         }
 
-        // [Body] sPowerArmorHideShapes: the armor's own pieces on the third-person model, at any depth (its plates at the first, as its
-        // helmet hangs; the frame, PAFrame01, at the second; the T-60's headlamp, PA_T60_HeadLamp, at the ninth, on the head bone's
-        // p-Headlamp, the piece floating above the view in pau14), hidden while in it in first person; its chest piece is in the way
-        // looking down (the user's play test, 2026-11-12).
+        // armor pieces sit as deep as the ninth level: the T-60's headlamp hangs on the head bone's p-Headlamp
         void ShowArmorParts(RE::NiAVObject* a_third, bool a_hide)
         {
             static HiddenByName s_state;
             HideNamed(s_state, a_third, GetSettings().bodyArmorHideShapes, 64, a_hide, "sPowerArmorHideShapes");   // 64: any depth
         }
 
-        // [Body] bHideLowPipboy: with bArms the body's own low Pip-Boy ('PipboyBodyLowPlayer', its shapes under the skeleton) is on the
-        // same wrist as the first person's, round it. DLSS off, lpb4 and lpb6 hidden alike, lpb5 drawn: its edge a thin rim round the
-        // first person's silhouette, the surface the first person's in all three. The user's F10s of 2026-11-27 18:49 had both drawn;
-        // the mottled patch on its top there shows with it hidden too (lpb7, lpb8), its own texture. Hidden in first person, shown again
-        // outside it.
+        // the body's low Pip-Boy sits on the first person's wrist round it, showing a thin rim round its silhouette
         void ShowLowPipboy(RE::NiAVObject* a_third, bool a_hide)
         {
             static HiddenByName s_state;
@@ -318,8 +296,6 @@ namespace ngvr::body
         auto* third = me ? me->Get3D(false) : nullptr;
         auto* tree = third ? RE::BSUtilities::GetFlattenedBoneTree(third) : nullptr;
         if (!tree) return;
-        // When the armor's flag came on, whatever the camera, and the last skeleton out of it: its pieces are looked for once that's
-        // gone (ShowArmorParts below), whichever of the flag and the armor's skeleton comes first.
         static bool s_wasIn = false;
         static auto s_inSince = std::chrono::steady_clock::time_point{};
         static const void* s_treeOut = nullptr;
@@ -342,7 +318,7 @@ namespace ngvr::body
                     ShowLowPipboy(third, false);
                     Show(WeaponOf(g_bones), true);
                 }
-                // The game shows it when the camera goes outside, and hasn't hidden it again for a state that stays inside.
+                // the game shows it as the camera goes outside but doesn't hide it again for states that stay inside
                 const bool inside = state == RE::CameraState::kIronSights || state == RE::CameraState::kFurniture || state == RE::CameraState::kMount || state == RE::CameraState::kBleedout || state == RE::CameraState::kDialogue;
                 if (inside) third->SetAppCulled(true);
             }
@@ -359,10 +335,7 @@ namespace ngvr::body
         Show(third, true);
         ShowHeadParts(me, third, !s.bodyHideHead || s.bodySelfieMetres > 0);   // a selfie looks at it from outside
         ShowLowPipboy(third, s.bodyHideLowPipboy && s.bodyArms && s.bodySelfieMetres <= 0);
-        // Once the skeleton isn't the one walked in with, or a second after getting in (a load in the armor): the flag comes before
-        // the armor's skeleton (0.1 s in pau20 and pau24), and a look then hid a ScreenGlowEffect01 on the body walked in with (pau19),
-        // likely its Pip-Boy's, a body the game brings back on the way out. Back in first person from another camera later, at once
-        // (pau23 showed the chest plate for a second when it waited then).
+        // the armor flag comes ~0.1 s before its skeleton; looking then hid a ScreenGlowEffect01 on the body walked in with
         const bool settled = inArmor && (tree != s_treeOut || std::chrono::steady_clock::now() - s_inSince >= std::chrono::seconds(1));
         ShowArmorParts(third, settled && s.bodySelfieMetres <= 0);   // a selfie looks at it from outside
         Show(WeaponOf(bones), !s.bodyHideWeapon);
@@ -372,7 +345,6 @@ namespace ngvr::body
         const m::Vec3 location{ me->data.location.x, me->data.location.y, me->data.location.z };
         const m::Vec3 head = m::Add(location, at.head);
 
-        // The heading follows the head's past a dead zone.
         static auto s_last = std::chrono::steady_clock::now();
         static float s_heading = at.heading;
         const auto now = std::chrono::steady_clock::now();
@@ -380,7 +352,6 @@ namespace ngvr::body
         s_last = now;
         s_heading = StepHeading(s_heading, at.heading, m::Rad(s.bodyYawDeadzoneDegrees), m::Rad(s.bodyYawDegreesPerSecond), dt);
 
-        // Its size: fixed, or measured from the head each time you recentre, or get a new skeleton (a load, power armor).
         static float s_scale = 1;
         static int s_recentres = -1;
         static RE::BSFlattenedBoneTree* s_measured = nullptr;
@@ -393,7 +364,6 @@ namespace ngvr::body
         if (s.bodyScale > 0) s_scale = s.bodyScale;   // a size set while the game runs (the menu's calibration) shows at once
         g_scale = s_scale;
 
-        // The neck goes under the head, from where your eyes are ahead of and above it, turned as your head is. The hips and feet stay until you've leaned past fLeanUnits.
         const m::Vec3 neckWanted = m::Sub(m::Sub(head, m::Scale(at.gazeForward, s.bodyEyeAhead * s_scale)), m::Scale(at.gazeUp, s.bodyEyeAbove * s_scale));
         hands::Xform placed;
         {
@@ -411,7 +381,7 @@ namespace ngvr::body
         const hands::Xform root = hands::Compose(view, placed);
         hands::FromXform(third->parent ? hands::Compose(hands::Inverse(hands::ToXform(third->parent->world)), root) : root, third->local);
         RE::NiUpdateData data;
-        float postureDrop = 0, posturePitch = 0;   // [Body] bFrikPosture, for bDumpBody
+        float postureDrop = 0, posturePitch = 0;
         posture::Hips postureHips;
         if (bones.spine1 >= 0 && bones.spine2 >= 0 && bones.neck >= 0) {
             hands::PutLocal(tree, bones.spine1, bones.spine1Rest);
@@ -425,11 +395,9 @@ namespace ngvr::body
                 hands::PutLocal(tree, bones.calf[i], bones.calfRest[i]);
                 hands::PutLocal(tree, bones.foot[i], bones.footRest[i]);
             }
-            // The hips drop for a head below the model's eyes.
             static float s_hipDrop = 0;
             float crouch = CrouchOf(at.head.z - s.bodyUp, bones.eyes * s_scale, s.bodyCrouchMost);
             auto com = bones.comRest;
-            // Or, FRIK's way, the torso pitches forward about the neck as the head comes down, and the hips go back for it.
             if (s.frikPosture && bones.spineToNeck.z > 0) {
                 postureDrop = bones.eyes * s_scale - (at.head.z - s.bodyUp);
                 const float lookDown = std::asin(std::clamp(-at.gazeForward.z, -1.0f, 1.0f));
@@ -442,7 +410,6 @@ namespace ngvr::body
             hands::PutLocal(tree, bones.com, com);
             third->UpdateDownwardPass(data, 0);
 
-            // The feet step in the world, unturned by a selfie, and go through it afterwards.
             static Walk s_walk;
             static m::Vec3 s_was = placed.t;
             static m::Vec3 s_velocity{};
@@ -455,7 +422,7 @@ namespace ngvr::body
             m::Vec3 rest[2];
             for (int i = 0; i < 2; ++i) rest[i] = hands::Apply(placed, bones.footOnRoot[i].t);
             if (s.bodyFeetOnGround) {
-                // On the ground under where the step lands. rest's height above the ground, the ankle's, stays.
+                // ground under where the step lands; rest keeps its own height above it, the ankle's
                 const float ahead = StepSeconds(m::Length(s_velocity), s.bodyWalk) * 0.5f;
                 for (int i = 0; i < 2; ++i) {
                     const m::Vec3 lands = m::Add(rest[i], m::Scale(s_velocity, ahead));
@@ -468,7 +435,7 @@ namespace ngvr::body
                 }
             }
             StepFeet(s_walk, rest, s_velocity, dt, s.bodyWalk);
-            // For next frame's hips, smoothly: the lower foot's distance below where it would stand on a flat floor.
+            // for next frame's hips: the lower foot's distance below where it would stand on a flat floor
             const float below = std::max(hands::Apply(placed, bones.footOnRoot[0].t).z - s_walk.foot[0].at.z, hands::Apply(placed, bones.footOnRoot[1].t).z - s_walk.foot[1].at.z);
             s_hipDrop += (HipDrop(s.bodyFeetOnGround ? below : 0, s.bodyHipDropMost) - s_hipDrop) * std::min(dt * 8, 1.0f);
             const m::Vec3 forward = m::Mul(root.r, m::Vec3{ 0, 1, 0 });
@@ -479,8 +446,7 @@ namespace ngvr::body
                 LayLeg(bones, i, foot, m::Add(forward, m::Scale(right, (i == 1 ? 1.0f : -1.0f) * s.bodyKneeOut)));
             }
         }
-        // The torso leans from the waist to get the neck there, half in each of two bones. The split falls short of the whole turn, by more
-        // the further it leans, so with bFrikPosture's bend it leans again from where the first left it, within what fLeanMostDegrees has left.
+        // the half-and-half split falls short of the whole turn, so bFrikPosture leans a second pass within fLeanMostDegrees
         const int leans = s.frikPosture ? 2 : 1;
         float leaned = 0;   // radians, as asked of the passes so far
         for (int pass = 0; pass < leans && bones.spine1 >= 0 && bones.spine2 >= 0 && bones.neck >= 0 && s.bodyLeanMostDegrees > 0; ++pass) {
@@ -503,8 +469,7 @@ namespace ngvr::body
             }
         }
         third->UpdateDownwardPass(data, 0);
-        // [Holsters]: the torso and legs are where they'll be drawn; the slots hang on them, and a holstered weapon is shown there. The
-        // hand's slots aren't taken from a selfie's view: the body's moved out in front of you.
+        // holster slots skip a selfie's view: the body's moved out in front of you
         {
             Anchors a;
             for (int i = 0; i < holsters::kBones; ++i) {
@@ -522,8 +487,6 @@ namespace ngvr::body
             }
             holsters::ShowOnBody(third, a);
         }
-        // bDumpBody: the torso as drawn, from the bones. The hips against their rest and the torso's pitch in the root's axes, and how far the
-        // neck is from where the placement wanted it.
         if (s.dumpBody && bones.legs && bones.spine1 >= 0 && bones.neck >= 0) {
             static int s_said = 0;
             if (++s_said % 120 == 30) {
@@ -536,7 +499,6 @@ namespace ngvr::body
             }
         }
 
-        // A head you can see looks where you look: turned by what's between the body's way and the gaze.
         const bool headShown = !s.bodyHideHead || s.bodySelfieMetres > 0;
         if (s.bodyHeadFollowsGaze && headShown && bones.head >= 0) {
             if (const int parent = tree->bone[bones.head].parent; parent >= 0) {
@@ -559,8 +521,6 @@ namespace ngvr::body
                 hands::PoseArm(tree, bones.arm[i], i, hands::Compose(view, hand), root.r, false, nullptr, nullptr, &s_ik[i]);
             }
             third->UpdateDownwardPass(data, 0);
-            // The arm as it's drawn, read back from the bones: the elbow and hand from the shoulder in the body's right, forward and up, the
-            // elbow's bend, and how far the shoulder has reached from its rest.
             if (s.dumpBody) {
                 static int s_said = 0;
                 if (++s_said % 120 == 0) {
@@ -579,7 +539,7 @@ namespace ngvr::body
                     }
                 }
             }
-            // The first-person forearm, which is the one drawn, then lies along this one, so only one shows.
+            // the first-person forearm, the one drawn, lies along this one so only one shows
             if (s.bodyFirstPersonArmFollows) {
                 bool has[2]{ false, false };
                 m::Vec3 shoulder[2], elbow[2];

@@ -19,7 +19,6 @@ namespace ngvr
         std::vector<std::unique_ptr<REL::THook<void()>>> g_hooks;
         int g_logged = 0;
 
-        // The size a window-sized target becomes. 0 = leave the engine alone.
         void EyeSize(std::uint32_t& a_w, std::uint32_t& a_h)
         {
             const auto& s = GetSettings();
@@ -32,8 +31,7 @@ namespace ngvr
             }
         }
 
-        // What the game renders: the eye's size, less whatever DLSS will add back. [DLSS] fRenderFractionMax's size, for the session: a
-        // smaller share asked live is a corner of these.
+        // sized at fRenderFractionMax for the session; a smaller share asked live renders into a corner of these
         void RenderSize(std::uint32_t& a_w, std::uint32_t& a_h)
         {
             EyeSize(a_w, a_h);
@@ -44,14 +42,12 @@ namespace ngvr
             }
         }
 
-        // Window-sized targets, and their 1/2, 1/4 and 1/8 versions, follow the eye size; anything else is left alone.
         bool Scaled(std::uint32_t& a_w, std::uint32_t& a_h, const char* a_what, int a_id, bool a_uiUses = false)
         {
             std::uint32_t eyeW = 0, eyeH = 0;
             if (a_uiUses) EyeSize(eyeW, eyeH);
             else RenderSize(eyeW, eyeH);
-            // The window fields hold the outer window (1286x752 for a 1280x720 game); the targets use the client size,
-            // which the swap chain knows.
+            // the renderer's window fields hold the outer window (1286x752 for 1280x720); targets match the swap chain's client size
             auto* rd = RE::BSGraphics::GetRendererData();
             std::uint32_t winW = 0, winH = 0;
             if (auto* sc = rd ? reinterpret_cast<IDXGISwapChain*>(rd->renderWindow[0].swapChain) : nullptr) {
@@ -72,9 +68,7 @@ namespace ngvr
             return false;
         }
 
-        // The UI binds the world's main depth target. A UI wider than its depth target gets black boxes over its widgets (see "The limit"
-        // in HANDOFF.md), so with DLSS rendering the world below the eye's size the UI gets a depth target of its own, at the eye's size.
-        // It sits in the main depth target's slot, as the engine has no way to name another, except while the world is rendering.
+        // black boxes when the UI outgrows its depth target; the engine names only the main slot, so the two swap
         RE::BSGraphics::DepthStencilTarget g_otherDepth{};   // whichever of the two isn't in the slot
         bool g_haveUiDepth = false;
         bool g_uiDepthInSlot = false;
@@ -135,8 +129,7 @@ namespace ngvr
             REX::INFO("targets: the UI has its own depth target, {}x{}; the world's is smaller", w, h);
         }
 
-        // The main depth target's about to be made again: the world's put back in its slot for the game to replace, and the UI's own,
-        // NGVR's to free, released (its texture and every view made of it), on either path, so neither it nor the old world's is kept.
+        // the world's depth goes back in its slot for the game to replace; the UI's is NGVR's to release
         void DropUiDepth()
         {
             if (!g_haveUiDepth) return;
@@ -186,7 +179,6 @@ namespace ngvr
             g_createDS(a_self, a_id, a_props, a_mode);
         }
 
-        // Every `call rel32` in .text whose target is a_function gets redirected to a_thunk.
         template <class Fn>
         int HookCallers(std::uintptr_t a_function, Fn* a_thunk, const char* a_name)
         {

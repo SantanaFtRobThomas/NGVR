@@ -13,11 +13,10 @@ namespace ngvr::mcm
     namespace
     {
         std::vector<Mod>      g_mods;
-        std::set<std::string> g_backedUp;   // the Settings files copied this session before their first change
+        std::set<std::string> g_backedUp;
 
-        constexpr std::uintmax_t kMostBytes = 4u << 20;   // a config, settings or translation file bigger than this isn't read
+        constexpr std::uintmax_t kMostBytes = 4u << 20;
 
-        // A file's bytes, or nothing if it isn't there, is too big or can't be read.
         std::optional<std::string> ReadFile(const std::filesystem::path& a_path, std::string* a_why = nullptr)
         {
             std::error_code ec;
@@ -30,13 +29,11 @@ namespace ngvr::mcm
         }
 
         std::filesystem::path Root() { return std::filesystem::path(GetSettings().mcmFolder); }
-        // The game's Data folder: sMcmFolder's parent ("Data\MCM" by default).
         std::filesystem::path DataFolder() { return Root().parent_path(); }
 
         std::filesystem::path SettingsPathOf(const Mod& a_mod) { return Root() / "Settings" / (a_mod.config.modName + ".ini"); }
 
-        // The mod's words: Interface\Translations\<modName>_<language>.txt, as the game's translations are kept, then any
-        // *_<language>.txt in its Config folder's Translation folder (FallUI's and FIS's), the first file read for a key winning.
+        // the game's own translations folder first, then the Config Translation folder where FallUI's and FIS's live
         void ReadWords(Mod& a_mod)
         {
             const auto language = config::lower(GetSettings().mcmLanguage);
@@ -58,8 +55,7 @@ namespace ngvr::mcm
             for (const auto& f : files) add(f);
         }
 
-        // The Settings file's values, and whether it would be written back unchanged: decoded and encoded again it must be the same
-        // bytes, and setting each of its values to itself must leave it as it is.
+        // a Settings file that wouldn't round-trip byte for byte is shown but never written
         void ReadValues(Mod& a_mod)
         {
             const auto path = SettingsPathOf(a_mod);
@@ -168,7 +164,7 @@ namespace ngvr::mcm
             return false;
         }
         const auto path = SettingsPathOf(mod);
-        // The file as it is now, in case something else wrote it since it was read.
+        // read again in case something else wrote it since it was read
         std::string why;
         const auto bytes = ReadFile(path, &why);
         if (!bytes && why != "not there") {
