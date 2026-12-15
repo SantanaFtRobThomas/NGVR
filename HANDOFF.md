@@ -6,7 +6,12 @@ by session), `tools/` (launcher, Address Library reader), `src/` (the plugin), `
 
 ## House rules
 - Two independent sources for every game address or layout, in a comment beside it (CommonLibF4 name + Address Library
-  ID, Community Shaders / DRS / FRIK source, or the disassembly in `re/text.asm`).
+  ID, Community Shaders / DRS / FRIK source, or the disassembly in `re/text.asm`), within the comment rules below: what
+  doesn't fit goes in `docs/code-notes/<file>.md`.
+- Comments (the user, 15 December): a comment says why, never what; if the code says it, say nothing. One line, at most 20
+  words and 180 columns, lowercase start, no trailing period, never "clobber", "stash" or an em-dash, never starting with the
+  identifier below it. `python3 -I tools/comments.py check FILE...` finds what breaks them. The comments from before the
+  rules are kept word for word in `docs/code-notes/`.
 - Pure decisions go in `*Logic.h` headers with a test in `tests/`; game and Windows glue stays in the `.cpp`.
 - Every tunable is a setting: a code default in `src/Config.h`, read in `Config.cpp`, documented in `NGVR.ini`. One no player has
   a reason to change (harness, logs and traces, the engine's own numbers, a switch whose other value only brings back a fixed bug,
@@ -11603,3 +11608,54 @@ The user: "look at if and how Vulkan can be used to further optimise performance
   the game's prefix (2,944 shaders). The installed build's own runs put back the 2,368 the test scenes meet, in two forms (4,736 entries, one form from
   vkH0's setting); up to 576 are translated again when next met. Runs with another DXVK now set `DXVK_SHADER_CACHE_PATH` to a folder of their own (batch-2297); a copy of the cache as it is now is in
   `shots/work/s1112/dxvk-cache-user`.
+
+## 15 December: code review and the comment rules
+
+The user: "do a full code review and cleanup", with comment rules: a comment says why, never what; one line, at most 20 words and 180 columns,
+lowercase start, no trailing period; never "clobber", "stash" or an em-dash; never starting with the identifier below it. Their answers: rewrite
+every comment and keep what was learned in docs; commit the pending work first (d819ede, f2781df).
+
+- How. src/ and tests/ in 15 parts of about 7,600 lines, each read by a reviewer, its findings checked by a second agent against the code, the
+  confirmed safe ones applied by a third, then the whole diff read again by three more for regressions (one found: `Scope.bRender` made start-only,
+  undone). 164 findings, 159 confirmed, 1 refuted, 4 unsure.
+- bd39a5d, fixes and cleanups: `SaveSettings` and timed `[Debug]` settings split a name at its last dot (they wrote `[HandHud.Compass]` keys under
+  `[HandHud]`); races on shared counters and flags (Hands, Reload, Menu, Keyboard); a failed blit or borrow set-up latched; ComposeHighlight's sampler
+  bound; CreateCapsule's shape leak; the GPU timer ring drained after a failed read-back; the foveation rate image held across a queued submission;
+  the body's spine and head reset without legs, the head on a rest of its own. Duplicates folded: list parsing in Config.cpp, strip and tint drawing
+  in Menu.cpp, `shaderswap::DrawAgain` (was in OnePass.cpp too), the eye blit as one `DrawEye` call (`DrawSharpened` gone), the route's twins,
+  the pad's word helpers.
+- 90ef6af and 4ba07ca, what the game does (not yet seen in the headset):
+  - Reload's guard against taking a magazine into a hand that holds a grabbed thing checked `grab::Holding(0)`, the physical left: left-handed, the
+    gun hand. It checks the off hand now.
+  - A model change puts an `sLatches` latch back at its rest, as `sCovers` covers were.
+  - The analogue triggers are held back while `[Holsters] sButton=Trigger` claims the press, as the digital one was.
+  - `vats::BeforeEyes` returned before recording the menu as up unless one of bShowHands, bEndAtNoAP, bLog, bGunPick, bFloatChance was on, so
+    bFireCrit, bFireFillsCrit and fVatsCritCharge did nothing with bFire alone (not the user's case: they have all five on). The critical press is
+    taken only while the fire's launch hook is in (`throwing::LaunchHooked`), the one place it's spent.
+  - Melee's held-hit timing resets with the rest of the swing; Holsters' `Clear` forgets the side-slot gun; `[Activate] sHand` and
+    `[Input] sMoveRelativeTo` are read case-blind; `[Reload] sSkipWeapons`' code default is NGVR.ini's; PixelTrace sizes 1 to 16-byte formats.
+  - `kAtLoad` gained `Stealth.bSolidWeapon` and `Stereo.fNormalAwayLimit` (only at the start); what can be switched off in play stays off the list.
+- Smoke runs, batch-2306: cvA (repo INI) and cvU (the user's) in Sanctuary rain against wjP and whR from the morning: the same warnings, eye
+  brightness the same to three places frame by frame (one frame of cvA a lightning flash), clean quits; cvG drew and fired the 10mm, Reload
+  measured it.
+- b2bb13e, the comments. `tools/comments.py` (515632a) lists them with IDs, applies a file of decisions all or nothing and checks the rules;
+  40 agents (Config.h in three slices) decided each one, the default delete: 17,348 comment lines to 5,251. Licence headers are protected and
+  untouched. The originals are word for word in `docs/code-notes/` (refreshed at 4ba07ca, 721e3ff). The code is unchanged: GCC's preprocessor
+  (`cpp -fpreprocessed`) strips the comments from both sides and all 349 files match, but for comments inside five runtime-compiled HLSL strings,
+  which compiled in batch-2307 (kmB borrowing, AO hands and sky motion; kmS single pass; kmU the user's INI; no "compiling ... failed").
+  One-line attributions put back where the pass took them out: Aggression.cpp, HeldWalk.cpp, PlayerSize.cpp (PLANCK), Reload.cpp,
+  ReloadLogic.h, ReloadTests.cpp (VRReload).
+- Lost to the 20 words, so only in `docs/code-notes/`: some address sources, e.g. SoftBody.cpp's joint deleters and destructors and
+  Reload.cpp's SomethingToActivate ids (2219544, 4797738), which now have none beside them.
+- Found and left (each needs a decision or a game run):
+  - c04-2: the settings menu, Palette and Quick publish a change to a start-only key into the live settings at once, while a file change waits for
+    the restart. `[Stereo] fRenderScale` then moves the eye sizes away from the targets made at the start.
+  - c04-9: `[Stereo] fRenderScale` is 1.0 in Config.h and 0.817 in NGVR.ini (this machine's ALVR stream); 0.817 is the user's.
+  - c04-8: `[Body] sHideShapes`, `sPowerArmorHideShapes`, `[Physics] sTrapTriggers` and `[Hands] sPowerArmorTwoHandHide` have "?" as their
+    default, so the menu shows "default ?" and its Default button writes `?` to the file.
+  - c07-1: `[VATS] bKeepHeading` (on by default) needs bKeepUpdating or bLog: only they install the step hook that sets `g_vatsHeld`.
+  - c15-1: with `[Pipboy] bLightFollowsHead` the light keeps the last first-person gaze once hands::Update stops (third person, VATS).
+  - c09-2: `[Physics] bEnabled` or `bHands` switched off in play leaves the hand bodies in the world, and a trap entered never gets its leave.
+  - c08-1, half done: `Clear` doesn't show again a first-person gun it culled. c08-2: bZoneDrawAtSlot's margin carries from one slot to the other.
+  - c11-5 and c13-2: Lockpick's bSkip give-up and Book's failed clone leave the menu's freeze flags cleared.
+  - c07-2, c09-4, c11-3 smaller ones; the list is the review's (`shots/work/s1112/review-2026-12-15.json`).
