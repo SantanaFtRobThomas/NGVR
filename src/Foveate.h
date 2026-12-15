@@ -1,5 +1,5 @@
 #pragma once
-// needs NGVR's own DXVK build (tools/dxvk); with Proton's DXVK or plain D3D11 the interface is missing and nothing changes
+// shading rates come from NGVR's own DXVK (tools/dxvk) or, on Windows, NVIDIA's NVAPI; with neither nothing changes
 struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
