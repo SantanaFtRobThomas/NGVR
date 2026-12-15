@@ -1,0 +1,207 @@
+# Optional ray tracing in NGVR: what it would take
+
+Written 2026-12-15 for the user's question: "start looking at the possibility of including optional ray-tracing. What would it take, and
+can we learn anything from community shaders?". It's a study; nothing in NGVR traces rays yet. "Measured" means a run on this machine,
+"sourced" code read in `refs/` or a link below, "inferred" neither.
+
+## The short answer
+
+- It's possible, and it would be a large project. Direct3D 11 has no ray tracing (sourced), so NGVR would need one of two routes:
+  Vulkan ray queries inside its own DXVK, or a Direct3D 12 device beside the game's Direct3D 11 one.
+- The card can do it. The RTX 5060 Ti reports Vulkan ray queries and D3D12 ray tracing tier 1.2 with shader model 6.6 through
+  vkd3d-proton (measured).
+- Sharing between the two devices works under DXVK and vkd3d-proton: a texture and a fence crossed both ways (measured, in a
+  standalone probe, not in the game).
+- One ray a pixel is cheap next to the frame. In a synthetic scene a sun-shadow ray costs 0.26 to 0.39 ms an eye at 1430x1559
+  (measured), so about 0.5 to 0.8 ms for both eyes before copies and denoising (inferred). Diamond City's GPU frame is 12.9 ms against
+  13.9 at 72 Hz (measured).
+- The hard part is the scene, not the rays: getting Fallout 4's precombined meshes, skinned actors, alpha-tested foliage and NGVR's
+  own hands and gun into acceleration structures, and keeping them current (sourced and inferred, below).
+- Community Shaders teaches a lot. Skyrim's has a working ray-tracing branch (PR 1658): a D3D12 side device, not built for VR. The
+  Fallout 4 port (cs4) has no ray tracing, but it has the D3D12 bridge, the places where each lighting term lives, and a GPU reader of
+  the game's own vertex buffers.
+- The best first effects are ray-traced ambient occlusion or sun shadows, one ray a pixel each. Global illumination and reflections
+  cost more than the 1 ms the GPU has left at Diamond City (inferred).
+
+## Two routes from a Direct3D 11 game to rays
+
+| | Route A: Vulkan ray queries in NGVR's DXVK | Route B: a D3D12 device beside D3D11 | Kind |
+|---|---|---|---|
+| How | A new call on NGVR's DXVK extension, like the shading-rate image it already adds, builds acceleration structures and runs a compute pass with ray queries | NGVR makes its own D3D12 device on the same adapter; game targets cross as shared textures, the order as a shared fence | inferred |
+| Who does it this way | No one found | Skyrim CS PR 1658 for ray tracing; cs4 for its D3D12 upscaling and frame generation | sourced |
+| Windows | Only if the game runs through DXVK there too (DXVK runs on Windows, but the whole game then goes through Vulkan) | Natively | inferred |
+| Linux | Proton with NGVR's DXVK | DXVK and vkd3d-proton: works in the probe | measured standalone |
+| Game geometry | DXVK holds the game's vertex and index buffers as Vulkan buffers already, so no copies | DXVK shares only 2D textures, not buffers (its `CreateSharedHandle` takes the texture path and returns `E_INVALIDARG` otherwise), so vertices come from the CPU copies the game keeps, or a D3D11 compute copy into a shared texture | sourced (DXVK 3.1.1-97 code); the copy inferred |
+| Upkeep | A large patch on DXVK to carry across its updates; DXVK upstream takes no machine-written changes | Plain D3D12 code; two devices and Streamline on both untested together | inferred |
+
+One more point for route B: Skyrim CS's ray tracing turns off CS's own D3D12 upscaler, because "Upscaling also creates a DirectX12
+device which results in a crash" (sourced, `Raytracing.cpp:102-106`). NGVR's DLSS runs through Streamline on D3D11, so that exact clash
+may not apply, but nobody has tried it (inferred). It's the first thing an in-game test must answer.
+
+A variant of route B is D3D11On12: the game's D3D11 device made on top of a D3D12 one, so both see the same resources. DXVK has
+supported it with vkd3d-proton since 2.2 (sourced). It wasn't tried here.
+
+## What was measured
+
+A standalone probe, `tools/rtprobe` (run with `run.sh OUTDIR`), outside the game, on an idle GPU. System Wine 11.20 staging, NGVR's
+DXVK 3.1.1-97, Proton Experimental's vkd3d-proton 3.2.0, NVIDIA driver 615.78.08. Raw outputs are in `shots/work/s1112/rtprobe/`.
+Proton's own Wine was not run.
+
+| What | Result | Kind |
+|---|---|---|
+| Adapter | NVIDIA GeForce RTX 5060 Ti, 16 GB | measured |
+| D3D12 ray tracing tier, shader model | 1.2, 6.6 | measured |
+| Vulkan | `VK_KHR_ray_query`, `acceleration_structure`, `ray_tracing_pipeline`, `ray_tracing_position_fetch` | measured |
+| A D3D11 texture read in D3D12, after a fence | 64 127 191 255, as D3D11 cleared it | measured |
+| A D3D12 copy read back in D3D11, after a fence | 10 20 30 40, as D3D12 wrote it | measured |
+| Bottom-level build, 64 meshes of 32,768 triangles (2.1 million) | 36.6 ms, about 57 million triangles a second | measured |
+| Their memory | 123.9 MB, about 59 bytes a triangle | measured |
+
+Per eye, ms, the median of 30 compute dispatches, one ray a pixel:
+
+| Instances (top-level size) | Top-level rebuild | Pixel size | Primary ray | AO ray (1.4 m) | Sun ray | Kind |
+|---|---|---|---|---|---|---|
+| 2,048 (0.6 MB) | 0.104 | 1430x1559 | 0.582 | 0.279 | 0.260 | measured |
+| 2,048 | | 2144x2337 | 0.978 | 0.587 | 0.555 | measured |
+| 8,192 (2.4 MB) | 0.166 | 1430x1559 | 0.662 | 0.389 | 0.386 | measured |
+| 8,192 | | 2144x2337 | 1.470 | 0.844 | 0.840 | measured |
+| 32,768 (9.4 MB) | 0.359 | 1430x1559 | 1.822 | 0.611 | 0.568 | measured, camera buried in clutter |
+
+1430x1559 is two thirds of the user's eye on each side, 2144x2337 the whole eye. At 2,048 instances 59% of pixels hit something and 16% of
+sun rays were blocked; at 8,192, 68% and 41%. A denser first layout of the same 8,192 took the AO ray to 1.205 ms, so these move two to
+four times with the scene (measured).
+
+What the numbers don't include:
+
+1. Alpha-tested surfaces: every ray here is opaque, while foliage needs an any-hit shader that samples its texture.
+2. Denoising, and the copies of depth and normals into the second device.
+3. The fence waits under a loaded GPU.
+4. A real scene: the meshes are displaced grids, not Fallout 4's.
+5. Streamline, the game and the headset in the same process.
+
+## Against the frame
+
+| Item, both eyes unless said | GPU ms | Kind |
+|---|---|---|
+| GPU frame, Diamond City upper stands and Sanctuary | 12.9 and 10.5 | measured |
+| The 72 Hz frame | 13.9 | arithmetic |
+| The sun's three 2048x2048 cascades | 1.33; mostly render-thread time: two cascades took the left eye's lights from 1.27 to 0.80 ms of it | measured |
+| AO with the six keys | 1.18 | measured |
+| The two DLSS evaluates | 1.79 each | measured |
+| A sun ray a pixel at 1430x1559, from the probe | 0.52 to 0.77 | inferred for the game |
+| An AO ray a pixel at 1430x1559, from the probe, before denoising | 0.56 to 0.78 | inferred for the game |
+| Top-level rebuild, once a frame for both eyes | 0.1 to 0.36 | measured, synthetic |
+| Copies into D3D12, fence waits, the denoiser | not measured | |
+
+So ray-traced sun shadows would cost about what the cascades cost on the GPU. They would end the cascade steps and free render-thread
+time, which shows only on a slower processor, since the user's frame waits for the GPU (inferred). Ray-traced AO costs about what the
+game's AO costs before a denoiser. Global illumination (two bounces and a shadow ray each, as Skyrim CS does) would be several times that.
+
+## The scene: what Fallout 4 makes hard
+
+1. **Precombined meshes.** Most of a settlement or city block is merged meshes. FO4-Remix's notes list their transforms as wrong and
+   open (2026-07-03) (sourced). cs4's `OccluderBatch` already finds and draws them, including the merged-instanced path, reading the
+   game's own vertex buffers on the GPU through raw views (sourced, `OccluderBatch.cpp` ~108 and 453-465).
+2. **Skinned actors.** Skyrim CS reads the game's bone matrices on the CPU, skins in a D3D12 compute pass and refits the
+   bottom-level structure (sourced). CommonLibF4's `BSSkin::Instance` shows no bone-matrix field (one source, the header), so that needs
+   finding. cs4 skips skinned meshes (sourced, `OccluderPasses.cpp:35-37`).
+3. **CPU copies of vertices.** Skyrim CS builds from the copies the game keeps; CommonLibF4's vertex data carries an `invalidCpuData`
+   flag (one source), so in Fallout 4 the copy may be gone, which leaves cs4's GPU read (inferred).
+4. **Foliage and fences.** An any-hit shader per alpha-tested surface needs the game's textures. Skyrim CS gets them by adding the
+   shared flag to every texture the game loads, in a hook on `CreateTexture2D` (sourced).
+5. **NGVR's own hands, gun and body.** NGVR places them itself, so they'd be instances NGVR adds every frame (inferred).
+6. **Left out by Skyrim CS:** terrain (code there, hooks commented out), grass, particles, water, distant LOD (sourced).
+7. **Build budget.** At the probe's 57 million triangles a second, a scene of 5 million triangles takes about 90 ms once, so bottom
+   levels must be built when cells load, spread over frames and cached by mesh; only the top level each frame (inferred). At about
+   59 bytes a triangle, 5 million triangles is about 300 MB of the card's 16 GB (inferred).
+
+## Two eyes
+
+- One top-level structure serves both eyes, since it's world space; each eye needs its own rays, denoiser history and, with DLSS-RR,
+  its own viewport. NGVR already keeps per-eye DLSS viewports (sourced, NGVR).
+- Culling has to cover both eyes' views, not one camera.
+- Ray-VR studied ray tracing for a stereo headset in NVIDIA's Falcor (sourced, not read in depth here).
+- Skyrim CS assumes one camera throughout: one camera block, one output set, one history, and `SupportsVR` returns false (sourced,
+  `Raytracing.h:170`). cs4's once-a-frame latches would hand the right eye the left eye's results (sourced; the consequence inferred).
+- Skyrim CS's render thread waits on the D3D12 fence twice a frame (sourced, `Raytracing.cpp:3462-3463` and `3723-3724`). cs4
+  orders the two devices on the GPU only, with no CPU wait (sourced, `DX12SwapChain.cpp:1474-1476` and `1551-1554`); NGVR should do
+  the same (inferred).
+
+## What Community Shaders teaches
+
+### Skyrim Community Shaders, PR 1658 (branch head 4fba262a, 2026-02-19)
+
+- Its own D3D12 device, made in CS's D3D11 device hook. Game textures cross by legacy shared handles, albedo by an NT handle; depth,
+  normals, motion and colour are copied into shared textures first.
+- Ray-tracing pipelines with a shader table, compiled at run time by DXC.
+- Scene capture: a detour on the game's attach-model call plus a scene-graph walk; skinning on the GPU; alpha test in any-hit; the
+  top level rebuilt every frame.
+- Lights: the sun, and point lights chosen by RIS; missed rays sample the game's cubemap.
+- Modes: global illumination (one sample, two bounces, SHaRC cache), path tracing, and ray-traced sun shadows that replace the
+  shadow mask.
+- Denoisers: DLSS-RR and SVGF are wired; NRD is a stub.
+- 11,941 lines of C++ and 9,969 of HLSL. Licence GPL-3.0 with a modding exception, but seven shader files carry NVIDIA's proprietary
+  header and can't be taken: `SharcResolveCS.hlsl`, `Fresnel.hlsli`, `SubsurfaceShading.hlsli`, `TexLODHelpers.hlsli`,
+  `SHaRC/SharcTypes.h`, `SharcCommon.h`, `HashGridCommon.h` (sourced). The D3D12 plumbing that names no game type (the allocator,
+  buffers, heap manager, pipeline builder, shader table, DXC wrapper) could be ported with its notices (sourced, inferred fit).
+
+### Community Shaders for Fallout 4 (cs4, read at 60f59c9; upstream at cc31b08b on 2026-12-12 still has no ray tracing)
+
+- **The bridge.** A D3D12 fence made shared and opened in D3D11; D3D11 signals, D3D12 waits, runs, signals, D3D11 waits, all on the
+  GPU (sourced). It exists only for its swap-chain replacement.
+- **Where each term lives** in its replacement deferred shaders: the sun's `shadow` value in `DFLight.hlsl` (~2406-2416), AO as the
+  composite's texture t9 (`DFComposite.hlsl:890-905`), its screen-space GI's inputs t26-29 and t38, reflections at
+  `DFComposite.hlsl:452` and `883` (sourced).
+- **Skylighting.** Reuses the game's rain-occlusion render (512x512, orthographic) to fill a 256x256x128 probe volume of sky
+  visibility (about 112 MiB). It doesn't depend on the view, so once a frame serves both eyes (sourced; cost not measured, estimated
+  0.4 to 0.8 ms). Not ray tracing, but most of the sky-occlusion look for a fraction of the price.
+- **Licence.** GPL-3.0-or-later with exceptions, except 17 shaders that are GPL-3.0-only, among them `DFLight.hlsl`,
+  `DFComposite.hlsl` and `OccluderBatchVS.hlsl` (sourced). Porting those would make NGVR's builds GPL-3.0-only.
+
+### FO4-Remix (Kim2091, 5ecad6a, no licence: ideas only)
+
+An F4SE plugin that pulls the loaded scene's geometry, textures and lights out of the game and hands them to RTX Remix's C API, which
+path-traces them in a separate window (sourced). RTX Remix's own capture needs a Direct3D 8 or 9 fixed-function game, which Fallout 4
+isn't (sourced). Its notes are a useful list of what breaks in Fallout 4: precombined transforms, skinning, face morphs.
+
+## Where NGVR would put the result
+
+- **AO** can go into the AO target the game's composite already reads, with no shader changes (inferred from cs4's t9 reading).
+- **Sun shadows** need the light shader's shadow term. Without cs4's GPL-3.0-only shaders, NGVR's own shader patching (the
+  bytecode patch behind `[Stereo] fNormalAwayLimit`, 469 shaders) could make the game's directional-light shaders read a ray-traced
+  shadow texture (inferred).
+- **GI and reflections** need the composite's ambient and reflection inputs, the same way.
+
+## A first step, if wanted
+
+1. An in-game probe: NGVR makes the D3D12 device, shares the depth target, traces a handful of boxes, and times the copy and the
+   fence with Streamline running, under Proton's DXVK and NGVR's. This answers the questions the standalone probe can't.
+2. Static and precombined geometry into bottom-level structures at cell load, with a debug view.
+3. Ray-traced AO into the game's AO target, then sun shadows through the shader patch.
+4. A denoiser: SVGF (portable, any vendor) or DLSS-RR (NVIDIA only; whether Streamline offers it on D3D11 isn't checked).
+
+## The user's calls
+
+1. Route A (Vulkan in NGVR's DXVK; Proton first, Windows only through DXVK) or route B (D3D12 beside D3D11; Windows natively, Proton
+   through vkd3d-proton)?
+2. Is an NVIDIA-only denoiser acceptable, or must it work on any card?
+3. Which effect first: AO, sun shadows, or cs4-style Skylighting (no rays at all)?
+4. Are GPL-3.0-only shader ports from cs4 acceptable?
+
+## Not tested
+
+- Anything inside the game, Proton's own Wine, Windows, any denoiser, DLSS-RR on D3D11, and alpha-tested rays.
+
+## Sources
+
+- Microsoft's DirectX Raytracing spec, D3D12 only: https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html
+- Skyrim Community Shaders, the ray-tracing issue: https://github.com/community-shaders/skyrim-community-shaders/issues/1657
+- The PR 1658 test build: https://newreleases.io/project/github/community-shaders/skyrim-community-shaders/release/v1.4.6-pr1658
+- FO4-Remix: https://github.com/Kim2091/FO4-Remix
+- RTX Remix's compatibility rules: https://docs.omniverse.nvidia.com/kit/docs/rtx_remix/latest/docs/introduction/intro-compatibility.html
+- DXVK 2.2 adds D3D11On12: https://Phoronix.com/news/DXVK-2.2-Released
+- Ray-VR, ray tracing for VR in Falcor (2020): https://ar5iv.labs.arxiv.org/html/2006.11348
+- NVIDIA Streamline: https://developer.nvidia.com/rtx/streamline
+- DLSS Ray Reconstruction: https://deepwiki.com/NVIDIA/DLSS/3-dlss-ray-reconstruction
+- Integrating DLSS 4 through Streamline: https://developer.nvidia.com/blog/how-to-integrate-nvidia-dlss-4-into-your-game-with-nvidia-streamline
+- Local checkouts (not in the repo): `refs/scs` (pr1658), `refs/cs4`, `refs/fo4remix`

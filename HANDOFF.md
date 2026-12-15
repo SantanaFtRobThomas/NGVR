@@ -11674,3 +11674,25 @@ every comment and keep what was learned in docs; commit the pending work first (
   - Knock state 7: GetUpLogic.h counts it as kDown, lying; Grab.cpp and SoftBody.cpp take it as a feral's legless crawl, animated. One of them
     is wrong for FO4 (found by the comment audit, not checked in game).
   - c07-2, c09-4, c11-3 smaller ones; the list is the review's (`shots/work/s1112/review-2026-12-15.json`).
+
+## 15 December: foveation on Windows (NVAPI) and the ray-tracing study
+
+- c3d59ab: `[Stereo] bFoveatedShading` has a second backend, NVIDIA's NVAPI D3D11 variable-rate shading, for native Windows
+  (`src/NvapiVrs.h`, `src/Foveate.cpp`). The same rate image serves both: each texel is an index into NVAPI's 16-entry viewport table
+  (0 full, 5 2x2, 10 4x4). Rates go on only while the bound targets match the image's size, as NGVR's DXVK attaches it (hooks on the
+  context's slots 33 and 34). NGVR's DXVK is tried first, so nothing changes under Proton.
+- Proven only off Windows (batches 2310 and 2311): fvD, the real build, unchanged against kmV (the DXVK path, 1886/4838 read back);
+  fvN with stubbed NVAPI calls showed the right versions, format and table; fvT's uncapped gate tally was 80,000 decisions, 57,144 on at
+  the eye's 1307x1307 and 22,856 off at 2048x2048 (c3d59ab's message quotes the capped 144 and 56); fvL, the real loader with
+  dxvk-nvapi, logged "this NVAPI has no D3D11 shading-rate calls" and ran normally. Never run on Windows. First things to check there:
+  vrperfkit (MIT, the same calls) sends 2 viewports and turns rates off with enable=false on them, NGVR sends 16 and a count of 0;
+  the order (view first, then rates) matches vrperfkit's.
+- `docs/RAYTRACING.md`: the study of optional ray tracing, with a standalone probe (`tools/rtprobe`, outputs in
+  `shots/work/s1112/rtprobe/`). The user's four calls are at its end.
+- An accident on the way: `tools/rtprobe/run.sh` run with the game's Proton prefix in WINEPREFIX made its build step (msvc-wine's cl,
+  the system's Wine 11.20) update that prefix. Backup and file lists in `shots/work/s1112/pfx-incident-1215/`. batch-2312 (pxA, repo
+  INI) then ran normally: the same warning as kmC, a normal picture, and the game wrote to steamuser's folders again. Left over:
+  ProfileList's ProfileImagePath is `C:\users\callum` (FO4VR's prefix, the same Proton, has steamuser), empty `drive_c/users/callum`,
+  104 files only Wine 11.20 has (`dll-class-after-pxA.txt`), and six `~/.local/share/applications/wine-extension-*.desktop` that
+  open .chm, .crt, .hlp, .msp, .reg and .vbs with the system Wine in the game's prefix. Repair is the user's call. run.sh now refuses
+  a compatdata prefix and builds with WINEPREFIX unset.
