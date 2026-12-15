@@ -19,9 +19,9 @@ namespace ngvr
 {
     namespace
     {
-        // published sets are never freed: a reader may hold one through a frame while a newer one comes in
         std::mutex                                   g_settingsMutex;   // held by whoever makes a new set: a load, a change, a save
         const Settings                               g_defaults{};
+        // published sets are never freed: a reader may hold one through a frame while a newer one comes in
         std::vector<std::unique_ptr<const Settings>> g_published;
         std::atomic<const Settings*>                 g_current{ &g_defaults };
         config::Values                               g_values;

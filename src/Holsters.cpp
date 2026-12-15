@@ -1,12 +1,4 @@
-// Holsters.cpp - [Holsters]: weapons put away on your body and drawn from it by hand. The design is VirtualHolsters' (CylonSurfer, MIT;
-// docs/UPSTREAM.tsv), its code not used: that one is FO4VR's, on FRIK's body and an esp. Here a slot is a sphere on one of the body's
-// bones as NGVR last drew it (Body.cpp's anchors), or on where they'd be under the headset without the body. The gun hand in a slot and
-// a press of [Holsters] sButton holsters the drawn weapon into an empty slot or draws the one a full slot holds (HolstersLogic.h's
-// table); the press is then the holsters', not the game's. A pulse as the hand comes into a slot that would act.
-//
-// What a slot holds is the weapon's form, its instance's address (a key compared, never read through) and its name, in this game only:
-// a load or a new game empties them (nothing's kept in the save yet). The weapon stays in the inventory, unequipped. With bShow, a copy
-// of its model is drawn on the body at its slot (ShowOnBody). See HANDOFF, "Holsters".
+// design after VirtualHolsters (CylonSurfer, MIT; docs/UPSTREAM.tsv), none of its code; a load empties the slots
 #include "Holsters.h"
 #include "Forever.h"
 

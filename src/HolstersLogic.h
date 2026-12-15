@@ -1,7 +1,4 @@
-// HolstersLogic.h - [Holsters]: weapons put away on your body and drawn from it by hand. The design is VirtualHolsters' (CylonSurfer,
-// MIT, docs/UPSTREAM.tsv), no code of it: a slot is a sphere on a bone of the body; the gun hand in it and a press holsters the drawn
-// weapon into an empty slot, or draws the one a full slot holds when nothing's drawn. A drawn weapon at a full slot, or an empty hand at
-// an empty one, does nothing, and the press goes on to the game.
+// design after VirtualHolsters (CylonSurfer, MIT; docs/UPSTREAM.tsv), none of its code
 #pragma once
 
 #include "MathLogic.h"
@@ -18,7 +15,6 @@ namespace ngvr::holsters
 {
     using math::Vec3;
 
-    // the body skeleton's own bone names
     inline constexpr int kBones = 6;
     inline constexpr std::array<std::string_view, kBones> kBoneNames{ "Pelvis", "SPINE1", "SPINE2", "Chest", "LLeg_Thigh", "RLeg_Thigh" };
     inline int BoneIndex(std::string_view a_name)

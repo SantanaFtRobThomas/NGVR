@@ -1,9 +1,4 @@
-// Physics.cpp - a keyframed capsule on each hand, in the player's physics world. They push loose things and stop at nothing, since a
-// keyframed body has no mass to be pushed back with. See HANDOFF, "Hands in the physics world".
-//
-// What ROCK (GPL-3.0-only, Bruno Catani) does on FO4VR is the design: a layer of its own in the game's collision matrix, driven by velocity. The
-// addresses and code here are this game's: 1.11.240 through the Address Library. Body creation goes straight to hknpWorld, without ROCK's
-// wrapper of game objects, until something shows that's needed.
+// keyframed, so hands push loose things and nothing pushes back; ROCK's design (GPL-3.0-only), this game's own addresses
 #include "Physics.h"
 #include "Forever.h"
 
@@ -545,7 +540,6 @@ namespace ngvr::physics
             }
         }
 
-        // another weapon is another shape, so another body
         auto& weapon = g_body[kWeapon];
         hands::Xform frame;
         hands::WeaponLine line;
@@ -562,6 +556,7 @@ namespace ngvr::physics
             REX::WARN("physics: a weapon part's body isn't ours any more; making them all again");
             forgetParts();
         }
+        // another weapon is another shape, so another body
         if ((weapon.Valid() || !g_weaponParts.empty() || !g_buildQueue.empty()) && (!out || line.serial != g_weaponSerial)) {
             ForgetBody(world, weapon);
             forgetParts();

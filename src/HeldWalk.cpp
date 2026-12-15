@@ -216,12 +216,7 @@ namespace ngvr::heldwalk
             return true;
         }
 
-        // [Grab] bHeldWalkTurns: an NPC that can't strafe (a settler's left, right and back walks are 0) turns to face a pull from one side
-        // before it walks, as PLANCK's walk for one turns it (refs/planck, Character_ModifyMovementData_Hook, GPL-3.0): the turn is set in
-        // Actor::ModifyMovementData's angle delta (the Actor vtable's slot 0x125, which NPCs use), after the game's own, so the angle
-        // controller doesn't hold back a small turn a frame (the planner's target angle moved a little each frame stalled it: hwj0-2,
-        // 3 December). The turning actor and its target heading are kept in atomics: the hook may run on the game's movement threads, and
-        // it compares the actor's address only.
+        // set after the game's own angle delta, since a moving planner target stalled small turns; atomics: movement threads call it
         using Modify_t = void(RE::Actor*, float, RE::NiPoint3&, RE::NiPoint3&);
         REL::THookVFT<Modify_t>* g_modifyHook = nullptr;
         struct Turning

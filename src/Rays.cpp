@@ -1,4 +1,3 @@
-// the player's collision group in the top 16 bits keeps its bodies out, as game callers 0x140d73d5c and 0x1405c536f do
 #include "Rays.h"
 
 namespace ngvr::rays
@@ -13,6 +12,7 @@ namespace ngvr::rays
 
         RE::bhkPickData pick;
         pick.SetStartEnd(RE::NiPoint3{ a_from.x, a_from.y, a_from.z }, RE::NiPoint3{ a_to.x, a_to.y, a_to.z });
+        // the player's collision group in the top 16 bits keeps its bodies out, as game callers 0x140d73d5c and 0x1405c536f do
         pick.castQuery.m_filterData.m_collisionFilterInfo = (me->GetCollisionFilter().GetSystemGroup() << 16) | a_layer;
         pick.allowFailedPicks = false;   // or a frame's pick budget, spent by the game, can make this one miss
         out.object = cell->Pick(pick);

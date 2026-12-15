@@ -48,7 +48,7 @@ namespace ngvr::submitq
             if (a_why >= kDirectWhy && a_why < kDirectWhy + 4) return kDirectNames[a_why - kDirectWhy];
             return "?";
         }
-        // DXVK's extension context (d3d11_interfaces.h in DXVK, zlib licence): answers QueryInterface only on DXVK.
+        // only DXVK answers QueryInterface for its extension context (d3d11_interfaces.h, zlib licence)
         constexpr GUID kIIDDxvkExtContext{ 0xfd0bca13, 0x5cb6, 0x4c3a, { 0x98, 0x7e, 0x47, 0x50, 0xde, 0x2c, 0xa7, 0x91 } };
 
         int g_stage = 0;

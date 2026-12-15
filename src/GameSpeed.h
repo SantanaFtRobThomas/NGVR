@@ -1,7 +1,5 @@
 #pragma once
-// GameSpeed.h - the game's speed against the headset's frame rate. The engine's frame timer clamps each frame's delta
-// to at least 8 ms, so above 125 fps the game runs fast; [Game] bUntieSpeedFromFPS removes the clamp (the one-byte
-// patch High FPS Physics Fix, MIT, calls "untie game speed"). Also a game-clock rate for the timing log.
+// deltas clamp to 8 ms so the game runs fast above 125 fps; High FPS Physics Fix's patch (MIT)
 namespace ngvr
 {
     bool  InstallGameSpeedPatches();

@@ -17,13 +17,13 @@ namespace ngvr::api
         Button
     };
 
-    // sGunSounds can't join kListKeys: its entries split at '|', which plugin|id holds too
     struct ListKey
     {
         std::string_view section, key;
         EntryForm        form = EntryForm::Form;
         char             separator = ',';
     };
+    // sGunSounds can't join kListKeys: its entries split at '|', which plugin|id holds too
     inline constexpr std::array<ListKey, 28> kListKeys{ {
         { "Melee", "sStabWeapons" },
         { "Reload", "sNoExtraRoundAmmo" },

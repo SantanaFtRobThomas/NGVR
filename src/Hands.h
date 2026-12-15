@@ -15,7 +15,6 @@ namespace ngvr::hands
     // before the game's first frame
     void InstallHooks();
 
-    // after the game's forms have loaded
     void OnGameData();
 
     // call before changing a game setting in memory, so Fallout4Prefs.ini keeps its current value; any thread

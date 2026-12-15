@@ -19,7 +19,7 @@ namespace ngvr::mcm
         std::map<std::string, std::string> defaults;         // settings.ini, "section.key" in lower case
         std::map<std::string, std::string> values;
         std::string                        settingsFile;
-        std::string                        writeProblem;     // why the Settings file won't be written, if it won't
+        std::string                        writeProblem;
         std::vector<std::string>           missingPlugins;
     };
 

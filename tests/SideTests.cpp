@@ -43,7 +43,7 @@ int main()
         weaponInHand.t = { 6.39f, -2.10f, -3.13f };
         weaponInHand.r = math::FromColumns({ 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, -1 });
         const Xform right = Inverse(weaponInHand);
-        Xform was = right;   // the old code
+        Xform was = right;
         was.t.x = -was.t.x;
         const auto mirror = [](const Vec3& v) { return Vec3{ -v.x, v.y, v.z }; };
         was.r = math::FromColumns(mirror(math::Column(right.r, 0)), mirror(math::Column(right.r, 1)), math::Scale(mirror(math::Column(right.r, 2)), -1));

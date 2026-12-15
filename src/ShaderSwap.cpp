@@ -1116,7 +1116,6 @@ namespace ngvr::shaderswap
                 if (full) MakeTargets(a_ctx, rtv, count, dsv);
             }
             if (!g_side.made) { if (eye == 0) ++g_rc.notMade; release(); return; }
-            // each bound slot's side target, by resource; the view's format must be the side's
             int index[8]{};
             bool ok = true;
             for (UINT i = 0; i < count && ok; ++i) {

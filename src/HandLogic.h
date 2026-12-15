@@ -1,8 +1,5 @@
 #pragma once
-// HandLogic.h - where the hands go: controllers into the game's space, two-bone arms, shots from a muzzle. No game types, so it's tested.
-//
-// The arm solve follows the idea in FRIK's Skeleton::setArms (Fallout 4 VR Body, rollingrock and contributors, GPL-3.0): solve the elbow from the
-// triangle of the two bones, aim each bone's +x at the next joint and spread the wrist's roll down the forearm. NGVR's is simpler and written fresh.
+// arm solve after FRIK's Skeleton::setArms idea (Fallout 4 VR Body, GPL-3.0), simpler and written fresh
 #include "MathLogic.h"
 #include "ConfigLogic.h"
 #include <array>
@@ -188,8 +185,7 @@ namespace ngvr::hands
         return a_now + std::clamp(a_target - a_now, -most, most);
     }
 
-    // How closed a finger should be from its control. Resting on the control holds it at a_onTouch, and the axis closes it the rest of the
-    // way. The thresholds and the order of the thumb's controls follow FRIK's applyDynamicHandPose (Fallout 4 VR Body, GPL-3.0).
+    // thresholds and thumb control order follow FRIK's applyDynamicHandPose (Fallout 4 VR Body, GPL-3.0)
     inline float FingerCurl(float a_axis, bool a_touched, float a_onTouch)
     {
         if (a_axis > 0.1f) return a_onTouch + (1 - a_onTouch) * std::clamp(a_axis, 0.0f, 1.0f);
@@ -347,7 +343,6 @@ namespace ngvr::hands
         return a_g;
     }
 
-    // the gun turns the least it can about the main hand, so the main hand's roll stays
     struct TwoHandSettings
     {
         float reach = 10.5f;     // how far from the barrel a hand can take hold, in units
@@ -427,12 +422,12 @@ namespace ngvr::hands
         a_two.weight = std::clamp(a_two.weight + (a_two.on ? step : -step), 0.0f, 1.0f);
     }
 
-    // the off hand holds at least a_least from the main hand, so the turn about it is well defined
     using LinePoint = PlacePoint;
     inline LinePoint OnLine(const Xform& a_frame, const Vec3& a_a, const Vec3& a_b, const Vec3& a_point)
     {
         return OnPlace(GripPlace{ a_a, a_b }, Mul(Transpose(a_frame.r), Sub(a_point, a_frame.t)));
     }
+    // the off hand holds at least a_least from the main hand, so the turn about it is well defined
     inline void StepTwoHandOnLine(TwoHand& a_two, bool a_grip, const Xform& a_frame, const Vec3& a_a, const Vec3& a_b, const Vec3& a_palm, float a_least, float a_dt,
         const TwoHandSettings& a_s)
     {
@@ -524,6 +519,7 @@ namespace ngvr::hands
         const Vec3 to = Sub(a_palm, pivot);
         if (Length(from) < 1e-3f || Length(to) < 1e-3f) return a_gun;
         const Vec3 f = Normalized(from), n = Normalized(to);
+        // the least turn, so the main hand's roll stays
         const Vec3 axis = Cross(f, n);
         const float s = Length(axis), c = Dot(f, n);
         if (s < 1e-5f) return a_gun;

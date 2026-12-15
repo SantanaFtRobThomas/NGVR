@@ -327,11 +327,11 @@ namespace ngvr::questmarkers
         it->type = 3;
         it->distanceSq = p.GetSquaredDistance(player->data.location);
         it->seen = std::chrono::steady_clock::now();
-        // distance measured flat: the marker has no height
         if (s.questMarkerPlayerLabel && !(s.questMarkerPlayerPlaceOnly && s_place.empty())) {
             Label now;
             now.name = s_place.empty() ? s.questMarkerPlayerName : s_place;
             now.key = key;
+            // measured flat, as the marker has no height
             if (s.questMarkerPlayerDistance) now.distance = DistanceText(FlatMetres(player->data.location.x, player->data.location.y, p.x, p.y, math::kUnitsPerMetre));
             if (!g_playerLabelOn || now.name != g_playerLabel.name || now.distance != g_playerLabel.distance) {
                 now.serial = g_playerLabel.serial + 1;

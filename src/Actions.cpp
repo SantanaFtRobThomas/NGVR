@@ -334,7 +334,6 @@ namespace ngvr::actions
             return *reinterpret_cast<const RE::BSFixedString*>(prompt + 0x10);
         }
 
-        // the UI feeds PromptMenu's handler, which our events never reach, so call slot 1 (0x140af30a0) and 8 (0x140af3100)
         int g_promptKeep = -1;   // main thread only
         alignas(RE::ButtonEvent) std::byte g_rawPrompt[sizeof(RE::ButtonEvent)];
 
@@ -363,6 +362,7 @@ namespace ngvr::actions
             return PromptHandler(menus::Get(RE::UI::GetSingleton(), kPromptMenu)) != nullptr;
         }
 
+        // the UI feeds PromptMenu's handler, which our events never reach, so call slot 1 (0x140af30a0) and 8 (0x140af3100)
         bool SendPrompt(const RE::BSFixedString& a_event, int a_slot, float a_value, float a_held)
         {
             static const RE::BSFixedString& kPromptMenu = Forever<RE::BSFixedString>("PromptMenu");

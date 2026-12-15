@@ -504,13 +504,13 @@ namespace ngvr
             {
                 std::shared_lock l(m_live);
                 if (!m_compositor) return false;
-                // 8-bit textures carry gamma-encoded colour; float ones (the game's R11G11B10 world) are linear
                 if (m_owed) {   // a frame that drew no world had no wait made, and Submit wants one
                     vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
                     Wait(poses, "the submit");
                     ++m_submitWaits;
                     m_predicted = false;   // [VR] bWaitAtGBuffer: a frame whose left eye's G-buffer never came; its poses still the predicted
                 }
+                // 8-bit textures carry gamma-encoded colour; float ones (the game's R11G11B10 world) are linear
                 const auto space = a_linear ? vr::ColorSpace_Linear : vr::ColorSpace_Gamma;
                 if (GetSettings().logHeadPoses || OwnHeadOn()) {
                     vr::TrackedDevicePose_t now[vr::k_unMaxTrackedDeviceCount];

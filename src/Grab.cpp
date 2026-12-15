@@ -1,9 +1,4 @@
-// Grab.cpp - grip picks up a loose thing near the hand, and letting go throws it, or puts it away behind the shoulder. See HANDOFF, "Grabbing".
-//
-// The thing stays the dynamic body it is, and each frame it's given the velocity that takes it to where the hand wants it. So it still stops at
-// walls and still pushes what it meets, which a keyframed body wouldn't. ROCK (GPL-3.0-only, Bruno Catani) holds things with a motor constraint on a
-// proxy body; nothing of that is used here. The offsets into hknpMotion are as ROCK reads them from the FO4VR binary's reflection table; this
-// game's own code gives the stride of 0x80 (0x141872c40), and each is checked in a running game by what it reads.
+// velocity, not keyframing, so a held thing still stops at walls and pushes; ROCK (GPL-3.0-only) gave hknpMotion offsets, no code
 #include "Grab.h"
 #include "Aggression.h"
 #include "HeldWalk.h"
@@ -424,9 +419,7 @@ namespace ngvr::grab
             bool Any() const { return body != kNoBody; }
         };
 
-        // iPullMode 3: what a flick sent flying at a hand, on its own, as Alyx's gravity gloves do. HIGGS's pull is the idea (its
-        // State::Pulled, widePullGrabRadius and triggerPressedLeewayTime in src/hand.cpp, GPL-3.0): given the velocity that brings it to the
-        // palm, then flying under gravity, the grip or no, and a press with a hand near it catches it.
+        // a flick launches it at the palm, as Alyx's gloves do; idea after HIGGS's State::Pulled (src/hand.cpp, GPL-3.0)
         struct Launched
         {
             RE::ObjectRefHandle ref;
@@ -624,12 +617,7 @@ namespace ngvr::grab
             return body->m_id.m_value == a_body && body->m_shape == a_shape && body->m_collisionFilterInfo == a_filter;
         }
 
-        // ---- [Grab] bBodies: a dead body held by a limb, HIGGS's way (docs/HIGGS.md, row 1) ----
-        //
-        // HIGGS holds a loose thing by moving it, as the hold above does, and an actor or anything with constraints of its own by a constraint
-        // from its hand body to the part taken (ShouldUsePhysicsBasedGrab, TransitionHeld): a ragdoll's parts are joined to each other, and
-        // moving one by velocity fights the joints. Here: a ball-and-socket from an anchor body of NGVR's own (physics::MakeAnchor, driven to
-        // the palm) to the point on the limb nearest the palm; the rest follows by its own joints. HIGGS's design (GPL-3.0), none of its code.
+        // a ragdoll's joints fight a velocity drive, so a limb is held by a ball-and-socket, HIGGS's design (GPL-3.0), no code
         struct Drag
         {
             RE::ObjectRefHandle  ref;
@@ -965,7 +953,6 @@ namespace ngvr::grab
                 LetLimb(a_world, a_side, std::format("it's getting up, knock state {} ([Grab] bKnockedDown)", static_cast<std::uint32_t>(static_cast<RE::Actor*>(ref.get())->knockState)));
                 return;
             }
-            // the take's own displacement isn't a pull (the part is eased to the palm), so the pull counts from it
             const bool trips = s.grabFootTrip && !drag.tripBone.empty();
             const bool stretches = !trips && s.grabStretchLetGo && !drag.bone.empty();
             if ((trips || stretches) && drag.standing && ref->IsActor() && !ref->IsDead(false) && static_cast<RE::Actor*>(ref.get())->knockState == 0) {
@@ -995,6 +982,7 @@ namespace ngvr::grab
                         drag.stretchHasBase = true;
                         drag.stretchBase = drag.easing ? atPalm : shown;
                     }
+                    // the take's own displacement isn't a pull (the part is eased to the palm), so the pull counts from it
                     const m::Vec3 change = m::Sub(drag.easing ? atPalm : shown, drag.stretchBase);
                     const float pulled = m::Length(change);
                     drag.stretchMost = std::max(drag.stretchMost, pulled);
@@ -1200,8 +1188,7 @@ namespace ngvr::grab
             return true;
         }
 
-        // [Grab] bTriggerEquips: a weapon or armour the stash would take. ROCK's trigger equip of a held loose weapon (GPL-3.0-only) is the
-        // idea; none of its code.
+        // idea from ROCK's trigger equip of a held weapon (GPL-3.0-only); none of its code
         bool Equippable(RE::TESObjectREFR* a_ref)
         {
             if (!a_ref || Unstashable(a_ref)) return false;
@@ -1627,13 +1614,13 @@ namespace ngvr::grab
                 a_what.pulled ? "pulls" : "took", a_what.ref->GetFormID(), a_what.ref->GetObjectReference()->GetFormID(), a_what.body, a_what.gap, preset, PresetOf(motion),
                 MassOf(motion), filter, ours, a_what.ref->GetFormFlags());
             if (s.grabLog) {
-                // hknpPhysicsSystem +0x20 holds the body ids, +0x30 the constraints, after the world at +0x18
                 std::string bodies;
                 int count = 0;
                 ForEachBodyOf(a_world, a_what.ref->Get3D(), 8, [&](std::uint32_t a_id, RE::NiAVObject* a_node) {
                     ++count;
                     bodies += std::format(" {} ('{}', {:.2f} kg, preset {})", a_id, a_node->name.c_str(), MassOf(MotionOf(a_world, *BodyOf(a_world, a_id))), PresetOf(MotionOf(a_world, *BodyOf(a_world, a_id))));
                 });
+                // hknpPhysicsSystem +0x20 holds the body ids, +0x30 the constraints, after the world at +0x18
                 std::string system;
                 if (auto* const first = CollisionOf(a_what.ref->Get3D(), 4)) {
                     if (const auto* const sys = reinterpret_cast<const std::byte*>(first->system.get())) {
@@ -1972,12 +1959,12 @@ namespace ngvr::grab
                 if (s.grabLog) REX::INFO("grab: body {} on {:08X} at {:.0f} units a second, {:.1f} kg: the game's own hurts with it ([Grab] bThrownHurts adds nothing)", a_l.body, a_target->GetFormID(), ownUnits, a_l.kg);
                 return true;
             }
-            // less the game's own physics damage where it hurts too, so the two add up to the weight's
             float damage = 0;
             if (a_l.byWeight) {
                 const float byWeight = grab::ThrownDamage(a_l.weight, a_l.strength, s.grabThrownDamagePerWeight) * a_l.paid;
                 // without the mass hook the game's own hurts too, at least this much each frame they touch
                 const float own = gameOwn && !g_massHookOn ? planck::ThrownDamage(a_l.kg, ownUnits, mass1, damage1, heavy, speedBase, speedMult, least) : 0.0f;
+                // less the game's own physics damage where it hurts too, so the two add up to the weight's
                 damage = byWeight - own;
                 if (own > 0 && s.grabLog)
                     REX::INFO("grab: body {} on {:08X} at {:.0f} units a second, {:.1f} kg: the game's own hurts {:.2f} of the weight's {:.2f} ([Grab] bThrownByWeight)", a_l.body,
@@ -2418,7 +2405,6 @@ namespace ngvr::grab
                 Let(a_world, a_side, false, a_now);
                 return;
             }
-            // the servo may go twice the arc's own speed, so it keeps up with a moving hand
             Xform target = wanted;
             const bool arcing = held.pulling && held.arc;
             if (arcing) {
@@ -2441,6 +2427,7 @@ namespace ngvr::grab
             const bool keepUp = ((s.grabKeepUp && !held.pulling) || (s.grabPullKeepsUp && held.pulling && !arcing)) && g_player.Known();
             // the player's velocity on top moves it in the same physics step as the player, not a step behind
             const bool lead = s.grabLead && !held.pulling && g_player.Known();
+            // the servo may go twice the arc's own speed, so it keeps up with a moving hand
             const float most = held.pulling ? held.pullSpeed * (arcing ? 2.0f : 1.0f) : s.grabMostSpeed * share * kHavokPerUnit;
             auto v = Servo(centre, now, target, std::max(a_dt, 1e-3f), keepUp || lead ? 1e9f : most);
             if (lead) v.linear = LeadWith(v.linear, m::Scale(g_player.track.Velocity(std::max(s.grabLeadSpeedSeconds, g_player.frame + 1e-5f)), kHavokPerUnit), most);
@@ -2470,12 +2457,7 @@ namespace ngvr::grab
             }
         }
 
-        // [Grab] bCarryContents: loose things resting on or in a held thing (RestsIn, against its model's bounds as it is now) are given the
-        // held thing's own change of speed this frame, as Drive sets it for the same physics step, so they go along with it as the player
-        // moves. HIGGS's container physics (GetContainedRigidBodies and its player-space bodies, GPL-3.0) is the idea; none of its code. Its
-        // test casts each body's shape down onto the container; the bounds here need no new game function. Only the linear velocity is
-        // changed: SetBodyLinearVelocity (2277671, 0x141872860) calls 0x14125f060, which compares the new one against the motion's +0x40, the
-        // linear velocity NGVR reads (kMotionLinear), and leaves the spin alone.
+        // carried along by linear velocity only, which SetBodyLinearVelocity (2277671, 0x141872860) sets without touching spin; HIGGS's idea (GPL-3.0)
         void CarryContents(RE::hknpBSWorld* a_world, const m::Vec3& a_room, const m::Vec3& a_playerAt, float a_now)
         {
             const auto& s = GetSettings();
@@ -2919,7 +2901,7 @@ namespace ngvr::grab
         for (int side = 0; side < 2; ++side) {
             auto& held = g_held[side];
             const std::uint32_t buttons = input::PlayButtons(side, frame.hand[side].buttons);   // [Input] bMenuLayout: not a menu's press
-            const bool pressedDown = (buttons & kGrip) != 0 && !throwing::OwnsGrip(side);   // [Throw]'s grip isn't a grab
+            const bool pressedDown = (buttons & kGrip) != 0 && !throwing::OwnsGrip(side);
             const bool was = g_wasDown[side];
             g_wasDown[side] = pressedDown;
             const bool adjusting = g_adjust.active && g_adjust.side == side && held.Any() && held.body == g_adjust.body;

@@ -1,5 +1,4 @@
-// InflateTests.cpp - zlib streams inflated: stored, fixed and dynamic Huffman blocks, several blocks in one stream, and streams that
-// must be refused. The vectors are Python's zlib output for text made up here.
+// vectors are Python's zlib output for text made up here
 #include "InflateLogic.h"
 #include <cstdio>
 #include <cstdlib>

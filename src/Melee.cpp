@@ -197,7 +197,6 @@ namespace ngvr::melee
             s_race = race;
             s_want = s.meleePowerAttackEvent;
             s_data = nullptr;
-            // a race without its own attack data uses its default race's
             const RE::BGSAttackDataMap* map = race->attackDataMap.get();
             if (map && map->attackDataMap.empty() && map->defaultDataRace && map->defaultDataRace->attackDataMap) map = map->defaultDataRace->attackDataMap.get();
             std::vector<std::pair<std::string, RE::BGSAttackData*>> powers;

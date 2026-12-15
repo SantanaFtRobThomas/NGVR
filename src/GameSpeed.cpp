@@ -74,13 +74,7 @@ namespace ngvr
         }
     }
 
-    // Havok's step: the engine keeps an adaptive fixed step (0x143d87e90, between 1/60 and 1/30 s), takes
-    // floor(frame delta / step) substeps (at most 6) and carries the remainder (0x143d87e94). At 72 Hz that is 0 or 1
-    // substeps on alternating frames: physics judder. High FPS Physics Fix (MIT, "FixStuttering") makes it one
-    // substep of the frame's own length; these are its three patches, at the same offsets in 1.11.240 (re/text.asm):
-    //   2277709+0x122  minss xmm4,[1/30]      ->  movss xmm4,xmm6 (the frame time), nop
-    //   2277709+0x169  cvttss2si rcx,xmm5     ->  mov ecx,1 (one substep)
-    //   2277710+0x19B  movss [remainder],xmm1 ->  nop (no remainder carried)
+    // one substep of the frame's length stops 72 Hz judder: High FPS Physics Fix's three patches (MIT); details in docs/code-notes
     bool InstallPhysicsStepPatches()
     {
         if (!GetSettings().physicsStepPerFrame) { REX::INFO("gamespeed: [Game] bPhysicsStepPerFrame=0, Havok keeps its 60 Hz substeps"); return false; }

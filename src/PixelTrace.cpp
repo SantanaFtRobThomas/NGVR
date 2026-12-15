@@ -36,7 +36,7 @@ namespace ngvr::pixeltrace
         ID3D11Device* g_device = nullptr;
         bool          g_ratioFloats = false;
         INT           g_drawBase = 0;
-        UINT          g_drawFirstIndex = 0;    // an indexed draw's start index, -1 for none
+        UINT          g_drawFirstIndex = 0;
         bool          g_drawIndexedNow = false;
         int  g_eye = 0;              // 0 left, 1 right, 2 both in the same frame
         UINT g_x = 0, g_y = 0;

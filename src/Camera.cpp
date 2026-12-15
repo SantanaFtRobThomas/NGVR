@@ -154,7 +154,7 @@ namespace ngvr
             const float seconds = g_turnLast == std::chrono::steady_clock::time_point{} ? 0.0f : std::chrono::duration<float>(now - g_turnLast).count();
             g_turnLast = now;
             if (auto* const ui = RE::UI::GetSingleton(); !ui || ui->GameIsPaused()) return;
-            if (workshop::StickRotates() || workshop::StickBrowses()) return;   // the stick rotates what's held, or steps the menu, in workshop mode
+            if (workshop::StickRotates() || workshop::StickBrowses()) return;
             constexpr float kLongestStep = 0.05f;   // seconds: below 20 frames a second, slower rather than in jumps
             const float step = math::SmoothTurnStep(input::StickWith(a_frame, input::StickRole::Turn).x, s.stickDeadzone, s.smoothTurnSpeed, seconds, kLongestStep);
             if (step == 0.0f) return;
@@ -1106,12 +1106,12 @@ namespace ngvr
                     s_wasHeld = heldNow;
                     if (armorNow != 0) { s_armorSeen = armorNow; s_armorSeenAt = armorAt; }
                 }
-                // id 2207655 at 0x140666050, Actor::IsSneaking: [actor+0x134] & 0x3800 == 0x800, as CommonLibF4's ActorState has it
                 static float s_drop = 0;
                 static auto s_dropAt = std::chrono::steady_clock::now();
                 const auto dropNow = std::chrono::steady_clock::now();
                 const float dropDt = std::min(0.1f, std::chrono::duration<float>(dropNow - s_dropAt).count());
                 s_dropAt = dropNow;
+                // id 2207655 at 0x140666050, Actor::IsSneaking: [actor+0x134] & 0x3800 == 0x800, as CommonLibF4's ActorState has it
                 const float dropWant = s.sneakDropCm > 0 && player->IsSneaking() ? s.sneakDropCm / 100.0f : 0.0f;
                 s_drop += (dropWant - s_drop) * std::min(1.0f, dropDt / 0.2f);
                 if (static bool s_sneakWas = false; (dropWant > 0) != s_sneakWas) {

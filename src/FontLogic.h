@@ -1,9 +1,5 @@
 #pragma once
-// FontLogic.h - the game's own UI font for ImGui. The game keeps its fonts as Flash fonts inside Interface\fonts_en.swf (DefineFont3
-// tags, named by Interface\FontConfig.txt: "$MAIN_Font" is "Roboto Condensed"). Their outlines are quadratic curves, as TrueType's
-// are, so each one is rebuilt here as a small TrueType font that ImGui loads from memory. Nothing is written to disk. Also the two
-// readers that find the files: FontConfig.txt's map, and a general BA2 archive's index. No game or graphics types; the zlib inflater
-// is passed in.
+// the game's UI fonts are Flash DefineFont3 quadratic outlines, as TrueType's, so ImGui gets them rebuilt in memory
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -18,7 +14,7 @@
 namespace ngvr::font
 {
     using Bytes = std::vector<std::uint8_t>;
-    // zlib: a_in to exactly a_size bytes, or false.
+    // zlib inflated to exactly a_size bytes, or false
     using Inflate = std::function<bool(std::span<const std::uint8_t> a_in, std::size_t a_size, Bytes& a_out)>;
 
     struct Point
@@ -411,7 +407,6 @@ namespace ngvr::font
         return std::string(a_name);
     }
 
-    // A general BA2's entry: where its bytes are, packed (zlib) or not.
     struct ArchiveEntry
     {
         std::uint64_t offset = 0;

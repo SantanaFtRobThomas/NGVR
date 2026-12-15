@@ -71,7 +71,6 @@ namespace ngvr::where
         REX::INFO("where ({}): {}; at ({:.1f} {:.1f} {:.1f}) heading {:.1f} deg, the play space's forward laid on {:.1f}; game hour {:.2f}, weather {:08X}; "
                   "weapon {}; power armor {}; menus: {}; {}",
             a_why, place, at.x, at.y, at.z, heading, math::Deg(PlayHeading()), hour, weather, Weapon(player), panel::InPowerArmor(), menus, poses);
-        // the head's yaw is from the play space's forward, which the body's heading carries
         std::string go;
         if (auto* const world = cell->worldSpace) {
             const char* wid = world->GetFormEditorID();
@@ -79,6 +78,7 @@ namespace ngvr::where
         } else {
             go = std::format("coc {}", cellId ? cellId : "");
         }
+        // the head's yaw is from the play space's forward, which the body's heading carries
         REX::INFO("where: again: sStartupCommands={}; sLoadedCommands=player.setpos x {:.1f}; player.setpos y {:.1f}; player.setpos z {:.1f}; player.setangle z {:.1f}; "
                   "set gamehour to {:.2f}; fw {:08X}; sFakeInput={}",
             go, at.x, at.y, at.z, math::Deg(PlayHeading()), hour, weather, input);

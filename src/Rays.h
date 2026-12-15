@@ -4,7 +4,6 @@
 
 namespace ngvr::rays
 {
-    // the layer sets what a ray can hit; the game's own line-of-sight rays go as kSight
     inline constexpr std::uint32_t kSight = 41;   // the game's COL_LAYER kLOS
     inline constexpr std::uint32_t kPath = 42;    // the one its pathing uses
 

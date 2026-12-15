@@ -15,8 +15,7 @@ namespace ngvr::foveate
 {
     namespace
     {
-        // NGVR's interface in its own DXVK build (tools/dxvk): DXVK's extension context as d3d11_interfaces.h in DXVK (zlib licence)
-        // lays it out, its Cuda launch from ID3D11VkExtContext1, then NGVR's one call.
+        // layout must match DXVK's d3d11_interfaces.h (zlib licence) and NGVR's own DXVK build in tools/dxvk
         struct IDxvkExtContextNgvr : public IUnknown
         {
             virtual void STDMETHODCALLTYPE MultiDrawIndirect(UINT, ID3D11Buffer*, UINT, UINT) = 0;
@@ -34,10 +33,10 @@ namespace ngvr::foveate
 
         ID3D11Device* g_device = nullptr;
         IDxvkExtContextNgvr* g_ext = nullptr;
-        // one image per kind, size and drawn part: dynamic resolution draws only the target's top left, moving the axis
         constexpr int kBoth = 2;
         constexpr int kSteps = 64;   // 64ths of a side put the axis within 8 pixels of its place at an eye 2100 wide
         struct EyeImage { ID3D11Texture2D* tex = nullptr; int kind = 0; UINT w = 0, h = 0; int drawnX = kSteps, drawnY = kSteps; };
+        // one image per kind, size and drawn part: dynamic resolution draws only the target's top left, moving the axis
         std::vector<EyeImage> g_images;
         constexpr std::size_t kMaxImages = 96;
         bool g_readBack[3]{};

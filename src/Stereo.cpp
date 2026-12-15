@@ -2864,10 +2864,10 @@ namespace ngvr
                 { r.entry[2].x, r.entry[2].y, r.entry[2].z }, f.left, f.right, f.top, f.bottom };
             g_eyeWorldAt[a_eye] = { nicam->world.translate.x, nicam->world.translate.y, nicam->world.translate.z };
         }
-        // a forearm's three bones are about 6 units apart, so balls of 7 leave no gap along it
         constexpr int kMostHeldBalls = 12;
         int DrawnParts(std::array<borrow::Ball, 14 + kMostHeldBalls>& a_out, borrow::EyeView& a_view)
         {
+            // a forearm's three bones are about 6 units apart, so balls of 7 leave no gap along it
             constexpr double kForearmUnits = 7, kWristUnits = 8, kFingerUnits = 6;
             // the first-person root is culled through the world's pass, so the camera's state says whether it's shown
             auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -3701,7 +3701,6 @@ namespace ngvr
         void WrapInterface3D()
         {
             if (!HaveUiDepth() && !GetSettings().logImagespace && GetSettings().keepScreenMenus.empty() && !GetSettings().terminalTintScreen &&
-                // [Stereo] sKeepScreenMenus needs the first call wrapped
                 GetSettings().interfaceOnceMenus.empty() && !GetSettings().interfaceLayersOnce && GetSettings().interfaceDrawLast.empty()) return;
             WrapInterfacePointer<0>(2712900);
             WrapInterfacePointer<1>(2712901);
@@ -5020,10 +5019,7 @@ namespace ngvr
         }
         void StageEyeEnd(int a_eye) { g_stageAfterMs[a_eye] += Ms(g_stageEyeMark, std::chrono::steady_clock::now()); }
 
-        // [Debug] fMaskRightEye: after the game clears the main depth in the right eye's world render, a copy puts the near plane over the
-        // mask, so the world's depth-tested draws skip it. No pipeline state is touched: it's a CopyResource from a texture made once.
-        // DXVK's extension context, as d3d11_interfaces.h in DXVK (zlib licence) lays it out, up to the depth bounds test. Proton's stock
-        // DXVK has it; plain D3D11 doesn't, and QueryInterface fails there.
+        // layout per DXVK's d3d11_interfaces.h (zlib licence), up to the depth bounds test; QueryInterface fails off DXVK
         struct IDxvkExtContext : public IUnknown
         {
             virtual void STDMETHODCALLTYPE MultiDrawIndirect(UINT, ID3D11Buffer*, UINT, UINT) = 0;
@@ -6140,13 +6136,13 @@ namespace ngvr
         pixeltrace::Install(g_device, g_context);
         if (!GetSettings().zPrePass) InstallNoZPrepass();   // after the trace, so bTraceDepth sees the state that's really set
         else shaderpatch::LogCounts();
-        // one caller of Render_PreUI (id 2318321, 0x1421f9c90): 0x140c3831a in re/text.asm
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
             // of FUN_14182c050's three callers, 0x1421f32dd in FUN_1421f30b0 is the one each eye's world render goes through
             static REL::THook<void(RE::BSGraphics::State*)> shiftHook{ "BSGraphics::State shift cameras", REL::Offset{ 0x21f32dd }, 0, &HookedShiftCameras };
             g_shiftCamerasHook = &shiftHook;
             shiftHook.Init();
             REX::INFO("stereo: per-eye camera history hook {}", shiftHook.Enable() ? "installed" : "FAILED");
+            // one caller of Render_PreUI (id 2318321, 0x1421f9c90): 0x140c3831a in re/text.asm
             static REL::THook<void()> hook{ "DrawWorld::Render_PreUI call", REL::Offset{ 0xc3831a }, 0, &HookedRenderPreUI };
             g_renderHook = &hook;
             hook.Init();

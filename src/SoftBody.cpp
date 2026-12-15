@@ -700,8 +700,10 @@ namespace ngvr::softbody
             for (const auto& plan : plans) {
                 const auto& j = *plan.joint;
                 std::memcpy(plan.copy, reinterpret_cast<const void*>(plan.from), static_cast<std::size_t>(j.bytes));
+                // the deleter frees by the size in +8's high 16 bits (0x1415071D0, 0x141502880)
                 const std::uint32_t sizeAndCount = (static_cast<std::uint32_t>(j.bytes) << 16) | 1;
                 std::memcpy(plan.copy + 8, &sizeAndCount, sizeof(sizeAndCount));
+                // referenced because the copy's destructor releases them (0x141506760, 0x141502100)
                 const std::vector<std::size_t> motors = j.bytes == kRagdollJointSize ? std::vector<std::size_t>{ 0x100, 0x108, 0x110 } : std::vector<std::size_t>{ 0xD0 };
                 for (const auto motor : motors) {
                     std::uintptr_t at = 0;

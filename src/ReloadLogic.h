@@ -210,7 +210,6 @@ inline Step Update(Gun& g, const Frame& in) {
             break;
         }
         if (in.atWell) {
-            // with neither cell nor chamber, the rounds wait for the slide outside the count, so an unracked gun can't fire
             g.phase = Phase::In;
             out.insert = true;
             out.addRounds = g.taken;
@@ -220,6 +219,7 @@ inline Step Update(Gun& g, const Frame& in) {
                 const int room = in.extraInChamber ? in.capacity : in.capacity - 1;
                 out.setCount = Fill(room, g.magazine) + 1;
             } else {
+                // with neither cell nor chamber, the rounds wait for the slide outside the count, so an unracked gun can't fire
                 g.waiting = Fill(in.capacity, g.magazine);
             }
             g.magazine = g.taken = 0;
@@ -683,12 +683,12 @@ inline BreechStep StepBreech(Breech& b, const BreechIn& in) {
     return out;
 }
 
-// elevation in degrees, a_window in seconds
 struct Flick {
     float when[16]{}, angle[16]{};
     unsigned count = 0, next = 0;
     float clock = 0;
 };
+// degrees for elevation, seconds for a_window
 inline bool StepFlick(Flick& f, float dt, float elevation, float a_window = 0.15f, float a_rise = 25) {
     if (!std::isfinite(dt) || dt < 0 || !std::isfinite(elevation)) return false;
     f.clock += dt;

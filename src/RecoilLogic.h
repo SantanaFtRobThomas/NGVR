@@ -1,8 +1,5 @@
 #pragma once
-// RecoilLogic.h - how hard the gun kicks in the hand for each kind of gun and hold ([Hands] bRecoilProfiles). ROCK's recoil profiles
-// (GPL-3.0-only) are the idea: a strength for each family of gun, held in one hand or two, with lasers and power armour apart. None of
-// its code, and its numbers scale FO4VR's own recoil, not NGVR's kick, so the strengths here are NGVR's: 1 is the kick as it was.
-// Pure, tested in RecoilTests.cpp.
+// strengths are NGVR's, 1 the old kick: ROCK's profiles (GPL-3.0-only) are the idea, but its numbers scale FO4VR's recoil
 #include <algorithm>
 #include <array>
 #include <string_view>

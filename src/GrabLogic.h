@@ -85,10 +85,7 @@ namespace ngvr::grab
         return out;
     }
 
-    // [Grab] iPullMode 2: a press locks the thing pointed at, and a flick of the hand toward you pulls it. ROCK's Higgs-style pull
-    // (iFarGrabMode 2, GPL-3.0-only) is the idea; none of its code. The flick is read from the hand's places in tracking space, so moving
-    // with the stick isn't one; a real step back moves the hand toward where the head was, and is. How fast a_hand moves toward a_head,
-    // from its velocity: positive toward, negative away, nothing with the two together.
+    // tracking space, so moving by stick is no flick but stepping back is; idea from ROCK's pull (GPL-3.0-only), no code
     inline float TowardHead(const math::Vec3& a_velocity, const math::Vec3& a_hand, const math::Vec3& a_head)
     {
         const math::Vec3 to = math::Sub(a_head, a_hand);
@@ -132,9 +129,7 @@ namespace ngvr::grab
         return at;
     }
 
-    // [Grab] bPullPresents: a long thing pulled to the hand turns on the way to lie along the hand's grip line, as a gun's grip does: through
-    // the fist, the hand bone's z (the gun's z in Hands.cpp's HandOnGun). ROCK's long-axis presentation (GPL-3.0-only) is the idea; none of
-    // its code. Which side of a box (a base form's bounds) is longest, 0 x, 1 y, 2 z, and how many times the next longest it is.
+    // long things turn to lie along the grip line, as a gun's grip does; ROCK's long-axis presentation (GPL-3.0-only) idea
     inline int LongSide(const math::Vec3& a_min, const math::Vec3& a_max, float& a_ratio)
     {
         const float e[3]{ a_max.x - a_min.x, a_max.y - a_min.y, a_max.z - a_min.z };
@@ -198,9 +193,7 @@ namespace ngvr::grab
         return std::acos(std::min(c, 1.0f)) * 57.29578f;
     }
 
-    // [Grab] bMouthUse: food, drink or a chem held to the mouth is used. ROCK's mouth consume (GPL-3.0-only) is the idea, and its numbers
-    // the defaults: a sphere 7 units in front of the headset and 7 below, 5.5 across, held there 0.08 s slower than 120 units a second.
-    // None of its code. Where the mouth is: a_forwardUnits along the head's forward and a_belowUnits down its up, so it tilts with the head.
+    // defaults are ROCK's mouth consume numbers (GPL-3.0-only); none of its code
     inline math::Vec3 MouthAt(const math::Vec3& a_head, const math::Vec3& a_forward, const math::Vec3& a_up, float a_forwardUnits, float a_belowUnits)
     {
         return math::Add(a_head, math::Sub(math::Scale(a_forward, a_forwardUnits), math::Scale(a_up, a_belowUnits)));
@@ -220,8 +213,7 @@ namespace ngvr::grab
         return a_for >= a_seconds;
     }
 
-    // [Grab] bAidInjects: an injector held against the body a moment is used. ROCK's immersive aid (GPL-3.0-only) is the idea, and its list
-    // of Fallout4.esm's injectors, each checked by its editor ID in the esm; none of its code. By key, plugin|id as WeaponKey makes it.
+    // the injector list is ROCK's immersive aid's (GPL-3.0-only), checked by editor ID in Fallout4.esm; none of its code
     inline bool IsInjector(std::string_view a_key)
     {
         for (std::string_view k : { "fallout4.esm|023736",     // editor id Stimpak

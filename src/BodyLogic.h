@@ -61,9 +61,7 @@ namespace ngvr::body
         return false;
     }
 
-    // The feet, since the game's third-person animation doesn't run in first person. The idea follows FRIK's Skeleton::walk (Fallout 4 VR Body, GPL-3.0):
-    // a foot stays planted in the world until the place it would stand has moved away from it, then steps there along an arc. One at a time, unless one
-    // has been left far behind. Written fresh.
+    // feet step here because the game's third-person animation doesn't run in first person; idea only, after FRIK's Skeleton::walk (GPL-3.0)
     struct FootState { Vec3 at, from; float t = 1; };
     struct Walk { FootState foot[2]; int next = 0; bool started = false; };
     struct WalkSettings

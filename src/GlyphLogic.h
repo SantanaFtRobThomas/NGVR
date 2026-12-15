@@ -255,7 +255,6 @@ namespace ngvr::glyphs
         }
     }
 
-    // premultiplied, as Scaleform draws an image the game hands it (Prompts.cpp's hint images)
     constexpr unsigned MipBytes()
     {
         unsigned n = 0;
@@ -264,6 +263,7 @@ namespace ngvr::glyphs
     }
     constexpr unsigned kMipBytes = MipBytes(), kMipLevels = 7;
     static_assert((1u << (kMipLevels - 1)) == kPixels, "the mips go down to one pixel");
+    // premultiplied, as Scaleform draws an image the game hands it (Prompts.cpp's hint images)
     inline void PaintMips(Glyph a_g, std::uint8_t* a_out)
     {
         paint::Canvas canvas{};

@@ -47,7 +47,7 @@ namespace ngvr
     struct EyeInfo
     {
         float left, right, top, bottom;  // tangents of the half angles, OpenVR convention (left/bottom negative)
-        float toHead[3][4];              // eye-to-head transform
+        float toHead[3][4];
     };
 
     class Headset

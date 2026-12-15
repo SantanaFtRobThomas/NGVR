@@ -1,6 +1,4 @@
-// UiLogic.h - the flat panel and the menu laser: where the panel sits, how it lands on an eye, which menus call for it,
-// where the laser hits it. Pure logic; tests/UiTests.cpp. The laser's ray test, smoothing and click hold follow the design
-// of NVVR's src/LaserLogic.h (GPL-3.0, the same licence as this project).
+// laser ray test, smoothing and click hold follow NVVR's src/LaserLogic.h design (GPL-3.0, this project's licence)
 #pragma once
 #include "MathLogic.h"
 

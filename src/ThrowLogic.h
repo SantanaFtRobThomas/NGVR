@@ -79,13 +79,13 @@ namespace ngvr::throwing
         return true;
     }
 
-    // the game starts the fuse at launch, so FuseLeft shortens it, keeping a frame's countdown so it still goes off
     inline float CookBudget(float a_fuse, float a_minimum)
     {
         if (!std::isfinite(a_fuse) || !(a_fuse > 0)) return 0;
         return std::isfinite(a_minimum) && a_minimum > a_fuse ? a_minimum : a_fuse;
     }
     inline float FuseToCook(float a_fuse, float a_from) { return std::isfinite(a_fuse) && std::isfinite(a_from) && a_fuse >= a_from ? a_fuse : 0; }
+    // the game starts the fuse at launch, so FuseLeft shortens it, keeping a frame's countdown so it still goes off
     inline float FuseLeft(float a_fuse, float a_budget, float a_cooked, float a_minLeft = 0.01f)
     {
         if (!std::isfinite(a_fuse) || !(a_fuse > 0)) return a_fuse;

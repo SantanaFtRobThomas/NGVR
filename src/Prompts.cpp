@@ -534,8 +534,8 @@ namespace ngvr::prompts
         char TutorialGlyph(char a_c, const Settings& a_s, const Marks& a_marks, const route::Uses* a_route = nullptr)
         {
             if (!a_s.promptsTutorialGlyphs) return 0;
-            // the font's d-pad arrows are t-w and T-W; with bTwoModes the off hand's stick steps the menu instead
             const int pointing = a_s.workshopPointerHand >= 0 ? a_s.workshopPointerHand : a_s.controlHand[0];   // as input::RouteNow's
+            // the font's d-pad arrows are t-w and T-W; with bTwoModes the off hand's stick steps the menu instead
             if (a_route && ((a_c >= 'T' && a_c <= 'W') || (a_c >= 't' && a_c <= 'w'))) {
                 if (!a_s.workshopTwoModes) return 0;
                 return pointing == 1 ? 'H' : 'M';   // the font's stick clicks: H the left stick, M the right

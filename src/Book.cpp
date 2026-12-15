@@ -38,11 +38,11 @@ namespace ngvr::book
         // a note's text draws only onto the menu's own model, never a copy; a featured item message marks magazines
         std::atomic<bool>             g_noteChecked{ false };
         bool                          g_note = false;
-        // the Present thread reads g_quad's world corners, so they sit under g_quadMutex
         bool                          g_pageRead = false, g_pageOk = false;
         math::Vec3                    g_pageLocal[4];
         float                         g_pageUv[4]{};
         RE::NiPointer<RE::NiAVObject> g_copyPage;
+        // the Present thread reads g_quad's world corners, so they sit under g_quadMutex
         std::mutex                    g_quadMutex;
         bool                          g_quadOn = false;
         math::Vec3                    g_quad[4];

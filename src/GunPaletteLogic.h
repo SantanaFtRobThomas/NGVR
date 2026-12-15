@@ -97,7 +97,6 @@ namespace ngvr::gunpalette
         return a_x > 0 ? 1 : 3;
     }
 
-    // on and off are weapon mods on one attach point, named like "[Laser Sight] OFF", "ON - Dot", "Flashlight (On)"
     inline char LowerAscii(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
     inline bool HasWordAt(std::string_view a_text, std::size_t a_at, std::size_t a_len)
     {
@@ -149,6 +148,7 @@ namespace ngvr::gunpalette
         }
         return false;
     }
+    // on and off are weapon mods on one attach point, named like "[Laser Sight] OFF", "ON - Dot", "Flashlight (On)"
     inline bool IsOffName(std::string_view a_name)
     {
         for (auto at = FindNoCase(a_name, "off"); at != std::string_view::npos; at = FindNoCase(a_name, "off", at + 1))
@@ -173,7 +173,7 @@ namespace ngvr::gunpalette
         };
         const LaserMod* best = nullptr;
         for (const auto& c : a_choices) {
-            if (c.id == a_now.id || IsOffName(c.name) == toOn) continue;   // to on, an on one; to off, an off one
+            if (c.id == a_now.id || IsOffName(c.name) == toOn) continue;
             if (!best || common(c.name) > common(best->name) || (common(c.name) == common(best->name) && c.name.size() < best->name.size())) best = &c;
         }
         return best ? best->id : 0;

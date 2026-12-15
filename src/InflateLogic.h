@@ -1,8 +1,5 @@
 #pragma once
-// InflateLogic.h - a zlib stream inflated and its Adler-32 checked (RFC 1950 and 1951), for the game's compressed Flash movies: a
-// CWS movie is zlib after its eight-byte header. The decoder follows zlib's puff.c (Mark Adler, zlib licence, which allows it): codes
-// built from their lengths and decoded a bit at a time, counting codes of each length. Plain and slow; the fonts' movie is about half
-// a megabyte. No game or graphics types.
+// decoder after zlib's puff.c (Mark Adler, zlib licence): plain and slow, fine for the fonts' half-megabyte movie
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -174,7 +171,7 @@ namespace ngvr::inflate
         return (b << 16) | a;
     }
 
-    // A zlib stream to at most a_limit bytes, its checksum matching, or false. No preset dictionary.
+    // fails on a preset dictionary or a checksum mismatch
     inline bool Zlib(std::span<const std::uint8_t> a_in, std::size_t a_limit, std::vector<std::uint8_t>& a_out)
     {
         a_out.clear();

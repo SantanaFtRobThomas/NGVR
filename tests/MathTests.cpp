@@ -113,7 +113,7 @@ int main()
         float x = 0, y = 1;
         math::RotateStick(x, y, q);
         CHECK(Near(x, 1)); CHECK(Near(y, 0));
-        x = 1; y = 0;                                   // and its right is the player's back
+        x = 1; y = 0;
         math::RotateStick(x, y, q);
         CHECK(Near(x, 0)); CHECK(Near(y, -1));
     }

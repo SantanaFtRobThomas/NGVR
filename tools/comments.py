@@ -5,17 +5,17 @@
   comments.py apply FILE DECISIONS      one line per ID: "ID delete", "ID keep", "ID = text", or "ID ^ text" (a trailing one moved above
                                         its code line); all or nothing, and the code with comments stripped must be unchanged
   comments.py check FILE...             every comment that breaks the rules
-  comments.py notes OUTDIR REV FILE...  the comments that break the rules, verbatim, under the code line each preceded
+  comments.py notes OUTDIR REV FILE...  every comment at REV not word for word in FILE now, under the code line it was beside
 
-The rules: one line, at most 20 words and 180 columns, no uppercase first letter, no trailing period, none of the banned words. Blocks
-that name a licence are protected: never listed, always kept.
+The rules: one line, at most 20 words and 180 columns, no uppercase first letter, no trailing period, none of the banned words. Licence
+notices are protected (a copyright, a port, an upstream's URL): never listed, always kept. A credit for an idea is a comment like any other.
 """
 import os
 import re
 import sys
 
 BANNED = ("clobber", "stash", "—")
-PROTECT = re.compile(r"copyright|spdx|gpl|licen[cs]e|\bmit\b|zlib|all rights reserved", re.I)
+PROTECT = re.compile(r"copyright|spdx|all rights reserved|permission is hereby granted|\bported\b|\bport of\b|https?://", re.I)   # notices, not credits
 MAX_WORDS, MAX_COLS = 20, 180
 KEYWORDS = set("""alignas alignof and asm auto bool break case catch char class const consteval constexpr constinit const_cast continue
 co_await co_return co_yield decltype default delete do double dynamic_cast else enum explicit export extern false float for friend goto if
@@ -308,12 +308,19 @@ def cmd_check(paths):
 
 
 def cmd_notes(outdir, paths, rev):
+    """Every comment of each file at rev that isn't word for word in the file now: what the cleanup took out or reworded."""
+    import subprocess
     os.makedirs(outdir, exist_ok=True)
     for path in paths:
-        src, comments = parse(open(path, encoding="utf-8").read())
+        old = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True, text=True)
+        if old.returncode:
+            continue
+        src, comments = parse(old.stdout)
+        nsrc, ncomments = parse(open(path, encoding="utf-8").read()) if os.path.exists(path) else ([], [])
+        now = {" ".join(c.texts(nsrc)) for c in ncomments}
         parts = []
         for c in comments:
-            if protected(c, src) or not comment_errors(c, src):
+            if " ".join(c.texts(src)) in now:
                 continue
             ln = c.lines[0][0] + 1
             body = "\n".join(c.texts(src))
@@ -323,13 +330,15 @@ def cmd_notes(outdir, paths, rev):
             else:
                 code = src[ln - 1][:c.lines[0][1]].strip()[:150].replace("`", "'")
                 parts.append(f"**Line {ln}**, after `{code}`: {body}\n")
+        name = os.path.join(outdir, path.replace("/", "-") + ".md")
         if not parts:
+            if os.path.exists(name):
+                os.remove(name)
             continue
-        name = path.replace("/", "-") + ".md"
-        head = (f"# Comments from {path}\n\nThe comments taken out of `{path}` in the cleanup of 15 December 2026, word for word as they "
-                f"stood at {rev}, each with its line there and the code line it was beside. History: the code may have changed since.\n\n")
-        open(os.path.join(outdir, name), "w", encoding="utf-8").write(head + "\n".join(parts))
-        print(f"{outdir}/{name}: {len(parts)} comments")
+        head = (f"# Comments from {path}\n\nEvery comment taken out of `{path}` or reworded in the cleanup of 15 December 2026, word for "
+                f"word as it stood at {rev}, with its line there and the code line it was beside. History: the code may have changed since.\n\n")
+        open(name, "w", encoding="utf-8").write(head + "\n".join(parts))
+        print(f"{name}: {len(parts)} comments")
 
 
 def main():

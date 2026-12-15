@@ -71,12 +71,12 @@ namespace ngvr::workshop
     }
 
 
-    // the game's rotate caps its amount at 1, hence a_cap
     struct Step
     {
         bool  positive = false;
         float amount = 0;
     };
+    // the game's rotate caps its amount at 1, hence a_cap
     inline Step StepFor(float a_stick, float a_perSecond, float a_dt, float a_perCall, float a_cap)
     {
         if (a_stick == 0 || !(a_perSecond > 0) || !(a_perCall > 0) || !(a_dt > 0)) return {};
@@ -87,11 +87,11 @@ namespace ngvr::workshop
 
     inline float TurnSpeed(bool a_fine, float a_coarse, float a_fineSpeed) { return a_fine ? a_fineSpeed : a_coarse; }
 
-    // the longer axis wins, as FO4VR's stick does, so a push on a slant doesn't do both
     struct Split
     {
         float turn = 0, push = 0;
     };
+    // the longer axis wins, as FO4VR's stick does, so a push on a slant doesn't do both
     inline Split SplitStick(float a_x, float a_y, bool a_pushPull)
     {
         if (!a_pushPull) return { a_x, 0 };
@@ -346,7 +346,6 @@ namespace ngvr::workshop
 
     enum class TriggerHand { None, Off, Pointing };
 
-    // with nothing pointed at, the pad's A would build the menu's item, so General's trigger and A do nothing
     struct TwoModeRoute
     {
         bool        browse = false;
@@ -355,6 +354,7 @@ namespace ngvr::workshop
         bool        buttonA = false;
         bool        menu = false;
     };
+    // with nothing pointed at, the pad's A would build the menu's item, so General's trigger and A do nothing
     inline TwoModeRoute TwoModeRouteOf(TwoMode a_mode, bool a_holding, bool a_gripBack, bool a_pointing, bool a_placeWithPointing = false)
     {
         TwoModeRoute r;

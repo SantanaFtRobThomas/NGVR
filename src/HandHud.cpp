@@ -205,7 +205,6 @@ namespace ngvr::handhud
             return u;
         }
 
-        // any piece's names count, cutting or not, so an element never changes hands as a piece's sShownBy comes and goes
         void Unclaimed(GV& a_parent, const std::string& a_path, const std::vector<std::string>& a_claimed, int a_depth, std::vector<std::pair<std::string, GV>>& a_out)
         {
             GV count;
@@ -220,6 +219,7 @@ namespace ngvr::handhud
             }
         }
 
+        // any piece's names count, cutting or not, so an element never changes hands as a piece's sShownBy comes and goes
         std::vector<std::string> Claimed(const Settings& a_s, std::size_t a_rest)
         {
             std::vector<std::string> out = a_s.hudPieces[a_rest].leaveOnOverlay;
@@ -718,8 +718,8 @@ namespace ngvr::handhud
             const float most = player->GetPermanentActorValue(*avs->powerArmorBattery);
             const float now = player->GetActorValue(*avs->powerArmorBattery);
             const float fraction = std::clamp(now / (most > 0 ? most : 100.0f), 0.0f, 1.0f);
-            // cores carried are what the game's own test calls a battery, so a mod's cores count too
             auto* core = RE::PowerArmor::GetDefaultBatteryObject();
+            // cores carried are what the game's own test calls a battery, so a mod's cores count too
             std::uint32_t count = 0;
             if (player->inventoryList) {
                 const RE::BSAutoReadLock lock{ player->inventoryList->rwLock };
@@ -1576,11 +1576,11 @@ namespace ngvr::handhud
                 if (a_eyeIndex == 0) {
                     math::Vec3 pick;
                     const float moveUnits = s.handHudTargetMove * math::kUnitsPerMetre * s.worldScale;
-                    // past 5 cm only: at a gap between two lockers the game's pick flips between them every few milliseconds
                     const std::uint32_t ref = s.handHudTargetMovesWithRef ? hands::PickRef() : 0u;
                     const bool havePick = hands::PickPoint(pick);
                     const float off = state.anchored && havePick ? math::Length(math::Sub(pick, state.anchor)) : 0.0f;
                     const bool otherRef = state.anchored && havePick && ref != 0 && ref != state.anchorRef;
+                    // past 5 cm only: at a gap between two lockers the game's pick flips between them every few milliseconds
                     const bool newRef = otherRef && off > 0.05f * math::kUnitsPerMetre * s.worldScale;
                     if (newRef) {
                         if (s.handHudLog)

@@ -1,6 +1,5 @@
 #pragma once
-// HandHudLogic.h - pieces of the HUD, cut from the UI layer and mounted on a controller or the head. No game or graphics
-// types. The mount's convention and the glance's hysteresis follow NVVR's HandHudLogic.h (GPL-3.0), itself after OBVR.
+// mount convention and glance hysteresis follow NVVR's HandHudLogic.h (GPL-3.0), itself after OBVR
 #include "UiLogic.h"
 
 #include <algorithm>

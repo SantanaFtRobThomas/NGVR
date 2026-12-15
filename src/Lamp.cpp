@@ -57,7 +57,7 @@ namespace ngvr::lamp
         const auto up = math::Cross(right, forward);
         RE::NiMatrix3 r;
         r.entry[0] = { forward.x, forward.y, forward.z, 0 };
-        r.entry[1] = { -right.x, -right.y, -right.z, 0 };   // left
+        r.entry[1] = { -right.x, -right.y, -right.z, 0 };
         r.entry[2] = { up.x, up.y, up.z, 0 };
         std::scoped_lock lock(g_lock);
         g_rotate = r;

@@ -130,7 +130,6 @@ int main()
     CHECK(f.glyphs[2].contours.empty() && f.glyphs[2].advance == 250);
     CHECK(f.glyphs[3].contours.size() == 2);
 
-    // A compressed movie: CWS, zlib after the header.
     {
         Bytes swf{ 'F', 'W', 'S', 10 };
         Put32(swf, static_cast<std::uint32_t>(body.size() + 8));

@@ -19,8 +19,8 @@ namespace ngvr::pauseentry
         return static_cast<int>(a_texts.size());
     }
 
-    // gives up after a_timeout seconds: another menu may have come up instead
     enum class Step { Wait, Open, Done, GiveUp };
+    // gives up after a_timeout seconds: another menu may have come up instead
     inline Step Next(double a_waited, bool a_ngvrMenuOpen, bool a_panelUp, double a_timeout)
     {
         if (a_ngvrMenuOpen) return Step::Done;

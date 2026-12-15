@@ -167,10 +167,7 @@ namespace ngvr::hands
         return key;
     }
 
-    // [Grab] bSavedHolds: a thing picked up has a hold of its own, made by the adjust mode and kept in NGVR-Holds.ini, one section per
-    // base form (plugin|id, WeaponKey's form): sHold the left hand's, sHoldRight the right's, Grips in that hand's controller's axes as a
-    // magazine's are, for the body's origin; sName what it's called. The right hand without its own takes the left's mirrored (HoldFor).
-    // ROCK's saved grab offsets (GPL-3.0-only) are the idea; none of its code.
+    // the right hand without its own hold takes the left's mirrored; saved offsets are ROCK's idea (GPL-3.0-only), no code
     inline std::map<std::string, HoldSet> ObjectHoldsFromText(std::string_view a_text, std::map<std::string, std::string>& a_names)
     {
         config::Values values;

@@ -19,7 +19,7 @@ namespace ngvr::aimblock
         REL::THookVFT<void(RE::AttackBlockHandler*, const RE::ButtonEvent*)>* g_hook = nullptr;
         std::atomic<std::int64_t> g_drawSince{ 0 };
 
-        // the player's action call (id 2234796) takes the singleton, a default object index (id 4796209, forms from +0x20), 2
+        // the player's action call (id 2234796) takes the singleton, a default object index (id 4796209, forms from +0x20) and 2
         using PerformAction_t = bool(void*, std::uint32_t, std::uint32_t);
         REL::THook<PerformAction_t>* g_actHook[3]{};
         int g_actLogged = 0;

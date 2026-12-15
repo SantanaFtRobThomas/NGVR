@@ -157,7 +157,7 @@ namespace ngvr::borrow
             const double d[3]{ b.c[0] - a_eye.at[0], b.c[1] - a_eye.at[1], b.c[2] - a_eye.at[2] };
             const double x = dot(d, a_eye.right), y = dot(d, a_eye.up), z = dot(d, a_eye.forward), r = b.r;
             if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
-            if (z + r < a_nearest) continue;   // all of it nearer than the near plane, or behind the eye
+            if (z + r < a_nearest) continue;
             const double zNear = std::max(z - r, a_nearest), zFar = z + r;
             const double xMost = (x + r) / (x + r > 0 ? zNear : zFar);
             const double yMost = (y + r) / (y + r > 0 ? zNear : zFar);

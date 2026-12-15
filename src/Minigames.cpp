@@ -29,7 +29,7 @@ namespace ngvr::minigames
 
         constexpr std::uintptr_t kLockAdvance = 0x106b200;     // slot 4 of LockpickingMenu's vtable: AdvanceMovie
         constexpr std::uintptr_t kUnlockTime = 0x33130a0;      // the unlock's tick count, 0 till the lock turns all the way
-        constexpr std::uintptr_t kLockTarget = 0x33130a8;      // the locked reference
+        constexpr std::uintptr_t kLockTarget = 0x33130a8;
         REL::THookVFT<void(RE::IMenu*, float, std::uint64_t)>* g_advance = nullptr;
         bool                      g_lockSkipHooked = false;
         std::atomic<std::int64_t> g_lockSkippedAt{ 0 };

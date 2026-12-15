@@ -16,7 +16,7 @@ namespace ngvr::reload
     // render thread, once the hands are placed; a bone's own node still follows the animation, which holds a pistol two-handed
     void PoseParts(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode, const hands::Xform& a_leftHand, const hands::Xform& a_rightHand);
 
-    // any thread; while true the game, the two-handed grip and grabbing leave the left grip alone
+    // any thread; while true the game, the two-handed grip and grabbing leave the off hand's grip alone
     bool OwnsOffHand();
     bool OwnsOffTrigger();
     // input's thread; decided as the press goes down, as Update arms the eject

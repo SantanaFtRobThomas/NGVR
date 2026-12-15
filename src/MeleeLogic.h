@@ -56,9 +56,9 @@ namespace ngvr::melee
         std::map<std::uint32_t, float> m_until;
     };
 
-    // sizing reads the median gap: the widest, a shoulder's, goes with the clavicle's pose (13 to 29% at size 1)
     inline constexpr float kJointSizeLeast = 0.01f;   // a size within this of 1 is 1, as the soft body's pose scaling takes it
 
+    // sizing reads the median gap: the widest, a shoulder's, goes with the clavicle's pose (13 to 29% at size 1)
     inline bool JointsWantSizing(std::vector<float> a_gaps, float a_size)
     {
         const float off = std::fabs(1.0f - a_size);

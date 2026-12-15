@@ -6,7 +6,6 @@ namespace ngvr::d3d
 {
     template <class T> void Drop(T*& a_p) { if (a_p) { a_p->Release(); a_p = nullptr; } }
 
-    // output merger first on the way back, so a game-bound shader resource isn't refused as still our output
     struct SavedDraw
     {
         ID3D11DeviceContext*      ctx;
@@ -45,6 +44,7 @@ namespace ngvr::d3d
             ctx->OMGetDepthStencilState(&depth, &stencilRef);
             ctx->OMGetBlendState(&blend, blendFactor, &sampleMask);
         }
+        // output merger first on the way back, so a game-bound shader resource isn't refused as still our output
         ~SavedDraw()
         {
             ID3D11ShaderResourceView* none[8]{};

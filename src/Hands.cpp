@@ -1,15 +1,4 @@
-// Hands.cpp - the first-person arms and weapon on the controllers, and shots from the muzzle.
-//
-// The game draws the arms and weapon in their own space near the world origin: first-person space plus the player's location is world space
-// (HANDOFF: "The first-person pass"). Each frame after the game's animation:
-//   1. the skeleton is laid under the head, turned only by the player's heading, so the shoulders don't tip with the head;
-//   2. the gun goes on the right controller, and the hand wherever the animation holds it against the gun, so any gun works with no data for it;
-//      with no gun out, each hand takes the place it would have around a pistol's grip;
-//   3. each arm is solved from its shoulder to its hand.
-// Bones: BSFlattenedBoneTree has a flat table of bones; those with a scene node take their transform from the node and the rest from the table
-// (0x1416c7230 in 1.11.240), so a bone's local is written wherever it's read. Its update, UpdateDownwardPass on the tree's parent, does the rest.
-//
-// The arm solve follows the idea of FRIK's Skeleton::setArms (Fallout 4 VR Body, GPL-3.0); see HandLogic.h.
+// hands follow the animation's hold against the gun, so any gun works with no data; arm idea from FRIK (GPL-3.0)
 #include "RE/I/ImageSpaceEffectScalableAmbientObscuranceCS.h"
 #include "Forever.h"
 #include "MenuRef.h"
@@ -210,9 +199,7 @@ namespace ngvr::hands
         std::atomic<bool> g_adjusting{ false };
         Targets g_targets;                         // render thread only
 
-        // [Hands] bTwoHandAnimationGrip: the game's own hold for the left hand, read before anything here moves a bone. ROCK's idea (ROCK,
-        // Bruno Catani, GPL-3.0-only: AuthoredWeaponGripCapture), none of its code: compose each hand from the locals the animation wrote,
-        // since the worlds are what was last drawn, and keep the left hand against the weapon, with its fingers.
+        // composed from the animation's locals, since the worlds are last frame's; ROCK's AuthoredWeaponGripCapture idea (GPL-3.0-only)
         struct Support
         {
             bool  ok = false;
@@ -695,14 +682,7 @@ namespace ngvr::hands
             return forward;
         }
 
-        // A shot's flash and smoke. The game hangs them on a node of their own under the first-person root, and each frame places that
-        // node from the projectile node as the animation posed it: MuzzleFlash's placement (Address Library 2236918, 0x140e3f750 in
-        // 1.11.240), from its update (2236917, 0x140e3f560), copies the projectile node's world through the inverse of the root's into the
-        // flash node's local. That runs before the gun goes on the controller, so the flash and the smoke stayed where the animation holds
-        // the gun, in front of the body. Once the gun is posed, PlaceMuzzleFlash does the same sum from where the projectile node is now.
-        // FRIK's WeaponPositionAdjuster::fixMuzzleFlashPosition (Fallout 4 VR Body, GPL-3.0) does this for FO4VR, and NVVR's
-        // PlaceMuzzleFlash for New Vegas. The layout, from FRIK's MuzzleFlash and from what the placement reads and writes: the flash's
-        // node at +0x10, the projectile node at +0x18.
+        // the game places the flash before the gun moves, so again after; +0x10/+0x18 per FRIK's MuzzleFlash and 2236918's reads
         struct MuzzleFlashNodes
         {
             std::uint64_t   unk00;
@@ -3168,7 +3148,6 @@ namespace ngvr::hands
             g_targets.tracked[i] = true;
             g_targets.hand[i] = handAt;
         }
-        // from where the right hand was put, not the bones' worlds, which the update below hasn't made yet
         g_wroteWeapon = false;
         g_wroteForShot = false;
         // put back after a ride: the animation may skip frames, and the ride's would pass for the animation's
@@ -3177,6 +3156,7 @@ namespace ngvr::hands
         if (s_rodeRightWas && !rodeRight && !leftGun && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animWeapon);
         s_rodeRightWas = rodeRight;
         if ((leftGun && haveGunHeld) || rodeRight) {
+            // from where the right hand was put, not the bones' worlds, which the update below hasn't made yet
             const Xform rightHand = g_targets.tracked[1] ? g_targets.hand[1] : WorldOf(tree, bones.arm[1].hand);
             const Xform onRight = Compose(Inverse(rightHand), weaponAt);
             PutLocal(tree, bones.weapon, onRight);

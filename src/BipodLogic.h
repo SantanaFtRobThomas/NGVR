@@ -1,9 +1,5 @@
 #pragma once
-// BipodLogic.h - [Physics] bBipod: a gun rested on something solid is latched there and aimed about the point it rests on, as on a bipod.
-// ROCK's idea (its weapon surface support, WeaponSurfaceSupport.h and .cpp, GPL-3.0-only), and its 0.25 units, its 0.2 s back and its
-// tenth of the kick; none of its code. ROCK latches what its gun's collision body touches. Here rays go down from the barrel. The gun
-// turns the least that keeps the point it rests on where it latched and puts the gun hand's palm on the line from that point to where
-// the controller has the palm.
+// idea, 0.25 units, 0.2 s back and a tenth of the kick from ROCK's weapon surface support (GPL-3.0-only); no code
 
 #include "HandLogic.h"
 #include <algorithm>

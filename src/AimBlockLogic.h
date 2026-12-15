@@ -1,5 +1,4 @@
 #pragma once
-// a fresh press always starts again, in case a menu ate a release
 
 namespace ngvr::aimblock
 {
@@ -13,6 +12,7 @@ namespace ngvr::aimblock
     inline bool Swallow(Gate& a_gate, bool a_down, bool a_fresh, bool a_block)
     {
         using S = Gate::State;
+        // a fresh press always starts again, in case a menu ate a release
         if (a_down && a_fresh) a_gate.state = S::kIdle;
         switch (a_gate.state) {
             case S::kBlocking:

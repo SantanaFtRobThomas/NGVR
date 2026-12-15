@@ -434,9 +434,9 @@ namespace ngvr::onepass
         gputimer::StageStamp(1, "sp.in");
         if (!copied) { Count(kCopy); return false; }
         if (checkFrame) {
-            // the right eye's own G-buffer is then drawn from a cleared depth, as the game would
             g_checking = ReadGame(a_ctx, g_putIn, g_putInPitch);
             g_wouldWrite = shaderswap::FinishRightBlocks(a_ctx, false, false);
+            // the right eye's own G-buffer is then drawn from a cleared depth, as the game would
             a_ctx->ClearDepthStencilView(g_t.gameDsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
             Count(kCheck);
             return false;

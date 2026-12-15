@@ -376,7 +376,7 @@ namespace ngvr::gunpalette
         if (s.gunPaletteLog && !g_samples.empty() && (here.z <= 0) != (g_samples.back().at.z <= 0))
             REX::INFO("gun palette: the fingertip {} the palette's plane, {:.3f} to {:.3f} m", here.z <= 0 ? "through" : "back out of", g_samples.back().at.z, here.z);
         g_samples.push_back({ here, nowAt });
-        // leaves the oldest sample within kSpeedOver, or the newest before it when none is
+        // front is the newest sample at least kSpeedOver old, or the oldest when none is
         while (g_samples.size() > kSpeedSamples || (g_samples.size() > 2 && nowAt - g_samples[1].when >= kSpeedOver)) g_samples.pop_front();
         float speed = 0;
         if (g_samples.size() > 1) {

@@ -146,7 +146,7 @@ int main()
         CHECK(holds.size() == 2 && names.size() == 1 && names.at("fallout4.esm|0deded") == "Wine Bottle");
         const HoldSet& bottle = holds.at("fallout4.esm|0deded");
         CHECK(bottle.side[0].hasHold && !bottle.side[1].hasHold && Same(bottle.side[0].hold, Grip{ 10, 20, 30, 0.01f, 0.02f, 0.03f }));
-        CHECK(HoldFor(bottle, 1).from == HoldFrom::kLeftMirrored);   // the right hand takes the left's mirrored
+        CHECK(HoldFor(bottle, 1).from == HoldFrom::kLeftMirrored);
         const HoldSet& shovel = holds.at("fallout4.esm|0822cb");      // sections in lower case, as the reader has them
         CHECK(!shovel.side[0].hasHold && shovel.side[1].hasHold && HoldFor(shovel, 1).from == HoldFrom::kRight && HoldFor(shovel, 0).from == HoldFrom::kNone);
         std::map<std::string, std::string> again;

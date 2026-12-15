@@ -121,8 +121,7 @@ float3 EncodeSrgb(float3 c)
     return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
 }
 
-// Contrast adaptive sharpening, after AMD's FidelityFX CAS (MIT): a small negative lobe from the four neighbours, scaled back where the
-// local contrast is already high, so edges don't ring. It works on what the eye sees, so the sRGB encoding comes first. opts.w: 0 to 1.
+// after AMD's FidelityFX CAS (MIT); encoded to sRGB first because it sharpens what the eye sees; opts.w 0 to 1
 float4 PSSharpen(VSOut i) : SV_Target
 {
     int w, h;

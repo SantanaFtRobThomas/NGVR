@@ -39,11 +39,11 @@ namespace ngvr::menu
         std::atomic<bool> g_opening{ false };
         std::atomic<bool> g_quick{ false };
         std::atomic<int>  g_quickHand{ 1 };
-        // the keyboard's answer in g_keysResult: 0 none yet, 1 Done with g_keysText, 2 closed without
         std::atomic<bool> g_keys{ false };
         std::mutex        g_keysMutex;
         keyboard::Typing  g_typing;
         std::string       g_keysTitle, g_keysText;
+        // the keyboard's answer in g_keysResult: 0 none yet, 1 Done with g_keysText, 2 closed without
         std::atomic<int>  g_keysResult{ 0 };
         constexpr int     kKeysHigh = 470;
 

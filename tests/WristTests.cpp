@@ -100,7 +100,6 @@ int main()
         CHECK(Near(both.back, BentOf(sideAndIn).back, 1e-1f) && Near(both.side, 25, 1e-1f));
     }
     {
-        // a little past fElbowInMostDegrees at most: the limit costs, it isn't a wall
         const Vec3 sh{ 0, 0, 0 }, handL{ 8.1f, 29.7f, 13.3f }, forward{ 0, 1, 0 }, right{ 1, 0, 0 };
         const Vec3 x = math::Normalized({ 0.20f, 0.92f, -0.33f });
         const Vec3 palm = math::Normalized(math::Sub({ 0.98f, -0.22f, -0.01f }, math::Scale(x, math::Dot(x, { 0.98f, -0.22f, -0.01f }))));
@@ -117,6 +116,7 @@ int main()
         float heldWay = 0;
         CHECK(ElbowWay(0, sh, TurnedElbow(sh, inward, handL, held), handL, forward, right, heldWay, weight));
         std::printf("elf2's palm-in forend: the elbow %.0f degrees from under the line, %.0f with the body's limits\n", freeWay, heldWay);
+        // a little past fElbowInMostDegrees at most: the limit costs, it isn't a wall
         CHECK(heldWay >= -s.elbowInMostDegrees - 3 && heldWay <= s.elbowOutMostDegrees + 3);
 
         const Vec3 under = ElbowToward(sh, handL, 18, 18.5f, { 0.2f, 0, -1 });

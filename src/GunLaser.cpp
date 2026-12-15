@@ -186,7 +186,7 @@ namespace ngvr::laser
             if (slots.empty() && !own && !beams) return false;
             const bool on = AnyOn(slots) || ((own || beams) && !OwnOffFor(GunKey(a_gun)));
             const bool torch = std::ranges::any_of(slots, IsTorchSlot);
-            const bool laser = own || modLaser;   // beams among modLaser
+            const bool laser = own || modLaser;
             const char* const what = laser && torch ? "Laser and torch" : torch ? "Torch" : "Laser";
             gunpalette::GunAction& up = a_out[0];
             up = { std::format("{} {}", what, on ? "off" : "on"), on ? kOff : kOn };
@@ -333,13 +333,13 @@ namespace ngvr::laser
             s_found = -1;
             return;
         }
-        // not off while the grip's left to the grenade throw: there'd be no way to turn it back on
         if (a_gun != s_gun || g_ownSerial.load() != s_serial) {
             if (a_gun != s_gun) s_found = -1;
             s_gun = a_gun;
             s_serial = g_ownSerial.load();
             s_off = OwnOffFor(GunKey(a_gun));
         }
+        // not off while the grip's left to the grenade throw: there'd be no way to turn it back on
         const bool off = s_off && !gunpalette::GripLeftToThrow() && g_switchGun.load() != a_gun;
         if (!off && !s_ours.empty()) showOurs();
         // every frame while off: a model rebuilt by an attached mod comes back with its beams drawn

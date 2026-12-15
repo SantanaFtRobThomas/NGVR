@@ -162,7 +162,7 @@ namespace ngvr::config
             const auto body = trim(line.substr(0, c));
             const auto note = c < line.size() ? trim(line.substr(c + 1)) : std::string_view{};
             if (body.empty()) {
-                if (c == line.size()) { run.clear(); shared.clear(); inRun = false; continue; }   // a blank line
+                if (c == line.size()) { run.clear(); shared.clear(); inRun = false; continue; }
                 if (!inRun) run.clear();
                 if (!run.empty() && !note.empty()) run += ' ';
                 run += note;

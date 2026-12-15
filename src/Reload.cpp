@@ -891,6 +891,7 @@ namespace ngvr::reload
             g_gun.taken = 0;
         }
 
+        // ids as the game's own activate reads them (0x1409942b0, in DoAction and ReadyWeaponHandler)
         bool SomethingToActivate()
         {
             using Fn = std::uint32_t*(void*, std::uint32_t*);
@@ -3348,11 +3349,11 @@ namespace ngvr::reload
                         box.Add(onOpener.hi);
                     }
                     const m::Vec3 middle = box.Empty() ? m::Vec3{} : m::Scale(m::Add(box.lo, box.hi), 0.5f);
-                    // ordered by their shapes' names (ShotgunShellL before ShotgunShellR), as NVVR orders them by number
                     std::vector<int> chamber = ChambersOf(boxes, s.reloadBreechChamberGap);
                     int chambers = 0;
                     for (const int c : chamber) chambers = std::max(chambers, c + 1);
                     if (chambers > kMaxChambers || chambers < 1) { chambers = 1; std::fill(chamber.begin(), chamber.end(), 0); }
+                    // ordered by their shapes' names (ShotgunShellL before ShotgunShellR), as NVVR orders them by number
                     std::vector<std::string> first(chambers);
                     for (std::size_t i = 0; i < s_loadShapes.size(); ++i) {
                         const std::string name = s_loadShapes[i].node->name.c_str();
