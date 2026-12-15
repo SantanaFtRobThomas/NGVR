@@ -21,6 +21,7 @@
 #include "Actions.h"
 #include "Input.h"
 #include "Markers.h"
+#include "Throw.h"
 #include "VatsLogic.h"
 
 #include <algorithm>
@@ -1034,7 +1035,7 @@ namespace ngvr::vats
     bool CritTakes()
     {
         const auto& s = GetSettings();
-        if (!s.vatsFire || !s.vatsFireCrit || !g_fires.load() || !g_menuUp.load()) return false;
+        if (!s.vatsFire || !s.vatsFireCrit || !g_fires.load() || !g_menuUp.load() || !throwing::LaunchHooked()) return false;
         auto* const player = RE::PlayerCharacter::GetSingleton();
         return player && (player->vatsCriticalCharge >= 100.0f || player->vatsCriticalCount > 0);
     }

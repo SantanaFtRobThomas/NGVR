@@ -1389,6 +1389,7 @@ namespace ngvr::throwing
         bool            g_launched = false;   // the armed throw's projectile was made
         bool            g_fault = false;
         REL::THook<RE::ObjectRefHandle*(RE::ObjectRefHandle*, RE::ProjectileLaunchData*)>* g_launchHook = nullptr;
+        bool g_launchOn = false;
 
         RE::ObjectRefHandle* HookedLaunch(RE::ObjectRefHandle* a_out, RE::ProjectileLaunchData* a_data)
         {
@@ -2020,6 +2021,8 @@ namespace ngvr::throwing
         g_ownsOffGrip = in.offGrip ? g_offLatched : offReady;
     }
 
+    bool LaunchHooked() { return g_launchOn; }
+
     void Install()
     {
         // The launch is hooked for throwing, and for [VATS] bFireCrit's critical shot (vats::Install comes first).
@@ -2037,7 +2040,8 @@ namespace ngvr::throwing
         static REL::THook<RE::ObjectRefHandle*(RE::ObjectRefHandle*, RE::ProjectileLaunchData*)> hook{ "TESObjectWEAP::Fire launch", REL::ID{ 2198960 }, kLaunchCall, &HookedLaunch };
         g_launchHook = &hook;
         hook.Init();
-        REX::INFO("throw: the fire's launch hooked: {}", hook.Enable() ? "installed" : "FAILED");
+        g_launchOn = hook.Enable();
+        REX::INFO("throw: the fire's launch hooked: {}", g_launchOn ? "installed" : "FAILED");
         if (GetSettings().throwLog || GetSettings().throwAsObjects) {
             static REL::THookVFT<AddImpact_t> impact{ "GrenadeProjectile::AddImpact", REL::Offset{ RE::VTABLE::GrenadeProjectile[0].offset() }, 0xE4, &HookedImpact };
             g_impactHook = &impact;

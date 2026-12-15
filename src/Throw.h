@@ -46,6 +46,7 @@ namespace ngvr::throwing
     // From the fire's launch preparation (Hands.cpp), on the main thread: true if this launch is a throw by hand, whose origin and angles
     // it has just set; the gun's aiming leaves it alone then.
     bool TakeLaunch(RE::ProjectileLaunchData* a_data);
+    bool LaunchHooked();   // [VATS] bFireCrit spends its press only through this hook
 
     // Once, at the start: the hook after the fire's launch, where the throw's projectile gets its speed and its cooked fuse.
     void Install();
