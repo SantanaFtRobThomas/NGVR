@@ -11624,7 +11624,7 @@ every comment and keep what was learned in docs; commit the pending work first (
   the body's spine and head reset without legs, the head on a rest of its own. Duplicates folded: list parsing in Config.cpp, strip and tint drawing
   in Menu.cpp, `shaderswap::DrawAgain` (was in OnePass.cpp too), the eye blit as one `DrawEye` call (`DrawSharpened` gone), the route's twins,
   the pad's word helpers.
-- 90ef6af and 4ba07ca, what the game does (not yet seen in the headset):
+- 90ef6af and 4ba07ca, what the game does (not yet seen in the headset; `shots/work/playtest-open-2026-12-10.md` items 22 to 25):
   - Reload's guard against taking a magazine into a hand that holds a grabbed thing checked `grab::Holding(0)`, the physical left: left-handed, the
     gun hand. It checks the off hand now.
   - A model change puts an `sLatches` latch back at its rest, as `sCovers` covers were.
@@ -11636,17 +11636,24 @@ every comment and keep what was learned in docs; commit the pending work first (
     `[Input] sMoveRelativeTo` are read case-blind; `[Reload] sSkipWeapons`' code default is NGVR.ini's; PixelTrace sizes 1 to 16-byte formats.
   - `kAtLoad` gained `Stealth.bSolidWeapon` and `Stereo.fNormalAwayLimit` (only at the start); what can be switched off in play stays off the list.
 - Smoke runs, batch-2306: cvA (repo INI) and cvU (the user's) in Sanctuary rain against wjP and whR from the morning: the same warnings, eye
-  brightness the same to three places frame by frame (one frame of cvA a lightning flash), clean quits; cvG drew and fired the 10mm, Reload
+  brightness the same to three places frame by frame, clean quits. One frame of cvA (flip07) was brighter: lightning, inferred from ltA and ltB
+  (batch-2308, a still every 0.5 s: flashes at random times, both eyes alike, only the lit ground brighter, the sky not; AO is off in rain on
+  the repo INI, and the blit would change the sky too); cvG drew and fired the 10mm, Reload
   measured it.
 - b2bb13e, the comments. `tools/comments.py` (515632a) lists them with IDs, applies a file of decisions all or nothing and checks the rules;
-  40 agents (Config.h in three slices) decided each one, the default delete: 17,348 comment lines to 5,251. Licence headers are protected and
-  untouched. The originals are word for word in `docs/code-notes/` (refreshed at 4ba07ca, 721e3ff). The code is unchanged: GCC's preprocessor
+  40 agents (Config.h in three slices) decided each one, the default delete: 17,348 comment lines to 5,251. The code is unchanged: GCC's preprocessor
   (`cpp -fpreprocessed`) strips the comments from both sides and all 349 files match, but for comments inside five runtime-compiled HLSL strings,
   which compiled in batch-2307 (kmB borrowing, AO hands and sky motion; kmS single pass; kmU the user's INI; no "compiling ... failed").
   One-line attributions put back where the pass took them out: Aggression.cpp, HeldWalk.cpp, PlayerSize.cpp (PLANCK), Reload.cpp,
   ReloadLogic.h, ReloadTests.cpp (VRReload).
-- Lost to the 20 words, so only in `docs/code-notes/`: some address sources, e.g. SoftBody.cpp's joint deleters and destructors and
-  Reload.cpp's SomethingToActivate ids (2219544, 4797738), which now have none beside them.
+- 6e98cb9 and 86377ab, after the advisor's review. The tool protected any comment naming a licence, so 38 credit notes for ideas (ROCK, HIGGS,
+  FRIK, VirtualHolsters, High FPS Physics Fix) had stayed as paragraphs: now one line each, the credit kept. Protected now: only notices (a
+  copyright, a port, an upstream's URL), 12 blocks, word for word. A read-only audit for why-not-what (14 agents, delete only, default keep)
+  found 20 to delete and 40 above the wrong code (moved); two contradicted the code and were corrected (GunPalette's sample trim had its
+  cases backwards; Reload.h said the left grip for the off hand's). `docs/code-notes/` now holds every comment at 4ba07ca that isn't word for
+  word in the code (10,067); with the 1,749 kept, all 11,816 are accounted for. The final build's shaders compiled in batch-2309 (kmC, kmV).
+- Address sources lost to the 20 words are in `docs/code-notes/` only; two put back beside the code (SomethingToActivate's ids, the joint
+  copy's deleter and destructors). The house rule above now says so; the user may want it otherwise.
 - Found and left (each needs a decision or a game run):
   - c04-2: the settings menu, Palette and Quick publish a change to a start-only key into the live settings at once, while a file change waits for
     the restart. `[Stereo] fRenderScale` then moves the eye sizes away from the targets made at the start.
@@ -11658,4 +11665,6 @@ every comment and keep what was learned in docs; commit the pending work first (
   - c09-2: `[Physics] bEnabled` or `bHands` switched off in play leaves the hand bodies in the world, and a trap entered never gets its leave.
   - c08-1, half done: `Clear` doesn't show again a first-person gun it culled. c08-2: bZoneDrawAtSlot's margin carries from one slot to the other.
   - c11-5 and c13-2: Lockpick's bSkip give-up and Book's failed clone leave the menu's freeze flags cleared.
+  - Knock state 7: GetUpLogic.h counts it as kDown, lying; Grab.cpp and SoftBody.cpp take it as a feral's legless crawl, animated. One of them
+    is wrong for FO4 (found by the comment audit, not checked in game).
   - c07-2, c09-4, c11-3 smaller ones; the list is the review's (`shots/work/s1112/review-2026-12-15.json`).
