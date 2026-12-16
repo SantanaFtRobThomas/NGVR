@@ -11781,8 +11781,9 @@ every comment and keep what was learned in docs; commit the pending work first (
   leaves part of the rays out: compare frames.
 - Pictures (batch-2329): late against same-frame differs no more than two same-frame runs; mid-turn dump (lrmvlt) shows no trails.
 - rp14: turning `bAoLate` off mid-session (settings reload live) now waits for its last rays and reads the first raw again.
-- batch-2330: a 90 deg/s fake turn leaves an open band at the leading edge with `bAoLate=1` (86 and 99 half-size px), the area the
-  harness's turn jumps by (188 to 206 full-size px; median 0.25 px a frame between jumps), open for one frame. The repo INI (DLSS off,
-  frame not GPU-bound) shows no saving: game's AO 12.11 ms, traced +1.07 (`bAoLate=0`) and +1.09 (`bAoLate=1`).
+- Motion with `bAoLate=1`: an open band at the leading edge while turning, 10 to 15 half-size px at 10 deg/s with a step, 86 and 99
+  at 90 deg/s (batch-2330); gone 2 frames after the turn stops (batch-2331/2332, lumvlt4403), so newly seen points read open for
+  up to about 2 frames. The repo INI (frame not GPU-bound: 9.2 ms GPU, 12.1 frame) shows no saving: game's AO 12.11 ms, traced
+  +1.07 (`bAoLate=0`) and +1.09 (`bAoLate=1`).
 - Untested: a frame with a left AO pass but no right one (handled at Present), the AO target resized mid-session, switching
-  `bAoLate` mid-session, a smooth fast turn (the harness's jumps), and the other gaps listed above.
+  `bAoLate` mid-session (the wait is built, not exercised), the headset, and the other gaps listed above.

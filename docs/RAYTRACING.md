@@ -322,12 +322,12 @@ Paced at 120 Hz at the user's eye, the user's INI, two rounds rotated (batch-232
    places (mean difference 0.032 to 0.035 against 0.031 to 0.034 at Diamond City, 0.017 to 0.018 against 0.017 at Sanctuary; measured).
    In the turn and step of batch-2326 dumped mid-turn (lrmvlt), no trails; the screen's middle moved a median 3.1 pixels a frame, the
    same as before (measured, one run).
-5. A fast turn (batch-2330, the fake head at 90 degrees a second, dumped mid-turn): with `bAoLate=1` a band at the leading edge
-   reads fully open, 86 pixels wide at half size in the left eye and 99 in the right; with `bAoLate=0` none (measured, lsftlt and
-   lsftal). The harness's turn isn't smooth: the screen's middle mostly holds still (median 0.25 pixels a frame) and jumps 188 to
-   206 full-size pixels at a time, about the band's width, so the band is what the last jump brought into view, open for that frame
-   as designed (inferred). A smooth turn at 90 degrees a second at 75 frames a second would leave about 12 half-size pixels open for
-   a frame (inferred, about 21 full-size pixels a degree).
+5. Motion: a band at the leading edge reads fully open while turning with `bAoLate=1`, none with `bAoLate=0` (measured): 10 to 15
+   pixels wide at half size at 10 degrees a second with a step (lrmvlt, lumvlt439), 86 and 99 at 90 degrees a second (lsftlt,
+   batch-2330). Dumped 2 frames after the 10 degree turn stopped (lumvlt4403, batch-2332), and 6, 15 and 44 frames after, there is no
+   band (measured), so a point newly in view reads open for at most about 2 frames, as the frame-late design implies. The band is
+   wider than the screen's middle moves (3 pixels a frame at full size) because a turn moves the edges several times faster and the
+   step adds parallax (inferred). The harness's turn also jumps now and then (up to 206 full-size pixels in one frame).
 6. The repo INI (DLSS off) at Diamond City, two rounds rotated (batch-2330): the game's AO 12.11 ms of frame; traced in its place
    +1.07 with `bAoLate=0`, +1.09 with `bAoLate=1` (measured; the `bAoLate=1` rounds differ by 0.11). There the frame isn't bound by
    the card (9.2 ms of GPU against 12.1 of frame), and `bAoLate` moves the left eye's rays to the end of the frame, so the saving
