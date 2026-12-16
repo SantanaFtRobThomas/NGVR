@@ -1,8 +1,9 @@
 # Optional ray tracing in NGVR: what it would take
 
 Written 2026-12-15 for the user's question: "start looking at the possibility of including optional ray-tracing. What would it take, and
-can we learn anything from community shaders?". It's a study; nothing in NGVR traces rays yet. "Measured" means a run on this machine,
-"sourced" code read in `refs/` or a link below, "inferred" neither.
+can we learn anything from community shaders?". It began as a study. Its first step, an in-game probe (`[RayTracing] iProbe`, off by
+default), was built on 16 December: see "The in-game probe" below. "Measured" means a run on this machine, "sourced" code read in `refs/`
+or a link below, "inferred" neither.
 
 ## The short answer
 
@@ -10,8 +11,9 @@ can we learn anything from community shaders?". It's a study; nothing in NGVR tr
   Vulkan ray queries inside its own DXVK, or a Direct3D 12 device beside the game's Direct3D 11 one.
 - The card can do it. The RTX 5060 Ti reports Vulkan ray queries and D3D12 ray tracing tier 1.2 with shader model 6.6 through
   vkd3d-proton (measured).
-- Sharing between the two devices works under DXVK and vkd3d-proton: a texture and a fence crossed both ways (measured, in a
-  standalone probe, not in the game).
+- Sharing between the two devices works under DXVK and vkd3d-proton, in the game too: NGVR's probe shares each eye's depth with a D3D12
+  device beside DLSS and traces boxes into it (measured, 16 December). The fence order Community Shaders uses costs about 10 ms an eye
+  under Proton; with the wait at the end of the eye instead, the copy and the round trips cost about 0.4 ms a frame (measured, below).
 - One ray a pixel is cheap next to the frame, but the frame has little room. In a synthetic scene a sun-shadow ray costs 0.26 to
   0.39 ms an eye at 1430x1559 (measured; an AO ray reached 1.2 ms in a denser layout), so about 0.5 to 0.8 ms for both eyes before
   copies and denoising (inferred). Diamond City's frame is 13.7 ms against 13.9 at 72 Hz, Sanctuary's 11.2 (measured). So at Diamond
@@ -31,13 +33,14 @@ can we learn anything from community shaders?". It's a study; nothing in NGVR tr
 | How | A new call on NGVR's DXVK extension, like the shading-rate image it already adds, builds acceleration structures and runs a compute pass with ray queries | NGVR makes its own D3D12 device on the same adapter; game targets cross as shared textures, the order as a shared fence | inferred |
 | Who does it this way | No one found | Skyrim CS PR 1658 for ray tracing; cs4 for its D3D12 upscaling and frame generation | sourced |
 | Windows | Only if the game runs through DXVK there too (DXVK runs on Windows, but the whole game then goes through Vulkan) | Natively | inferred |
-| Linux | Proton with NGVR's DXVK | DXVK and vkd3d-proton: works in the probe | measured standalone |
+| Linux | Proton with NGVR's DXVK | DXVK and vkd3d-proton: works in the game, beside Streamline's DLSS | measured |
 | Game geometry | DXVK holds the game's vertex and index buffers as Vulkan buffers with device addresses, but without the usage bit Vulkan requires of acceleration-structure build input; the patch would add it, then no copies (sourced, DXVK's `d3d11_buffer.cpp` at a78a467c; enough inferred) | DXVK shares only 2D textures, not buffers (its `CreateSharedHandle` takes the texture path and returns `E_INVALIDARG` otherwise), so vertices come from the CPU copies the game keeps, or a D3D11 compute copy into a shared texture | sourced (DXVK 3.1.1-97 code); the copy inferred |
 | Upkeep | A large patch on DXVK to carry across its updates; DXVK upstream takes no machine-written changes | Plain D3D12 code; two devices and Streamline on both untested together | inferred |
 
 One more point for route B: Skyrim CS's ray tracing turns off CS's own D3D12 upscaler, because "Upscaling also creates a DirectX12
 device which results in a crash" (sourced, `Raytracing.cpp:102-106`). NGVR's DLSS runs through Streamline on D3D11, so that exact clash
-may not apply, but nobody has tried it (inferred). It's the first thing an in-game test must answer.
+may not apply (inferred). Under Proton it doesn't: the probe's D3D12 device and NGVR's DLSS ran together in every run (measured).
+On Windows it's untested.
 
 A variant of route B is D3D11On12: the game's D3D11 device made on top of a D3D12 one, so both see the same resources. DXVK has
 supported it with vkd3d-proton since 2.2 (sourced). It wasn't tried here.
@@ -80,6 +83,102 @@ What the numbers don't include:
 4. A real scene: the meshes are displaced grids, not Fallout 4's.
 5. Streamline, the game and the headset in the same process.
 
+## The in-game probe (16 December)
+
+`[RayTracing] iProbe` (`src/RayProbe.cpp`, `RayProbeLogic.h`, `src/shaders/RayProbe.hlsl`) makes a D3D12 device on the game's own
+adapter, loading `d3d12.dll` by hand, and runs at the game's AO pass for each eye. Each level adds one step, so a fault or a cost
+names its step:
+
+1. The device, and a fence made in D3D12 and opened in D3D11.
+2. Each eye's depth copied (the drawn corner, by a D3D11 compute pass) into an R32 texture shared with D3D12.
+3. A round trip through the fence each eye, with no D3D12 work.
+4. 48 test boxes around where the left eye first stood, in one bottom-level and one top-level structure, rebuilt each frame. Two
+   inline rays a pixel (DXC's `cs_6_5`, built by CMake): from the eye to the boxes, and from the surface toward a fixed light.
+5. The result multiplied over the eye's picture before DLSS.
+
+batch-2314 and 2316 ran the user's INI at Sanctuary under Proton, NGVR's DXVK, at the harness eye (1307x1307 drawn at DLSS
+Performance):
+
+| What | Result | Kind |
+|---|---|---|
+| The device | NVIDIA GeForce RTX 5060 Ti, `C:\windows\system32\d3d12.dll` (vkd3d-proton), tier 1.2, shader model 6.6 | measured |
+| DLSS through Streamline beside it | ran in every run; no crash | measured |
+| Depth copy, D3D11 GPU | 0.021 ms an eye | measured |
+| Top-level rebuild, 48 instances | 0.050 ms a frame | measured |
+| Two rays a pixel, 1307x1307 | 0.18 ms an eye | measured, 48 boxes only |
+| Render thread | 0.04 to 0.06 ms an eye | measured |
+| The pictures | boxes behind nearer grass, shadows on the ground, both eyes agreeing; after a 29 degree turn and a step they stay over the same ground; at Diamond City (batch-2317) the stair railings stand in front of the boxes' shadows | measured |
+
+### The fence
+
+Community Shaders' order on Windows is: D3D11 signals, D3D12 waits for it, does its work and signals, D3D11 waits for that before going
+on. Under Proton that left D3D11's queue waiting about 10.3 ms an eye (median, levels 3 to 5 alike, so not the work's cost); the frame
+went from 7.4 ms to 15.7 and 22.9 (measured, rpw0).
+
+`tools/rtprobe` with `fence` in place of the instance count times each leg outside the game in seconds (Proton Experimental's Wine,
+a new prefix; outputs in `shots/work/s1112/rtprobe/fence-1216/`):
+
+| Leg, 60 runs each, medians | NGVR's DXVK (3 runs) | Proton's DXVK (2 runs) | Kind |
+|---|---|---|---|
+| A D3D11 signal seen by D3D12 | 0.055 ms | 0.052, 0.058 | measured |
+| A D3D12 signal seen by D3D11 | 0.072 to 0.074 | 0.068, 0.086 | measured |
+| D3D12 waits on a value already reached | 0.136 to 0.156 | 0.149, 0.158 | measured |
+| D3D11 waits on a value already reached | 0.104 to 0.124 | 0.101, 0.104 | measured |
+| D3D12 waits, then D3D11 signals | 10.31 in the first run; 0.26 in the others, with 5 and 7 of 60 at 10.3 | 0.23, 0.24, with 1 of 60 at 10.3 in the second | measured |
+| D3D11 busy 16.6 ms, signals, D3D12 waits and signals | +0.18 in one run, +10.2 in the other | not run | measured |
+| D3D11 busy, then Community Shaders' whole round trip | +10.2 in both | not run | measured |
+| D3D11 busy, the hand-over, 0.7 ms more D3D11 work, then D3D11 waits | +0.1 (the copies alone interpolated) | not run | measured |
+| The same with 3 ms more | +0.2 | not run | measured |
+
+So the legs themselves are cheap; the 10 ms comes when a queue is left waiting on the other API's signal with nothing else to do.
+vkd3d-proton resolves a D3D12 queue's wait on a shared fence on the processor ("Resolve the wait on the CPU rather than submitting it
+to the Vulkan queue", `libs/vkd3d/command.c`, `d3d12_command_queue_wait_shared`; sourced), and DXVK's D3D11 wait is a semaphore wait in
+its next submission (`dxvk_cmdlist.cpp`; sourced). Where the 10 ms itself comes from wasn't found: the waits involved take no timeout,
+though DXVK's and vkd3d-proton's own fence-event threads both poll at 10 ms (sourced), and the driver and Proton's Wine weren't read.
+
+`[RayTracing] iProbeWait` places D3D11's wait: 0 right after the hand-over (Community Shaders' order), 1 at the eye's end before DLSS
+(the default), 2 a frame later before the eye's next copy. In the game (batch-2316, level 4):
+
+| iProbeWait | Frame | GPU a frame | D3D11 span, copy to its wait | Kind |
+|---|---|---|---|---|
+| (level 2, no fence) | 7.33 to 7.37 ms | 5.58 to 5.63 | | measured |
+| 0 | 15.66, 22.88 | 12.54, 21.36 | 10.55 (0.45 to 10.81) | measured |
+| 1 | 7.48 to 7.55 | 6.17, 6.18 | 1.40 (1.33 to 2.27): the game's own work up to DLSS | measured |
+| 2 | 7.46 to 7.55 | 5.97, 6.04 | a frame, by design | measured |
+
+These are the harness's frames, not paced; the timing runs below are.
+
+Paced at 120 Hz with the user's INI and eye (2624x2860, DLSS Performance held, the game's AO forced on, as the probe runs at its pass
+and the user's INI has it off), Diamond City's upper stands and the user's Sanctuary spot, three rounds rotated (batch-2317, runs
+`rr*`). Each cell is the mean of three runs' windows after the load's; the runs agreed within about 0.1 ms:
+
+| Frame / GPU, ms | Diamond City | Sanctuary | Kind |
+|---|---|---|---|
+| NGVR's DXVK, probe off | 13.68 / 12.89 | 11.17 / 10.43 | measured |
+| the fence round trip each eye (level 3) | +0.41 / +0.40 | +0.41 / +0.42 | measured |
+| and the rays (level 4) | +1.47 / +1.54 | +1.46 / +1.46 | measured |
+| Proton's own DXVK, probe off | 14.56 / 13.74 | 11.92 / 11.15 | measured |
+| the fence round trip each eye | +0.39 / +0.45 | +0.48 / +0.46 | measured |
+| and the rays | +1.49 / +1.56 | +1.47 / +1.49 | measured |
+| D3D12's timestamps for the rays, each eye | 0.52 | 0.48 | measured, while sharing the card with D3D11 |
+| The game's AO itself (off against on, NGVR's DXVK, one run) | 0.74 / 0.70 | 0.58 / 0.58 | measured |
+
+No window after the load held a stall: the longest span from the copy to the eye's end was 7.5 ms, the game's own work in it. The probe
+ran in every run under both DXVKs and never turned itself off.
+
+So under Proton the D3D12 route costs about 0.4 ms a frame before any rays: four extra DXVK submissions (a signal and a wait each eye)
+and the hand-over. That is most of what replacing the game's AO (0.6 to 0.7 ms here) would free. One hand-over a frame for both eyes,
+after the right eye's AO pass, would halve the submissions (inferred). The rays, two a pixel against 48 boxes, cost about 1 ms of frame
+for both eyes, more than the standalone probe's synthetic scene suggested at this size, because here they share the card with the
+game's own work (inferred).
+
+The user's INI has the game's AO off (`[Stereo] bAmbientOcclusion=0`); its pass runs only while wet (`[Stereo] bAoForRain`). For them
+ray-traced AO would be an added cost, not a replacement, and needs a hook of its own when the game's AO is off (inferred).
+
+For ray-traced AO this means the result can't be awaited right after the AO pass under Proton: either the game's work between the AO
+pass and the composite that reads it covers the rays, or the AO is a frame late and reprojected, which a denoiser's history does anyway
+(inferred). On Windows the fences are the operating system's own and Community Shaders' order may be fine; untested.
+
 ## Against the frame
 
 | Item, both eyes unless said | GPU ms | Kind |
@@ -93,7 +192,8 @@ What the numbers don't include:
 | A sun ray a pixel at 1430x1559, from the probe | 0.52 to 0.77 | inferred for the game |
 | An AO ray a pixel at 1430x1559, from the probe, before denoising | 0.56 to 0.78; 2.4 in the denser layout | inferred for the game |
 | Top-level rebuild, once a frame for both eyes | 0.1 to 0.36 | measured, synthetic |
-| Copies into D3D12, fence waits, the denoiser | not measured | |
+| The depth copy and a fence round trip each eye, waiting at the eye's end | about 0.4 of frame | measured in the game, above |
+| The denoiser | not measured | |
 
 So with 0.2 ms spare at Diamond City, a ray pass has to pay for itself. Ray-traced AO in place of the game's (1.18 ms) costs about the
 same before a denoiser. Ray-traced sun shadows would cost about what the cascades cost on the GPU, but the cascades can only go once
@@ -179,7 +279,7 @@ isn't (sourced). Its notes are a useful list of what breaks in Fallout 4: precom
 ## A first step, if wanted
 
 1. An in-game probe: NGVR makes the D3D12 device, shares the depth target, traces a handful of boxes, and times the copy and the
-   fence with Streamline running, under Proton's DXVK and NGVR's. This answers the questions the standalone probe can't.
+   fence with Streamline running, under Proton's DXVK and NGVR's. **Built 16 December** (below).
 2. Static and precombined geometry into bottom-level structures at cell load, with a debug view.
 3. Ray-traced AO in place of the game's, into its AO target; sun shadows through the shader patch only once casters are complete.
 4. A denoiser: SVGF (portable, any vendor) or DLSS-RR (NVIDIA only; whether Streamline offers it on D3D11 isn't checked).
@@ -213,7 +313,8 @@ reflections (inferred). Whether Streamline offers Ray Reconstruction on D3D11 is
 
 ## Not tested
 
-- Anything inside the game, Proton's own Wine, Windows, any denoiser, DLSS-RR on D3D11, and alpha-tested rays.
+- Windows (neither the probe nor the fence order), any denoiser, DLSS-RR on D3D11, alpha-tested rays, and a real scene's
+  acceleration structures in the game.
 
 ## Sources
 
@@ -227,4 +328,5 @@ reflections (inferred). Whether Streamline offers Ray Reconstruction on D3D11 is
 - NVIDIA Streamline: https://developer.nvidia.com/rtx/streamline
 - DLSS Ray Reconstruction: https://deepwiki.com/NVIDIA/DLSS/3-dlss-ray-reconstruction
 - Integrating DLSS 4 through Streamline: https://developer.nvidia.com/blog/how-to-integrate-nvidia-dlss-4-into-your-game-with-nvidia-streamline
-- Local checkouts (not in the repo): `refs/scs` (pr1658), `refs/cs4`, `refs/fo4remix`
+- vkd3d-proton, read at 91320c7 (2026-12-07) for its shared-fence wait: https://github.com/HansKristian-Work/vkd3d-proton
+- Local checkouts (not in the repo): `refs/scs` (pr1658), `refs/cs4`, `refs/fo4remix`; DXVK at `~/dxvk-ngvr/src` (a78a467c)

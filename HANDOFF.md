@@ -11705,3 +11705,27 @@ every comment and keep what was learned in docs; commit the pending work first (
   moved files (thumbcache, rtscom, windows.devices.radios, windows.graphics COM and WinRT entries; the SamSs service, demand start,
   naming lsass.exe), and Wine 11.20's Ink folder under both `Program Files/Common Files/Microsoft Shared` (5 files, not in Proton's template). run.sh now refuses
   a compatdata prefix and builds with WINEPREFIX unset.
+
+## 16 December: the in-game ray probe (`[RayTracing] iProbe`, docs/RAYTRACING.md)
+
+- a915817: step 1 of docs/RAYTRACING.md, off by default. A D3D12 device beside the game's D3D11 one (d3d12.dll loaded by hand, the
+  game's own adapter), run from `HookedSaoRender` (the game's AO pass, eyes 0 and 1) and from the DLSS point (`rayprobe::EyeDone`).
+  Levels 1 to 5: device and shared fence, depth copy, fence round trip, rays to 48 boxes, the result drawn over the eye. The ray shader
+  is DXIL, built by CMake with DXC (`find_program(NGVR_DXC dxc)`; ~/.local/bin/dxc here); without DXC the build works and the probe
+  logs that it has no ray shader. tests/RayProbeTests.cpp covers the pixel-to-world inverse and the boxes.
+- batch-2314 (rpb1-5, user INI, Sanctuary, wet): all five levels ran. Pictures (`eye0-rayprobe.bmp`, level 5's flips) right in both
+  eyes. But level 3 on, the frame went from 7.4 to 17-23 ms: D3D11's queue waited about 10.3 ms an eye.
+- tools/rtprobe's `fence` mode (`run.sh OUT WINE fence`, Proton Experimental's `files/bin/wine` and a new prefix in the scratchpad;
+  never the game's prefix) times each leg; outputs in `shots/work/s1112/rtprobe/fence-1216/`. Legs 0.05 to 0.26 ms; the 10 ms only when
+  a queue is left waiting on the other API's signal; hidden when D3D11 has other work before its wait. vkd3d-proton resolves a D3D12
+  queue wait on a shared fence on the processor (sourced, its `command.c`). The 10 ms's source isn't found.
+- 9d90aee: `[RayTracing] iProbeWait`, 1 by default: D3D11's wait at the eye's DLSS point. batch-2316 (rpw0-2, rpw5): 0 reproduces the
+  stall, 1 and 2 cost about 0.15 ms of frame in the harness; rpw5's turn and step keep the boxes over the same ground.
+- The user's INI has the game's AO off (`[Stereo] bAmbientOcclusion=0`); its AO pass runs only while wet (bAoForRain), so the probe,
+  hooked there, traced nothing in dry runs (batch-2315's rq runs; stopped with STOP after six). batch-2317 forces the AO on in every run.
+- batch-2317 (rr*, user INI eye 2624x2860, paced 120 Hz, DLSS Performance held, three rounds rotated, NGVR's DXVK N and Proton's S):
+  the fence round trips cost +0.39 to +0.48 ms of frame, with the rays +1.46 to +1.49 (frame 13.68 Diamond City, 11.17 Sanctuary off,
+  NGVR's DXVK; Proton's 14.56 and 11.92), the same under both DXVKs; rounds within about 0.1 ms; no stall after the load. Table in
+  docs/RAYTRACING.md. The game's AO itself: 0.74 and 0.58 ms of frame (rqN0dc1 and rqN0sa1 against the rrN0 runs).
+- Next, if the user wants it: AO. The probe's hook is the game's AO pass, which the user's INI has off; ray-traced AO would replace it
+  only where it's on, or need its own hook.
