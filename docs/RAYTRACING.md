@@ -182,6 +182,102 @@ For ray-traced AO this means the result can't be awaited right after the AO pass
 pass and the composite that reads it covers the rays, or the AO is a frame late and reprojected, which a denoiser's history does anyway
 (inferred). On Windows the fences are the operating system's own and Community Shaders' order may be fine; untested.
 
+## The scene and ray-traced AO (16 December, later)
+
+### The scene (`src/RayScene.cpp`, `[RayTracing] iProbe` 6)
+
+The scene is taken from what the game draws: a hook on `BSLightingShaderProperty`'s `GetRenderPasses` (vtable slot 0x2B) notes each
+shape the lighting shader draws, for each eye. Every call's shape held the hooked property as its own shader property
+(`properties[1]`), which proves the slot at run time (2198 of 2198 shapes at Diamond City, measured).
+
+| One frame's lit shapes (batch-2320) | Diamond City | Sanctuary | Kind |
+|---|---|---|---|
+| Shapes (two calls each, one an eye) | 2198 | 2288 | measured |
+| Plain / mesh LOD / precombined / other | 1116 / 468 / 248 / 366 | 758 / 1103 / 366 / 61 | measured |
+| Their triangles, thousands | 530 / 454 / 516 / 896 | 600 / 674 / 576 / 230 | measured |
+| With the vertices' CPU copy, buffers settled | all | all | measured |
+| Decoded copies inside the shape's own bound | 80 of 86 | 91 of 91 | measured |
+| World bound's centre from the model bound's: rotation as columns, as rows | 1480, 1214 of 1586 | 1831, 1594 of 1861 | measured |
+
+"Other" is `BSDynamicTriShape` and `BSSubIndexTriShape`, mostly skinned people.
+
+So the scene is built on the processor from the game's own copies, which DXVK's sharing (2D textures only) would not allow from the GPU:
+positions decoded (half or full floats) into a bottom level per mesh, cached by its buffers, at most 96 new meshes or 40,000 triangles a
+frame; each eye's top level placed from the shapes' world transforms, the rotation applied as columns (CommonLibF4's `NiTransform`
+`operator*` reads it as rows; the bounds say columns). Each mesh LOD shape goes in whole: `GetRenderableTris` gave 0, the first band,
+the first two, then all for modes 0 to 3, and cs4 draws mode 3 (measured, examples in the census line).
+
+Precombined (merged-instanced) shapes: each slot of `trianglesPerSlot` triangles is a copy of one mesh, placed by an 80-byte record
+(three rotation rows, then position and scale, as cs4's occluder reads them). The records come back from the card through a staging
+copy. A shape is built only if every placed vertex lands inside its bound. A sphere can't always tell the two orders apart, so both
+are counted: at Diamond City 17 shapes fit only as cs4's order, 1 only the other way, 88 both, 5 neither; at Sanctuary 4, 1, 38, 0
+(batch-2325, measured). Level 6 bears the order out too: adding precombined shapes raised the agreement by 8 and 12 points with
+"nearer" flat (below).
+
+Left out: skinned shapes, blended ones, tree leaves (`kTreeAnim`) and decals. Alpha-tested shapes go in whole, so fences and grates are
+solid to the rays.
+
+Level 6 checks each eye's ray against the game's depth, left eye's surface pixels:
+
+| Diamond City / Sanctuary | Met the game's surface | Something nearer | Nothing there | Kind |
+|---|---|---|---|---|
+| Rotation as rows, opaque only (rt6) | 38.2 / 54.3% | 2.0 / 16.3% | 59.8 / 29.4% | measured |
+| As columns, alpha-tested in (rt6b) | 62.8 / 74.8% | 12.1 / 2.2% | 25.1 / 23.0% | measured |
+| And precombined (rt6c) | 71.1 / 86.6% | 12.6 / 2.3% | 16.3 / 11.1% | measured |
+
+The rest is people, leaves, grass (not lit shapes) and the holes in alpha-tested shapes ("nearer" at Diamond City: its stair grates
+and fences). The scene held 1271 to 1390 meshes, 0.92 to 1.31 million triangles, 57 to 81 MB of bottom levels (measured).
+
+### Ray-traced AO (`[RayTracing] bAmbientOcclusion`, off by default)
+
+1. At the game's AO pass, each eye: the probe's depth copy and hand-over, the eye's top level (shapes wholly past `fAoDistance` plus
+   `fAoRadius` left out), then rays at half size: one pixel of each 2x2, its normal from the depth's nearer neighbours, `iAoRays`
+   cosine-weighted rays of `fAoRadius` (100 units), each ending at its first hit. The game's own AO doesn't run for that eye.
+2. At the composite's hook, D3D11 waits for D3D12; a compute pass smooths the rays over the 3x3 neighbours at a like distance, blends
+   in the eye's last result where it reprojects to the same distance (`fAoHistory` 0.9), and writes the game's AO target.
+3. The game's target is R8G8B8A8 at half size with the same value in all four channels (measured, the game's own AO dumped); NGVR
+   writes it the same way.
+4. The effect's switches are forced on each eye while it runs. Where it can't run (no tier 1.1, no composite hook, not 1.11.240) it
+   turns itself off and puts the switches back: a scratch build forcing that took the GPU back to the no-AO figure, 12.27 ms against
+   12.24 (batch-2324, measured).
+
+The pictures (`eye0-aotarget.bmp` in a dump) show more than the game's AO: contact shading under benches, inside the dome, along the
+stair treads (measured). On average darker: the target's mean 0.91 against the game's 0.96 at Diamond City (measured). One bug found on
+the way: the drawn height 2337 is odd, so the history was read up to a row off and smeared downward; fixed. A 10-unit radius met
+something with 4.7% of rays, along creases and gaps, so the rays rarely shade their own surface (measured, rhr10dc).
+
+Paced at 120 Hz at the user's eye (the game's targets and the traced size 2144x2337), two rounds rotated (batch-2325; the rounds agreed
+within 0.13 ms):
+
+| Frame / GPU a frame, ms | Diamond City | Sanctuary | Kind |
+|---|---|---|---|
+| The user's INI, no AO | 12.99 / 12.25 | 10.63 / 9.86 | measured |
+| The game's AO | +0.72 / +0.66 | +0.56 / +0.59 | measured |
+| Traced, 1 ray a pixel (the default) | +1.84 / +1.83 | +1.54 / +1.51 | measured |
+| The repo INI (DLSS off), the game's AO on | 12.12 / 9.15 | 8.96 / 6.92 | measured |
+| Traced in its place | +1.06 / +1.06 | +1.00 / +0.97 | measured |
+| qasmoke, an interior, the user's INI: traced against none (one round) | +0.56 / +1.09 | | measured |
+| D3D12's stamps an eye: the top level, the rays | 0.15, 0.40 | 0.13, 0.33 | measured |
+
+One run each (batch-2322), the user's INI against no AO: 2 rays +2.56 / +2.15 ms of GPU; 1 ray with no reach +2.03 / +1.83
+(measured). No run stalled: the longest span from the depth copy to D3D11's wait before the composite was 3.0 ms, the game's own work in
+it, and 2.2 ms in the interior, where the lights leave least work to cover the rays (measured).
+
+So at 72 Hz (13.89 ms) the user's INI with traced AO fits at Sanctuary (12.17 ms) but not at Diamond City (14.83 ms) (measured, the
+harness). Traced in place of the game's AO it costs about 1 ms more.
+
+Each ray a pixel costs about 0.6 to 0.7 ms of GPU a frame, and about 1.0 to 1.1 ms is there before any ray (extrapolated from one and two
+rays, inferred); the interior, with 0.16 ms of rays, still cost 1.09. The reach cut 0.2 to 0.3 ms (measured). The fixed part is the
+fence's round trips (about 0.4 ms, the probe's level 3), a top-level build each eye, the smoothing pass, and whatever of the game's
+AO runs outside the pass NGVR replaces, such as the composite's own reading of it (inferred).
+
+Levers not built yet (inferred):
+
+1. One hand-over and one top level a frame for both eyes, with the AO a frame late through the history it already keeps: about half the
+   fixed part.
+2. Rays at a quarter of the half-size pixels, the history filling in.
+3. Alpha-tested holes and people, which the scene doesn't have yet.
+
 ## Against the frame
 
 | Item, both eyes unless said | GPU ms | Kind |
@@ -217,7 +313,8 @@ render-thread time, which shows only on a slower processor, since the user's fra
    bottom-level structure (sourced). CommonLibF4's `BSSkin::Instance` shows no bone-matrix field (one source, the header), so that needs
    finding. cs4 skips skinned meshes (sourced, `OccluderPasses.cpp:35-37`).
 3. **CPU copies of vertices.** Skyrim CS builds from the copies the game keeps; CommonLibF4's vertex data carries an `invalidCpuData`
-   flag (one source), so in Fallout 4 the copy may be gone, which leaves cs4's GPU read (inferred).
+   flag (one source), so in Fallout 4 the copy may be gone, which leaves cs4's GPU read (inferred). In the game every lit shape at
+   Diamond City and Sanctuary had its copy, and the decoded copies sat inside their bounds (measured, above).
 4. **Foliage and fences.** An any-hit shader per alpha-tested surface needs the game's textures. Skyrim CS gets them by adding the
    shared flag to every texture the game loads, in a hook on `CreateTexture2D` (sourced).
 5. **NGVR's own hands, gun and body.** NGVR places them itself, so they'd be instances NGVR adds every frame (inferred).
@@ -287,9 +384,12 @@ isn't (sourced). Its notes are a useful list of what breaks in Fallout 4: precom
 
 1. An in-game probe: NGVR makes the D3D12 device, shares the depth target, traces a handful of boxes, and times the copy and the
    fence with Streamline running, under Proton's DXVK and NGVR's. **Built 16 December** (below).
-2. Static and precombined geometry into bottom-level structures at cell load, with a debug view.
+2. Static and precombined geometry into bottom-level structures at cell load, with a debug view. **Built 16 December** from what the
+   game draws each frame, not at cell load: `iProbe` 6 (above).
 3. Ray-traced AO in place of the game's, into its AO target; sun shadows through the shader patch only once casters are complete.
-4. A denoiser: SVGF (portable, any vendor) or DLSS-RR (NVIDIA only; whether Streamline offers it on D3D11 isn't checked).
+   **AO built 16 December**: `[RayTracing] bAmbientOcclusion` (above).
+4. A denoiser: SVGF (portable, any vendor) or DLSS-RR (NVIDIA only; whether Streamline offers it on D3D11 isn't checked). For AO, a
+   small filter of NGVR's own with a history per eye, **built with step 3**.
 
 ## The user's calls (answered 16 December)
 
@@ -325,8 +425,9 @@ reflections (inferred). Whether Streamline offers Ray Reconstruction on D3D11 is
 
 ## Not tested
 
-- Windows (neither the probe nor the fence order), any denoiser, DLSS-RR on D3D11, alpha-tested rays, and a real scene's
-  acceleration structures in the game.
+- Windows (neither the probe, the fence order nor the traced AO), DLSS-RR on D3D11, alpha-tested rays (any-hit with the game's
+  textures), people in the scene, the headset (every picture is the harness's), motion (the harness's head stays still, so the
+  history's reprojection was checked only at rest: the screen's middle came back within a pixel), and a weapon drawn.
 - Where Proton's 10 ms comes from: neither DXVK's nor vkd3d-proton's source read so far explains it.
 - Whether the camera's +0xD0 matrix is exactly the one the depth was drawn with: the boxes sit right in the pictures, behind nearer
   grass, but no pixel was checked against the game's own projection.

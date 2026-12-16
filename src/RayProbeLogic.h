@@ -18,9 +18,12 @@ namespace ngvr::rayprobe
         kFenceTrip = 3,
         kRays = 4,
         kShown = 5,
+        kScene = 6,   // the game's own geometry in place of the boxes, the eye's rays checked against its depth
+        kAo = 7,      // [RayTracing] bAmbientOcclusion: the scene's AO in place of the game's, past what iProbe reaches
     };
 
-    inline int ClampLevel(int a_level) { return a_level < kOff ? kOff : a_level > kShown ? kShown : a_level; }
+    inline int ClampLevel(int a_level) { return a_level < kOff ? kOff : a_level > kScene ? kScene : a_level; }
+    inline int FrameLevel(int a_probe, bool a_ao) { return a_ao ? kAo : ClampLevel(a_probe); }
 
     struct Box
     {
@@ -79,7 +82,7 @@ namespace ngvr::rayprobe
         float eyeFromAnchor[4]{};
         float info[4]{};         // drawn width and height, 1 when depth runs 1 near to 0 far, 1 on a frame that counts
         float light[4]{};        // toward the light, and the shadow ray's length
-        float pad[4]{};
+        float mode[4]{};         // 1 checks rays against the depth, 2 traces AO at half size (yz) to w, 3 writes it open
     };
     static_assert(sizeof(Constants) == 32 * 4);
 
@@ -100,6 +103,30 @@ namespace ngvr::rayprobe
         a_c.light[3] = 5000.0f;
         return true;
     }
+
+    // the AO's rays: radius, frame, rays a pixel, the start's lift a unit of distance, and the AO's reach
+    inline void FillAo(Constants& a_c, std::uint32_t a_halfW, std::uint32_t a_halfH, float a_radius, std::uint32_t a_frame, int a_rays, float a_distance)
+    {
+        a_c.light[0] = a_radius;
+        a_c.light[1] = static_cast<float>(a_frame % 65536u);
+        a_c.light[2] = static_cast<float>(a_rays);
+        a_c.light[3] = 0.004f;
+        a_c.mode[0] = 2;
+        a_c.mode[1] = static_cast<float>(a_halfW);
+        a_c.mode[2] = static_cast<float>(a_halfH);
+        a_c.mode[3] = a_distance;
+    }
+
+    // the resolve's constants in RayProbe.cpp's kResolveHlsl order
+    struct ResolveConstants
+    {
+        float clipToRel[16]{};   // this frame's clip space to the world less the eye
+        float relToPast[16]{};   // the world less last frame's eye to last frame's clip space
+        float move[4]{};         // this eye less last frame's, and 1 when last frame's result can be used
+        float size[4]{};         // the drawn width and height, and the half size
+        float params[4]{};       // strength, the history's share, 1 when depth runs 1 near to 0 far
+    };
+    static_assert(sizeof(ResolveConstants) == 44 * 4);
 
     // what the shader does with one pixel's depth: the world point, less the anchor
     inline std::array<double, 3> PixelToAnchored(const Constants& a_c, double a_px, double a_py, double a_depth)

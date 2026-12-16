@@ -67,7 +67,18 @@ namespace
         CHECK(rows[3] == boxes[5].x && rows[7] == boxes[5].y && rows[11] == boxes[5].z);
         CHECK(rows[1] == 0 && rows[4] == 0 && rows[8] == 0);
         for (auto i : CubeIndices()) CHECK(i < 8);
-        CHECK(ClampLevel(-1) == kOff && ClampLevel(9) == kShown && ClampLevel(3) == kFenceTrip);
+        CHECK(ClampLevel(-1) == kOff && ClampLevel(9) == kScene && ClampLevel(5) == kShown && ClampLevel(3) == kFenceTrip);
+    }
+
+    void Ao()
+    {
+        // the AO's level is past every probe level, and iProbe can't reach it
+        CHECK(FrameLevel(0, true) == kAo && FrameLevel(6, true) == kAo && FrameLevel(9, false) == kScene && FrameLevel(2, false) == kDepthCopy);
+        static_assert(kAo > kScene && kAo >= kShown);
+        Constants c{};
+        FillAo(c, 1072, 1169, 100, 65537, 2, 3000);
+        CHECK(c.mode[0] == 2 && c.mode[1] == 1072 && c.mode[2] == 1169 && c.mode[3] == 3000);
+        CHECK(c.light[0] == 100 && c.light[1] == 1 && c.light[2] == 2 && c.light[3] > 0);
     }
 }
 
@@ -75,6 +86,7 @@ int main()
 {
     RoundTrip();
     Boxes();
+    Ao();
     std::printf("RayProbeTests passed\n");
     return 0;
 }

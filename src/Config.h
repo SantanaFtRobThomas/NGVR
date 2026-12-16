@@ -121,6 +121,12 @@ namespace ngvr
         float       dlssResetDistance = 300;
         int         rtProbe = 0;   // [RayTracing] iProbe, RayProbeLogic.h's levels
         int         rtProbeWait = 1;
+        bool        rtAo = false;   // [RayTracing] bAmbientOcclusion
+        int         rtAoRays = 1;
+        float       rtAoRadius = 100;
+        float       rtAoDistance = 3000;
+        float       rtAoStrength = 1;
+        float       rtAoHistory = 0.9f;
         bool        zPrePass = false;
         float       normalAwayLimit = 0.95f;   // the game's own limit is 0
         bool        ambientOcclusion = true;

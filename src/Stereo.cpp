@@ -33,6 +33,7 @@
 #include "Markers.h"
 #include "QuestMarkers.h"
 #include "RayProbe.h"
+#include "RayScene.h"
 #include "NudgeAxes.h"
 #include "Scope.h"
 #include "ScopeLogic.h"
@@ -679,12 +680,43 @@ namespace ngvr
         }
         ID3D11Texture2D* MainDepthTexture();
         // the eye's end without DLSS; with it the DLSS point has already waited, so only the dump is left
+        void AoTarget(ID3D11Texture2D*& a_tex, ID3D11UnorderedAccessView*& a_uav);
         void RayProbeEyeDrawn(int a_eye)
         {
-            if (GetSettings().rtProbe <= 0) return;
+            ID3D11Texture2D* aoTarget = nullptr;
+            ID3D11UnorderedAccessView* aoUav = nullptr;
+            if (g_dumpPending) AoTarget(aoTarget, aoUav);
+            // the four channels apart, to see which the game's own AO fills
+            if (aoTarget && DumpBmp(aoTarget, DumpDir() / std::format("eye{}-aotarget.bmp", a_eye))) DumpBmp(aoTarget, DumpDir() / std::format("eye{}-aotarget-alpha.bmp", a_eye), true);
+            if (GetSettings().rtProbe <= 0 && !GetSettings().rtAo) return;
             rayprobe::EyeDone(g_context, a_eye, nullptr, 0, 0);
             if (g_dumpPending)
                 if (auto* const traced = rayprobe::Result(a_eye)) DumpBmp(traced, DumpDir() / std::format("eye{}-rayprobe.bmp", a_eye));
+        }
+        // [RayTracing] bAmbientOcclusion: the composite reads the AO picture only while the effect is on, whatever [Stereo] bAmbientOcclusion says
+        void RayAoOn()
+        {
+            static bool s_forced = false, s_toggle = false, s_active = false;
+            const bool on = rayprobe::AoOn();
+            if (!on && !s_forced) return;
+            auto* const manager = RE::ImageSpaceManager::GetSingleton();
+            auto* const sao = manager ? static_cast<RE::ImageSpaceEffectScalableAmbientObscuranceCS*>(manager->GetEffect(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_SAO_CS)) : nullptr;
+            if (!sao) return;
+            if (!on) {
+                // turned itself off: the flags go back to what the game's own AO setting left, as wetao's each eye would
+                sao->saoToggleState = s_toggle;
+                sao->isActive = s_active;
+                s_forced = false;
+                REX::INFO("ray probe: the AO effect's switches back as they were ({} and {})", s_toggle, s_active);
+                return;
+            }
+            if (!s_forced) {
+                s_toggle = sao->saoToggleState;
+                s_active = sao->isActive;
+                s_forced = true;
+            }
+            sao->saoToggleState = true;
+            sao->isActive = true;
         }
         void NoteEyeDrawn(int a_eye)
         {
@@ -3094,6 +3126,7 @@ namespace ngvr
             g_pollsAtWorldStart = InputPollCount();
             g_cameraUpdatesAtWorldStart = CameraUpdateCount();
             wetao::BeforeWorld(false);
+            RayAoOn();
             g_predicted = g_waitArmed = false;
             g_frameWaitJudged = hs && s.latePoseWait && s.waitAtGBuffer && s.waitWhenLate && g_gBufferWaitHooked && g_stereoFrame;
             if (hs && s.latePoseWait) {
@@ -3296,6 +3329,7 @@ namespace ngvr
             g_stageEyeDraws = g_drawCalls;
             ApplyEye(1);
             wetao::BeforeWorld(true);
+            RayAoOn();
             hands::NoteBeamsAtEye(1);
             KeepEyeCamera(1);
             EyeCameraPlaced(1);
@@ -3942,6 +3976,7 @@ namespace ngvr
             if (gputimer::PassTracing()) gputimer::PassMark("present hook");
             submitq::OnPresent();
             rayprobe::OnPresent(g_worldFrames);
+            rayscene::OnPresent(g_worldFrames);
             ++g_frames;
             DebugFrame();
             FinishTurns();
@@ -4541,6 +4576,7 @@ namespace ngvr
         };
         constexpr int kStageCount = static_cast<int>(std::size(kStages));
         constexpr int kForwardStage = 10;
+        constexpr int kCompositeStage = 9;
         using StageFn = std::uint64_t(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);   // the register arguments pass straight through
         // without a z-prepass, G-buffer draws must write depth, except blends (decals); the game caches state, so both ends restore it
         using SetDepthFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11DepthStencilState*, UINT);
@@ -4804,6 +4840,7 @@ namespace ngvr
                 if constexpr (name.starts_with("p.5ea0") || name.starts_with("p.6010")) { KeepGroup(a_1, 2); KeepGroup(a_1, 3); KeepGroup(a_1, 4); }
             }
             if constexpr (N == kForwardStage) BeforeForward();
+            if constexpr (N == kCompositeStage) rayprobe::BeforeComposite(g_context, g_eyeIndex);
             const char* outerStage = threadtrace::EnterStage(kStages[N].name);
             const char* outerPass = g_passStage;
             g_passStage = kStages[N].name;
@@ -5167,9 +5204,23 @@ namespace ngvr
             }
             return true;
         }
+        // the game's half-size AO picture, which the composite reads
+        void AoTarget(ID3D11Texture2D*& a_tex, ID3D11UnorderedAccessView*& a_uav)
+        {
+            auto* const rd = RE::BSGraphics::GetRendererData();
+            auto* const manager = RE::BSGraphics::RenderTargetManager::GetSingleton();
+            const auto slot = rd && manager ? manager->GetRenderTargetPlatformID(static_cast<std::size_t>(RE::BSGraphics::RenderTargetID::kAmbientOcclusionHalf)) : ~0u;
+            const bool ok = rd && slot < std::size(rd->renderTargets);
+            a_tex = ok ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[slot].texture) : nullptr;
+            a_uav = ok ? reinterpret_cast<ID3D11UnorderedAccessView*>(rd->renderTargets[slot].uaView) : nullptr;
+        }
+
         void HookedSaoRender(void* a_self, void* a_2, void* a_3)
         {
-            if (GetSettings().rtProbe > 0 && g_stereoFrame && (g_eyeIndex == 0 || g_eyeIndex == 1)) {
+            const bool rtAo = rayprobe::AoOn();
+            // the right eye keeps the left eye's traced AO, as the game's own does with bAoLeftEyeOnly
+            if (rtAo && GetSettings().aoLeftEyeOnly && g_stereoFrame && g_eyeIndex == 1) return;
+            if ((GetSettings().rtProbe > 0 || rtAo) && g_stereoFrame && (g_eyeIndex == 0 || g_eyeIndex == 1)) {
                 auto* const camera = RE::Main::WorldRootCamera();
                 // as CommonLibF4's CameraStateData: +0xD0 viewProjMat, the jittered one, unchecked against the depth's draw; +0x210 posAdjust
                 const char* const e = camera ? CameraEntry(camera, true) : nullptr;
@@ -5180,7 +5231,18 @@ namespace ngvr
                 in.viewProj = e ? reinterpret_cast<const float*>(e + 0xD0) : nullptr;
                 in.eyePos = e ? reinterpret_cast<const float*>(e + 0x210) : nullptr;
                 in.depthInverted = GetSettings().dlssDepthInverted;
+                AoTarget(in.aoTarget, in.aoUav);
                 rayprobe::AtAo(g_device, g_context, g_eyeIndex, in);
+                if (rayprobe::AoTraced(g_eyeIndex)) return;   // the composite's hook writes the target
+            }
+            // the effect runs only for the rays here, so the scope or a missed eye reads open
+            if (rtAo && !GetSettings().ambientOcclusion && g_stereoFrame) {
+                ID3D11Texture2D* target = nullptr;
+                ID3D11UnorderedAccessView* uav = nullptr;
+                AoTarget(target, uav);
+                constexpr float kOpen[4]{ 1, 1, 1, 1 };
+                if (uav) g_context->ClearUnorderedAccessViewFloat(uav, kOpen);
+                if (uav) return;
             }
             if (GetSettings().aoLeftEyeOnly && g_stereoFrame && g_eyeIndex == 1) return;
             if (wetao::DrawBlank(g_context)) return;
@@ -5853,17 +5915,22 @@ namespace ngvr
             static std::uint64_t Call(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
             {
                 if constexpr (Site == kStages[kForwardStage].site) BeforeForward();   // bBorrowBeforeForward shares the forward stage's hook
+                if constexpr (Site == kStages[kCompositeStage].site) rayprobe::BeforeComposite(g_context, g_eyeIndex);
                 FoveateEnter(FoveateKind(Site));
                 const auto result = (*hook)(a_1, a_2, a_3, a_4);
                 foveate::Leave();
                 return result;
             }
+            // foveation and the ray probe both want the composite's
             static bool Install(const char* a_name)
             {
-                static REL::THook<StageFn> h{ a_name, REL::Offset{ Site }, 0, &Call };
-                hook = &h;
-                h.Init();
-                return h.Enable();
+                static bool s_ok = [a_name] {
+                    static REL::THook<StageFn> h{ a_name, REL::Offset{ Site }, 0, &Call };
+                    hook = &h;
+                    h.Init();
+                    return h.Enable();
+                }();
+                return s_ok;
             }
         };
         void InstallFoveation()
@@ -6144,7 +6211,12 @@ namespace ngvr
         if (GetSettings().borrowRightEye) InstallBorrow();
         else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
         if (GetSettings().aoOwnHistory) InstallBorrowAoDepth();
-        if (GetSettings().rtProbe > 0) InstallBorrowAoDepth();   // [RayTracing] iProbe runs at the AO's Render
+        const bool rays = GetSettings().rtProbe > 0 || GetSettings().rtAo;
+        if (rays) InstallBorrowAoDepth();   // [RayTracing] iProbe and bAmbientOcclusion run at the AO's Render
+        if (rays) rayscene::Install();
+        if (rays && (GetSettings().rtAo || GetSettings().rtProbeWait == 3) && !GetSettings().traceStages &&
+            (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 } || !FoveateStageHook<0x21fa031>::Install("composite")))
+            REX::WARN("ray probe: no hook on the composite, so [RayTracing] iProbeWait 3 waits at the eye's end and bAmbientOcclusion turns itself off at the first eye");
         if (GetSettings().aoFirstPerson == 1) InstallAoFirstPerson();
         if (!GetSettings().ambientOcclusion && GetSettings().aoForRain && !GetSettings().screenSpaceReflections) InstallBorrowAoDepth();   // the AO's Render, for wetao::DrawBlank
         if (GetSettings().aoDepthView) InstallAoDepthView();

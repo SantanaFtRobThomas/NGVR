@@ -1,5 +1,6 @@
 #include "RayProbe.h"
 #include "RayProbeLogic.h"
+#include "RayScene.h"
 #include "Config.h"
 #include "SavedDraw.h"
 #include "ShaderCompile.h"
@@ -43,6 +44,69 @@ float4 VSMain(uint id : SV_VertexID) : SV_Position
 }
 float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3(pos.xy, 0)); return float4(r, r, r, 1); }
 )";
+        // the AO's rays smoothed over neighbours at a like depth, then blended with the eye's last frame where it reprojects
+        const char* kResolveHlsl = R"(
+cbuffer Resolve : register(b0)
+{
+    float4 r0, r1, r2, r3;
+    float4 p0, p1, p2, p3;
+    float4 move;
+    float4 size;
+    float4 params;
+};
+Texture2D<float> depth : register(t0);
+Texture2D<float> raw : register(t1);
+Texture2D<float2> past : register(t2);
+RWTexture2D<TARGET> target : register(u0);
+RWTexture2D<float2> history : register(u1);
+
+int2 Clamp(int2 a_px) { return clamp(a_px, int2(0, 0), int2(size.xy) - 1); }
+bool Sky(int2 a_px) { const float d = depth.Load(int3(Clamp(a_px), 0)); return params.z > 0 ? d <= 0 : d >= 1; }
+float3 Rel(int2 a_px)
+{
+    const int2 px = Clamp(a_px);
+    const float2 uv = (px + 0.5) / size.xy;
+    const float4 p = (uv.x * 2 - 1) * r0 + (1 - uv.y * 2) * r1 + depth.Load(int3(px, 0)) * r2 + r3;
+    return p.xyz / p.w;
+}
+
+[numthreads(8, 8, 1)]
+void CSResolve(uint3 a_id : SV_DispatchThreadID)
+{
+    const int2 h = int2(a_id.xy);
+    if (any(h >= int2(size.zw))) return;
+    if (Sky(h * 2)) {
+        target[h] = (TARGET)1;
+        history[h] = float2(1, -1);
+        return;
+    }
+    const float3 p = Rel(h * 2);
+    const float seen = length(p), slack = 2 + 0.02 * seen;
+    float sum = 0, weight = 0;
+    [unroll] for (int y = -1; y <= 1; ++y)
+        [unroll] for (int x = -1; x <= 1; ++x) {
+            const int2 q = clamp(h + int2(x, y), int2(0, 0), int2(size.zw) - 1);
+            if (Sky(q * 2)) continue;
+            const float w = exp(-abs(length(Rel(q * 2)) - seen) / slack) * (x == 0 && y == 0 ? 2 : 1);
+            sum += raw.Load(int3(q, 0)) * w;
+            weight += w;
+        }
+    float ao = sum / max(weight, 1e-4);
+    if (move.w > 0) {
+        const float3 v = p + move.xyz;
+        const float4 c = v.x * p0 + v.y * p1 + v.z * p2 + p3;
+        const float2 uv = c.xy / max(c.w, 1e-4) * float2(0.5, -0.5) + 0.5;
+        const int2 at = int2(floor(uv * size.xy * 0.5));   // half the drawn size, which is 1168.5 rows for 2337, not the grid's 1168
+        if (c.w > 0 && all(at >= 0) && all(at < int2(size.zw))) {
+            const float2 old = past.Load(int3(at, 0));
+            const float was = length(v);
+            if (old.y > 0 && abs(old.y - was) < 2 + 0.03 * was) ao = lerp(ao, old.x, params.y);
+        }
+    }
+    history[h] = float2(ao, seen);
+    target[h] = (TARGET)lerp(1, ao, params.x);
+}
+)";
 
         constexpr int  kRing = 8;     // submissions in flight before the oldest's allocator is waited for
         constexpr UINT kStamps = 3;   // a list's start, after its top-level build, after its rays
@@ -74,6 +138,26 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
             ID3D11RenderTargetView*    colourRtv = nullptr;
             bool                       traced = false;
             bool                       said = false;
+            ID3D11ShaderResourceView*  depthSrv = nullptr;   // the resolve's read of the shared depth
+            // [RayTracing] bAmbientOcclusion: the rays' half-size result, and each eye's last two smoothed frames
+            UINT                       aoW = 0, aoH = 0;
+            ID3D11Texture2D*           aoRaw11 = nullptr;
+            ID3D11ShaderResourceView*  aoRawSrv = nullptr;
+            ID3D12Resource*            aoRaw12 = nullptr;
+            ID3D11Texture2D*           hist[2]{};
+            ID3D11ShaderResourceView*  histSrv[2]{};
+            ID3D11UnorderedAccessView* histUav[2]{};
+            int                        histAt = 0;
+            bool                       histValid = false;
+            bool                       aoDescribed = false;
+            bool                       aoPending = false;   // traced this eye, the resolve still to run
+            ID3D11UnorderedAccessView* targetUav = nullptr; // the game's, not held
+            UINT                       drawnW = 0, drawnH = 0, pastW = 0, pastH = 0;
+            float                      clipToRel[16]{};
+            float                      viewProj[16]{};
+            float                      pastViewProj[16]{};
+            double                     eye[3]{}, pastEye[3]{};
+            bool                       inverted = false;
             UINT64                     waitFor = 0;   // the D3D12 signal D3D11 still has to wait for
             Span*                      span = nullptr;
         };
@@ -113,7 +197,11 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
         ID3D11BlendState*        g_multiply = nullptr;
         ID3D11RasterizerState*   g_raster = nullptr;
         ID3D11DepthStencilState* g_depthOff = nullptr;
+        ID3D11ComputeShader*     g_resolveCs[2]{};   // the game's AO target as one channel, or as four
+        ID3D11Buffer*            g_resolveCb = nullptr;
         bool                     g_shaders11 = false;
+        bool                     g_aoOff = false;     // bAmbientOcclusion found it can't run, so the game's AO setting applies
+        std::uint32_t            g_aoFrame = 0;
         EyeRes                   g_eyes[2];
         Span                     g_spans[2][kRing];
         int                      g_spanNext[2]{};
@@ -144,7 +232,7 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
         bool                  g_anchored = false;
 
         // the window's samples, in ms
-        std::vector<double> g_cpu[2], g_span11[2], g_rayMs[2], g_tlasMs;
+        std::vector<double> g_cpu[2], g_span11[2], g_rayMs[2], g_tlasMs, g_reprojX[2], g_reprojY[2], g_moved[2];
         int    g_presents = 0, g_calls = 0, g_slotWaits = 0, g_counted = 0;
         UINT   g_counts3[2][3]{};
         bool   g_saidNoAo = false;
@@ -255,9 +343,17 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
                       SUCCEEDED(a_dev->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &g_showVs)) &&
                       SUCCEEDED(a_dev->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &g_showPs));
             for (auto* b : { cs, vs, ps }) if (b) b->Release();
+            for (int i = 0; i < 2 && ok; ++i) {
+                const std::string source = std::string(i == 0 ? "#define TARGET float\n" : "#define TARGET float4\n") + kResolveHlsl;
+                auto* const r = shader::Compile(compile, source.c_str(), "ngvr_rayprobe_resolve", "CSResolve", "cs_5_0", "ray probe");
+                ok = r && SUCCEEDED(a_dev->CreateComputeShader(r->GetBufferPointer(), r->GetBufferSize(), nullptr, &g_resolveCs[i]));
+                if (r) r->Release();
+            }
             D3D11_BUFFER_DESC bd{};
             bd.ByteWidth = 16; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
             ok = ok && SUCCEEDED(a_dev->CreateBuffer(&bd, nullptr, &g_copyCb));
+            bd.ByteWidth = 256;
+            ok = ok && SUCCEEDED(a_dev->CreateBuffer(&bd, nullptr, &g_resolveCb));
             D3D11_BLEND_DESC bl{};
             auto& rt = bl.RenderTarget[0];
             rt.BlendEnable = TRUE;
@@ -295,7 +391,7 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
             Fail("this build has no ray shader: DXC wasn't found when it was built");
             return false;
 #endif
-            D3D12_DESCRIPTOR_HEAP_DESC hd{ D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 4, D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0 };
+            D3D12_DESCRIPTOR_HEAP_DESC hd{ D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 8, D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0 };   // each eye's probe pair, then its AO pair
             if (!Ok(g_dev->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&g_heap)), "the descriptor heap")) return false;
             g_heapStep = g_dev->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
@@ -437,12 +533,21 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
             }
         }
 
+        void DropAo(EyeRes& a_e)
+        {
+            Drop(a_e.aoRawSrv); Drop(a_e.aoRaw11); Drop(a_e.aoRaw12);
+            for (int i = 0; i < 2; ++i) { Drop(a_e.histSrv[i]); Drop(a_e.histUav[i]); Drop(a_e.hist[i]); }
+            a_e.aoW = a_e.aoH = 0;
+            a_e.aoDescribed = a_e.histValid = a_e.aoPending = false;
+        }
+
         void DropEye(EyeRes& a_e)
         {
-            Drop(a_e.depthUav); Drop(a_e.depth11); Drop(a_e.resultSrv); Drop(a_e.result11);
+            Drop(a_e.depthUav); Drop(a_e.depthSrv); Drop(a_e.depth11); Drop(a_e.resultSrv); Drop(a_e.result11);
             Drop(a_e.depth12); Drop(a_e.result12);
             a_e.w = a_e.h = 0;
             a_e.described = a_e.traced = false;
+            a_e.aoDescribed = false;   // its depth view was the old depth's
         }
 
         ID3D12Resource* Open(ID3D11Texture2D* a_tex, const char* a_what)
@@ -476,6 +581,7 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
             td.MiscFlags = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
             if (!Ok(g_dev11->CreateTexture2D(&td, nullptr, &e.depth11), "the shared depth texture") ||
                 !Ok(g_dev11->CreateUnorderedAccessView(e.depth11, nullptr, &e.depthUav), "the shared depth's view") ||
+                !Ok(g_dev11->CreateShaderResourceView(e.depth11, nullptr, &e.depthSrv), "the shared depth's read view") ||
                 !Ok(g_dev11->CreateTexture2D(&td, nullptr, &e.result11), "the shared result texture") ||
                 !Ok(g_dev11->CreateShaderResourceView(e.result11, nullptr, &e.resultSrv), "the shared result's view"))
                 return false;
@@ -485,6 +591,38 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
             e.w = a_w;
             e.h = a_h;
             REX::INFO("ray probe: eye {}: depth and result shared with D3D12 at {}x{}", a_eye, a_w, a_h);
+            return true;
+        }
+
+        // at the game's AO target's size, half the eye's
+        bool EnsureAo(int a_eye, UINT a_w, UINT a_h)
+        {
+            auto& e = g_eyes[a_eye];
+            if (e.aoRaw11 && e.aoW == a_w && e.aoH == a_h) return true;
+            if (e.aoRaw11) {
+                g_queue->Signal(g_cpuFence, ++g_cpuValue);
+                if (!WaitCpu(g_cpuValue)) return false;
+                DropAo(e);
+            }
+            D3D11_TEXTURE2D_DESC td{};
+            td.Width = a_w; td.Height = a_h; td.MipLevels = td.ArraySize = 1;
+            td.Format = DXGI_FORMAT_R32_FLOAT; td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT;
+            td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+            td.MiscFlags = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
+            if (!Ok(g_dev11->CreateTexture2D(&td, nullptr, &e.aoRaw11), "the AO's shared texture") ||
+                !Ok(g_dev11->CreateShaderResourceView(e.aoRaw11, nullptr, &e.aoRawSrv), "the AO's shared texture's view"))
+                return false;
+            td.Format = DXGI_FORMAT_R32G32_FLOAT;
+            td.MiscFlags = 0;
+            for (int i = 0; i < 2; ++i)
+                if (!Ok(g_dev11->CreateTexture2D(&td, nullptr, &e.hist[i]), "the AO's history") || !Ok(g_dev11->CreateShaderResourceView(e.hist[i], nullptr, &e.histSrv[i]), "the AO history's view") ||
+                    !Ok(g_dev11->CreateUnorderedAccessView(e.hist[i], nullptr, &e.histUav[i]), "the AO history's write view"))
+                    return false;
+            e.aoRaw12 = Open(e.aoRaw11, "opening the AO's shared texture in D3D12");
+            if (!e.aoRaw12) return false;
+            e.aoW = a_w;
+            e.aoH = a_h;
+            REX::INFO("ray probe: eye {}: ray-traced AO at {}x{} ([RayTracing] bAmbientOcclusion)", a_eye, a_w, a_h);
             return true;
         }
 
@@ -563,7 +701,7 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
                 if (SUCCEEDED(g_stampsBack->Map(0, &range, reinterpret_cast<void**>(&p)))) {
                     const UINT64* t = p + at;
                     const auto ms = [](UINT64 a, UINT64 b) { return b >= a ? 1000.0 * static_cast<double>(b - a) / static_cast<double>(g_hz) : 0.0; };
-                    if (a_s.eye == 0) g_tlasMs.push_back(ms(t[0], t[1]));
+                    if (a_s.eye == 0 || g_frameLevel >= kScene) g_tlasMs.push_back(ms(t[0], t[1]));   // the scene's builds run in both eyes
                     g_rayMs[a_s.eye].push_back(ms(t[1], t[2]));
                     D3D12_RANGE none{ 0, 0 };
                     g_stampsBack->Unmap(0, &none);
@@ -598,6 +736,20 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
         void Describe(int a_eye)
         {
             auto& e = g_eyes[a_eye];
+            if (g_frameLevel >= kAo && !e.aoDescribed) {
+                const auto at = g_heap->GetCPUDescriptorHandleForHeapStart().ptr + static_cast<SIZE_T>(4 + a_eye * 2) * g_heapStep;
+                D3D12_SHADER_RESOURCE_VIEW_DESC sd{};
+                sd.Format = DXGI_FORMAT_R32_FLOAT;
+                sd.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+                sd.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+                sd.Texture2D.MipLevels = 1;
+                g_dev->CreateShaderResourceView(e.depth12, &sd, { at });
+                D3D12_UNORDERED_ACCESS_VIEW_DESC ud{};
+                ud.Format = DXGI_FORMAT_R32_FLOAT;
+                ud.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+                g_dev->CreateUnorderedAccessView(e.aoRaw12, nullptr, &ud, { at + g_heapStep });
+                e.aoDescribed = true;
+            }
             if (e.described) return;
             const auto cpu = g_heap->GetCPUDescriptorHandleForHeapStart();
             D3D12_SHADER_RESOURCE_VIEW_DESC sd{};
@@ -614,13 +766,19 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
         }
 
         // one eye's rays, with the top level rebuilt on the left eye's list; false leaves the list unsubmitted
-        bool RecordRays(Slot& a_s, int a_eye, const Constants& a_c, UINT a_w, UINT a_h, bool a_count)
+        bool RecordRays(Slot& a_s, int a_eye, const Constants& a_c, UINT a_w, UINT a_h, bool a_count, const float* a_eyePos)
         {
             auto& e = g_eyes[a_eye];
+            const bool ao = g_frameLevel >= kAo;
+            ID3D12Resource* const out = ao ? e.aoRaw12 : e.result12;
+            Constants c = a_c;
             Describe(a_eye);
             const UINT q = static_cast<UINT>(&a_s - g_slots) * kStamps;
             g_list->EndQuery(g_stampHeap, D3D12_QUERY_TYPE_TIMESTAMP, q);
-            if (!g_blasBuilt) {
+            D3D12_GPU_VIRTUAL_ADDRESS top = g_tlas->GetGPUVirtualAddress();
+            if (g_frameLevel >= kScene)
+                top = rayscene::Record(g_dev, g_list, static_cast<int>(&a_s - g_slots), a_eyePos, ao ? GetSettings().rtAoDistance + GetSettings().rtAoRadius : 0.0f);
+            else if (!g_blasBuilt) {
                 D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC b{};
                 b.Inputs = g_blasIn;
                 b.DestAccelerationStructureData = g_blas->GetGPUVirtualAddress();
@@ -629,7 +787,7 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
                 UavBarrier();
                 g_blasBuilt = true;
             }
-            if (a_eye == 0 || !g_tlasBuilt) {
+            if (g_frameLevel < kScene && (a_eye == 0 || !g_tlasBuilt)) {
                 D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC b{};
                 b.Inputs = g_tlasIn;
                 b.DestAccelerationStructureData = g_tlas->GetGPUVirtualAddress();
@@ -644,18 +802,23 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
                 g_list->CopyBufferRegion(g_counts, 0, g_zero, 0, 32);
                 Barrier(g_counts, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             }
+            // the AO target is never left unwritten: with no scene yet the rays are skipped and it reads open
+            if (ao && !top) {
+                c.mode[0] = 3;
+                top = g_tlas->GetGPUVirtualAddress();
+            }
             Barrier(e.depth12, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-            Barrier(e.result12, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            Barrier(out, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             g_list->SetComputeRootSignature(g_root);
             g_list->SetDescriptorHeaps(1, &g_heap);
-            g_list->SetComputeRoot32BitConstants(0, static_cast<UINT>(sizeof(Constants) / 4), &a_c, 0);
-            g_list->SetComputeRootShaderResourceView(1, g_tlas->GetGPUVirtualAddress());
+            g_list->SetComputeRoot32BitConstants(0, static_cast<UINT>(sizeof(Constants) / 4), &c, 0);
+            g_list->SetComputeRootShaderResourceView(1, top);
             g_list->SetComputeRootUnorderedAccessView(2, g_counts->GetGPUVirtualAddress() + static_cast<UINT64>(a_eye) * 16);
             const auto gpu = g_heap->GetGPUDescriptorHandleForHeapStart();
-            g_list->SetComputeRootDescriptorTable(3, { gpu.ptr + static_cast<UINT64>(a_eye * 2) * g_heapStep });
-            g_list->Dispatch((a_w + 7) / 8, (a_h + 7) / 8, 1);
+            g_list->SetComputeRootDescriptorTable(3, { gpu.ptr + static_cast<UINT64>((ao ? 4 : 0) + a_eye * 2) * g_heapStep });
+            if (top) g_list->Dispatch((a_w + 7) / 8, (a_h + 7) / 8, 1);   // the scene's first frames may hold nothing yet
             Barrier(e.depth12, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON);
-            Barrier(e.result12, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
+            Barrier(out, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
             g_list->EndQuery(g_stampHeap, D3D12_QUERY_TYPE_TIMESTAMP, q + 2);
             g_list->ResolveQueryData(g_stampHeap, D3D12_QUERY_TYPE_TIMESTAMP, q, kStamps, g_stampsBack, q * 8ull);
             a_s.stamped = true;
@@ -702,17 +865,116 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
             e.waitFor = 0;
             EndSpan(a_ctx, a_eye);
         }
+
+        // the game's compute bindings are its own cache, so every slot used here goes back as it was
+        void Resolve(ID3D11DeviceContext* a_ctx, int a_eye)
+        {
+            auto& e = g_eyes[a_eye];
+            if (!e.aoPending || !e.targetUav) return;
+            e.aoPending = false;
+            ResolveConstants rc{};
+            std::memcpy(rc.clipToRel, e.clipToRel, sizeof rc.clipToRel);
+            bool past = e.histValid && e.pastW == e.drawnW && e.pastH == e.drawnH;
+            double moved = 0;
+            for (int k = 0; k < 3; ++k) {
+                const double m = e.eye[k] - e.pastEye[k];
+                rc.move[k] = static_cast<float>(m);
+                moved += m * m;
+            }
+            past = past && moved < 300.0 * 300.0;   // a load or a fast travel
+            if (past) {
+                // the screen's middle, carried to last frame's picture as the resolve does, in pixels from where it was
+                double rel[4]{};
+                const double clip[4]{ 0, 0, 0.5, 1 };
+                for (int c = 0; c < 4; ++c)
+                    for (int k = 0; k < 4; ++k) rel[c] += clip[k] * e.clipToRel[k * 4 + c];
+                double v[4]{ rel[0] / rel[3] + (e.eye[0] - e.pastEye[0]), rel[1] / rel[3] + (e.eye[1] - e.pastEye[1]), rel[2] / rel[3] + (e.eye[2] - e.pastEye[2]), 1 };
+                double was[4]{};
+                for (int c = 0; c < 4; ++c)
+                    for (int k = 0; k < 4; ++k) was[c] += v[k] * e.pastViewProj[k * 4 + c];
+                if (was[3] > 0) {
+                    g_reprojX[a_eye].push_back(0.5 * was[0] / was[3] * e.drawnW);
+                    g_reprojY[a_eye].push_back(-0.5 * was[1] / was[3] * e.drawnH);
+                }
+                g_moved[a_eye].push_back(std::sqrt(moved));
+            }
+            std::memcpy(rc.relToPast, e.pastViewProj, sizeof rc.relToPast);
+            rc.move[3] = past ? 1.0f : 0.0f;
+            const UINT halfW = std::min(e.aoW, (e.drawnW + 1) / 2), halfH = std::min(e.aoH, (e.drawnH + 1) / 2);
+            rc.size[0] = static_cast<float>(e.drawnW);
+            rc.size[1] = static_cast<float>(e.drawnH);
+            rc.size[2] = static_cast<float>(halfW);
+            rc.size[3] = static_cast<float>(halfH);
+            rc.params[0] = GetSettings().rtAoStrength;
+            rc.params[1] = GetSettings().rtAoHistory;
+            rc.params[2] = e.inverted ? 1.0f : 0.0f;
+            D3D11_MAPPED_SUBRESOURCE m{};
+            if (FAILED(a_ctx->Map(g_resolveCb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
+            std::memcpy(m.pData, &rc, sizeof rc);
+            a_ctx->Unmap(g_resolveCb, 0);
+
+            ID3D11ComputeShader* cs = nullptr;
+            ID3D11Buffer* cb = nullptr;
+            ID3D11ShaderResourceView* srv[3]{};
+            ID3D11UnorderedAccessView* uav[2]{};
+            a_ctx->CSGetShader(&cs, nullptr, nullptr);
+            a_ctx->CSGetConstantBuffers(0, 1, &cb);
+            a_ctx->CSGetShaderResources(0, 3, srv);
+            a_ctx->CSGetUnorderedAccessViews(0, 2, uav);
+            D3D11_UNORDERED_ACCESS_VIEW_DESC td{};
+            e.targetUav->GetDesc(&td);
+            const bool one = td.Format == DXGI_FORMAT_R8_UNORM || td.Format == DXGI_FORMAT_R16_FLOAT || td.Format == DXGI_FORMAT_R16_UNORM || td.Format == DXGI_FORMAT_R32_FLOAT;
+            a_ctx->CSSetShader(g_resolveCs[one ? 0 : 1], nullptr, 0);
+            a_ctx->CSSetConstantBuffers(0, 1, &g_resolveCb);
+            ID3D11ShaderResourceView* const reads[3]{ e.depthSrv, e.aoRawSrv, e.histSrv[e.histAt] };
+            a_ctx->CSSetShaderResources(0, 3, reads);
+            ID3D11UnorderedAccessView* const writes[2]{ e.targetUav, e.histUav[e.histAt ^ 1] };
+            a_ctx->CSSetUnorderedAccessViews(0, 2, writes, nullptr);
+            a_ctx->Dispatch((halfW + 7) / 8, (halfH + 7) / 8, 1);
+            ID3D11UnorderedAccessView* const noUav[2]{};
+            ID3D11ShaderResourceView* const noSrv[3]{};
+            a_ctx->CSSetUnorderedAccessViews(0, 2, noUav, nullptr);
+            a_ctx->CSSetShaderResources(0, 3, noSrv);
+            a_ctx->CSSetShader(cs, nullptr, 0);
+            a_ctx->CSSetConstantBuffers(0, 1, &cb);
+            a_ctx->CSSetShaderResources(0, 3, srv);
+            a_ctx->CSSetUnorderedAccessViews(0, 2, uav, nullptr);
+            Drop(cs); Drop(cb);
+            for (auto*& r : srv) Drop(r);
+            for (auto*& r : uav) Drop(r);
+            e.histAt ^= 1;
+            e.histValid = true;
+            std::memcpy(e.pastViewProj, e.viewProj, sizeof e.pastViewProj);
+            std::memcpy(e.pastEye, e.eye, sizeof e.pastEye);
+            e.pastW = e.drawnW;
+            e.pastH = e.drawnH;
+        }
+
+        void AoOff(const std::string& a_why)
+        {
+            if (!g_aoOff) REX::WARN("ray probe: ray-traced AO off: {}, so the game's own AO setting applies ([RayTracing] bAmbientOcclusion)", a_why);
+            g_aoOff = true;
+        }
     }
+
+    bool AoOn() { return GetSettings().rtAo && !g_aoOff && !g_failed; }
+
+    bool AoTraced(int a_eye) { return a_eye >= 0 && a_eye <= 1 && g_frameLevel >= kAo && g_eyes[a_eye].aoPending; }
 
     void AtAo(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx, int a_eye, const EyeInput& a_in)
     {
-        const int level = ClampLevel(GetSettings().rtProbe);
+        if (a_eye == 0) ++g_aoFrame;   // both eyes' rays from one frame's seed
+        const int level = FrameLevel(GetSettings().rtProbe, AoOn());
         g_frameLevel = level;
+        rayscene::Capture(level >= kScene && !g_failed);
         if (level == kOff || g_failed || a_eye < 0 || a_eye > 1 || !a_device || !a_ctx) return;
+        g_eyes[a_eye].aoPending = false;
         const auto t0 = std::chrono::steady_clock::now();
         ++g_calls;
         if (!Init12(a_device) || level < kDepthCopy || !a_in.depth || !a_in.viewProj || !a_in.eyePos) return;
         if (!Shaders11(a_device)) return;
+        if (level >= kAo && !g_rays) { AoOff("no inline ray tracing here (tier 1.1 and shader model 6.5)"); return; }
+        if (level >= kAo && (!a_in.aoTarget || !a_in.aoUav)) { AoOff("the game's AO target wasn't there"); return; }
         if (g_rays && !g_root && !g_failed && level >= kRays && !Rays()) return;
 
         WaitForRays(a_ctx, a_eye);   // [RayTracing] iProbeWait 2, or 1 when the eye's end never came
@@ -722,6 +984,22 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
         if (!EnsureEye(a_eye, dd.Width, dd.Height) || !GameView(e, a_ctx, a_in.depth)) return;
         const UINT w = a_in.drawnW && a_in.drawnW <= dd.Width ? a_in.drawnW : dd.Width;
         const UINT h = a_in.drawnH && a_in.drawnH <= dd.Height ? a_in.drawnH : dd.Height;
+        UINT halfW = 0, halfH = 0;
+        if (level >= kAo) {
+            D3D11_TEXTURE2D_DESC td{};
+            a_in.aoTarget->GetDesc(&td);
+            if (!EnsureAo(a_eye, td.Width, td.Height)) return;
+            halfW = std::min(td.Width, (w + 1) / 2);
+            halfH = std::min(td.Height, (h + 1) / 2);
+            static bool s_said = false;
+            if (!s_said) {
+                s_said = true;
+                D3D11_UNORDERED_ACCESS_VIEW_DESC ud{};
+                a_in.aoUav->GetDesc(&ud);
+                REX::INFO("ray probe: the game's AO target {}x{}, format {}, written through a view of format {}; traced {}x{} of it", td.Width, td.Height, static_cast<int>(td.Format),
+                    static_cast<int>(ud.Format), halfW, halfH);
+            }
+        }
         if (!e.said) {
             e.said = true;
             REX::INFO("ray probe: eye {}: the game's depth {}x{} (format {}), drawn {}x{}, level {}", a_eye, dd.Width, dd.Height, static_cast<int>(dd.Format), w, h, level);
@@ -746,10 +1024,14 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
                     g_anchored = true;
                     REX::INFO("ray probe: {} boxes around ({:.1f} {:.1f} {:.1f}), where the left eye first was", g_boxes, g_anchor[0], g_anchor[1], g_anchor[2]);
                 }
-                rays = Fill(c, a_in.viewProj, a_in.eyePos, g_anchor, w, h, a_in.depthInverted, (g_presents % kCountEvery) == 0);
+                // the scene sits around each eye, so the rays start at 0
+                rays = Fill(c, a_in.viewProj, a_in.eyePos, level >= kScene ? a_in.eyePos : g_anchor, w, h, a_in.depthInverted, (g_presents % kCountEvery) == 0);
+                c.mode[0] = level >= kScene ? 1.0f : 0.0f;
+                if (level >= kAo) FillAo(c, halfW, halfH, GetSettings().rtAoRadius, g_aoFrame, GetSettings().rtAoRays, GetSettings().rtAoDistance);
             }
+            if (rays && level >= kScene) rayscene::Prepare(a_device, a_ctx);
             Slot* slot = rays ? Acquire() : nullptr;
-            if (rays && (!slot || !RecordRays(*slot, a_eye, c, w, h, c.info[3] > 0))) return;
+            if (rays && (!slot || !RecordRays(*slot, a_eye, c, level >= kAo ? halfW : w, level >= kAo ? halfH : h, c.info[3] > 0, a_in.eyePos))) return;
             const UINT64 fromD3d11 = ++g_shared;
             if (!Ok(g_ctx11b->Signal(g_fence11, fromD3d11), "D3D11's signal")) return;
             if (!Ok(g_queue->Wait(g_fence12, fromD3d11), "D3D12's wait")) return;
@@ -766,16 +1048,45 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
             }
             e.waitFor = fromD3d12;
             e.traced = e.traced || slot != nullptr;
+            if (slot && level >= kAo) {
+                e.aoPending = true;
+                e.targetUav = a_in.aoUav;
+                e.drawnW = w;
+                e.drawnH = h;
+                e.inverted = a_in.depthInverted;
+                std::memcpy(e.clipToRel, c.clipToRel, sizeof e.clipToRel);
+                std::memcpy(e.viewProj, a_in.viewProj, sizeof e.viewProj);
+                for (int k = 0; k < 3; ++k) e.eye[k] = a_in.eyePos[k];
+            }
         }
-        if (GetSettings().rtProbeWait == 0) WaitForRays(a_ctx, a_eye);
+        if (GetSettings().rtProbeWait == 0 && level < kAo) WaitForRays(a_ctx, a_eye);
         if (!e.waitFor) EndSpan(a_ctx, a_eye);
         g_cpu[a_eye].push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }
+
+    void BeforeComposite(ID3D11DeviceContext* a_ctx, int a_eye)
+    {
+        if (g_frameLevel == kOff || g_failed || a_eye < 0 || a_eye > 1 || !a_ctx) return;
+        if (g_frameLevel >= kAo) {
+            if (!g_eyes[a_eye].aoPending) return;
+            WaitForRays(a_ctx, a_eye);
+            if (!g_failed) Resolve(a_ctx, a_eye);
+            return;
+        }
+        if (GetSettings().rtProbeWait == 3) WaitForRays(a_ctx, a_eye);
     }
 
     void EyeDone(ID3D11DeviceContext* a_ctx, int a_eye, ID3D11Texture2D* a_colour, std::uint32_t a_drawnW, std::uint32_t a_drawnH)
     {
         if (g_frameLevel == kOff || g_failed || a_eye < 0 || a_eye > 1 || !a_ctx) return;
-        if (GetSettings().rtProbeWait == 1) WaitForRays(a_ctx, a_eye);
+        if (g_frameLevel >= kAo) {
+            if (!g_eyes[a_eye].aoPending) return;
+            WaitForRays(a_ctx, a_eye);
+            g_eyes[a_eye].aoPending = false;
+            AoOff("the game's composite never came between the AO and the eye's end");
+            return;
+        }
+        if (GetSettings().rtProbeWait == 1 || GetSettings().rtProbeWait == 3) WaitForRays(a_ctx, a_eye);   // 3 when the composite's hook missed
         if (g_frameLevel < kShown || !a_colour || !g_eyes[a_eye].traced || g_eyes[a_eye].waitFor) return;
         auto& e = g_eyes[a_eye];
         if (e.colour != a_colour || !e.colourRtv) {
@@ -820,12 +1131,13 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
 
     ID3D11Texture2D* Result(int a_eye)
     {
-        return a_eye >= 0 && a_eye <= 1 && g_eyes[a_eye].traced && !g_eyes[a_eye].waitFor ? g_eyes[a_eye].result11 : nullptr;
+        if (a_eye < 0 || a_eye > 1 || !g_eyes[a_eye].traced || g_eyes[a_eye].waitFor) return nullptr;
+        return g_frameLevel >= kAo ? g_eyes[a_eye].aoRaw11 : g_eyes[a_eye].result11;
     }
 
     void OnPresent(std::uint64_t a_worldFrames)
     {
-        const int level = ClampLevel(GetSettings().rtProbe);
+        const int level = FrameLevel(GetSettings().rtProbe, AoOn());
         if (level == kOff || g_failed) return;
         ++g_presents;
         // counted in world renders, so loading screens and menus never read as the AO being off
@@ -839,16 +1151,32 @@ float4 PSShow(float4 pos : SV_Position) : SV_Target { float r = result.Load(int3
         }
         std::string line = std::format("ray probe: level {}, {} AO calls", level, g_calls);
         if (level >= kDepthCopy)
-            line += std::format("; CPU {:.3f} and {:.3f} ms an eye; D3D11 from the copy to after its wait ([RayTracing] iProbeWait {}) {} and {}", Median(g_cpu[0]), Median(g_cpu[1]),
-                GetSettings().rtProbeWait,
-                Spread(g_span11[0]), Spread(g_span11[1]));
-        if (level >= kRays && g_root) {
+            line += std::format("; CPU {:.3f} and {:.3f} ms an eye; D3D11 from the copy to after its wait ({}) {} and {}", Median(g_cpu[0]), Median(g_cpu[1]),
+                level >= kAo ? "before the composite" : std::format("[RayTracing] iProbeWait {}", GetSettings().rtProbeWait), Spread(g_span11[0]), Spread(g_span11[1]));
+        if (level >= kAo && g_root) {
+            const double hit = g_counts3[0][2] ? 100.0 * g_counts3[0][1] / g_counts3[0][2] : 0.0;
+            line += std::format("; D3D12 the scene's builds {}, AO rays {} and {}; left eye, last counted frame: {} surface pixels at half size, {} rays, {:.1f}% of them met something "
+                                "within {:.0f} units",
+                Spread(g_tlasMs), Spread(g_rayMs[0]), Spread(g_rayMs[1]), g_counts3[0][0], g_counts3[0][2], hit, GetSettings().rtAoRadius);
+            line += rayscene::Window();
+            line += std::format("; the screen's middle carried to last frame, in pixels across and down, left eye {} and {}, right {} and {}; the eye's move {} and {} units",
+                Spread(g_reprojX[0]), Spread(g_reprojY[0]), Spread(g_reprojX[1]), Spread(g_reprojY[1]), Spread(g_moved[0]), Spread(g_moved[1]));
+        } else if (level >= kScene && g_root) {
+            const double t = g_counts3[0][0] ? 100.0 / g_counts3[0][0] : 0.0;
+            const UINT missed = g_counts3[0][0] - std::min(g_counts3[0][0], g_counts3[0][1] + g_counts3[0][2]);
+            line += std::format("; D3D12 the scene's builds {}, rays {} and {}; left eye, last counted frame: the eye's ray met the game's surface in {:.1f}%, something nearer in {:.1f}%, "
+                                "nothing there in {:.1f}%, of {} surface pixels",
+                Spread(g_tlasMs), Spread(g_rayMs[0]), Spread(g_rayMs[1]), g_counts3[0][1] * t, g_counts3[0][2] * t, missed * t, g_counts3[0][0]);
+            line += rayscene::Window();
+        } else if (level >= kRays && g_root) {
             const double t = g_counts3[0][0] ? 100.0 / g_counts3[0][0] : 0.0;
             line += std::format("; D3D12 top level {:.3f}, rays {:.3f} and {:.3f}; {} waits for an allocator; left eye, last counted frame: {:.1f}% shaded, {:.1f}% box, of {} surface pixels",
                 Median(g_tlasMs), Median(g_rayMs[0]), Median(g_rayMs[1]), g_slotWaits, g_counts3[0][1] * t, g_counts3[0][2] * t, g_counts3[0][0]);
         }
         REX::INFO("{}", line);
-        for (auto* v : { &g_cpu[0], &g_cpu[1], &g_span11[0], &g_span11[1], &g_rayMs[0], &g_rayMs[1], &g_tlasMs }) v->clear();
+        for (auto* v : { &g_cpu[0], &g_cpu[1], &g_span11[0], &g_span11[1], &g_rayMs[0], &g_rayMs[1], &g_tlasMs, &g_reprojX[0], &g_reprojX[1], &g_reprojY[0], &g_reprojY[1], &g_moved[0],
+                 &g_moved[1] })
+            v->clear();
         g_calls = 0;
         g_slotWaits = 0;
     }

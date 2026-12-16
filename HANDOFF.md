@@ -11733,3 +11733,26 @@ every comment and keep what was learned in docs; commit the pending work first (
   (rqN0dc1, rqN0sa1). So about 1 ms spare at Diamond City, and ray-traced AO would add its cost for this INI, not replace one.
   docs/RAYTRACING.md's "Why AO first" now says the choice is the user's again.
 - batch-2317 ended on Proton's DXVK runs, then put the user's DXVK back: the user's next session may rebuild its shader cache.
+
+## 16 December, later: the scene and ray-traced AO (`iProbe` 6, `[RayTracing] bAmbientOcclusion`, docs/RAYTRACING.md)
+
+- `src/RayScene.cpp`: a hook on `BSLightingShaderProperty` slot 0x2B (`GetRenderPasses`) keeps each eye's drawn shapes; bottom levels
+  per mesh built on the CPU from the game's own vertex copies (half floats decoded, `RaySceneLogic.h`), cached, budgeted per frame;
+  a top level per eye around the eye. A census every 600 frames logs what's drawn and checks the layouts at run time (copies inside the
+  bounds, the rotation's order, mesh LOD bands, merged records).
+- Found by the census and level 6's pictures: `NiTransform`'s rotation applies as columns here, not as CommonLibF4's `operator*` (rows);
+  mesh LOD shapes go in whole; merged (precombined) records are 80 bytes, rows then position and scale, read back through a staging copy.
+  Agreement with the game's depth rose to 71% (Diamond City) and 87% (Sanctuary); the rest is people, leaves, grass, alpha holes.
+- `iProbe` 6 checks the eye's ray against the depth; `iProbeWait` 3 waits before the composite (`FoveateStageHook<0x21fa031>`); batch-2319:
+  +0.05 ms against the eye's end, no stall, so same-frame AO is viable.
+- `[RayTracing] bAmbientOcclusion` (off), `iAoRays` 1, `fAoRadius` 100, `fAoDistance` 3000, `fAoStrength` 1, `fAoHistory` 0.9: rays at
+  half size at the AO pass (level 7 inside RayProbe, mode 2 in RayProbe.hlsl), the game's AO pass skipped for eyes 0 and 1, then at the
+  composite a D3D11 pass (`kResolveHlsl`) smooths, blends the history and writes `kAmbientOcclusionHalf` (R8G8B8A8, all channels alike,
+  as the game's). `RayAoOn` (Stereo.cpp) forces the effect's switches on each eye and puts them back if it turns itself off: batch-2324's
+  scratch build proved that (GPU back to 12.27 ms). The scope's render and a missed eye get an open (cleared) target when the game's AO is off.
+- Bug fixed on the way: the drawn height 2337 is odd, so the history read used 1168 rows for 1168.5 and smeared downward (rh98dc's streaks).
+  The resolve logs where the screen's middle reprojects; at rest it's within a pixel.
+- batch-2325 (rt*, two rounds rotated): GPU a frame, user's INI, Diamond City 12.25 no AO, +0.66 the game's, +1.83 traced; Sanctuary 9.86,
+  +0.59, +1.51; repo INI traced in place of the game's +1.06 and +0.97; qasmoke +1.09. Fits 72 Hz at Sanctuary, not Diamond City (14.83).
+  About 1 ms is fixed before any ray. Levers not built: one hand-over and one top level a frame (AO a frame late), fewer rays.
+- Untested: Windows, the headset, motion (the harness head is still), people and alpha holes in the scene, a weapon drawn.

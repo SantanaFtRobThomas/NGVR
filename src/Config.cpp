@@ -2123,8 +2123,14 @@ namespace ngvr
             s.dlssSkyCameraMotion = r.getBool("DLSS", "bSkyCameraMotion", s.dlssSkyCameraMotion);
             s.dlssInterfaceNoJitter = r.getBool("DLSS", "bInterfaceNoJitter", s.dlssInterfaceNoJitter);
             s.dlssResetDistance = r.getFloat("DLSS", "fResetDistance", s.dlssResetDistance);
-            s.rtProbe = std::clamp(static_cast<int>(r.getInt("RayTracing", "iProbe", s.rtProbe)), 0, 5);
-            s.rtProbeWait = std::clamp(static_cast<int>(r.getInt("RayTracing", "iProbeWait", s.rtProbeWait)), 0, 2);
+            s.rtProbe = std::clamp(static_cast<int>(r.getInt("RayTracing", "iProbe", s.rtProbe)), 0, 6);
+            s.rtProbeWait = std::clamp(static_cast<int>(r.getInt("RayTracing", "iProbeWait", s.rtProbeWait)), 0, 3);
+            s.rtAo = r.getBool("RayTracing", "bAmbientOcclusion", s.rtAo);
+            s.rtAoRays = std::clamp(static_cast<int>(r.getInt("RayTracing", "iAoRays", s.rtAoRays)), 1, 8);
+            s.rtAoRadius = std::clamp(r.getFloat("RayTracing", "fAoRadius", s.rtAoRadius), 10.0f, 1000.0f);
+            s.rtAoDistance = std::clamp(r.getFloat("RayTracing", "fAoDistance", s.rtAoDistance), 200.0f, 100000.0f);
+            s.rtAoStrength = std::clamp(r.getFloat("RayTracing", "fAoStrength", s.rtAoStrength), 0.0f, 1.0f);
+            s.rtAoHistory = std::clamp(r.getFloat("RayTracing", "fAoHistory", s.rtAoHistory), 0.0f, 0.98f);
             s.perEyeTemporal = r.getBool("Stereo", "bPerEyeTemporal", s.perEyeTemporal);
             s.firstPersonHistory = r.getBool("Stereo", "bFirstPersonHistory", s.firstPersonHistory);
             s.startupCommands = r.getString("Debug", "sStartupCommands", s.startupCommands);
