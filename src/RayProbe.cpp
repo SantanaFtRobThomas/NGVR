@@ -1080,6 +1080,15 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             e.span = &span;
         }
         const bool late = level >= kAo && Late();
+        if (!late) {
+            // with bAoLate turned off, its last rays may still read the depth and the raws return to the first
+            if (g_lateWait) {
+                submitq::Direct direct("ray probe");
+                Ok(g_ctx11b->Wait(g_fence11, g_lateWait), "D3D11's wait for last frame's rays");
+                g_lateWait = 0;
+            }
+            e.rawRead = 0;
+        }
         if (late && a_eye == 0) {
             // last frame's rays finished long ago, and the copy below reuses the depth they read
             if (g_lateWait) {

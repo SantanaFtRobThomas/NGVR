@@ -11780,5 +11780,9 @@ every comment and keep what was learned in docs; commit the pending work first (
   Sanctuary 10.60, +1.59, +0.95. Diamond City at 13.99 is 0.10 over 72 Hz. NGVR's GPU figure times D3D11 only, so with `bAoLate` it
   leaves part of the rays out: compare frames.
 - Pictures (batch-2329): late against same-frame differs no more than two same-frame runs; mid-turn dump (lrmvlt) shows no trails.
-- Untested: a frame with a left AO pass but no right one (handled at Present), the AO target resized mid-session, and the other gaps
-  listed above.
+- rp14: turning `bAoLate` off mid-session (settings reload live) now waits for its last rays and reads the first raw again.
+- batch-2330: a 90 deg/s fake turn leaves an open band at the leading edge with `bAoLate=1` (86 and 99 half-size px), the area the
+  harness's turn jumps by (188 to 206 full-size px; median 0.25 px a frame between jumps), open for one frame. The repo INI (DLSS off,
+  frame not GPU-bound) shows no saving: game's AO 12.11 ms, traced +1.07 (`bAoLate=0`) and +1.09 (`bAoLate=1`).
+- Untested: a frame with a left AO pass but no right one (handled at Present), the AO target resized mid-session, switching
+  `bAoLate` mid-session, a smooth fast turn (the harness's jumps), and the other gaps listed above.

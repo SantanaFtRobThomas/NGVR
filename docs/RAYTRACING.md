@@ -258,7 +258,8 @@ run with the fake head turning 10 degrees a second and stepping (batch-2326, rpm
 frame, the eye up to 1.1 units; the AO dumped mid-turn shows no trails at full size (measured, one run). A few single frames moved the
 middle up to 194 pixels, about 12 degrees, while the player's heading followed the head; their cause isn't found.
 
-Paced at 120 Hz at the user's eye (the game's targets and the traced size 2144x2337), two rounds rotated (batch-2325; the rounds agreed
+With `bAoLate=0` (every figure from here to the next heading; `bAoLate` below), paced at 120 Hz at the user's eye (the game's targets
+and the traced size 2144x2337), two rounds rotated (batch-2325; the rounds agreed
 within 0.13 ms):
 
 | Frame / GPU a frame, ms | Diamond City | Sanctuary | Kind |
@@ -281,8 +282,8 @@ With the repo INI 35% of the rays met something at Diamond City against 20% with
 sits lower (`[Camera] fHeightOffset` 0 against 0.85), so the stair and its rails fill more of the view (measured: the extra hits sit
 in the picture's lower half).
 
-So at 72 Hz (13.89 ms) the user's INI with traced AO fits at Sanctuary (12.17 ms) but not at Diamond City (14.83 ms) (measured, the
-harness). Traced in place of the game's AO it costs about 1 ms more.
+So at 72 Hz (13.89 ms) the user's INI with traced AO and `bAoLate=0` fits at Sanctuary (12.17 ms) but not at Diamond City (14.83 ms)
+(measured, the harness). Traced in place of the game's AO it costs about 1 ms more with `bAoLate=0`.
 
 Each ray a pixel costs about 0.6 to 0.7 ms of GPU a frame, and about 1.0 to 1.1 ms is there before any ray (extrapolated from one and two
 rays, inferred); the interior, with 0.16 ms of rays, still cost 1.09. The reach cut 0.2 to 0.3 ms (measured). The fixed part is the
@@ -321,7 +322,18 @@ Paced at 120 Hz at the user's eye, the user's INI, two rounds rotated (batch-232
    places (mean difference 0.032 to 0.035 against 0.031 to 0.034 at Diamond City, 0.017 to 0.018 against 0.017 at Sanctuary; measured).
    In the turn and step of batch-2326 dumped mid-turn (lrmvlt), no trails; the screen's middle moved a median 3.1 pixels a frame, the
    same as before (measured, one run).
-5. Bug found on the way: the AO rays started at the eye, not at the eye's offset from the scene's origin. That offset was always 0
+5. A fast turn (batch-2330, the fake head at 90 degrees a second, dumped mid-turn): with `bAoLate=1` a band at the leading edge
+   reads fully open, 86 pixels wide at half size in the left eye and 99 in the right; with `bAoLate=0` none (measured, lsftlt and
+   lsftal). The harness's turn isn't smooth: the screen's middle mostly holds still (median 0.25 pixels a frame) and jumps 188 to
+   206 full-size pixels at a time, about the band's width, so the band is what the last jump brought into view, open for that frame
+   as designed (inferred). A smooth turn at 90 degrees a second at 75 frames a second would leave about 12 half-size pixels open for
+   a frame (inferred, about 21 full-size pixels a degree).
+6. The repo INI (DLSS off) at Diamond City, two rounds rotated (batch-2330): the game's AO 12.11 ms of frame; traced in its place
+   +1.07 with `bAoLate=0`, +1.09 with `bAoLate=1` (measured; the `bAoLate=1` rounds differ by 0.11). There the frame isn't bound by
+   the card (9.2 ms of GPU against 12.1 of frame), and `bAoLate` moves the left eye's rays to the end of the frame, so the saving
+   doesn't show: the left eye's render took 0.20 ms less, the right's 0.10 more and the wait for the pose 0.23 more (measured, one
+   round each).
+7. Bug found on the way: the AO rays started at the eye, not at the eye's offset from the scene's origin. That offset was always 0
    before; with the scene around the left eye, the right eye's near railings read black (batch-2328, lqltdc1). Fixed. batch-2328's
    timings, taken with the bug, agree with batch-2329's within 0.06 ms.
 
@@ -481,7 +493,8 @@ reflections (inferred). Whether Streamline offers Ray Reconstruction on D3D11 is
   textures), people in the scene, the headset (every picture is the harness's), a weapon drawn, and for the traced AO: `[DLSS]
   bDynamic` on (every timing run had it off; the history restarts whenever the drawn size changes), menus, the Pip-Boy and VATS (an
   eye that ends without the composite turns the AO off for the session), wet weather, the scope's render, `bAoLeftEyeOnly`, and
-  motion past the one turning run.
+  motion past the turning runs. For `bAoLate`: turning it on or off mid-session, the AO target resized mid-session, and a frame with a
+  left AO pass but no right one.
 - Where Proton's 10 ms comes from: neither DXVK's nor vkd3d-proton's source read so far explains it.
 - Whether the camera's +0xD0 matrix is exactly the one the depth was drawn with: the boxes sit right in the pictures, behind nearer
   grass, but no pixel was checked against the game's own projection.
