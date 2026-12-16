@@ -152,9 +152,9 @@ though DXVK's and vkd3d-proton's own fence-event threads both poll at 10 ms (sou
 
 These are the harness's frames, not paced; the timing runs below are.
 
-Paced at 120 Hz with the user's INI and eye (2624x2860, DLSS Performance held, the game's AO forced on, as the probe runs at its pass
-and the user's INI has it off), Diamond City's upper stands and the user's Sanctuary spot, three rounds rotated (batch-2317, runs
-`rr*`). Each cell is the mean of three runs' windows after the load's; the runs agreed within about 0.1 ms:
+Paced at 120 Hz with the user's INI and eye (`iEyeWidth` 2624 by `iEyeHeight` 2860; its `sMode=Performance` with `bDynamic` held off
+drew the game's whole 2144x2337 targets each eye, the size the probe traced; the game's AO forced on, as the probe runs at its pass and
+the user's INI has it off), Diamond City's upper stands and the user's Sanctuary spot, three rounds rotated (batch-2317, runs `rr*`). Each cell is the mean of three runs' windows after the load's; the runs agreed within about 0.1 ms:
 
 | Frame / GPU, ms | Diamond City | Sanctuary | Kind |
 |---|---|---|---|
@@ -191,7 +191,7 @@ pass and the composite that reads it covers the rays, or the AO is a frame late 
 | Of it, the GPU's | 12.9 and 10.5 | measured |
 | The 72 Hz frame | 13.9 | arithmetic |
 | The sun's three 2048x2048 cascades | 1.33; mostly render-thread time: two cascades took the left eye's lights from 1.27 to 0.80 ms of it | measured |
-| AO with the six keys | 1.18 | measured |
+| The game's AO pass with the six keys | 1.18; turning it off saves 0.74 and 0.58 ms of frame (16 December, above) | measured |
 | The two DLSS evaluates | 1.79 each | measured |
 | A sun ray a pixel at 1430x1559, from the probe | 0.52 to 0.77 | inferred for the game |
 | An AO ray a pixel at 1430x1559, from the probe, before denoising | 0.56 to 0.78; 2.4 in the denser layout | inferred for the game |
@@ -200,7 +200,10 @@ pass and the composite that reads it covers the rays, or the AO is a frame late 
 | The denoiser | not measured | |
 
 So with 0.2 ms spare at Diamond City with the AO on, or about 1 ms with it off as the user now plays, a ray pass has to pay for itself.
-Ray-traced AO in place of the game's (1.18 ms) costs about the same before a denoiser. Ray-traced sun shadows would cost about what the cascades cost on the GPU, but the cascades can only go once
+The probe's hand-over and rays alone, two a pixel against 48 boxes at 2144x2337, cost about 1.5 ms of frame (measured): twice what the
+game's AO frees (0.74 ms at Diamond City), and more than the 1 ms spare with it off. Ray-traced AO at that size would cost more still
+against real geometry, before a denoiser, so at 72 Hz it fits at Diamond City only at a smaller size, such as half each side, a
+quarter of the rays (inferred). Ray-traced sun shadows would cost about what the cascades cost on the GPU, but the cascades can only go once
 every shadow caster is in the acceleration structures; until then the rays are extra. They would end the cascade steps and free
 render-thread time, which shows only on a slower processor, since the user's frame waits for the GPU (inferred). Global illumination
 (two bounces and a shadow ray each, as Skyrim CS does) would be several times that.
@@ -303,11 +306,12 @@ incomplete for a long time; and the result should land without changing the game
 
 Changed 16 December, after this was written: the user's INI runs with the game's AO off in dry weather (36d8754), so for them
 ray-traced AO replaces nothing and adds its whole cost; Diamond City then has about 1 ms to spare, not 0.2 (measured, one run). The
-first point no longer favours AO for this INI; the other two still do. Which effect comes first is the user's call again.
+first point no longer favours AO for this INI; the other two still do. And the probe's hand-over and rays alone, 1.5 ms of frame at
+the full eye, are twice what the game's AO frees where it is on (measured). Which effect comes first is the user's call again.
 
 | | Replaces a cost now | Right with an incomplete scene | No game-shader change | Kind |
 |---|---|---|---|---|
-| Ray-traced AO | Yes, the game's AO (1.18 ms) | Mostly: its rays are short, so only nearby geometry counts; actors could keep the game's screen-space term until they're captured | Yes, it writes the AO target the composite reads | inferred |
+| Ray-traced AO | Only where the game's AO is on (0.6 to 0.7 ms of frame); the user's INI has it off in dry weather | Mostly: its rays are short, so only nearby geometry counts; actors could keep the game's screen-space term until they're captured | Yes, it writes the AO target the composite reads | inferred |
 | Ray-traced sun shadows | Only once every caster out to the shadow distance, actors included, is captured | No: a missing caster is a missing shadow | No, it needs the shader patch | inferred |
 | cs4's Skylighting | No, it adds 0.4 to 0.8 ms (estimated) | Yes, it draws the game's own geometry | No, the ambient term in the light shaders changes | inferred |
 
