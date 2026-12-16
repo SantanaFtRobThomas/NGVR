@@ -11727,5 +11727,9 @@ every comment and keep what was learned in docs; commit the pending work first (
   the fence round trips cost +0.39 to +0.48 ms of frame, with the rays +1.46 to +1.49 (frame 13.68 Diamond City, 11.17 Sanctuary off,
   NGVR's DXVK; Proton's 14.56 and 11.92), the same under both DXVKs; rounds within about 0.1 ms; no stall after the load. Table in
   docs/RAYTRACING.md. The game's AO itself: 0.74 and 0.58 ms of frame (rqN0dc1 and rqN0sa1 against the rrN0 runs).
-- Next, if the user wants it: AO. The probe's hook is the game's AO pass, which the user's INI has off; ray-traced AO would replace it
-  only where it's on, or need its own hook.
+- After the advisor: with DLSS off the probe never waited or dumped (both sat at the DLSS point); now `RayProbeEyeDrawn` does both after
+  each eye's render. batch-2318 (rpi0, rpi5, the repo INI: DLSS off, AO on) traced every frame, pictures right, no new warning.
+- The doc's 13.7 ms baseline (batch-2296) had the game's AO on; since 36d8754 the user's INI turns it off in dry weather: 12.9 and 10.6 ms
+  (rqN0dc1, rqN0sa1). So about 1 ms spare at Diamond City, and ray-traced AO would add its cost for this INI, not replace one.
+  docs/RAYTRACING.md's "Why AO first" now says the choice is the user's again.
+- batch-2317 ended on Proton's DXVK runs, then put the user's DXVK back: the user's next session may rebuild its shader cache.

@@ -678,6 +678,14 @@ namespace ngvr
             return DynamicBothEyes(a_s, a_dlss) ? std::max(1u, static_cast<std::uint32_t>(a_side * g_frameRatio + 0.5f)) : a_side;
         }
         ID3D11Texture2D* MainDepthTexture();
+        // the eye's end without DLSS; with it the DLSS point has already waited, so only the dump is left
+        void RayProbeEyeDrawn(int a_eye)
+        {
+            if (GetSettings().rtProbe <= 0) return;
+            rayprobe::EyeDone(g_context, a_eye, nullptr, 0, 0);
+            if (g_dumpPending)
+                if (auto* const traced = rayprobe::Result(a_eye)) DumpBmp(traced, DumpDir() / std::format("eye{}-rayprobe.bmp", a_eye));
+        }
         void NoteEyeDrawn(int a_eye)
         {
             g_dynFrame.drawn[a_eye][0] = g_dynFrame.drawn[a_eye][1] = 0;
@@ -831,8 +839,6 @@ namespace ngvr
                 LogDepthStats("platform slot 1", a_eye, reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[1].texture));
             }
             rayprobe::EyeDone(g_context, a_eye, a_colour, f.inputWidth, f.inputHeight);
-            if (g_dumpPending)
-                if (auto* const traced = rayprobe::Result(a_eye)) DumpBmp(traced, DumpDir() / std::format("eye{}-rayprobe.bmp", a_eye));
             return dlss::Evaluate(g_context, a_eye, f);
         }
 
@@ -3234,6 +3240,7 @@ namespace ngvr
             (*g_renderHook)();
             g_eyeWorld = -1;
             NoteEyeDrawn(0);
+            RayProbeEyeDrawn(0);
             if (g_forwardHooked && g_forwardFires[0] != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("borrow: the left eye's world reached the forward stage {} times, where 1 was expected", g_forwardFires[0]); }
             if (dynRtm && dynTest && s.dynamicResTestMode == 1) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
             TraceLightFlag("after", "the left eye's render");
@@ -3317,6 +3324,7 @@ namespace ngvr
             (*g_renderHook)();
             g_eyeWorld = -1;
             NoteEyeDrawn(1);
+            RayProbeEyeDrawn(1);
             if (g_forwardHooked && g_forwardFires[1] != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("borrow: the right eye's world reached the forward stage {} times, where 1 was expected", g_forwardFires[1]); }
             TraceLightFlag("after", "the right eye's render");
             EyeCameraDrawn(1);
@@ -5163,7 +5171,7 @@ namespace ngvr
         {
             if (GetSettings().rtProbe > 0 && g_stereoFrame && (g_eyeIndex == 0 || g_eyeIndex == 1)) {
                 auto* const camera = RE::Main::WorldRootCamera();
-                // as CommonLibF4's CameraStateData: +0xD0 viewProjMat, jittered as the depth was drawn; +0x210 posAdjust, as Borrow uses it
+                // as CommonLibF4's CameraStateData: +0xD0 viewProjMat, the jittered one, unchecked against the depth's draw; +0x210 posAdjust
                 const char* const e = camera ? CameraEntry(camera, true) : nullptr;
                 rayprobe::EyeInput in;
                 in.depth = MainDepthTexture();

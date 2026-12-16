@@ -16,15 +16,17 @@ or a link below, "inferred" neither.
   under Proton; with the wait at the end of the eye instead, the copy and the round trips cost about 0.4 ms a frame (measured, below).
 - One ray a pixel is cheap next to the frame, but the frame has little room. In a synthetic scene a sun-shadow ray costs 0.26 to
   0.39 ms an eye at 1430x1559 (measured; an AO ray reached 1.2 ms in a denser layout), so about 0.5 to 0.8 ms for both eyes before
-  copies and denoising (inferred). Diamond City's frame is 13.7 ms against 13.9 at 72 Hz, Sanctuary's 11.2 (measured). So at Diamond
-  City a ray pass costs 72 Hz unless it replaces something the game draws now, or dynamic DLSS lowers the render size (inferred).
+  copies and denoising (inferred). Diamond City's frame was 13.7 ms against 13.9 at 72 Hz with the game's AO on, Sanctuary's 11.2
+  (measured, batch-2296). Since 36d8754 the user's INI has the AO off in dry weather: 12.9 and 10.6 ms (measured, one run each,
+  16 December), so about 1 ms to spare at Diamond City. A ray pass the size of the probe's (1.5 ms) still costs 72 Hz there unless it
+  replaces something the game draws now, or dynamic DLSS lowers the render size (inferred).
 - The hard part is the scene, not the rays: getting Fallout 4's precombined meshes, skinned actors, alpha-tested foliage and NGVR's
   own hands and gun into acceleration structures, and keeping them current (sourced and inferred, below).
 - Community Shaders teaches a lot. Skyrim's has a working ray-tracing branch (PR 1658): a D3D12 side device, not built for VR. The
   Fallout 4 port (cs4) has no ray tracing, but it has the D3D12 bridge, the places where each lighting term lives, and a GPU reader of
   the game's own vertex buffers.
 - The best first effects are ray-traced ambient occlusion or sun shadows, one ray a pixel each. Global illumination and reflections
-  cost far more than the 0.2 ms Diamond City has to spare (inferred).
+  cost far more than the 1 ms Diamond City has to spare (inferred).
 
 ## Two routes from a Direct3D 11 game to rays
 
@@ -94,7 +96,7 @@ names its step:
 3. A round trip through the fence each eye, with no D3D12 work.
 4. 48 test boxes around where the left eye first stood, in one bottom-level and one top-level structure, rebuilt each frame. Two
    inline rays a pixel (DXC's `cs_6_5`, built by CMake): from the eye to the boxes, and from the surface toward a fixed light.
-5. The result multiplied over the eye's picture before DLSS.
+5. The result multiplied over the eye's picture before DLSS (with DLSS off, level 5 draws nothing; the dumps still show the result).
 
 batch-2314 and 2316 ran the user's INI at Sanctuary under Proton, NGVR's DXVK, at the harness eye (1307x1307 drawn at DLSS
 Performance):
@@ -106,8 +108,10 @@ Performance):
 | Depth copy, D3D11 GPU | 0.021 ms an eye | measured |
 | Top-level rebuild, 48 instances | 0.050 ms a frame | measured |
 | Two rays a pixel, 1307x1307 | 0.18 ms an eye | measured, 48 boxes only |
+| The same at the user's eye, 2144x2337 (batch-2317) | 0.48 to 0.52 ms an eye: 2.9 times the pixels | measured |
 | Render thread | 0.04 to 0.06 ms an eye | measured |
 | The pictures | boxes behind nearer grass, shadows on the ground, both eyes agreeing; after a 29 degree turn and a step they stay over the same ground; at Diamond City (batch-2317) the stair railings stand in front of the boxes' shadows | measured |
+| The repo INI (DLSS off, the game's AO on in dry weather; batch-2318) | traced every frame, the same pictures, no warning the probe-off run lacks; about 0.2 ms of frame in the unpaced harness | measured |
 
 ### The fence
 
@@ -160,7 +164,7 @@ and the user's INI has it off), Diamond City's upper stands and the user's Sanct
 | Proton's own DXVK, probe off | 14.56 / 13.74 | 11.92 / 11.15 | measured |
 | the fence round trip each eye | +0.39 / +0.45 | +0.48 / +0.46 | measured |
 | and the rays | +1.49 / +1.56 | +1.47 / +1.49 | measured |
-| D3D12's timestamps for the rays, each eye | 0.52 | 0.48 | measured, while sharing the card with D3D11 |
+| D3D12's timestamps for the rays, each eye, 2144x2337 | 0.52 | 0.48 | measured |
 | The game's AO itself (off against on, NGVR's DXVK, one run) | 0.74 / 0.70 | 0.58 / 0.58 | measured |
 
 No window after the load held a stall: the longest span from the copy to the eye's end was 7.5 ms, the game's own work in it. The probe
@@ -168,9 +172,8 @@ ran in every run under both DXVKs and never turned itself off.
 
 So under Proton the D3D12 route costs about 0.4 ms a frame before any rays: four extra DXVK submissions (a signal and a wait each eye)
 and the hand-over. That is most of what replacing the game's AO (0.6 to 0.7 ms here) would free. One hand-over a frame for both eyes,
-after the right eye's AO pass, would halve the submissions (inferred). The rays, two a pixel against 48 boxes, cost about 1 ms of frame
-for both eyes, more than the standalone probe's synthetic scene suggested at this size, because here they share the card with the
-game's own work (inferred).
+after the right eye's AO pass, would halve the submissions (inferred). The rays, two a pixel against 48 boxes at 2144x2337, cost about
+1 ms of frame for both eyes; per pixel the same as at the harness's 1307x1307 (measured).
 
 The user's INI has the game's AO off (`[Stereo] bAmbientOcclusion=0`); its pass runs only while wet (`[Stereo] bAoForRain`). For them
 ray-traced AO would be an added cost, not a replacement, and needs a hook of its own when the game's AO is off (inferred).
@@ -183,7 +186,8 @@ pass and the composite that reads it covers the rays, or the AO is a frame late 
 
 | Item, both eyes unless said | GPU ms | Kind |
 |---|---|---|
-| Frame, Diamond City upper stands and Sanctuary (render thread plus the GPU's tail; DLSS Performance, foveation on, docs/VULKAN.md) | 13.7 and 11.2 | measured |
+| Frame, Diamond City upper stands and Sanctuary (render thread plus the GPU's tail; DLSS Performance, foveation on, docs/VULKAN.md), with the game's AO on | 13.7 and 11.2 | measured |
+| The same as the user's INI runs now, AO off in dry weather (since 36d8754; rqN0dc1, rqN0sa1) | 12.9 and 10.6 | measured, one run each |
 | Of it, the GPU's | 12.9 and 10.5 | measured |
 | The 72 Hz frame | 13.9 | arithmetic |
 | The sun's three 2048x2048 cascades | 1.33; mostly render-thread time: two cascades took the left eye's lights from 1.27 to 0.80 ms of it | measured |
@@ -195,8 +199,8 @@ pass and the composite that reads it covers the rays, or the AO is a frame late 
 | The depth copy and a fence round trip each eye, waiting at the eye's end | about 0.4 of frame | measured in the game, above |
 | The denoiser | not measured | |
 
-So with 0.2 ms spare at Diamond City, a ray pass has to pay for itself. Ray-traced AO in place of the game's (1.18 ms) costs about the
-same before a denoiser. Ray-traced sun shadows would cost about what the cascades cost on the GPU, but the cascades can only go once
+So with 0.2 ms spare at Diamond City with the AO on, or about 1 ms with it off as the user now plays, a ray pass has to pay for itself.
+Ray-traced AO in place of the game's (1.18 ms) costs about the same before a denoiser. Ray-traced sun shadows would cost about what the cascades cost on the GPU, but the cascades can only go once
 every shadow caster is in the acceleration structures; until then the rays are extra. They would end the cascade steps and free
 render-thread time, which shows only on a slower processor, since the user's frame waits for the GPU (inferred). Global illumination
 (two bounces and a shadow ray each, as Skyrim CS does) would be several times that.
@@ -297,6 +301,10 @@ isn't (sourced). Its notes are a useful list of what breaks in Fallout 4: precom
 Three things from this study decide it: Diamond City has 0.2 ms to spare, so the effect must replace a cost; the captured scene will be
 incomplete for a long time; and the result should land without changing the game's shaders.
 
+Changed 16 December, after this was written: the user's INI runs with the game's AO off in dry weather (36d8754), so for them
+ray-traced AO replaces nothing and adds its whole cost; Diamond City then has about 1 ms to spare, not 0.2 (measured, one run). The
+first point no longer favours AO for this INI; the other two still do. Which effect comes first is the user's call again.
+
 | | Replaces a cost now | Right with an incomplete scene | No game-shader change | Kind |
 |---|---|---|---|---|
 | Ray-traced AO | Yes, the game's AO (1.18 ms) | Mostly: its rays are short, so only nearby geometry counts; actors could keep the game's screen-space term until they're captured | Yes, it writes the AO target the composite reads | inferred |
@@ -315,6 +323,9 @@ reflections (inferred). Whether Streamline offers Ray Reconstruction on D3D11 is
 
 - Windows (neither the probe nor the fence order), any denoiser, DLSS-RR on D3D11, alpha-tested rays, and a real scene's
   acceleration structures in the game.
+- Where Proton's 10 ms comes from: neither DXVK's nor vkd3d-proton's source read so far explains it.
+- Whether the camera's +0xD0 matrix is exactly the one the depth was drawn with: the boxes sit right in the pictures, behind nearer
+  grass, but no pixel was checked against the game's own projection.
 
 ## Sources
 
