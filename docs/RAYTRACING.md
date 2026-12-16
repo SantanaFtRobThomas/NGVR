@@ -240,6 +240,12 @@ and fences). The scene held 1271 to 1390 meshes, 0.92 to 1.31 million triangles,
 4. The effect's switches are forced on each eye while it runs. Where it can't run (no tier 1.1, no composite hook, not 1.11.240) it
    turns itself off and puts the switches back: a scratch build forcing that took the GPU back to the no-AO figure, 12.27 ms against
    12.24 (batch-2324, measured).
+5. `[RayTracing] bAoLate`, on by default: the left eye's AO pass only copies its depth. At the right eye's, both eyes' rays go to D3D12
+   in one hand-over over one top level around the left eye, and D3D11 doesn't wait for them that frame. The next frame's left pass
+   waits for them (long finished by then), and each eye's composite reads them through the history: last frame's rays where this
+   point was, smoothed among neighbours that were at a like distance. Two raw textures an eye let the rays write one while the
+   composites read the other. A point newly in view has no rays until the next frame and reads open for that frame.
+   `[Debug] bAoLeftEyeOnly` turns it off. The steps above describe `bAoLate=0`.
 
 The pictures (`eye0-aotarget.bmp` in a dump) show more than the game's AO: contact shading under benches, inside the dome, along the
 stair treads (measured). On average darker: the target's mean 0.91 against the game's 0.96 at Diamond City (measured). One bug found on
@@ -283,12 +289,46 @@ rays, inferred); the interior, with 0.16 ms of rays, still cost 1.09. The reach 
 fence's round trips (about 0.4 ms, the probe's level 3), a top-level build each eye, the smoothing pass, and whatever of the game's
 AO runs outside the pass NGVR replaces, such as the composite's own reading of it (inferred).
 
+Where the fixed part goes (batch-2327, scratch builds, GPU a frame in ms; Diamond City two rounds rotated, Sanctuary one, as the user
+needed the GPU before the second):
+
+| What runs | Diamond City | Sanctuary | Kind |
+|---|---|---|---|
+| No AO | 12.23 | 9.85 | measured |
+| The effect's switches forced, the target cleared, nothing traced | +0.04 | +0.06 | measured |
+| As that, with the depth copies, hand-overs and smoothing, no scene or rays | +0.67 | +0.69 | measured |
+| The whole AO | +1.81 | +1.57 | measured |
+
+So the forced switches cost almost nothing, and the hand-overs with their copies and smoothing were the largest fixed part.
+
+### One hand-over a frame (`[RayTracing] bAoLate`)
+
+Paced at 120 Hz at the user's eye, the user's INI, two rounds rotated (batch-2329, NGVR-rp13; the rounds agreed within 0.11 ms):
+
+| Frame / GPU a frame, ms | Diamond City | Sanctuary | Kind |
+|---|---|---|---|
+| No AO | 12.94 / 12.21 | 10.60 / 9.84 | measured |
+| Traced, each eye in its own pass (`bAoLate=0`) | +1.88 / +1.86 | +1.59 / +1.57 | measured |
+| Traced, one hand-over a frame (`bAoLate=1`) | +1.05 / +0.62 | +0.95 / +0.70 | measured |
+
+1. It saves 0.83 ms of frame at Diamond City and 0.64 at Sanctuary (measured). Diamond City now sits at 13.99 ms, 0.10 over 72 Hz's
+   13.89; Sanctuary at 11.55 fits.
+2. Judge it by the frame, not the GPU figure: with `bAoLate` the D3D12 work runs beside D3D11's rather than inside its wait, and NGVR's
+   GPU figure times D3D11 only, so it leaves part of the rays out (inferred from the frame saving 0.83 where the GPU figure fell 1.24).
+3. What changed in the log: one top-level build a frame (0.155 ms) in place of two; the rays 0.40 ms an eye as before; D3D11's span
+   from the depth copy 0.08 and 0.14 ms an eye against 2.3 and 1.7 (measured, Diamond City, lrltdc1 and lraldc1).
+4. Pictures: the late target differs from the same-frame one by as much as two same-frame runs differ from each other, both eyes, both
+   places (mean difference 0.032 to 0.035 against 0.031 to 0.034 at Diamond City, 0.017 to 0.018 against 0.017 at Sanctuary; measured).
+   In the turn and step of batch-2326 dumped mid-turn (lrmvlt), no trails; the screen's middle moved a median 3.1 pixels a frame, the
+   same as before (measured, one run).
+5. Bug found on the way: the AO rays started at the eye, not at the eye's offset from the scene's origin. That offset was always 0
+   before; with the scene around the left eye, the right eye's near railings read black (batch-2328, lqltdc1). Fixed. batch-2328's
+   timings, taken with the bug, agree with batch-2329's within 0.06 ms.
+
 Levers not built yet (inferred):
 
-1. One hand-over and one top level a frame for both eyes, with the AO a frame late through the history it already keeps: about half the
-   fixed part.
-2. Rays at a quarter of the half-size pixels, the history filling in.
-3. Alpha-tested holes and people, which the scene doesn't have yet.
+1. Rays at a quarter of the half-size pixels, the history filling in.
+2. Alpha-tested holes and people, which the scene doesn't have yet.
 
 ## Against the frame
 

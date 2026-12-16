@@ -787,7 +787,7 @@ namespace ngvr::rayscene
         }
         const auto& w = g_win;
         const double per = w.records ? 1.0 / static_cast<double>(w.records) : 0.0;
-        auto line = std::format("; scene: {} meshes kept, {} triangles, {} MB of bottom levels; an eye {:.0f} shapes, {:.0f} instances; this window {} meshes built ({} triangles, {} merged), "
+        auto line = std::format("; scene: {} meshes kept, {} triangles, {} MB of bottom levels; a top level {:.0f} shapes, {:.0f} instances; this window {} meshes built ({} triangles, {} merged), "
                                 "{} put off to a later frame, {} waiting for merged records, unusable {} (buffers), {} (kinds), {} (indices), {} (outside the bound), {} (upload or scratch full), "
                                 "{} (other), {} turned down before, {} past {} instances, {} beyond the AO's reach; merged shapes inside their bounds only as basis rows (cs4's order, built) {}, only as matrix rows {}, both {}, neither {}",
             g_meshes.size(), tris, bytes >> 20, w.shapes * per, w.instances * per, w.builtMeshes, w.builtTris, w.mergedBuilt, w.deferred, w.waiting, w.notUsable, w.kinds, w.badIndices,

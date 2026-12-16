@@ -106,7 +106,7 @@ void Ao(uint2 a_h)
     for (uint k = 0; k < rays; ++k) {
         const uint seed = Hash(a_h.x + Hash(a_h.y + Hash((uint)light.y * 8 + k)));
         const float2 u = float2(seed & 0xffff, seed >> 16) / 65536.0;
-        hits += Hit(p + n * lift, Around(n, u), 0, light.x) ? 1 : 0;
+        hits += Hit(p + eyeFromAnchor.xyz + n * lift, Around(n, u), 0, light.x) ? 1 : 0;
     }
     if (info.w > 0) {
         const uint ground = WaveActiveCountBits(true), cast = WaveActiveSum(rays), hit = WaveActiveSum(hits);

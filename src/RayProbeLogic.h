@@ -124,7 +124,7 @@ namespace ngvr::rayprobe
         float relToPast[16]{};   // the world less last frame's eye to last frame's clip space
         float move[4]{};         // this eye less last frame's, and 1 when last frame's result can be used
         float size[4]{};         // the drawn width and height, and the half size
-        float params[4]{};       // strength, the history's share, 1 when depth runs 1 near to 0 far
+        float params[4]{};       // strength, the history's share, 1 for depth 1 near, and the raw: 0 this frame's, 1 last frame's, -1 none
     };
     static_assert(sizeof(ResolveConstants) == 44 * 4);
 

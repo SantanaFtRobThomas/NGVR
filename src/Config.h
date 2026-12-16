@@ -127,6 +127,7 @@ namespace ngvr
         float       rtAoDistance = 3000;
         float       rtAoStrength = 1;
         float       rtAoHistory = 0.9f;
+        bool        rtAoLate = true;   // [RayTracing] bAoLate
         bool        zPrePass = false;
         float       normalAwayLimit = 0.95f;   // the game's own limit is 0
         bool        ambientOcclusion = true;

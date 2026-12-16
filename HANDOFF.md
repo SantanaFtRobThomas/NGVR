@@ -11764,3 +11764,21 @@ every comment and keep what was learned in docs; commit the pending work first (
   own vertex shader would be a source free of that question.
 - Untested: Windows, the headset, people and alpha holes in the scene, a weapon drawn, bDynamic on, menus/Pip-Boy/VATS (a missed
   composite turns the AO off for the session), wet weather, the scope, bAoLeftEyeOnly.
+
+## 16 December, evening: one hand-over a frame (`[RayTracing] bAoLate`, on, docs/RAYTRACING.md)
+
+- batch-2327 (scratch builds rpA, rpB, rp11) split the traced AO's fixed cost: the forced switches +0.04 to +0.06 ms of GPU, the depth
+  copies, hand-overs and smoothing +0.67 to +0.69, the whole AO +1.81 (Diamond City) and +1.57 (Sanctuary, one round: the user needed
+  the GPU and the batch was stopped).
+- `bAoLate`: the left eye's AO pass copies its depth and queues its constants; the right eye's records both eyes' rays after one top
+  level around the left eye (`RecordRays` takes a list of `EyeRays`), and D3D11 waits for them at the next frame's left pass. The
+  resolve (`params.w` 1) reads last frame's raw through the reprojection, smoothed among neighbours at a like distance; two raws an
+  eye alternate. A point newly in view writes (-1, its distance) to the history, so next frame's late rays can land there.
+- Bug found by batch-2328's pictures: `Ao()` in RayProbe.hlsl started rays at `p`, not `p + eyeFromAnchor`; harmless while each eye
+  had its own scene, black near railings in the right eye once the scene sat around the left. Fixed.
+- batch-2329 (lr*, two rounds rotated, the user's INI, frame ms): Diamond City no AO 12.94, `bAoLate=0` +1.88, `bAoLate=1` +1.05;
+  Sanctuary 10.60, +1.59, +0.95. Diamond City at 13.99 is 0.10 over 72 Hz. NGVR's GPU figure times D3D11 only, so with `bAoLate` it
+  leaves part of the rays out: compare frames.
+- Pictures (batch-2329): late against same-frame differs no more than two same-frame runs; mid-turn dump (lrmvlt) shows no trails.
+- Untested: a frame with a left AO pass but no right one (handled at Present), the AO target resized mid-session, and the other gaps
+  listed above.

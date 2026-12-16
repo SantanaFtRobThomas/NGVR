@@ -2131,6 +2131,7 @@ namespace ngvr
             s.rtAoDistance = std::clamp(r.getFloat("RayTracing", "fAoDistance", s.rtAoDistance), 200.0f, 100000.0f);
             s.rtAoStrength = std::clamp(r.getFloat("RayTracing", "fAoStrength", s.rtAoStrength), 0.0f, 1.0f);
             s.rtAoHistory = std::clamp(r.getFloat("RayTracing", "fAoHistory", s.rtAoHistory), 0.0f, 0.98f);
+            s.rtAoLate = r.getBool("RayTracing", "bAoLate", s.rtAoLate);
             s.perEyeTemporal = r.getBool("Stereo", "bPerEyeTemporal", s.perEyeTemporal);
             s.firstPersonHistory = r.getBool("Stereo", "bFirstPersonHistory", s.firstPersonHistory);
             s.startupCommands = r.getString("Debug", "sStartupCommands", s.startupCommands);
