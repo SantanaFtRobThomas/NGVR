@@ -128,6 +128,31 @@ namespace ngvr::rayprobe
     };
     static_assert(sizeof(ResolveConstants) == 44 * 4);
 
+    // the resolve's history read: this frame's clip point to last frame's clip x/w and y/w, false behind last frame's eye
+    inline bool Reproject(const float* a_clipToRel, const float* a_relToPast, const double* a_move, double a_x, double a_y, double a_depth, double& a_pastX, double& a_pastY)
+    {
+        const double clip[4]{ a_x, a_y, a_depth, 1 };
+        double rel[4]{};
+        for (int c = 0; c < 4; ++c)
+            for (int k = 0; k < 4; ++k) rel[c] += clip[k] * a_clipToRel[k * 4 + c];
+        if (rel[3] == 0) return false;
+        const double v[4]{ rel[0] / rel[3] + a_move[0], rel[1] / rel[3] + a_move[1], rel[2] / rel[3] + a_move[2], 1 };
+        double was[4]{};
+        for (int c = 0; c < 4; ++c)
+            for (int k = 0; k < 4; ++k) was[c] += v[k] * a_relToPast[k * 4 + c];
+        if (was[3] <= 0) return false;
+        a_pastX = was[0] / was[3];
+        a_pastY = was[1] / was[3];
+        return true;
+    }
+
+    // last frame's half-size texel: half the drawn size, since an odd height has half a row more than the grid
+    inline std::array<int, 2> PastTexel(double a_pastX, double a_pastY, std::uint32_t a_drawnW, std::uint32_t a_drawnH)
+    {
+        const double u = a_pastX * 0.5 + 0.5, v = a_pastY * -0.5 + 0.5;
+        return { static_cast<int>(std::floor(u * a_drawnW * 0.5)), static_cast<int>(std::floor(v * a_drawnH * 0.5)) };
+    }
+
     // what the shader does with one pixel's depth: the world point, less the anchor
     inline std::array<double, 3> PixelToAnchored(const Constants& a_c, double a_px, double a_py, double a_depth)
     {

@@ -246,6 +246,12 @@ stair treads (measured). On average darker: the target's mean 0.91 against the g
 the way: the drawn height 2337 is odd, so the history was read up to a row off and smeared downward; fixed. A 10-unit radius met
 something with 4.7% of rays, along creases and gaps, so the rays rarely shade their own surface (measured, rhr10dc).
 
+The history in motion: `tests/RayProbeTests.cpp`'s `History` carries points seen by an eye turned 12 degrees and stepped against a
+direct projection from last frame's eye, and fails with the move's sign flipped or the old row mapping (both tried). In the game, one
+run with the fake head turning 10 degrees a second and stepping (batch-2326, rpmvdc): the screen's middle moved a median 3 pixels a
+frame, the eye up to 1.1 units; the AO dumped mid-turn shows no trails at full size (measured, one run). A few single frames moved the
+middle up to 194 pixels, about 12 degrees, while the player's heading followed the head; their cause isn't found.
+
 Paced at 120 Hz at the user's eye (the game's targets and the traced size 2144x2337), two rounds rotated (batch-2325; the rounds agreed
 within 0.13 ms):
 
@@ -256,12 +262,18 @@ within 0.13 ms):
 | Traced, 1 ray a pixel (the default) | +1.84 / +1.83 | +1.54 / +1.51 | measured |
 | The repo INI (DLSS off), the game's AO on | 12.12 / 9.15 | 8.96 / 6.92 | measured |
 | Traced in its place | +1.06 / +1.06 | +1.00 / +0.97 | measured |
-| qasmoke, an interior, the user's INI: traced against none (one round) | +0.56 / +1.09 | | measured |
+| qasmoke, an interior, the user's INI: traced against none, GPU only (the frame sat at the 120 Hz pace) | +1.09 | | measured |
 | D3D12's stamps an eye: the top level, the rays | 0.15, 0.40 | 0.13, 0.33 | measured |
 
 One run each (batch-2322), the user's INI against no AO: 2 rays +2.56 / +2.15 ms of GPU; 1 ray with no reach +2.03 / +1.83
-(measured). No run stalled: the longest span from the depth copy to D3D11's wait before the composite was 3.0 ms, the game's own work in
-it, and 2.2 ms in the interior, where the lights leave least work to cover the rays (measured).
+(measured). Past the first 1200 AO calls the longest span from the depth copy to D3D11's wait before the composite was 7.4 ms (one
+frame), mostly 1.0 to 2.4 ms with the game's own work in it (measured, every traced run of batch-2325). Inside the first 1200, which
+hold the cell's first frames, single frames waited 45 to 89 ms; whether the game's first frames there take as long without the AO
+isn't checked.
+
+With the repo INI 35% of the rays met something at Diamond City against 20% with the user's (18% against 9% at Sanctuary): its camera
+sits lower (`[Camera] fHeightOffset` 0 against 0.85), so the stair and its rails fill more of the view (measured: the extra hits sit
+in the picture's lower half).
 
 So at 72 Hz (13.89 ms) the user's INI with traced AO fits at Sanctuary (12.17 ms) but not at Diamond City (14.83 ms) (measured, the
 harness). Traced in place of the game's AO it costs about 1 ms more.
@@ -426,8 +438,10 @@ reflections (inferred). Whether Streamline offers Ray Reconstruction on D3D11 is
 ## Not tested
 
 - Windows (neither the probe, the fence order nor the traced AO), DLSS-RR on D3D11, alpha-tested rays (any-hit with the game's
-  textures), people in the scene, the headset (every picture is the harness's), motion (the harness's head stays still, so the
-  history's reprojection was checked only at rest: the screen's middle came back within a pixel), and a weapon drawn.
+  textures), people in the scene, the headset (every picture is the harness's), a weapon drawn, and for the traced AO: `[DLSS]
+  bDynamic` on (every timing run had it off; the history restarts whenever the drawn size changes), menus, the Pip-Boy and VATS (an
+  eye that ends without the composite turns the AO off for the session), wet weather, the scope's render, `bAoLeftEyeOnly`, and
+  motion past the one turning run.
 - Where Proton's 10 ms comes from: neither DXVK's nor vkd3d-proton's source read so far explains it.
 - Whether the camera's +0xD0 matrix is exactly the one the depth was drawn with: the boxes sit right in the pictures, behind nearer
   grass, but no pixel was checked against the game's own projection.

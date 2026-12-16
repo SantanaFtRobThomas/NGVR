@@ -884,17 +884,11 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             past = past && moved < 300.0 * 300.0;   // a load or a fast travel
             if (past) {
                 // the screen's middle, carried to last frame's picture as the resolve does, in pixels from where it was
-                double rel[4]{};
-                const double clip[4]{ 0, 0, 0.5, 1 };
-                for (int c = 0; c < 4; ++c)
-                    for (int k = 0; k < 4; ++k) rel[c] += clip[k] * e.clipToRel[k * 4 + c];
-                double v[4]{ rel[0] / rel[3] + (e.eye[0] - e.pastEye[0]), rel[1] / rel[3] + (e.eye[1] - e.pastEye[1]), rel[2] / rel[3] + (e.eye[2] - e.pastEye[2]), 1 };
-                double was[4]{};
-                for (int c = 0; c < 4; ++c)
-                    for (int k = 0; k < 4; ++k) was[c] += v[k] * e.pastViewProj[k * 4 + c];
-                if (was[3] > 0) {
-                    g_reprojX[a_eye].push_back(0.5 * was[0] / was[3] * e.drawnW);
-                    g_reprojY[a_eye].push_back(-0.5 * was[1] / was[3] * e.drawnH);
+                const double move[3]{ e.eye[0] - e.pastEye[0], e.eye[1] - e.pastEye[1], e.eye[2] - e.pastEye[2] };
+                double wasX = 0, wasY = 0;
+                if (Reproject(e.clipToRel, e.pastViewProj, move, 0, 0, 0.5, wasX, wasY)) {
+                    g_reprojX[a_eye].push_back(0.5 * wasX * e.drawnW);
+                    g_reprojY[a_eye].push_back(-0.5 * wasY * e.drawnH);
                 }
                 g_moved[a_eye].push_back(std::sqrt(moved));
             }

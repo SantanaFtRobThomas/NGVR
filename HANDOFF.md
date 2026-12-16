@@ -11755,4 +11755,12 @@ every comment and keep what was learned in docs; commit the pending work first (
 - batch-2325 (rt*, two rounds rotated): GPU a frame, user's INI, Diamond City 12.25 no AO, +0.66 the game's, +1.83 traced; Sanctuary 9.86,
   +0.59, +1.51; repo INI traced in place of the game's +1.06 and +0.97; qasmoke +1.09. Fits 72 Hz at Sanctuary, not Diamond City (14.83).
   About 1 ms is fixed before any ray. Levers not built: one hand-over and one top level a frame (AO a frame late), fewer rays.
-- Untested: Windows, the headset, motion (the harness head is still), people and alpha holes in the scene, a weapon drawn.
+- Motion: `History` in tests/RayProbeTests.cpp (`Reproject` and `PastTexel` in RayProbeLogic.h, the resolve's CPU twin) fails with
+  the move's sign flipped or the old row mapping. batch-2326 (rpmvdc, the fake head turning 10 deg/s and stepping): median 3 px a frame,
+  no trails at full size; a few frames jumped up to 194 px (about 12 deg) as the heading followed the head, cause not found.
+- The first 1200 AO calls after a load had single frames waiting 45 to 89 ms before the composite; later at most 7.4. The repo INI met
+  twice the hits: its camera sits lower (fHeightOffset 0), so the stairs fill more of the view.
+- The merged record layout was read from cs4's GPL-3.0-only `OccluderBatchVS.hlsl` (no text copied) and proven at run time; the game's
+  own vertex shader would be a source free of that question.
+- Untested: Windows, the headset, people and alpha holes in the scene, a weapon drawn, bDynamic on, menus/Pip-Boy/VATS (a missed
+  composite turns the AO off for the session), wet weather, the scope, bAoLeftEyeOnly.
