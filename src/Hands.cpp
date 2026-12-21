@@ -2059,7 +2059,9 @@ namespace ngvr::hands
             }
             g_gunHandPlaceFor = nullptr;
             g_gunHandPlaceSwapped = false;
+            // a place at the usual point only names the handle to swap to: right-handed the animation keeps the weapon
             if (m::Vec3 a, b, offA, offB; held && muzzle && !s_heldKey.empty() && reload::PlaceOf(s.gunHandPlaces, s_heldKey, a, b)
+                && (s.leftHanded || m::Length(a) > 0.01f)
                 && (!s.leftHanded || (s.leftHandedSwapsPlaces && reload::PlaceOf(s.twoHandGrips, s_heldKey, offA, offB)))) {
                 g_gunHandPlaceSwapped = s.leftHanded;
                 g_gunHandPlace = s.leftHanded ? m::Scale(m::Add(offA, offB), 0.5f) : a;

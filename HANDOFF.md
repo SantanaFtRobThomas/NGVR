@@ -12064,5 +12064,16 @@ Play log `logs/play/NGVR-20261221-191148.log`.
     taken; the left hand on the rear handle in the stills. mg21r (right): held at the origin, the off hand on the rear handle, three
     presses taken, as before.
   - Not run: the Avenger, Vindicator, Personal and CZ53-V themselves; firing with the swapped hold.
+  - A zero place right-handed still put the weapon bone on NearHold's place each frame, so `Hands.cpp` now takes a place only
+    left-handed or away from the origin: mg22r (batch-2373) has no "is held at" line and the off hand on the rear handle as before;
+    mg22l swaps as mg21l did.
+- The load matched by a node above it applies to every learned `sBreech`, so every WE2 breech gun was drawn again (batch-2372 to
+  2377): Python 6/3, Rhino 3/2, Mysterious Magnum 6/3, That Gun 6/2, M2019 6/2, Remington 4/3, Ranger Sequoia 6/3, Grenade
+  Launcher 5/1, Pipe 4/1 (shapes on the opener / the load), the same as rvp0, rvq0, wlb0, wrv1 and rgf2; the Colt 7/3.
+  - rvx21 stopped at the Ranger Sequoia when the machine restarted (19:45:30, nothing in the journal); rvx22 took the rest.
+  - The weapon test's stock build of the Ranger Sequoia has no receiver mod and no model (rvx23, rvx25; rgp2 on 10 December too),
+    so its breech is never measured there. `player.additem` gives it its parts (rvx26).
+  - magpose's `build.py` into a scratch cache: the Colt is found as a round gun (FlaregunReceiver:0 and FlaregunShell:0 under the
+    named nodes); the eight breech guns in both caches have the same mesh files as the 30 November cache.
 - Retests 1221-01 to 03 in the user's queue.json (513 configs; the copy before is queue.json.before-1210r; shots/work/queue-2026-12-21.json).
   The fresh list is `shots/work/playtest-open-2026-12-21.md`.
