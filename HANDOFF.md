@@ -12192,3 +12192,6 @@ Play log `logs/play/NGVR-20261221-191148.log`.
   27216, the file for 1.11.240) and an install step. Every test since 7 November ran with XDI, and `[UI] sInputMenus=DialogueMenu`
   was added for it; the game's own dialogue wheel isn't tested since. The zips were remade with the new GUIDE.md (DLLs unchanged);
   the tag stays on e193d21, whose README hasn't the line.
+- README: foveated shading has its own section now, Windows first (NVAPI, c3d59ab of 15 December: nothing to install, an NVIDIA
+  card with VRS, untested on Windows; NGVR.log's "foveate: NVIDIA's NVAPI found" or the reason it's off), then Proton's files.
+  Before, only the Proton files were in the guide. Zips remade again (DLLs unchanged).

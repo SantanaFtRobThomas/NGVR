@@ -74,9 +74,17 @@ This makes Steam start `f4se_loader.exe` in place of the launcher. It's a common
 `f4se_loader.exe` with Proton Experimental from a script instead, so tell us if it doesn't work for you. The two `NVAPI` settings are only
 for DLSS.
 
-*Optional/Linux (Proton) foveated shading* makes the edge of your view cheaper to draw, on cards with variable-rate shading. Copy its
-`d3d11.dll`, `dxgi.dll` and `dxvk.conf` beside `Fallout4.exe`, then set `bFoveatedShading=1` and `bFoveatedKeepsDetail=1` under `[Stereo]`.
-These files are for Proton only.
+### Foveated shading (optional)
+
+Foveated shading draws the edge of your view more coarsely, which saves graphics card time where you don't look closely. It needs a card
+with variable-rate shading, and it's off by default. To turn it on, set `bFoveatedShading=1` and `bFoveatedKeepsDetail=1` under
+`[Stereo]` in `NGVR.ini`, plus the step for your system:
+
+- **Windows:** nothing more to install. NGVR uses NVIDIA's own driver for it, so it needs an NVIDIA card (GeForce GTX 16 or RTX 20
+  series or newer). This hasn't been tried on Windows yet: after a start, `NGVR.log` says `foveate: NVIDIA's NVAPI found` when it's
+  working, or why it's off. Reports are very welcome.
+- **Linux (Proton):** copy `d3d11.dll`, `dxgi.dll` and `dxvk.conf` from *Optional/Linux (Proton) foveated shading* beside
+  `Fallout4.exe`. These files are for Proton only; don't use them on Windows.
 
 ## First start
 
