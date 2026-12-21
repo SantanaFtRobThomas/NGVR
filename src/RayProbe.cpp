@@ -53,6 +53,8 @@ cbuffer Resolve : register(b0)
     float4 move;
     float4 size;
     float4 params;
+    float4 was;   // last frame's size, as size has this one's
+    float4 more;  // how unlike in distance a neighbour may be to lend its shade, 0 for none
 };
 Texture2D<float> depth : register(t0);
 Texture2D<float> raw : register(t1);
@@ -104,21 +106,47 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
         const float3 v = p + move.xyz;
         const float4 c = v.x * p0 + v.y * p1 + v.z * p2 + p3;
         const float2 uv = c.xy / max(c.w, 1e-4) * float2(0.5, -0.5) + 0.5;
-        const int2 at = int2(floor(uv * size.xy * 0.5));   // half the drawn size, which is 1168.5 rows for 2337, not the grid's 1168
-        if (c.w > 0 && all(at >= 0) && all(at < int2(size.zw))) {
-            const float2 old = past.Load(int3(at, 0));
-            const float was = length(v), wasSlack = 2 + 0.02 * was;
-            kept = old.x >= 0 && old.y > 0 && abs(old.y - was) < 2 + 0.03 * was;
-            kept0 = old.x;
+        const float2 spot = uv * was.xy * 0.5 - 0.25;   // half the drawn size, which is 1168.5 rows for 2337, not the grid's 1168
+        const int2 at = int2(floor(spot + 0.5)), low = int2(floor(spot));
+        if (c.w > 0 && all(at >= 0) && all(at < int2(was.zw))) {
+            const float far = length(v), farSlack = 2 + 0.02 * far;
+            // between its four texels: the nearest alone stuck to the screen while the head moved slowly, so the shade swam
+            const float2 part = spot - low;
+            float held = 0, holds = 0;
+            [unroll] for (int k = 0; k < 4; ++k) {
+                const int2 step = int2(k & 1, k >> 1);
+                const float2 old = past.Load(int3(clamp(low + step, int2(0, 0), int2(was.zw) - 1), 0));
+                if (old.x < 0 || old.y <= 0 || abs(old.y - far) >= 2 + 0.03 * far) continue;
+                const float2 share = lerp(1 - part, part, float2(step));
+                held += old.x * share.x * share.y;
+                holds += share.x * share.y;
+            }
+            kept = holds > 0.05;
+            kept0 = held / max(holds, 1e-4);
+            if (!kept && more.x > 0) {
+                // a blade in the wind has no past here, and its one ray is all dark or all light
+                float lent = 0, lends = 0;
+                [unroll] for (int y = -2; y <= 2; ++y)
+                    [unroll] for (int x = -2; x <= 2; ++x) {
+                        const float2 old = past.Load(int3(clamp(at + int2(x, y) * 2, int2(0, 0), int2(was.zw) - 1), 0));
+                        if (old.x < 0 || old.y <= 0) continue;
+                        const float w = exp(-abs(old.y - far) / more.x);
+                        lent += old.x * w;
+                        lends += w;
+                    }
+                kept = lends > 0.5;
+                if (kept) kept0 = lent / lends;
+            }
             if (params.w > 0) {
                 // bAoLate: last frame's rays where this point was, among neighbours that were at a like distance
                 float sum = 0, weight = 0;
                 [unroll] for (int y = -1; y <= 1; ++y)
                     [unroll] for (int x = -1; x <= 1; ++x) {
-                        const int2 q = clamp(at + int2(x, y), int2(0, 0), int2(size.zw) - 1);
+                        const int2 q = clamp(at + int2(x, y), int2(0, 0), int2(was.zw) - 1);
                         const float d = past.Load(int3(q, 0)).y;
                         if (d <= 0) continue;
-                        const float w = exp(-abs(d - was) / wasSlack) * (x == 0 && y == 0 ? 2 : 1);
+                        const float2 off = 2 - abs(at + int2(x, y) - spot);
+                        const float w = exp(-abs(d - far) / farSlack) * off.x * off.y;
                         sum += raw.Load(int3(q, 0)) * w;
                         weight += w;
                     }
@@ -145,6 +173,7 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
         constexpr UINT kStamps = 4;   // a list's start, after its top-level build, after each eye's rays
         constexpr int  kWindow = 600;
         constexpr int  kCountEvery = 60;
+        constexpr UINT kCountBytes = 32 + 32 + 64 * 8;   // both eyes' counts, then sAskHits' start, normal and rays
 
         struct Span
         {
@@ -187,7 +216,8 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             bool                       aoDescribed[2]{};
             bool                       aoPending = false;   // traced this eye, the resolve still to run
             ID3D11UnorderedAccessView* targetUav = nullptr; // the game's, not held
-            UINT                       drawnW = 0, drawnH = 0, pastW = 0, pastH = 0;
+            UINT                       drawnW = 0, drawnH = 0, pastHalfW = 0, pastHalfH = 0;
+            float                      viewW = 0, viewH = 0, pastViewW = 0, pastViewH = 0;   // the viewport, not always whole
             float                      clipToRel[16]{};
             float                      viewProj[16]{};
             float                      pastViewProj[16]{};
@@ -254,6 +284,7 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
         ID3D12Resource*       g_counts = nullptr;
         ID3D12Resource*       g_zero = nullptr;
         ID3D12Resource*       g_countsBack = nullptr;
+        ID3D12Resource*       g_askBack = nullptr;
         ID3D12Resource*       g_stampsBack = nullptr;
         ID3D12QueryHeap*      g_stampHeap = nullptr;
         UINT64                g_hz = 1;
@@ -268,6 +299,7 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
 
         // [RayTracing] bAoLate: the left eye's rays wait for the right eye's AO pass, and both are shown the next frame
         Constants g_late0{};
+        rayscene::View g_lateView0{};
         UINT      g_lateW0 = 0, g_lateH0 = 0;
         float     g_lateAnchor[3]{};
         bool      g_lateHave0 = false;   // the left eye's rays are waiting
@@ -486,7 +518,7 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             g_tlas = Buffer(tpre.ResultDataMaxSizeInBytes, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE, "the top level");
             g_scratch = Buffer(std::max(bpre.ScratchDataSizeInBytes, tpre.ScratchDataSizeInBytes), D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
                 D3D12_RESOURCE_STATE_UNORDERED_ACCESS, "the build's scratch");
-            g_counts = Buffer(32, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, "the counts");
+            g_counts = Buffer(kCountBytes, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, "the counts");
             g_zero = Upload(nullptr, 256, "the counts' zeros");
             g_countsBack = Buffer(32ull * kRing, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST, "the counts' read-back");
             g_stampsBack = Buffer(8ull * kStamps * kRing, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST, "the timestamps' read-back");
@@ -826,7 +858,14 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             int       eye = 0;
             Constants c{};
             UINT      w = 0, h = 0;
+            rayscene::View view{};
         };
+        rayscene::View ViewOf(const EyeInput& a_in, const Constants& a_c)
+        {
+            rayscene::View v{ PlanesOf(a_in.viewProj), { a_in.eyePos[0], a_in.eyePos[1], a_in.eyePos[2] } };
+            std::copy(std::begin(a_c.clipToRel), std::end(a_c.clipToRel), v.clipToRel);
+            return v;
+        }
 
         // the eyes' rays after one top level, built on the first eye's list; false leaves the list unsubmitted
         bool RecordRays(Slot& a_s, const EyeRays* a_eyes, int a_n, int a_parity, bool a_count, const float* a_origin)
@@ -835,8 +874,13 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             const UINT q = static_cast<UINT>(&a_s - g_slots) * kStamps;
             g_list->EndQuery(g_stampHeap, D3D12_QUERY_TYPE_TIMESTAMP, q);
             D3D12_GPU_VIRTUAL_ADDRESS top = g_tlas->GetGPUVirtualAddress();
-            if (g_frameLevel >= kScene)
-                top = rayscene::Record(g_dev, g_list, static_cast<int>(&a_s - g_slots), a_origin, ao ? GetSettings().rtAoDistance + GetSettings().rtAoRadius : 0.0f);
+            if (g_frameLevel >= kScene) {
+                std::array<rayscene::View, 2> views{};
+                for (int i = 0; i < a_n; ++i) views[i] = a_eyes[i].view;
+                const float radius = GetSettings().rtAoRadius;
+                top = rayscene::Record(g_dev, g_list, static_cast<int>(&a_s - g_slots), a_origin, ao ? GetSettings().rtAoDistance + radius : 0.0f,
+                    ao ? std::span<const rayscene::View>(views.data(), a_n) : std::span<const rayscene::View>(), radius);
+            }
             else if (!g_blasBuilt) {
                 D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC b{};
                 b.Inputs = g_blasIn;
@@ -876,6 +920,9 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
                 }
                 Barrier(e.depth12, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 Barrier(out, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                float asked[2];
+                if (ao && eye == 0 && rayscene::Asking(asked))
+                    c.eyeFromAnchor[3] = 1 + std::floor(asked[0] * c.info[0] * 0.5f) + 4096 * std::floor(asked[1] * c.info[1] * 0.5f);
                 g_list->SetComputeRootSignature(g_root);
                 g_list->SetDescriptorHeaps(1, &g_heap);
                 g_list->SetComputeRoot32BitConstants(0, static_cast<UINT>(sizeof(Constants) / 4), &c, 0);
@@ -896,6 +943,14 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
                 g_list->CopyBufferRegion(g_countsBack, static_cast<UINT64>(&a_s - g_slots) * 32, g_counts, 0, 32);
                 Barrier(g_counts, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                 a_s.counted = true;
+            }
+            if (float asked[2]; rayscene::Asking(asked)) {
+                if (!g_askBack) g_askBack = Buffer(kCountBytes, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST, "sAskHits' read-back");
+                if (g_askBack) {
+                    Barrier(g_counts, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    g_list->CopyBufferRegion(g_askBack, 0, g_counts, 0, kCountBytes);
+                    Barrier(g_counts, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                }
             }
             return Ok(g_list->Close(), "closing the command list");
         }
@@ -946,7 +1001,7 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             e.aoPending = false;
             ResolveConstants rc{};
             std::memcpy(rc.clipToRel, e.clipToRel, sizeof rc.clipToRel);
-            bool past = e.histValid && e.pastW == e.drawnW && e.pastH == e.drawnH;
+            bool past = e.histValid;
             double moved = 0;
             for (int k = 0; k < 3; ++k) {
                 const double m = e.eye[k] - e.pastEye[k];
@@ -959,19 +1014,24 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
                 const double move[3]{ e.eye[0] - e.pastEye[0], e.eye[1] - e.pastEye[1], e.eye[2] - e.pastEye[2] };
                 double wasX = 0, wasY = 0;
                 if (Reproject(e.clipToRel, e.pastViewProj, move, 0, 0, 0.5, wasX, wasY)) {
-                    g_reprojX[a_eye].push_back(0.5 * wasX * e.drawnW);
-                    g_reprojY[a_eye].push_back(-0.5 * wasY * e.drawnH);
+                    g_reprojX[a_eye].push_back(0.5 * wasX * e.viewW);
+                    g_reprojY[a_eye].push_back(-0.5 * wasY * e.viewH);
                 }
                 g_moved[a_eye].push_back(std::sqrt(moved));
             }
             std::memcpy(rc.relToPast, e.pastViewProj, sizeof rc.relToPast);
             rc.move[3] = past ? 1.0f : 0.0f;
             const UINT halfW = std::min(e.aoW, (e.drawnW + 1) / 2), halfH = std::min(e.aoH, (e.drawnH + 1) / 2);
-            rc.size[0] = static_cast<float>(e.drawnW);
-            rc.size[1] = static_cast<float>(e.drawnH);
+            rc.size[0] = e.viewW;
+            rc.size[1] = e.viewH;
             rc.size[2] = static_cast<float>(halfW);
             rc.size[3] = static_cast<float>(halfH);
-            rc.params[0] = GetSettings().rtAoStrength;
+            rc.was[0] = e.pastViewW;
+            rc.was[1] = e.pastViewH;
+            rc.was[2] = static_cast<float>(e.pastHalfW);
+            rc.was[3] = static_cast<float>(e.pastHalfH);
+            rc.more[0] = GetSettings().rtAoLend && GetSettings().aoOldEye != a_eye ? 0.25f * GetSettings().rtAoRadius : 0.0f;
+            rc.params[0] = GetSettings().aoOpenEye == a_eye ? 0.0f : GetSettings().rtAoStrength;
             rc.params[1] = GetSettings().rtAoHistory;
             rc.params[2] = e.inverted ? 1.0f : 0.0f;
             rc.params[3] = !Late() ? 0.0f : e.rawReady && past ? 1.0f : -1.0f;
@@ -1013,8 +1073,10 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             e.histValid = true;
             std::memcpy(e.pastViewProj, e.viewProj, sizeof e.pastViewProj);
             std::memcpy(e.pastEye, e.eye, sizeof e.pastEye);
-            e.pastW = e.drawnW;
-            e.pastH = e.drawnH;
+            e.pastViewW = e.viewW;
+            e.pastViewH = e.viewH;
+            e.pastHalfW = halfW;
+            e.pastHalfH = halfH;
         }
 
         void AoOff(const std::string& a_why)
@@ -1049,8 +1111,9 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
         a_in.depth->GetDesc(&dd);
         auto& e = g_eyes[a_eye];
         if (!EnsureEye(a_eye, dd.Width, dd.Height) || !GameView(e, a_ctx, a_in.depth)) return;
-        const UINT w = a_in.drawnW && a_in.drawnW <= dd.Width ? a_in.drawnW : dd.Width;
-        const UINT h = a_in.drawnH && a_in.drawnH <= dd.Height ? a_in.drawnH : dd.Height;
+        const float fullW = static_cast<float>(dd.Width), fullH = static_cast<float>(dd.Height);
+        const float viewW = a_in.drawnW >= 1 && a_in.drawnW < fullW ? a_in.drawnW : fullW, viewH = a_in.drawnH >= 1 && a_in.drawnH < fullH ? a_in.drawnH : fullH;
+        const UINT w = static_cast<UINT>(std::lround(viewW)), h = static_cast<UINT>(std::lround(viewH));
         UINT halfW = 0, halfH = 0;
         if (level >= kAo) {
             D3D11_TEXTURE2D_DESC td{};
@@ -1126,7 +1189,7 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
                 }
                 // the scene sits around each eye, so the rays start at 0; bAoLate's sits around the left eye
                 const float* const anchor = late && a_eye == 1 && g_lateHave0 ? g_lateAnchor : level >= kScene ? a_in.eyePos : g_anchor;
-                rays = Fill(c, a_in.viewProj, a_in.eyePos, anchor, w, h, a_in.depthInverted, (g_presents % kCountEvery) == 0);
+                rays = Fill(c, a_in.viewProj, a_in.eyePos, anchor, viewW, viewH, a_in.depthInverted, (g_presents % kCountEvery) == 0);
                 c.mode[0] = level >= kScene ? 1.0f : 0.0f;
                 if (level >= kAo) FillAo(c, halfW, halfH, GetSettings().rtAoRadius, g_aoFrame, GetSettings().rtAoRays, GetSettings().rtAoDistance);
             }
@@ -1135,6 +1198,8 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
                 e.targetUav = a_in.aoUav;
                 e.drawnW = w;
                 e.drawnH = h;
+                e.viewW = viewW;
+                e.viewH = viewH;
                 e.inverted = a_in.depthInverted;
                 std::memcpy(e.clipToRel, c.clipToRel, sizeof e.clipToRel);
                 std::memcpy(e.viewProj, a_in.viewProj, sizeof e.viewProj);
@@ -1144,6 +1209,7 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
                 // the left eye's rays go with the right's, and its composite shows last frame's
                 if (rays) {
                     g_late0 = c;
+                    g_lateView0 = ViewOf(a_in, c);
                     g_lateW0 = halfW;
                     g_lateH0 = halfH;
                     std::memcpy(g_lateAnchor, a_in.eyePos, sizeof g_lateAnchor);
@@ -1158,8 +1224,8 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             Slot* slot = rays ? Acquire() : nullptr;
             EyeRays list[2];
             int n = 0;
-            if (late && g_lateHave0) list[n++] = { 0, g_late0, g_lateW0, g_lateH0 };
-            list[n++] = { a_eye, c, level >= kAo ? halfW : w, level >= kAo ? halfH : h };
+            if (late && g_lateHave0) list[n++] = { 0, g_late0, g_lateW0, g_lateH0, g_lateView0 };
+            list[n++] = { a_eye, c, level >= kAo ? halfW : w, level >= kAo ? halfH : h, ViewOf(a_in, c) };
             const int parity = late ? 1 - g_eyes[0].rawRead : 0;
             if (rays && (!slot || !RecordRays(*slot, list, n, parity, c.info[3] > 0, late && g_lateHave0 ? g_lateAnchor : a_in.eyePos))) return;
             const UINT64 fromD3d11 = ++g_shared;
@@ -1174,6 +1240,12 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             if (slot) {
                 g_queue->Signal(g_cpuFence, ++g_cpuValue);
                 slot->done = g_cpuValue;
+                if (float asked[2]; rayscene::Asking(asked)) {
+                    void* p = nullptr;
+                    const bool read = g_askBack && WaitCpu(slot->done) && SUCCEEDED(g_askBack->Map(0, nullptr, &p));
+                    rayscene::Answered(read ? static_cast<const std::uint8_t*>(p) + 32 : nullptr);
+                    if (read) g_askBack->Unmap(0, nullptr);
+                }
             }
             if (late) {
                 if (slot) {

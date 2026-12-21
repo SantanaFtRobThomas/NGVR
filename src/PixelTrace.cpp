@@ -35,6 +35,7 @@ namespace ngvr::pixeltrace
 
         ID3D11Device* g_device = nullptr;
         bool          g_ratioFloats = false;
+        bool          g_wholeBuffers = false;   // the sixth number 2: every float of buffers up to 1024 bytes, such as the sun's split depths
         INT           g_drawBase = 0;
         UINT          g_drawFirstIndex = 0;
         bool          g_drawIndexedNow = false;
@@ -179,7 +180,7 @@ namespace ngvr::pixeltrace
                             for (UINT at = 0; at + 4 <= d.ByteWidth && shown < 256; at += 4) {
                                 float v;
                                 std::memcpy(&v, static_cast<const char*>(m.pData) + at, 4);
-                                const bool whole = d.ByteWidth <= 96 || (g_inImagespace && d.ByteWidth <= 1024);
+                                const bool whole = d.ByteWidth <= 96 || ((g_inImagespace || g_wholeBuffers) && d.ByteWidth <= 1024);
                                 if (whole || (v >= 0.25f && v <= 0.75f) || (v >= 1.3f && v <= 4.0f)) { text += std::format(" +{} {:.4f}", at, v); ++shown; }
                             }
                             a_ctx->Unmap(staging, 0);
@@ -417,6 +418,7 @@ namespace ngvr::pixeltrace
         g_through = got >= 5 && through != 0;
         g_everySize = got >= 5 && through == 2;
         g_ratioFloats = got == 6 && ratios != 0;
+        g_wholeBuffers = got == 6 && ratios == 2;
         // slots in d3d11.h's C interface order: DrawIndexed 12, Draw 13, DrawIndexedInstanced 20, DrawInstanced 21, Dispatch 41
         auto** table = *reinterpret_cast<void***>(a_context);
         DWORD protect = 0;

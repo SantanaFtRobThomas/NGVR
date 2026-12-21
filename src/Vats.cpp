@@ -1,5 +1,6 @@
 // the game's VATS layer lets 0x80a through (0x140b176da); FO4VR 1.2.72's adds kFighting (0x84a)
 #include "Vats.h"
+#include "AimLog.h"
 #include "Forever.h"
 #include "MenuRef.h"
 #include "CallSite.h"
@@ -109,18 +110,18 @@ namespace ngvr::vats
             return true;
         }
 
-        void ChargeShot(const FiredEvent* a_event)
+        void Charge(const RE::BGSObjectInstance* a_weapon, const char* a_what)
         {
             const auto& s = GetSettings();
-            if (s.vatsShotAPMult <= 0 || !g_fires.load() || !g_actionCost || !a_event || !a_event->weapon) return;
+            if (s.vatsShotAPMult <= 0 || !g_fires.load() || !g_actionCost || !a_weapon) return;
             auto* const player = RE::PlayerCharacter::GetSingleton();
-            if (!player || a_event->actor != player) return;
-            auto* const form = a_event->weapon->object;
+            if (!player) return;
+            auto* const form = a_weapon->object;
             auto* const weapon = form ? form->As<RE::TESObjectWEAP>() : nullptr;
             if (!weapon) return;
             const int type = static_cast<std::int8_t>(weapon->weaponData.type.underlying());
             if (type == 10 || type == 11) return;   // the flat sink has taken the thrown cost already
-            const auto* inst = static_cast<const RE::TESObjectWEAP::InstanceData*>(a_event->weapon->instanceData.get());
+            const auto* inst = static_cast<const RE::TESObjectWEAP::InstanceData*>(a_weapon->instanceData.get());
             const float base = inst ? inst->attackActionPointCost : weapon->weaponData.attackActionPointCost;
             const float actionCost = g_actionCost(ActionOf(type), base, true, false);
             // as 0x140b16900 (id 2224734) counts them, from the instance's flags or the form's
@@ -138,7 +139,7 @@ namespace ngvr::vats
             const float beforePerks = cost;
             auto* const vatsNow = RE::VATS::GetSingleton();
             RE::BGSObjectInstance target{ vatsNow ? vatsNow->VATSTarget.get() : nullptr, nullptr };
-            RE::BGSEntryPoint::HandleEntryPoint(RE::BGSEntryPoint::ENTRY_POINT::kModVATSAttackAP, player, const_cast<RE::BGSObjectInstance*>(a_event->weapon),
+            RE::BGSEntryPoint::HandleEntryPoint(RE::BGSEntryPoint::ENTRY_POINT::kModVATSAttackAP, player, const_cast<RE::BGSObjectInstance*>(a_weapon),
                 std::addressof(target), std::addressof(cost));
             const float take = cost * s.vatsShotAPMult;
             auto* const avs = RE::ActorValue::GetSingleton();
@@ -147,8 +148,13 @@ namespace ngvr::vats
             player->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *avs->actionPoints, -take);
             const float after = player->GetActorValue(*avs->actionPoints);
             if (s.vatsLog)
-                REX::INFO("vats: a shot in VATS from '{}': {:.1f} AP (its cost {:.1f}, through the action's {:.1f}, over {} shots an attack {:.1f}, the perks' {:.1f}) x {:.2f}; AP {:.1f} to {:.1f}",
-                    weapon->GetFullName(), take, base, actionCost, shots, beforePerks, cost, s.vatsShotAPMult, before, after);
+                REX::INFO("vats: a {} in VATS from '{}': {:.1f} AP (its cost {:.1f}, through the action's {:.1f}, over {} shots an attack {:.1f}, the perks' {:.1f}) x {:.2f}; AP {:.1f} to {:.1f}",
+                    a_what, weapon->GetFullName(), take, base, actionCost, shots, beforePerks, cost, s.vatsShotAPMult, before, after);
+        }
+
+        void ChargeShot(const FiredEvent* a_event)
+        {
+            if (a_event && a_event->actor == RE::PlayerCharacter::GetSingleton()) Charge(a_event->weapon, "shot");
         }
 
         std::int32_t HookedFired(void* a_sink, const FiredEvent* a_event, void* a_source)
@@ -247,6 +253,7 @@ namespace ngvr::vats
         using SelectTarget_t = void(void*, std::uint32_t);
         REL::THook<MenuUpdate_t>* g_menuUpdate[2]{};
         SelectTarget_t* g_selectTarget = nullptr;
+        REL::THook<SelectTarget_t>* g_gameAim = nullptr;
         // per id 2224771: parts +0x318 (a pointer if +0x310 >= 0), 0x38 each, node +0x8, count +0x698, picked +0x1234
         SelectTarget_t* g_selectPart = nullptr;
 
@@ -415,6 +422,15 @@ namespace ngvr::vats
             GunPick(a_obj);
             NoteSelected(a_obj);
         }
+        // one branch of id 2224771 picks by its own camera every frame, which undid bGunPick with a blade out
+        void HookedGameAim(void* a_obj, std::uint32_t a_index)
+        {
+            if (GetSettings().vatsGunPick) {
+                std::scoped_lock l(g_pickMutex);
+                if (g_pickMuzzleOk) return;
+            }
+            (*g_gameAim)(a_obj, a_index);
+        }
 
         // main thread, before the eyes; the head found as FO4VR 1.2.72's WSVATSModel does (0x140c916f0, 0x140dc0740 with Head1)
         std::mutex      g_floatMutex;
@@ -491,7 +507,14 @@ namespace ngvr::vats
                     placed.push_back({ id, { { ref->data.location.x, ref->data.location.y, ref->data.location.z }, 0 } });
             }
             math::Vec3 muzzle, along;
-            const bool muzzleOk = hands::WorldMuzzle(muzzle, along);
+            bool muzzleOk = hands::WorldMuzzle(muzzle, along);
+            hands::Xform head;
+            // no gun to point: a blade in the hand points up as often as at them
+            if (!muzzleOk && a_s.vatsLookPick && hands::WorldHead(head)) {
+                muzzle = math::Add(head.t, math::Add(hands::ViewShift(), hands::DrawnShift()));
+                along = math::Scale(math::Column(head.r, 2), -1);
+                muzzleOk = true;
+            }
             static std::uint32_t s_said = 0;
             const auto thread = static_cast<std::uint32_t>(REX::W32::GetCurrentThreadId());
             if (a_s.vatsLog && !wanted.empty() && s_said != thread) {
@@ -639,6 +662,14 @@ namespace ngvr::vats
             const bool a = first.Enable(), b = second.Enable();
             REX::INFO("vats: VATS's target update hooked for{}{}: {}, {}", s.vatsGunPick ? " bGunPick" : "", s.vatsFloatChance ? " bFloatChance" : "",
                 a ? "installed" : "FAILED", b ? "installed" : "FAILED");
+            if (!CallsTo(2224771, 0x796, 2224767)) {
+                REX::WARN("vats: VATS's pick by its own camera (ID 2224771 +0x796) isn't as expected; with a melee weapon it may undo [VATS] bGunPick");
+                return;
+            }
+            static REL::THook<SelectTarget_t> aim{ "VATS menu, its pick by the camera", REL::ID{ 2224771 }, 0x796, &HookedGameAim };
+            g_gameAim = &aim;
+            aim.Init();
+            REX::INFO("vats: VATS's pick by its own camera left out while bGunPick has a direction: {}", aim.Enable() ? "installed" : "FAILED");
         }
     }
 
@@ -887,6 +918,19 @@ namespace ngvr::vats
         std::chrono::steady_clock::time_point g_critSpentAt{};   // the shot's other projectiles (a shotgun's) launch within the same call
         constexpr std::uint64_t kCriticalProjectile = 0x1000000;
 
+        struct Meter
+        {
+            float         charge;
+            std::uint32_t banked;
+        };
+        Meter SpendCrit(RE::PlayerCharacter& a_player)
+        {
+            const Meter was{ a_player.vatsCriticalCharge, a_player.vatsCriticalCount };
+            if (was.charge >= 100.0f) a_player.vatsCriticalCharge = 0;
+            else if (was.banked > 0) a_player.vatsCriticalCount = was.banked - 1;
+            return was;
+        }
+
         void HookedApplyCrit(void* a_obj)
         {
             const auto& s = GetSettings();
@@ -985,12 +1029,26 @@ namespace ngvr::vats
         }
         g_critArmed = false;
         g_critSpentAt = now;
-        const float charge = player->vatsCriticalCharge;
-        const std::uint32_t banked = player->vatsCriticalCount;
-        if (charge >= 100.0f) player->vatsCriticalCharge = 0;
-        else if (banked > 0) player->vatsCriticalCount = banked - 1;
+        const auto [charge, banked] = SpendCrit(*player);
         REX::INFO("vats: projectile {:08X} marked critical; the meter {:.1f} to {:.1f}, {} to {} banked ([VATS] bFireCrit)", p->GetFormID(), charge,
             player->vatsCriticalCharge, banked, player->vatsCriticalCount);
+    }
+
+    bool TakeCritForBlow()
+    {
+        auto* const player = RE::PlayerCharacter::GetSingleton();
+        if (!player || !g_fires.load() || !g_menuUp.load() || !g_critArmed.exchange(false)) return false;
+        const auto [charge, banked] = SpendCrit(*player);
+        REX::INFO("vats: a blow made critical; the meter {:.1f} to {:.1f}, {} to {} banked ([VATS] bFireCrit)", charge, player->vatsCriticalCharge, banked,
+            player->vatsCriticalCount);
+        return true;
+    }
+
+    void BlowLanded(const RE::BGSObjectInstance& a_weapon, RE::Actor* a_target)
+    {
+        if (!g_fires.load() || !g_menuUp.load()) return;
+        Charge(&a_weapon, "blow");
+        aimlog::CritCharge(a_target);
     }
 
     bool MenuUp() { return g_menuUp.load(); }

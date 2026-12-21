@@ -228,6 +228,11 @@ Level 6 checks each eye's ray against the game's depth, left eye's surface pixel
 The rest is people, leaves, grass (not lit shapes) and the holes in alpha-tested shapes ("nearer" at Diamond City: its stair grates
 and fences). The scene held 1271 to 1390 meshes, 0.92 to 1.31 million triangles, 57 to 81 MB of bottom levels (measured).
 
+Since 19 December level 6's picture is the signed error: mid grey on the game's surface, a tenth darker for each 2% nearer, white
+where nothing was met. Where the rays meet the picture's surface they agree to 0.04% of the distance (median, the Diamond City porch,
+x19x3, measured), so the table's 2% of slack is wide: it can hide an error of a pixel's direction. `[RayTracing] sAskHits` (NGVR-dev.ini)
+names the shapes and triangles that 64 AO rays from a pixel meet, as the card and as the CPU have them.
+
 ### Ray-traced AO (`[RayTracing] bAmbientOcclusion`, off by default)
 
 1. At the game's AO pass, each eye: the probe's depth copy and hand-over, the eye's top level (shapes wholly past `fAoDistance` plus
@@ -246,6 +251,32 @@ and fences). The scene held 1271 to 1390 meshes, 0.92 to 1.31 million triangles,
    point was, smoothed among neighbours that were at a like distance. Two raw textures an eye let the rays write one while the
    composites read the other. A point newly in view has no rays until the next frame and reads open for that frame.
    `[Debug] bAoLeftEyeOnly` turns it off. The steps above describe `bAoLate=0`.
+6. The drawn size is the frame's own (`DrawnNow` in `src/Stereo.cpp`): the bound viewport, which isn't whole (1823.02x1987.13 at 0.85),
+   else the ratio's share (not needed in any run so far). Until 19 December it read 0, the whole target, so with `[DLSS] bDynamic` on every ray started from the wrong pixel:
+   black patches on surfaces facing the player, coming and going with the ratio (the user's Diamond City F10s; x19w6, x19x2). The
+   history is read at last frame's size, so a change of ratio keeps it (by the unit test; no still shows the very frame of a change).
+7. The history is read between its four texels, not at the nearest: below half a texel a frame the nearest one stuck to the screen,
+   and the shade slid over the walls ("swimming"). The rays' directions follow the R2 sequence from a place of each pixel's own.
+8. `[RayTracing] fKeepShapesSeconds` (10): a shape that stood still and turned out of view stays in the scene that long, so what's in
+   view keeps its shade. One wholly in view and not drawn goes at once.
+9. `[RayTracing] bAoLend` (on, NGVR-dev.ini): a pixel whose own past shade isn't found takes its neighbours' past shade, a 5x5 two pixels
+   apart, weighted by distance from the eye (a quarter of `fAoRadius`). A blade in the wind was somewhere else last frame, so before it
+   had one ray, all dark or all light, and the AO picture was salt and pepper on every plant, another way each frame (measured). That
+   this is the "shimmer and swim" the user saw on 20 December, gone with the AO off, is inferred. How much more the finished picture
+   changed without it, over 1 and 8 frames, one eye each in the same wind, both ways round (measured):
+
+   | Part | Diamond City (x20c6, c7) | Sanctuary (x20c8, c9) |
+   |---|---|---|
+   | Bushes | +31%, +39% (shaded shrubs) | +49%, +36% |
+   | Grass | +5%, +5%, within the noise | +15%, +18% |
+   | Tufts | +11%, +5%, within the noise | not measured |
+   | Boards, wall; road, house | 0% | 0% |
+
+   Against no AO at all the shrubs changed 34% more before (x20c2) and 7% more with it (x20c3), the eyes' own difference taken out.
+   With the head swaying a degree and the wind stopped, each tile of the picture lined up with itself 1 and 4 frames on, both ways round
+   (x20r4, r5, measured): shrubs +30% and +37% without it, tufts +22% and +30%, grass +8% and +9%, the wall +1% and +2%. What's left over
+   no AO at all with it: shrubs about +10% and +7% (x20r1, r3), tufts and grass too noisy to say. A 23 degrees a second sway left no trails to see (x20c5). Cost: none measurable, 11.56 and 11.62 ms of GPU a frame with
+   it, 11.59 and 11.67 without (x20n1, n2, k1, k2).
 
 The pictures (`eye0-aotarget.bmp` in a dump) show more than the game's AO: contact shading under benches, inside the dome, along the
 stair treads (measured). On average darker: the target's mean 0.91 against the game's 0.96 at Diamond City (measured). One bug found on
@@ -490,8 +521,8 @@ reflections (inferred). Whether Streamline offers Ray Reconstruction on D3D11 is
 ## Not tested
 
 - Windows (neither the probe, the fence order nor the traced AO), DLSS-RR on D3D11, alpha-tested rays (any-hit with the game's
-  textures), people in the scene, the headset (every picture is the harness's), a weapon drawn, and for the traced AO: `[DLSS]
-  bDynamic` on (every timing run had it off; the history restarts whenever the drawn size changes), menus, the Pip-Boy and VATS (an
+  textures), people in the scene, the headset since the size fix of 19 December, a weapon drawn, and for the traced AO: its cost with `[DLSS] bDynamic` on (every timing run had it
+  off), menus, the Pip-Boy and VATS (an
   eye that ends without the composite turns the AO off for the session), wet weather, the scope's render, `bAoLeftEyeOnly`, and
   motion past the turning runs. For `bAoLate`: turning it on or off mid-session, the AO target resized mid-session, and a frame with a
   left AO pass but no right one.

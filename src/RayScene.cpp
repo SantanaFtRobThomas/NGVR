@@ -1,6 +1,7 @@
 #include "RayScene.h"
 #include "RaySceneLogic.h"
 #include "Config.h"
+#include "Debug.h"
 
 #include <d3d11.h>
 #include <d3d12.h>
@@ -10,7 +11,10 @@
 #include <array>
 #include <atomic>
 #include <bit>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <format>
 #include <map>
@@ -258,6 +262,7 @@ namespace ngvr::rayscene
             std::uint64_t   lastSeen = 0;
             std::uint32_t   tris = 0;
             std::uint64_t   bytes = 0;
+            std::vector<float> corners;   // nine floats a triangle, only with sAskHits
         };
         struct SlotRes
         {
@@ -273,7 +278,7 @@ namespace ngvr::rayscene
         struct Counts
         {
             std::uint64_t records = 0, shapes = 0, instances = 0, builtMeshes = 0, builtTris = 0, deferred = 0, notUsable = 0, kinds = 0, badIndices = 0, full = 0,
-                          overflow = 0, failed = 0, misfit = 0, waiting = 0, mergedBuilt = 0, refused = 0, beyond = 0;
+                          overflow = 0, failed = 0, misfit = 0, waiting = 0, mergedBuilt = 0, refused = 0, beyond = 0, kept = 0;
         };
 
         std::unordered_map<Key, Mesh, KeyHash>                g_meshes;
@@ -283,6 +288,27 @@ namespace ngvr::rayscene
         bool                                                  g_gpuFailed = false;
         Counts                                                g_win;
         std::vector<RE::BSGeometry*>                          g_take;
+
+        using Clock = std::chrono::steady_clock;
+        struct Remembered
+        {
+            Key               key;
+            RE::NiTransform   world;
+            float             centre[3]{}, radius = 0;
+            Clock::time_point drawn{};
+            std::uint64_t     record = 0;
+            bool              still = false;   // a gun or a door on the move would leave its shade behind
+        };
+        bool SamePlace(const RE::NiTransform& a_a, const RE::NiTransform& a_b)
+        {
+            const auto &p = a_a.translate, &q = a_b.translate;
+            if (std::abs(p.x - q.x) > 0.1f || std::abs(p.y - q.y) > 0.1f || std::abs(p.z - q.z) > 0.1f || a_a.scale != a_b.scale) return false;
+            for (int r = 0; r < 3; ++r)
+                for (int c = 0; c < 3; ++c)
+                    if (std::abs(a_a.rotate.entry[r][c] - a_b.rotate.entry[r][c]) > 0.001f) return false;
+            return true;
+        }
+        std::unordered_map<const void*, Remembered> g_placed;   // by shape: where each stood as it was last drawn; the key is never read through
 
         UINT64 Align(UINT64 a_v, UINT64 a_to) { return (a_v + a_to - 1) / a_to * a_to; }
 
@@ -392,6 +418,8 @@ namespace ngvr::rayscene
                 if (six[j] >= verts) return Built::kBadIndices;
                 idx[j] = six[j];
             }
+            if (!GetSettings().rtAskHits.empty())
+                for (std::uint32_t j = 0; j < a_tris * 3; ++j) a_mesh.corners.insert(a_mesh.corners.end(), pos + six[j] * 3, pos + six[j] * 3 + 3);
             const D3D12_GPU_VIRTUAL_ADDRESS va = a_s.upload->GetGPUVirtualAddress() + a_upload;
             D3D12_RAYTRACING_GEOMETRY_DESC g{};
             g.Type = D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
@@ -457,6 +485,7 @@ namespace ngvr::rayscene
                 fitBits |= fits ? (order == 0 ? 1 : 2) : 0;
                 if (order == 0) ++g_orderFits[fitBits];
                 if (fits && order == 0) {
+                    if (!GetSettings().rtAskHits.empty()) a_mesh.corners.assign(out, out + static_cast<std::size_t>(a_tris) * 9);
                     D3D12_RAYTRACING_GEOMETRY_DESC g{};
                     g.Type = D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
                     g.Flags = D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE;
@@ -496,7 +525,7 @@ namespace ngvr::rayscene
         }
 
         // the rotation's columns as rows: each world bound's centre came out that way, not as NiTransform's operator* has it
-        void Place(D3D12_RAYTRACING_INSTANCE_DESC& a_d, const RE::NiTransform& a_w, const float a_origin[3], const Mesh& a_mesh)
+        void Place(D3D12_RAYTRACING_INSTANCE_DESC& a_d, const RE::NiTransform& a_w, const float a_origin[3], const Mesh& a_mesh, std::uint32_t a_index)
         {
             const auto& e = a_w.rotate.entry;
             const float t[3]{ a_w.translate.x, a_w.translate.y, a_w.translate.z };
@@ -504,11 +533,145 @@ namespace ngvr::rayscene
                 for (int c = 0; c < 3; ++c) a_d.Transform[r][c] = e[c][r] * a_w.scale;
                 a_d.Transform[r][3] = static_cast<float>(static_cast<double>(t[r]) - a_origin[r]);
             }
-            a_d.InstanceID = 0;
+            a_d.InstanceID = a_index;
             a_d.InstanceMask = 0xff;
             a_d.InstanceContributionToHitGroupIndex = 0;
             a_d.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE | D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_OPAQUE;
             a_d.AccelerationStructure = a_mesh.blas->GetGPUVirtualAddress();
+        }
+
+        // sAskHits: which shapes a ray meets, traced here on the CPU with what went into the scene
+        struct Asked
+        {
+            const RE::BSGeometry* shape = nullptr;   // nullptr for one remembered, its name gone with it
+            const Mesh*           mesh = nullptr;
+            float                 rows[3][4]{};
+        };
+        std::vector<Asked> g_asked;
+        void NoteAsked(const RE::BSGeometry* a_shape, const Mesh& a_mesh, const D3D12_RAYTRACING_INSTANCE_DESC& a_d)
+        {
+            Asked a{ a_shape, &a_mesh };
+            std::memcpy(a.rows, a_d.Transform, sizeof a.rows);
+            g_asked.push_back(a);
+        }
+        struct Met
+        {
+            float       t = 0;
+            std::size_t asked = 0;
+            float       normal[3]{};
+        };
+        // each shape's nearest crossing, nearest first
+        std::vector<Met> Meet(const float a_from[3], const float a_dir[3], float a_far)
+        {
+            std::vector<Met> out;
+            for (std::size_t s = 0; s < g_asked.size(); ++s) {
+                const auto& a = g_asked[s];
+                Met best{ a_far, s };
+                bool any = false;
+                const auto& c = a.mesh->corners;
+                for (std::size_t i = 0; i + 8 < c.size(); i += 9) {
+                    float p[3][3];
+                    for (int k = 0; k < 3; ++k)
+                        for (int r = 0; r < 3; ++r) p[k][r] = a.rows[r][0] * c[i + k * 3] + a.rows[r][1] * c[i + k * 3 + 1] + a.rows[r][2] * c[i + k * 3 + 2] + a.rows[r][3] - a_from[r];
+                    float e1[3], e2[3];
+                    for (int r = 0; r < 3; ++r) { e1[r] = p[1][r] - p[0][r]; e2[r] = p[2][r] - p[0][r]; }
+                    const float h[3]{ a_dir[1] * e2[2] - a_dir[2] * e2[1], a_dir[2] * e2[0] - a_dir[0] * e2[2], a_dir[0] * e2[1] - a_dir[1] * e2[0] };
+                    const float det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+                    if (std::abs(det) < 1e-8f) continue;
+                    const float f = 1 / det, u = -f * (p[0][0] * h[0] + p[0][1] * h[1] + p[0][2] * h[2]);
+                    if (u < 0 || u > 1) continue;
+                    const float q[3]{ p[0][2] * e1[1] - p[0][1] * e1[2], p[0][0] * e1[2] - p[0][2] * e1[0], p[0][1] * e1[0] - p[0][0] * e1[1] };
+                    const float v = f * (a_dir[0] * q[0] + a_dir[1] * q[1] + a_dir[2] * q[2]);
+                    if (v < 0 || u + v > 1) continue;
+                    const float t = f * (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]);
+                    if (t <= 0 || t >= best.t) continue;
+                    best.t = t;
+                    any = true;
+                    const float n[3]{ e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0] };
+                    const float len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                    for (int r = 0; r < 3; ++r) best.normal[r] = len > 0 ? n[r] / len : 0;
+                }
+                if (any) out.push_back(best);
+            }
+            std::ranges::sort(out, {}, &Met::t);
+            return out;
+        }
+        std::string Who(const Asked& a_a)
+        {
+            if (!a_a.shape) return "a remembered shape";
+            std::string up;
+            for (const RE::NiAVObject* o = a_a.shape; o && up.size() < 160; o = o->parent) up += std::format("{}'{}'", up.empty() ? "" : " in ", o->name.c_str() ? o->name.c_str() : "");
+            const auto& b = a_a.shape->worldBound;
+            std::string bands;
+            auto* const shape = const_cast<RE::BSGeometry*>(a_a.shape);
+            if (const auto* const m = shape->IsBSMergeInstancedTriShape()) {
+                const auto& c = m->lodTriangleCounts;
+                bands = std::format(", merged {}/{}/{}/{}, start {}", c[0], c[1], c[2], c[3], m->startIndexSlot);
+            } else if (a_a.shape->type == kMeshLodType) {
+                const auto& c = static_cast<const RE::BSMeshLODTriShape*>(a_a.shape)->lodTriangleCounts;
+                bands = std::format(", bands {}/{}/{}", c[0], c[1], c[2]);
+            }
+            const auto* const prop = static_cast<const RE::BSShaderProperty*>(a_a.shape->properties[1].get());
+            return std::format("{} (type {}, {} triangles{}, shader flags {:X}, flags {:X}, bound {:.0f} about ({:.0f} {:.0f} {:.0f}))", up, static_cast<int>(a_a.shape->type), a_a.mesh->tris, bands,
+                prop ? prop->flags.underlying() : 0, a_a.shape->flags.flags, b.fRadius, b.center.x, b.center.y, b.center.z);
+        }
+        std::size_t g_askPoint = 0;   // one point a frame
+        bool        g_asking = false;
+        float       g_askAt[2]{};
+        bool NextAsked()
+        {
+            const auto& ask = GetSettings().rtAskHits;
+            std::size_t at = ask.find('|');
+            for (std::size_t i = 0; i < g_askPoint && at != std::string::npos; ++i) at = ask.find(';', at + 1);
+            return at != std::string::npos && std::sscanf(ask.c_str() + at + 1, "%f,%f", &g_askAt[0], &g_askAt[1]) == 2;
+        }
+        void AnswerAsked(const View& a_view, const float a_origin[3], float a_radius)
+        {
+            {
+                const float u = g_askAt[0], v = g_askAt[1];
+                const float clip[4]{ u * 2 - 1, 1 - v * 2, 0.5f, 1 };
+                float p[4]{}, from[3], dir[3];
+                for (int c = 0; c < 4; ++c)
+                    for (int k = 0; k < 4; ++k) p[c] += clip[k] * a_view.clipToRel[k * 4 + c];
+                for (int k = 0; k < 3; ++k) { from[k] = a_view.eye[k] - a_origin[k]; dir[k] = p[k] / p[3]; }
+                const float len = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+                for (float& d : dir) d /= len;
+                const auto line = Meet(from, dir, 5000);
+                if (line.empty()) {
+                    REX::INFO("ray scene: at {:.3f},{:.3f} nothing", u, v);
+                    return;
+                }
+                std::string all;
+                for (std::size_t i = 0; i < line.size() && i < 8; ++i) all += std::format("; {:.1f} {}", line[i].t, Who(g_asked[line[i].asked]));
+                REX::INFO("ray scene: at {:.3f},{:.3f}, along the eye's line{} ([RayTracing] sAskHits)", u, v, all);
+                // the AO's rays from each surface the line meets near the first
+                for (std::size_t i = 0; i < line.size() && i < 4 && line[i].t < line[0].t + 200; ++i) {
+                    float n[3];
+                    const float facing = line[i].normal[0] * dir[0] + line[i].normal[1] * dir[1] + line[i].normal[2] * dir[2];
+                    for (int k = 0; k < 3; ++k) n[k] = facing > 0 ? -line[i].normal[k] : line[i].normal[k];
+                    float start[3];
+                    for (int k = 0; k < 3; ++k) start[k] = from[k] + dir[k] * line[i].t + n[k] * 0.004f * line[i].t;
+                    std::map<std::size_t, std::pair<int, float>> who;
+                    constexpr int kRays = 64;
+                    int hit = 0;
+                    for (int r = 0; r < kRays; ++r) {
+                        const float z = 1 - 2 * (r + 0.5f) / kRays, a = 2.39996f * r, s = std::sqrt(1 - z * z);
+                        float d[3]{ n[0] + s * std::cos(a), n[1] + s * std::sin(a), n[2] + z };
+                        const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                        if (l < 1e-3f) continue;
+                        for (float& x : d) x /= l;
+                        const auto met = Meet(start, d, a_radius);
+                        if (met.empty()) continue;
+                        ++hit;
+                        auto& w = who[met[0].asked];
+                        w.second = w.first ? std::min(w.second, met[0].t) : met[0].t;
+                        ++w.first;
+                    }
+                    std::string by;
+                    for (const auto& [s, w] : who) by += std::format("; {} by {} (nearest {:.1f})", w.first, Who(g_asked[s]), w.second);
+                    REX::INFO("ray scene:   from the surface at {:.1f}, {} of {} AO rays met{}", line[i].t, hit, kRays, by);
+                }
+            }
         }
 
         void Evict()
@@ -617,7 +780,7 @@ namespace ngvr::rayscene
 
     void Capture(bool a_on) { g_capture.store(a_on, std::memory_order_relaxed); }
 
-    std::uint64_t Record(ID3D12Device5* a_dev, ID3D12GraphicsCommandList4* a_list, int a_slot, const float a_origin[3], float a_reach)
+    std::uint64_t Record(ID3D12Device5* a_dev, ID3D12GraphicsCommandList4* a_list, int a_slot, const float a_origin[3], float a_reach, std::span<const View> a_views, float a_near)
     {
         if (!g_capture.load(std::memory_order_relaxed) || g_gpuFailed || a_slot < 0 || a_slot >= kSlots || !a_dev || !a_list) return 0;
         auto& slot = g_slotRes[a_slot];
@@ -637,6 +800,10 @@ namespace ngvr::rayscene
         g_take.erase(std::ranges::unique(g_take).begin(), g_take.end());
         g_win.shapes += g_take.size();
 
+        const auto now = Clock::now();
+        const float keep = GetSettings().rtKeepShapes;
+        const bool ask = !a_views.empty() && !GetSettings().rtAskHits.empty() && DebugSecondsSinceLoad() >= static_cast<float>(std::atof(GetSettings().rtAskHits.c_str())) && NextAsked();
+        g_asked.clear();
         UINT64 upload = 0, scratch = 0;
         std::uint32_t newTris = 0, newMeshes = 0, count = 0;
         for (auto* const g : g_take) {
@@ -708,7 +875,43 @@ namespace ngvr::rayscene
                 ++g_win.overflow;
                 continue;
             }
-            Place(slot.inst[count++], g->world, a_origin, it->second);
+            Place(slot.inst[count], g->world, a_origin, it->second, count);
+            ++count;
+            if (ask) NoteAsked(g, it->second, slot.inst[count - 1]);
+            if (keep > 0) {
+                const auto& wb = g->worldBound;
+                Remembered& was = g_placed[g];
+                const bool still = was.record && SamePlace(was.world, g->world);
+                was = { key, g->world, { wb.center.x, wb.center.y, wb.center.z }, wb.fRadius, now, g_records, still };
+            }
+        }
+        // a shape turned past the edge of sight isn't drawn, and took its shade off what still was
+        if (keep <= 0) g_placed.clear();
+        else if (!a_views.empty()) {
+            std::erase_if(g_placed, [&](const auto& a_p) {
+                const Remembered& p = a_p.second;
+                if (p.record == g_records) return false;
+                if (!p.still || std::chrono::duration<float>(now - p.drawn).count() > keep) return true;
+                bool beside = false;
+                for (const View& v : a_views) {
+                    const float at[3]{ p.centre[0] - v.eye[0], p.centre[1] - v.eye[1], p.centre[2] - v.eye[2] };
+                    if (v.planes.Whole(at, p.radius)) return true;   // in plain view and not drawn: moved, taken or hidden
+                    beside = beside || v.planes.Any(at, p.radius + a_near);
+                }
+                const auto it = beside && count < kMaxInstances ? g_meshes.find(p.key) : g_meshes.end();
+                if (it == g_meshes.end()) return false;
+                it->second.lastSeen = g_records;
+                Place(slot.inst[count], p.world, a_origin, it->second, count);
+                ++count;
+                if (ask) NoteAsked(nullptr, it->second, slot.inst[count - 1]);
+                ++g_win.kept;
+                return false;
+            });
+        }
+        g_asking = ask;
+        if (ask) {
+            ++g_askPoint;
+            AnswerAsked(a_views[0], a_origin, a_near);
         }
         g_win.builtMeshes += newMeshes;
         g_win.builtTris += newTris;
@@ -728,6 +931,44 @@ namespace ngvr::rayscene
         a_list->BuildRaytracingAccelerationStructure(&b, 0, nullptr);
         a_list->ResourceBarrier(1, &uav);
         return slot.tlas->GetGPUVirtualAddress();
+    }
+
+    bool Asking(float a_at[2])
+    {
+        std::copy(std::begin(g_askAt), std::end(g_askAt), a_at);
+        return g_asking;
+    }
+
+    void Answered(const void* a_card)
+    {
+        g_asking = false;
+        if (!a_card) {
+            REX::INFO("ray scene:   the card's answer didn't come back");
+            return;
+        }
+        float start[8];
+        std::memcpy(start, a_card, sizeof start);
+        struct Hits { int n = 0; float nearest = 0; std::uint32_t low = ~0u, high = 0; };
+        std::map<std::uint32_t, Hits> who;
+        int hit = 0;
+        for (int k = 0; k < 64; ++k) {
+            std::uint32_t id;
+            float t;
+            std::memcpy(&id, static_cast<const std::uint8_t*>(a_card) + 32 + k * 8, 4);
+            std::memcpy(&t, static_cast<const std::uint8_t*>(a_card) + 36 + k * 8, 4);
+            if (id == 0xffffffffu) continue;
+            ++hit;
+            auto& w = who[id & 8191];
+            w.nearest = w.n ? std::min(w.nearest, t) : t;
+            ++w.n;
+            w.low = std::min(w.low, id >> 13);
+            w.high = std::max(w.high, id >> 13);
+        }
+        std::string by;
+        for (const auto& [id, w] : who)
+            by += std::format("; {} by {}: {} (nearest {:.1f}, its triangles {} to {})", w.n, id, id < g_asked.size() ? Who(g_asked[id]) : std::string("no such instance"), w.nearest, w.low, w.high);
+        REX::INFO("ray scene:   the card, from ({:.1f} {:.1f} {:.1f}), {:.1f} away, normal ({:.2f} {:.2f} {:.2f}): {} of 64 met{}", start[0], start[1], start[2],
+            std::sqrt(start[0] * start[0] + start[1] * start[1] + start[2] * start[2]), start[3], start[4], start[5], hit, by);
     }
 
     void Prepare(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx)
@@ -787,10 +1028,10 @@ namespace ngvr::rayscene
         }
         const auto& w = g_win;
         const double per = w.records ? 1.0 / static_cast<double>(w.records) : 0.0;
-        auto line = std::format("; scene: {} meshes kept, {} triangles, {} MB of bottom levels; a top level {:.0f} shapes, {:.0f} instances; this window {} meshes built ({} triangles, {} merged), "
+        auto line = std::format("; scene: {} meshes kept, {} triangles, {} MB of bottom levels; a top level {:.0f} shapes, {:.0f} instances, {:.0f} of them out of sight; this window {} meshes built ({} triangles, {} merged), "
                                 "{} put off to a later frame, {} waiting for merged records, unusable {} (buffers), {} (kinds), {} (indices), {} (outside the bound), {} (upload or scratch full), "
                                 "{} (other), {} turned down before, {} past {} instances, {} beyond the AO's reach; merged shapes inside their bounds only as basis rows (cs4's order, built) {}, only as matrix rows {}, both {}, neither {}",
-            g_meshes.size(), tris, bytes >> 20, w.shapes * per, w.instances * per, w.builtMeshes, w.builtTris, w.mergedBuilt, w.deferred, w.waiting, w.notUsable, w.kinds, w.badIndices,
+            g_meshes.size(), tris, bytes >> 20, w.shapes * per, w.instances * per, w.kept * per, w.builtMeshes, w.builtTris, w.mergedBuilt, w.deferred, w.waiting, w.notUsable, w.kinds, w.badIndices,
             w.misfit, w.full, w.failed, w.refused, w.overflow, kMaxInstances, w.beyond, g_orderFits[1], g_orderFits[2], g_orderFits[3], g_orderFits[0]);
         g_win = {};
         return line;

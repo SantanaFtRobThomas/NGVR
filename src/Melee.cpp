@@ -18,14 +18,18 @@
 #include "SoftBody.h"
 #include "StabLogic.h"
 #include "Throw.h"
+#include "Vats.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <deque>
 #include <mutex>
 #include <numbers>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ngvr::melee
@@ -34,12 +38,19 @@ namespace ngvr::melee
     {
         namespace m = math;
 
+        const RE::TESForm* g_blowWeapon = nullptr;
+        RE::BSTSmartPointer<RE::TBO_InstanceData> g_blowInstance;   // during LandBlow
+        std::uint32_t g_blowsMade = 0;   // counts setup calls, since the game makes no blow on a ghost or a disabled target
+
         // the hit frame's target loop calls it at 0x140cd5564 and 0x140cd55a7; it builds HitData at 0x140e36ad0 and queues DoHitMe
         void LandBlow(RE::Actor* a_me, RE::Actor* a_target)
         {
             using Hit_t = void (*)(RE::Actor*, RE::Actor*, std::uint32_t, void*);
             static REL::Relocation<Hit_t> hit{ REL::ID{ 2231181 } };
+            const std::uint32_t made = g_blowsMade;
             hit(a_me, a_target, 0, nullptr);
+            if (g_blowsMade != made && g_blowWeapon) vats::BlowLanded({ const_cast<RE::TESForm*>(g_blowWeapon), g_blowInstance.get() }, a_target);
+            g_blowInstance.reset();
         }
 
         struct Striker
@@ -142,8 +153,6 @@ namespace ngvr::melee
         float     g_scale = 1;     // during LandBlow
         bool      g_power = false; // during LandBlow
         float     g_damage = 0;
-        const RE::TESForm* g_blowWeapon = nullptr;
-        std::uint32_t g_blowsMade = 0;   // counts setup calls, since the game makes no blow on a ghost or a disabled target
         bool      g_blowInstanceData = false;
         float     g_blowFromGame = 0;
         // the race's unarmed weapon, as the game makes a blow with nothing equipped (UnarmedHuman 000C2C27 for the player)
@@ -266,6 +275,9 @@ namespace ngvr::melee
         // hooked so the blow's damage can go by the swing's speed
         using InitMelee_t = void(RE::HitData*, RE::Actor*, RE::Actor*, void*, std::uint64_t, std::uint8_t);
         REL::THook<InitMelee_t>* g_initHook = nullptr;
+        using CritDamage_t = float(RE::HitData*);
+        REL::THook<CritDamage_t>* g_critDamageHook = nullptr;
+        bool g_blowCrit = false;   // during the setup of a blow that has the armed critical
 
         // raw, as the library keeps DamageImpactData's members private: location at 00, normal 10, velocity 20 in HitData
         void PutContact(RE::HitData* a_hit)
@@ -342,6 +354,22 @@ namespace ngvr::melee
             return limb;
         }
 
+        // the game makes a critical from luck, a marked projectile or a VATS order; an armed blow shows it one
+        float HookedCritDamage(RE::HitData* a_hit)
+        {
+            if (!std::exchange(g_blowCrit, false) || !a_hit) return (*g_critDamageHook)(a_hit);
+            alignas(RE::VATSCommand) static std::byte s_order[sizeof(RE::VATSCommand)]{};   // the function reads only its flags2
+            auto* const order = reinterpret_cast<RE::VATSCommand*>(s_order);
+            order->flags2.criticalAttack = 1;
+            static_assert(sizeof(a_hit->VATSCommand) == sizeof(order));
+            std::array<std::byte, sizeof(order)> was{};
+            std::memcpy(was.data(), &a_hit->VATSCommand, sizeof(order));
+            std::memcpy(static_cast<void*>(&a_hit->VATSCommand), &order, sizeof(order));
+            const float extra = (*g_critDamageHook)(a_hit);
+            std::memcpy(static_cast<void*>(&a_hit->VATSCommand), was.data(), sizeof(order));
+            return extra;
+        }
+
         void HookedInitMelee(RE::HitData* a_hit, RE::Actor* a_attacker, RE::Actor* a_target, void* a_weapon, std::uint64_t a_equip, std::uint8_t a_flag)
         {
             ++g_blowsMade;
@@ -352,6 +380,9 @@ namespace ngvr::melee
             }
             g_blowWeapon = a_weapon ? static_cast<const RE::BGSObjectInstance*>(a_weapon)->object : nullptr;
             g_blowInstanceData = a_weapon && static_cast<const RE::BGSObjectInstance*>(a_weapon)->instanceData;
+            const bool mine = a_attacker && a_attacker == RE::PlayerCharacter::GetSingleton();
+            if (mine) g_blowInstance = a_weapon ? static_cast<const RE::BGSObjectInstance*>(a_weapon)->instanceData : nullptr;
+            g_blowCrit = mine && a_hit && g_critDamageHook && vats::TakeCritForBlow();
             g_eyeAtContact = g_contact.have && g_contact.first;
             // the setup takes attack data only if the hit has none (0x140e36cee), then sets the power flag itself (0x140e3708f)
             float powerCost = 0;
@@ -366,6 +397,7 @@ namespace ngvr::melee
                 *slot = a_hit->attackData;
             }
             (*g_initHook)(a_hit, a_attacker, a_target, a_weapon, a_equip, a_flag);
+            g_blowCrit = false;
             if (slot) *slot = was;
             g_eyeAtContact = false;
             if (power) {
@@ -469,6 +501,24 @@ namespace ngvr::melee
             auto* const actor = ref ? ref->As<RE::Actor>() : nullptr;
             return actor && actor != a_me && !actor->IsDead(true) ? actor : nullptr;
         }
+
+        // the walking capsule stands up to 25 units off the body, so the ray goes on to a limb
+        rays::Hit StrikeCast(const Segment& a_ray, RE::Actor* a_me)
+        {
+            const auto& s = GetSettings();
+            const auto layer = static_cast<std::uint32_t>(s.meleeRayLayer);
+            auto hit = rays::Cast(a_ray.a, a_ray.b, layer);
+            if (!s.meleePastCapsule) return hit;
+            for (int n = 0; n < 4; ++n) {   // 4: three people's capsules in one line at most
+                auto* const target = ActorHit(hit, a_me);
+                if (!target || hit.object != target->Get3D() || !softbody::HasLimbs(target)) return hit;
+                const m::Vec3 rest = m::Sub(a_ray.b, hit.point);
+                const float left = m::Length(rest);
+                if (left < 1.0f) break;
+                hit = rays::Cast(m::Add(hit.point, m::Scale(rest, 0.5f / left)), a_ray.b, layer);   // 0.5 units in, past its face
+            }
+            return {};
+        }
     }
 
     void LetGoOf(RE::Actor* a_actor)
@@ -527,7 +577,7 @@ namespace ngvr::melee
                 if (speed < a_slowest) continue;
                 const Segment lines[] = { { Along(carried, 1), Along(seg, 1) }, { Along(carried, 0.6f), Along(seg, 0.6f) }, seg };
                 for (const Segment& ray : lines) {
-                    const auto hit = rays::Cast(ray.a, ray.b, static_cast<std::uint32_t>(s.meleeRayLayer));
+                    const auto hit = StrikeCast(ray, a_me);
                     auto* const target = ActorHit(hit, a_me);
                     if (s.meleeLog && hit.hit)
                         REX::INFO("melee: held ray {} ended on layer {} at ({:.1f} {:.1f} {:.1f}), '{}'{}", &ray - lines, hit.layer, hit.point.x, hit.point.y, hit.point.z,
@@ -746,7 +796,7 @@ namespace ngvr::melee
             const bool logThrusts = s.stab && s.stabLogThrusts && i == 1 && !shoving && !fists && !gun && line.any;
             if (speed < least) {
                 if (logThrusts && speed >= 0.2f * 70.0f) {
-                    const auto touch = rays::Cast(now_[i].a, now_[i].b, static_cast<std::uint32_t>(s.meleeRayLayer));
+                    const auto touch = StrikeCast(now_[i], me);
                     if (auto* const target = ActorHit(touch, me); target && g_thrustLogs.Take(target->GetFormID(), now, 1.0f) && StabWeaponOut(me)) {
                         REX::INFO("melee: thrust check: {} touches {:X} at {:.2f} m/s, under the {:.2f} a hit takes ([Melee] fSlowestMetresPerSecond): no hit. "
                                   "Its tip moved {:.0f} degrees off the blade's way, its hilt {:.0f}",
@@ -759,7 +809,7 @@ namespace ngvr::melee
 
             const Segment lines[] = { { Along(carried, 1), Along(now_[i], 1) }, { Along(carried, 0.6f), Along(now_[i], 0.6f) }, now_[i] };
             for (const Segment& ray : lines) {
-                const auto hit = rays::Cast(ray.a, ray.b, static_cast<std::uint32_t>(s.meleeRayLayer));
+                const auto hit = shoving ? rays::Cast(ray.a, ray.b, static_cast<std::uint32_t>(s.meleeRayLayer)) : StrikeCast(ray, me);
                 auto* const target = ActorHit(hit, me);
                 if (s.meleeLog && hit.hit) {
                     REX::INFO("melee: ray {} ended on layer {} at ({:.1f} {:.1f} {:.1f}), fraction {:.2f}, normal ({:.2f} {:.2f} {:.2f}), '{}'{}", &ray - lines, hit.layer, hit.point.x, hit.point.y, hit.point.z, hit.fraction, hit.normal.x, hit.normal.y, hit.normal.z,
@@ -888,7 +938,8 @@ namespace ngvr::melee
                 g_scale = 1;
                 g_power = false;
                 g_contact.have = false;
-                if (auto* const headset = GetHeadset()) headset->Haptic(i, s.meleeHapticSeconds, s.meleeHapticStrength);
+                // a weapon is always 1 here, whichever hand has it
+                if (auto* const headset = GetHeadset()) headset->Haptic(fists ? i : s.gunHand, s.meleeHapticSeconds, s.meleeHapticStrength);
                 break;
             }
         }
@@ -912,6 +963,8 @@ namespace ngvr::melee
         static REL::THook<InitMelee_t> init{ "the blow's HitData setup", REL::ID{ 2231181 }, 0x28B, &HookedInitMelee };
         g_initHook = &init;
         at(init, 2231181, 0x28B, 2236845, "the blow's HitData setup");
+        static REL::THook<CritDamage_t> crit{ "the blow's critical", REL::ID{ 2236845 }, 0x3BD, &HookedCritDamage };
+        if (at(crit, 2236845, 0x3BD, 2236866, "the blow's critical")) g_critDamageHook = &crit;
         // the limb finder 2236863: nearest node 2208700; with bLog, pick 2237016 and node to limb 2230052
         static REL::THook<FinderNearest_t> nearest{ "the limb finder's nearest node", REL::ID{ 2236863 }, 0x727, &HookedFinderNearest };
         g_finderNearest = &nearest;

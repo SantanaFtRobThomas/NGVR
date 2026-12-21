@@ -225,7 +225,7 @@ namespace ngvr::config
     class Reader
     {
     public:
-        explicit Reader(const Values& v) : m_values(v) {}
+        explicit Reader(const Values& v, const Values* a_shipped = nullptr) : m_values(v), m_shipped(a_shipped) {}
 
         bool getBool(std::string_view section, std::string_view key, bool def)
         {
@@ -264,6 +264,7 @@ namespace ngvr::config
         template <class F>
         void note(std::string_view section, std::string_view key, const char* type, std::string def, F&& parse)
         {
+            if (const auto* shipped = m_shipped ? m_shipped->find(section, key) : nullptr; shipped && parse(*shipped)) def = *shipped;
             Record r{ std::string(section), std::string(key), type, def, def };
             if (const auto* raw = m_values.find(section, key)) {
                 r.fromFile = true;
@@ -274,6 +275,7 @@ namespace ngvr::config
         }
 
         const Values&       m_values;
+        const Values*       m_shipped;   // the shipped file's values, for a key missing from the player's
         std::vector<Record> m_records;
     };
 

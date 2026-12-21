@@ -732,6 +732,47 @@ namespace ngvr::throwing
                     if (Draws(child.get())) return true;
             return false;
         }
+        // a weapon built from its parts left the projectile's grenade on the game's missing-texture stand-in: purple
+        void MendShaders(RE::NiAVObject* a_object)
+        {
+            if (!a_object) return;
+            if (auto* const shape = a_object->IsGeometry()) {
+                auto* const property = shape->properties[1].get();
+                auto* const lighting = property ? netimmerse_cast<RE::BSLightingShaderProperty*>(property) : nullptr;
+                auto* const material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
+                auto* const set = material ? material->textureSet.get() : nullptr;
+                const auto* const diffuse = material ? material->diffuseTexture.get() : nullptr;
+                const char* const now = diffuse ? diffuse->name.c_str() : nullptr;
+                const char* const file = set ? set->GetTextureFilename(static_cast<RE::BSShaderProperty::TextureTypeEnum>(0)) : nullptr;
+                if (file && *file && (!now || std::string_view(now).starts_with("DefaultTexture"))) {
+                    const std::string had = now ? now : "nothing";
+                    material->OnLoadTextureSet(set);
+                    const auto* const got = material->diffuseTexture.get();
+                    REX::INFO("throw: '{}' had '{}' for its texture, its model lists '{}': now '{}' ([Throw] bMendShaders)", shape->name.c_str() ? shape->name.c_str() : "", had, file,
+                        got && got->name.c_str() ? got->name.c_str() : "nothing");
+                } else if (GetSettings().throwLog && now && std::string_view(now).starts_with("DefaultTexture"))
+                    REX::INFO("throw: '{}' has '{}' and no texture set to mend it from", shape->name.c_str() ? shape->name.c_str() : "", now);
+            }
+            if (auto* const node = a_object->IsNode())
+                for (const auto& child : node->children) MendShaders(child.get());
+        }
+        void LogTextures(RE::NiAVObject* a_object)
+        {
+            if (!a_object) return;
+            if (auto* const shape = a_object->IsGeometry()) {
+                auto* const property = shape->properties[1].get();
+                auto* const lighting = property ? netimmerse_cast<RE::BSLightingShaderProperty*>(property) : nullptr;
+                auto* const material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
+                std::string each;
+                if (material)
+                    for (const auto* const t : { material->diffuseTexture.get(), material->normalTexture.get(), material->smoothnessSpecMaskTexture.get() })
+                        each += t ? std::format("; '{}' {}", t->name.c_str() ? t->name.c_str() : "", t->rendererTexture ? "loaded" : "NOT loaded") : std::string("; none");
+                REX::INFO("throw: shape '{}', shader '{}', material {}{}", shape->name.c_str() ? shape->name.c_str() : "", lighting && lighting->name.c_str() ? lighting->name.c_str() : "",
+                    static_cast<const void*>(material), each);
+            }
+            if (auto* const node = a_object->IsNode())
+                for (const auto& child : node->children) LogTextures(child.get());
+        }
         bool Show(const Throwable& a_t, int a_side)
         {
             const auto& s = GetSettings();
@@ -764,6 +805,7 @@ namespace ngvr::throwing
                 } else
                     REX::WARN("throw: '{}': its model 'meshes\\{}' draws nothing, nor does its projectile's ('{}')", a_t.form->GetFullName(), path, theirs ? theirs : "");
             }
+            if (s.throwMendShaders) MendShaders(loaded.get());
             auto* const copy = loaded ? static_cast<RE::NiAVObject*>(loaded->Clone()) : nullptr;
             if (!copy) {
                 REX::WARN("throw: the throwable's model 'meshes\\{}' didn't load (error {})", path, static_cast<int>(error));
@@ -777,6 +819,7 @@ namespace ngvr::throwing
                     for (auto& child : node->children) a_self(a_self, child.get());
             };
             strip(strip, copy);
+            if (s.throwLog) LogTextures(copy);
             copy->name = kHeldName;
             copy->local = {};
             copy->local.rotate.MakeIdentity();

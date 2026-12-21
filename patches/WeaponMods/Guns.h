@@ -206,9 +206,9 @@ namespace ngvr_weaponmods
         // or case shapes, read from the meshes): six for the .44's family (Weapons\44\44.nif, DLC04's 44Western.nif, WE2's MM\44.nif)
         // and the Pipe Revolver's speedloader, the Colt Python's proyectiles and casings. Three, five and five by the data and the model
         // alike for the Rhino M1 (DOOM\Rhino), the M2019 PKD (DOOM\ThatGun); That Gun's model (skibs223Pistol) has five cases and the
-        // Remington 1858's five bullets and cases where the data says six. Not here: the Colt 6520, left to the game's reload (its
-        // flare-gun load opened showed nothing, wrv1). The Ranger Sequoia, which drew nothing in the game (wsw) until its receiver went on
-        // (1210b-12), has the NCR .44's model: six.
+        // Remington 1858's five bullets and cases where the data says six. The Colt 6520's cylinder has eight where the data says 12
+        // (WeaponMagazineChild5, 4: eight bullets and eight cases). The Ranger Sequoia, which drew nothing in the game (wsw) until its
+        // receiver went on (1210b-12), has the NCR .44's model: six.
         { "Reload", "sCapacities", "fallout4.esm|0ce97d:6", ".44 Pistol" },
         { "Reload", "sCapacities", "fallout4.esm|2492a8:6", ".44 Pistol (Kellogg's)" },
         { "Reload", "sCapacities", "fallout4.esm|14831b:6", "Pipe Revolver" },
@@ -221,6 +221,9 @@ namespace ngvr_weaponmods
         { "Reload", "sCapacities", "weaponsmith extended 2.esp|089d70:6", "Colt Python" },
         { "Reload", "sCapacities", "weaponsmith extended 2.esp|08ac53:5", "Remington 1858" },
         { "Reload", "sCapacities", "weaponsmith extended 2.esp|08b913:6", "Ranger Sequoia" },
+        { "Reload", "sCapacities", "weaponsmith extended 2.esp|089dcd:8", "Colt 6520" },
+        // its shot's animation takes the thumb to the hammer, which cocks itself (x19cr, x19cl; held x19c3, x19c4)
+        { "Reload", "sThumbStillWeapons", "weaponsmith extended 2.esp|089dcd", "Colt 6520" },
     };
 
     // Entries given only where the player's own list has the game's gun these are like (NGVRApi::PlayerListHas), so the patch follows
@@ -256,7 +259,7 @@ namespace ngvr_weaponmods
         const char* like;       // the game's gun, plugin|id
         const char* likeName;
     };
-    inline constexpr std::array<Following, 38> kFollowing{ {
+    inline constexpr std::array<Following, 42> kFollowing{ {
         { { "Reload", "sCellWeapons", "laer.esp|000f99:FusionCell", "LAER" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|00cf52:FusionCell", "LAERiachi" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
         { { "Reload", "sCellWeapons", "laer.esp|001f00:FusionCell", "LAER (Institute unique)" }, "Reload", "sCellWeapons", "fallout4.esm|09983b", "the Laser Gun" },
@@ -286,6 +289,11 @@ namespace ngvr_weaponmods
         // higher on the Vindicator, 0.5 lower and 0.5 back on the Personal. The Avenger's line moved by as much.
         { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0903bd:-8.5 -5.4 6.5 -8.5 -2.6 12.3", "Vindicator" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
         { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0903bc:-8.5 -6.0 5.2 -8.5 -3.3 11.0", "Personal" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
+        // the main hand's place, so left-handed the hands swap and the left takes the rear handle (bLeftHandedSwapsPlaces)
+        { { "Hands", "sGunHandPlaces", "weaponsmith extended 2.esp|0909f0:0 0 0", "Rockwell CZ53-V" }, "Hands", "sGunHandPlaces", "fallout4.esm|01f669", "the Minigun" },
+        { { "Hands", "sGunHandPlaces", "weaponsmith extended 2.esp|0903bb:0 0 0", "Avenger" }, "Hands", "sGunHandPlaces", "fallout4.esm|01f669", "the Minigun" },
+        { { "Hands", "sGunHandPlaces", "weaponsmith extended 2.esp|0903bd:0 0 0", "Vindicator" }, "Hands", "sGunHandPlaces", "fallout4.esm|01f669", "the Minigun" },
+        { { "Hands", "sGunHandPlaces", "weaponsmith extended 2.esp|0903bc:0 0 0", "Personal" }, "Hands", "sGunHandPlaces", "fallout4.esm|01f669", "the Minigun" },
         // The off hand on the left loop's front post, the right one's mirror across the receiver's middle (x -7.6 on the Shrike, -9.6 on the
         // Mk.22), along its upright stretch: the gun hand's on the right one (sGunHandPlaces above).
         { { "Hands", "sTwoHandGrips", "weaponsmith extended 2.esp|0901e8:-15.8 27.6 2.5 -15.8 27.6 6.3", "WH-Mk.19 Shrike" }, "Hands", "sTwoHandGrips", "fallout4.esm|01f669", "the Minigun" },
@@ -329,10 +337,9 @@ namespace ngvr_weaponmods
 
     // NGVR-Weapons.ini's sBreech: how each revolver opens, as [Reload] bLearnBreeches learned it from the game's own reload (batch-1700,
     // wrv0), so it opens by hand ([Reload] bBreeches) without that first reload. The player's own sBreech for the gun wins, and its
-    // sBreechWeapons entry. Not the Colt 6520's: it learned the flare gun's parts as its load, and opened on the eject showed nothing
-    // open (wrv1). WE2's Grenade Launcher and Pipe, single shots, learned a break action the same way (wlb0): WeaponMagazine turning
+    // sBreechWeapons entry. WE2's Grenade Launcher and Pipe, single shots, learned a break action the same way (wlb0): WeaponMagazine turning
     // 55 degrees about its x, as the game's Double-Barrel Shotgun is on NGVR.ini's sBreechWeapons (x:55), the shell ShotgunShellL:1.
-    inline constexpr std::array<WeaponValue, 10> kWeaponValues{ {
+    inline constexpr std::array<WeaponValue, 11> kWeaponValues{ {
         { "weaponsmith extended 2.esp|087ffd", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumBulletCase:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.41 -0.00", "Mysterious Magnum" },
         { "weaponsmith extended 2.esp|088059", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBullets:0,44MagnumBulletCase:0", "Rhino M1" },
         { "weaponsmith extended 2.esp|088116", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load 44MagnumBulletCase:0,44MagnumMoonClip:0|ejector WeaponMagazineChild2|push -0.00 -1.40 -0.00", "That Gun" },
@@ -346,5 +353,7 @@ namespace ngvr_weaponmods
         { "weaponsmith extended 2.esp|08b334", "sBreech", "opener WeaponMagazine|turn 1.000 -0.000 -0.000 55.0|shift 0.00 0.00 -0.00|load ShotgunShellL:1", "Grenade Launcher" },
         { "weaponsmith extended 2.esp|088024", "sBreech", "opener WeaponMagazine|turn 1.000 -0.000 -0.000 55.0|shift 0.00 0.00 -0.00|load ShotgunShellL:1", "Pipe" },
         { "weaponsmith extended 2.esp|08b344", "sBreech", "opener WeaponMagazine|turn 1.000 -0.000 -0.000 55.0|shift 0.00 0.00 -0.00|load ShotgunShellL:1", "Grenade Launcher (legendary)" },
+        // the colt 6520's cylinder and rounds share shape names, so its load is named by the nodes above them
+        { "weaponsmith extended 2.esp|089dcd", "sBreech", "opener WeaponMagazine|turn -0.001 1.000 -0.003 100.0|shift 0.00 0.00 -0.00|load WeaponMagazineChild5,WeaponMagazineChild4,WeaponMagazineChild3|ejector WeaponMagazineChild2|push -0.00 -1.40 -0.00", "Colt 6520" },
     } };
 }

@@ -17,6 +17,8 @@ namespace ngvr::handhud
     void SetMovieValues();
     // on the UI thread, also after the HUD's advance, where FallUI shows its torch again
     bool HideListedIn(Scaleform::GFx::Movie* a_hud);
+    // on the UI thread, after the HUD's advance; true when it wrote into the movie
+    bool KeepFaded(Scaleform::GFx::Movie* a_hud);
     // on the UI thread
     bool ElementShowing(const std::string& a_menu, const std::string& a_element);
     struct Rollover

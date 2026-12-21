@@ -24,7 +24,7 @@ namespace ngvr::api
         char             separator = ',';
     };
     // sGunSounds can't join kListKeys: its entries split at '|', which plugin|id holds too
-    inline constexpr std::array<ListKey, 28> kListKeys{ {
+    inline constexpr std::array<ListKey, 29> kListKeys{ {
         { "Melee", "sStabWeapons" },
         { "Reload", "sNoExtraRoundAmmo" },
         { "Reload", "sCellWeapons" },
@@ -41,6 +41,7 @@ namespace ngvr::api
         { "Reload", "sBreechWeapons" },
         { "Reload", "sNearEnoughWeapons" },
         { "Reload", "sHammerWeapons" },
+        { "Reload", "sThumbStillWeapons" },
         { "Reload", "sCrankWeapons" },
         { "Reload", "sCovers" },
         { "Reload", "sWellMouths" },

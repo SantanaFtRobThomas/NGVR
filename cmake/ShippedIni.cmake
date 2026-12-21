@@ -1,0 +1,17 @@
+# ShippedIni.cmake: writes OUT, a header holding IN's section and key lines, one string each (MSVC takes no string over 16 KB).
+file(READ "${IN}" text)
+string(REPLACE "\r\n" "\n" text "${text}")
+string(REGEX REPLACE "(^|\n)[ \t]*[;#][^\n]*" "\\1" text "${text}")
+string(REGEX REPLACE "\n\n+" "\n" text "${text}")
+string(REGEX REPLACE "^\n+" "" text "${text}")
+string(REGEX REPLACE "\n+$" "" text "${text}")
+string(REPLACE "\n" ")ini\",\n        R\"ini(" text "${text}")
+set(new "#pragma once\n// Made from NGVR.ini by cmake/ShippedIni.cmake.\n#include <string_view>\n\nnamespace ngvr::config\n{\n    inline constexpr std::string_view kShippedIni[] = {\n        R\"ini(${text})ini\",\n    };\n}\n")
+# left alone when only NGVR.ini's comments changed, so nothing is built again
+set(old "")
+if(EXISTS "${OUT}")
+  file(READ "${OUT}" old)
+endif()
+if(NOT old STREQUAL new)
+  file(WRITE "${OUT}" "${new}")
+endif()

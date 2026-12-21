@@ -47,27 +47,6 @@ namespace ngvr::aimlog
                 a_miss.up * 100 / m::kUnitsPerMetre, a_miss.rightDegrees, a_miss.upDegrees);
         }
 
-        // 0x140e62650 adds one VATS hit's critical charge, called from 0x140e5d548; bFire's shots aren't VATS attacks, so nothing else fills it
-        std::atomic<int> g_critHits{ 0 };
-        void CritCharge(RE::TESObjectREFR* a_what)
-        {
-            const auto& s = GetSettings();
-            if (!s.vatsFire || !s.vatsFireFillsCrit || !vats::MenuUp() || !a_what || !a_what->IsActor() || a_what->IsDead(false)) return;
-            auto* task = F4SE::GetTaskInterface();
-            if (!task) return;
-            const std::uint32_t target = a_what->GetFormID();
-            task->AddTask([target] {
-                auto* const player = RE::PlayerCharacter::GetSingleton();
-                if (!player) return;
-                static REL::Relocation<void (*)()> gain{ REL::Offset{ 0xe62650 } };
-                const float was = player->vatsCriticalCharge;
-                gain();
-                if (g_critHits++ < 30)
-                    REX::INFO("vats: a shot landed on {:08X} in VATS: the critical meter {:.1f} to {:.1f}, {} criticals ([VATS] bFireFillsCrit)", target, was,
-                        player->vatsCriticalCharge, player->vatsCriticalCount);
-            });
-        }
-
         void Landed(RE::Projectile* a_projectile, const RE::Projectile::ImpactCreation& a_impact)
         {
             if (!a_projectile) return;
@@ -139,6 +118,27 @@ namespace ngvr::aimlog
             if (index != 0xFFFFFFFF) Landed(a_this, a_impact);
             return index;
         }
+    }
+
+    // 0x140e62650 adds one VATS hit's critical charge, called from 0x140e5d548; bFire's shots aren't VATS attacks, so nothing else fills it
+    void CritCharge(RE::TESObjectREFR* a_what)
+    {
+        static std::atomic<int> s_hits{ 0 };
+        const auto& s = GetSettings();
+        if (!s.vatsFire || !s.vatsFireFillsCrit || !vats::MenuUp() || !a_what || !a_what->IsActor() || a_what->IsDead(false)) return;
+        auto* task = F4SE::GetTaskInterface();
+        if (!task) return;
+        const std::uint32_t target = a_what->GetFormID();
+        task->AddTask([target] {
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            if (!player) return;
+            static REL::Relocation<void (*)()> gain{ REL::Offset{ 0xe62650 } };
+            const float was = player->vatsCriticalCharge;
+            gain();
+            if (s_hits++ < 30)
+                REX::INFO("vats: a hit landed on {:08X} in VATS: the critical meter {:.1f} to {:.1f}, {} criticals ([VATS] bFireFillsCrit)", target, was,
+                    player->vatsCriticalCharge, player->vatsCriticalCount);
+        });
     }
 
     void Fired(const RE::AimModel* a_cone, const m::Vec3& a_from, const m::Vec3& a_way, const m::Vec3* a_eye, const m::Vec3* a_eyeWay,

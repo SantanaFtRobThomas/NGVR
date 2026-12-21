@@ -12,7 +12,7 @@ namespace ngvr::rayprobe
     struct EyeInput
     {
         ID3D11Texture2D* depth = nullptr;    // the eye's depth, complete
-        std::uint32_t    drawnW = 0, drawnH = 0;   // the corner the game drew; 0 = the whole texture
+        float            drawnW = 0, drawnH = 0;   // the corner the game drew, as its viewport; 0 = the whole texture
         const float*     viewProj = nullptr; // the jittered view-projection the depth was drawn with, without the eye's position
         const float*     eyePos = nullptr;
         bool             depthInverted = false;

@@ -337,7 +337,8 @@ namespace ngvr::handhud
             return false;
         }
         int g_hideWas = -1;                       // only on the UI thread
-        std::vector<std::string> g_faded;         // only on the UI thread
+        std::mutex               g_fadedMutex;    // the menus' advance comes from job threads
+        std::vector<std::string> g_faded;
         // only on the UI thread
         bool PieceHideWith(const Settings::HudPiece& a_piece)
         {
@@ -898,7 +899,7 @@ namespace ngvr::handhud
                         REX::INFO("hand HUD: {} {}", s.hudPieces[i].name, pieceHides[i] ? "faded out: a menu of its sHideWith is open" : "given back: no menu of its sHideWith open");
                 g_pieceHideWas = pieceHides;
             }
-            if (!g_faded.empty()) {
+            if (std::scoped_lock l(g_fadedMutex); !g_faded.empty()) {
                 std::vector<std::string> keep;
                 for (std::size_t i = 0; i < s.hudPieces.size(); ++i)
                     if ((hide && IsHud(s.hudPieces[i].menu)) || pieceHides[i])
@@ -920,6 +921,7 @@ namespace ngvr::handhud
                             GV v, none(0.0);
                             if (!Find(hudMovie, element, v)) continue;
                             v.SetMember("alpha", none);
+                            std::scoped_lock l(g_fadedMutex);
                             if (std::ranges::find(g_faded, element) == g_faded.end()) g_faded.push_back(element);
                         }
                     continue;
@@ -1243,6 +1245,24 @@ namespace ngvr::handhud
             if (s_said.size() < 20 && std::ranges::find(s_said, path) == s_said.end()) {
                 s_said.push_back(path);
                 REX::INFO("hud: '{}' hidden, its alpha was {:.2f}, visible {} ([UI] sHideHudElements)", path, Num(alpha), shown);
+            }
+        }
+        return wrote;
+    }
+
+    // the HUD's own tween brings a meter back as its value changes, hurt or healed while talking
+    bool KeepFaded(Scaleform::GFx::Movie* a_hud)
+    {
+        std::scoped_lock l(g_fadedMutex);
+        bool wrote = false;
+        for (const auto& element : g_faded) {
+            GV v, alpha;
+            if (!a_hud || !Find(a_hud, element, v) || !v.GetMember("alpha", &alpha) || Num(alpha) <= 0) continue;
+            v.SetMember("alpha", GV(0.0));
+            wrote = true;
+            if (static int s_said = 0; s_said < 10) {
+                ++s_said;
+                REX::INFO("hand HUD: {} came back at {:.2f} in the HUD's own advance: faded again ([HandHud] sHideWithMenus)", element, Num(alpha));
             }
         }
         return wrote;

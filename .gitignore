@@ -6,6 +6,7 @@ re/*.exe
 re/ghidra/
 logs/
 build/
+dist/
 re/addrlib/
 shots/
 __pycache__/

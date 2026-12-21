@@ -82,6 +82,25 @@ float3 Normal(int2 a_px, float3 a_p)
     return dot(n, a_p) > 0 ? -n : n;
 }
 
+// [RayTracing] sAskHits: which instances 64 rays from one pixel meet, past both eyes' counts
+void Answer(float3 a_from, float3 a_n)
+{
+    counts.Store3(32, asuint(a_from));
+    counts.Store3(44, asuint(a_n));
+    for (uint k = 0; k < 64; ++k) {
+        RayDesc r;
+        r.Origin = a_from;
+        r.Direction = Around(a_n, float2((k + 0.5) / 64, frac(k * 0.618034)));
+        r.TMin = 0;
+        r.TMax = light.x;
+        RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+        q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, r);
+        q.Proceed();
+        const bool met = q.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
+        counts.Store2(64 + k * 8, met ? uint2(q.CommittedInstanceID() | q.CommittedPrimitiveIndex() << 13, asuint(q.CommittedRayT())) : uint2(0xffffffff, 0));
+    }
+}
+
 // mode.yzw: half size, reach; light: radius, frame, rays, the lift a unit of distance
 void Ao(uint2 a_h)
 {
@@ -101,11 +120,14 @@ void Ao(uint2 a_h)
     }
     const float3 n = Normal(px, p);
     const float lift = 1 + light.w * seen;
-    const uint rays = (uint)light.z;
+    const uint rays = (uint)light.z, asked = (uint)eyeFromAnchor.w;
+    if (asked > 0 && all(a_h == uint2((asked - 1) & 4095, (asked - 1) >> 12))) Answer(p + eyeFromAnchor.xyz + n * lift, n);
     uint hits = 0;
+    // the R2 sequence from a place of each pixel's own covers the hemisphere evenly within a few frames
+    const uint first = Hash(a_h.x + Hash(a_h.y));
+    const uint2 start = uint2(first, Hash(first));
     for (uint k = 0; k < rays; ++k) {
-        const uint seed = Hash(a_h.x + Hash(a_h.y + Hash((uint)light.y * 8 + k)));
-        const float2 u = float2(seed & 0xffff, seed >> 16) / 65536.0;
+        const float2 u = float2(start + ((uint)light.y * rays + k) * uint2(3242174889u, 2447445414u)) / 4294967296.0;
         hits += Hit(p + eyeFromAnchor.xyz + n * lift, Around(n, u), 0, light.x) ? 1 : 0;
     }
     if (info.w > 0) {
@@ -134,9 +156,9 @@ void main(uint3 a_id : SV_DispatchThreadID)
     const float3 dir = normalize(Rel(a_id.xy, 0.5));
     const float3 surface = sky ? float3(0, 0, 0) : Rel(a_id.xy, d);
     if (mode.x > 0) {
-        // half-float vertices and the jitter put a hit a little off the game's surface, more with distance
+        // wide: where the sizes are right, a hit is within 0.04% of the game's surface
         const float seen = length(surface), slack = 4 + 0.02 * seen;
-        const float t = inside && !sky ? Nearest(eyeFromAnchor.xyz, dir, seen + slack) : -1;
+        const float t = inside && !sky ? Nearest(eyeFromAnchor.xyz, dir, 1.1 * seen + slack) : -1;
         const bool agree = t >= 0 && abs(t - seen) <= slack, nearer = t >= 0 && t < seen - slack;
         if (info.w > 0) {
             const uint ground = WaveActiveCountBits(inside && !sky), agreed = WaveActiveCountBits(agree), extra = WaveActiveCountBits(nearer);
@@ -146,7 +168,8 @@ void main(uint3 a_id : SV_DispatchThreadID)
                 counts.InterlockedAdd(8, extra);
             }
         }
-        if (inside) mask[a_id.xy] = sky || agree ? 1.0 : nearer ? 0.0 : 0.5;
+        // mid grey on the game's surface, a tenth darker for each 2% nearer; white where nothing was met
+        if (inside) mask[a_id.xy] = sky || t < 0 ? 1.0 : clamp(0.5 + 5 * (t - seen) / seen, 0.0, 0.9);
         return;
     }
     // the eye's ray stops at the game's surface, so the game's nearer geometry hides a box

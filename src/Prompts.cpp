@@ -1164,7 +1164,10 @@ namespace ngvr::prompts
             auto* movie = a_menu ? a_menu->uiMovie.get() : nullptr;
             if (!movie || !s.promptsEnabled) return;
             // [UI] sHideHudElements again here: FallUI shows its torch in this advance, after the UI task's hide
-            if (a_menu->menuName == "HUDMenu" && handhud::HideListedIn(movie)) movie->Capture(true);
+            if (a_menu->menuName == "HUDMenu") {
+                const bool hid = handhud::HideListedIn(movie), faded = handhud::KeepFaded(movie);
+                if (hid || faded) movie->Capture(true);
+            }
             const auto start = Clock::now();
             std::scoped_lock tickLock(g_tickMutex);
             const auto at = g_menus.find(a_menu->menuName.c_str());

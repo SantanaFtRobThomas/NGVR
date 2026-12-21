@@ -171,7 +171,7 @@ int main()
             CHECK(t.key.front() == 'b');
             CHECK(!t.label.empty() && !t.help.empty());
         }
-        CHECK(v.find("Menu", "bEnabled") && *v.find("Menu", "bEnabled") == "0");
+        CHECK(v.find("Menu", "bEnabled") && *v.find("Menu", "bEnabled") == "1");
         for (const auto& c : kCalibrated) {
             if (!v.find(c.section, c.key)) std::printf("missing [%.*s] %.*s\n", static_cast<int>(c.section.size()), c.section.data(), static_cast<int>(c.key.size()), c.key.data());
             CHECK(v.find(c.section, c.key) != nullptr);

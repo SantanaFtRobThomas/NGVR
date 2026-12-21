@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 project(NGVR VERSION 0.1.0 LANGUAGES CXX)
+set(NGVR_VERSION_LABEL "-alpha.1")   # what a release is called after its number, empty for a full one
 
 if(PROJECT_SOURCE_DIR STREQUAL PROJECT_BINARY_DIR)
   message(FATAL_ERROR "build out of source: build.sh does")
@@ -11,6 +12,8 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 add_compile_options(/utf-8 /Zc:preprocessor /Zc:__cplusplus /permissive- /EHsc /MP)
 add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+# __FILE__ and std::source_location from the source folder on, not the builder's own path
+add_compile_options("/d1trimfile:z:${PROJECT_SOURCE_DIR}/")
 
 # ---- spdlog, the one dependency commonlib-shared needs (wchar + std::format, as its xmake build sets) ----
 include(FetchContent)
@@ -71,8 +74,16 @@ target_link_options(NGVR PRIVATE /DELAYLOAD:d3dcompiler_47.dll)
 target_link_options(NGVR PRIVATE /MAP)
 target_precompile_headers(NGVR PRIVATE src/PCH.h)
 target_compile_options(NGVR PRIVATE /W4 /WX)
-target_compile_definitions(NGVR PRIVATE NGVR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NGVR_VERSION_MINOR=${PROJECT_VERSION_MINOR} NGVR_VERSION_PATCH=${PROJECT_VERSION_PATCH} NGVR_VERSION_STRING="${PROJECT_VERSION}")
+target_compile_definitions(NGVR PRIVATE NGVR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NGVR_VERSION_MINOR=${PROJECT_VERSION_MINOR} NGVR_VERSION_PATCH=${PROJECT_VERSION_PATCH} NGVR_VERSION_STRING="${PROJECT_VERSION}${NGVR_VERSION_LABEL}")
 set_target_properties(NGVR PROPERTIES PREFIX "" OUTPUT_NAME NGVR)
+# NGVR.ini's values in the DLL, as what a key missing from the player's file falls back to
+set(NGVR_SHIPPED_INI ${CMAKE_CURRENT_BINARY_DIR}/generated/ShippedIni.h)
+add_custom_command(OUTPUT ${NGVR_SHIPPED_INI}
+  COMMAND ${CMAKE_COMMAND} -DIN=${PROJECT_SOURCE_DIR}/NGVR.ini -DOUT=${NGVR_SHIPPED_INI} -P ${PROJECT_SOURCE_DIR}/cmake/ShippedIni.cmake
+  DEPENDS ${PROJECT_SOURCE_DIR}/NGVR.ini ${PROJECT_SOURCE_DIR}/cmake/ShippedIni.cmake
+  VERBATIM)
+target_sources(NGVR PRIVATE ${NGVR_SHIPPED_INI})
+target_include_directories(NGVR PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 # [RayTracing] iProbe's rays are DXIL, which only DXC makes; without DXC NGVR still builds and the probe logs off
 find_program(NGVR_DXC NAMES dxc)
 if(NGVR_DXC)
@@ -94,7 +105,7 @@ add_library(NGVR-WeaponMods SHARED patches/WeaponMods/main.cpp)
 target_include_directories(NGVR-WeaponMods PRIVATE api)
 target_link_libraries(NGVR-WeaponMods PRIVATE commonlibf4)
 target_compile_options(NGVR-WeaponMods PRIVATE /W4 /WX)
-target_compile_definitions(NGVR-WeaponMods PRIVATE NGVR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NGVR_VERSION_MINOR=${PROJECT_VERSION_MINOR} NGVR_VERSION_PATCH=${PROJECT_VERSION_PATCH} NGVR_VERSION_STRING="${PROJECT_VERSION}")
+target_compile_definitions(NGVR-WeaponMods PRIVATE NGVR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NGVR_VERSION_MINOR=${PROJECT_VERSION_MINOR} NGVR_VERSION_PATCH=${PROJECT_VERSION_PATCH} NGVR_VERSION_STRING="${PROJECT_VERSION}${NGVR_VERSION_LABEL}")
 set_target_properties(NGVR-WeaponMods PROPERTIES PREFIX "" OUTPUT_NAME NGVR-WeaponMods)
 
 # ---- NGVR-LoadsOfAmmo.dll: the compatibility patch for Loads of Ammo, through NGVR's API ----
@@ -102,7 +113,7 @@ add_library(NGVR-LoadsOfAmmo SHARED patches/LoadsOfAmmo/main.cpp)
 target_include_directories(NGVR-LoadsOfAmmo PRIVATE api)
 target_link_libraries(NGVR-LoadsOfAmmo PRIVATE commonlibf4)
 target_compile_options(NGVR-LoadsOfAmmo PRIVATE /W4 /WX)
-target_compile_definitions(NGVR-LoadsOfAmmo PRIVATE NGVR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NGVR_VERSION_MINOR=${PROJECT_VERSION_MINOR} NGVR_VERSION_PATCH=${PROJECT_VERSION_PATCH} NGVR_VERSION_STRING="${PROJECT_VERSION}")
+target_compile_definitions(NGVR-LoadsOfAmmo PRIVATE NGVR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NGVR_VERSION_MINOR=${PROJECT_VERSION_MINOR} NGVR_VERSION_PATCH=${PROJECT_VERSION_PATCH} NGVR_VERSION_STRING="${PROJECT_VERSION}${NGVR_VERSION_LABEL}")
 set_target_properties(NGVR-LoadsOfAmmo PROPERTIES PREFIX "" OUTPUT_NAME NGVR-LoadsOfAmmo)
 
 # ---- Tests: pure logic headers, Windows executables run under Wine by ctest ----

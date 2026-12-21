@@ -85,6 +85,7 @@ namespace ngvr::reload
         struct HammerFall { m::Vec3 axis{ 1, 0, 0 }; float degrees = 0; std::uint32_t serial = 0; };
         Hammer g_hammer;
         bool g_hammerGun = false;
+        bool g_thumbStillGun = false;   // on sThumbStillWeapons
         bool g_nearEnough = false;
         bool          g_crank = false;
         Crank         g_crankState;
@@ -1166,6 +1167,7 @@ namespace ngvr::reload
             g_ejectorAge = -1;
             g_hammer = {};
             g_hammerGun = false;
+            g_thumbStillGun = false;
             g_hammerShots = 0;
             g_slide = {};
             g_lever = {};
@@ -1271,6 +1273,8 @@ namespace ngvr::reload
                 std::max(s.reloadInsertCm, s.reloadNearEnoughCm));
             const bool hammerListed = s.reloadHammers && OnKeys(s.reloadHammerWeapons, key);
             g_hammerGun = g_breech && hammerListed && a_parts.hammer;
+            g_thumbStillGun = OnKeys(s.reloadThumbStillWeapons, key);
+            if (g_thumbStillGun) REX::INFO("reload: '{}': its shot's animation doesn't move the thumb (sThumbStillWeapons)", key);
             g_hammer = {};
             g_hammerShots = 0;
             if (s.reloadLog && hammerListed && g_breech)
@@ -1662,8 +1666,8 @@ namespace ngvr::reload
         g_holdShot = (g_bolting && s.reloadBoltHoldsShot) || g_pump;   // bWorkPump: a pump gun's own after-shot pump waits for the hand too
         g_handWorksAction = g_bolting || g_pump;
         // the count can miss the shot that drops the hammer (Pipe Revolver read 0 loaded), so WeaponFire is watched
-        g_thumbHoldsFire = g_hammerGun && s.reloadHammerThumbStill && s.reloadHammerThumbStillSeconds > 0;
-        g_hammerGunNow = g_hammerGun;
+        g_thumbHoldsFire = ((g_hammerGun && s.reloadHammerThumbStill) || g_thumbStillGun) && s.reloadHammerThumbStillSeconds > 0;
+        g_hammerGunNow = g_hammerGun || g_thumbStillGun;
         // fEquipAnimationSpeed reads the draw's events too, with the skip off
         if ((s.logGraphEvents || s.skipEquipAnimation || s.equipAnimationSpeed > 1.0f || g_holdShot || g_thumbHoldsFire || (g_hammerGun && (s.reloadLog || s.reloadHammerFallsOnFire))) && player) aimblock::HookGraphEvents();
         static const RE::BSFixedString& s_loadingMenu = Forever<RE::BSFixedString>("LoadingMenu");
@@ -3270,11 +3274,19 @@ namespace ngvr::reload
                 if (opener) CollectShapes(opener, opener, all);
                 s_openerShapes.clear();
                 s_loadShapes.clear();
-                const auto isLoad = [&](const char* a_name) {
+                const auto named = [&](const char* a_name) {
                     if (!learned) return NameHasAny(a_name, s.reloadBreechLoadShapes);
                     return std::find(record.load.begin(), record.load.end(), std::string_view(a_name)) != record.load.end();
                 };
-                for (auto& r : all) (isLoad(r.node->name.c_str()) ? s_loadShapes : s_openerShapes).push_back(r);
+                // a record may name a node above the load: the colt 6520's rounds share their shape name with its cylinder
+                const auto isLoad = [&](const RE::NiAVObject* a_shape) {
+                    if (named(a_shape->name.c_str())) return true;
+                    if (learned)
+                        for (const RE::NiAVObject* n = a_shape->parent; n && n != opener; n = n->parent)
+                            if (named(n->name.c_str())) return true;
+                    return false;
+                };
+                for (auto& r : all) (isLoad(r.node) ? s_loadShapes : s_openerShapes).push_back(r);
                 // a load hidden by scale, like a speedloader shown only in the game's reload, is held at full size
                 for (auto& r : s_loadShapes) {
                     if (s.reloadLog) REX::INFO("reload:   the load: '{}', its scale {:.3f}, on the opener {:.3f}, in the world {:.3f}, culled {}", r.node->name.c_str(), r.rest.scale, r.chain.s, r.node->world.scale, r.node->GetAppCulled());

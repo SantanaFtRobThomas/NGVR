@@ -1429,6 +1429,18 @@ namespace ngvr::softbody
         return std::any_of(g_reactions.begin(), g_reactions.end(), [&](const Reaction& a_r) { return a_r.form == form && !a_r.refused; });
     }
 
+    bool HasLimbs(RE::Actor* a_actor)
+    {
+        auto* const world = WorldOf(a_actor);
+        const auto driver = world ? DriverOf(a_actor) : 0;
+        Ragdoll ragdoll;
+        if (!driver || !RagdollOf(driver, ragdoll)) return false;
+        return std::ranges::any_of(ragdoll.body, [&](std::uint32_t a_id) {
+            const auto* const body = a_id != kNoBody ? BodyOf(world, a_id) : nullptr;
+            return body && (body->m_collisionFilterInfo & 0x7F) == static_cast<std::uint32_t>(kBipedNoCC);
+        });
+    }
+
     void Hold(RE::Actor* a_actor)
     {
         if (!a_actor || !g_installed || g_gameLoading) return;

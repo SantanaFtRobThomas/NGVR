@@ -74,6 +74,11 @@ namespace ngvr
         float       logHeadLagAfter = 0;
         int         traceAfterPause = 0;
         bool        useEyeFrustum = true;
+        int         burstFrames = 0;
+        float       burstAtSeconds = 20;
+        float       burstGapSeconds = 0;
+        int         aoOpenEye = -1;
+        int         aoOldEye = -1;
         float       dumpEverySeconds = 0;
         float       dynamicResTest = 0;
         int         dynamicResTestMode = 1;
@@ -127,7 +132,10 @@ namespace ngvr
         float       rtAoDistance = 3000;
         float       rtAoStrength = 1;
         float       rtAoHistory = 0.9f;
+        float       rtKeepShapes = 10.0f;
+        std::string rtAskHits;
         bool        rtAoLate = true;   // [RayTracing] bAoLate
+        bool        rtAoLend = true;   // [RayTracing] bAoLend
         bool        zPrePass = false;
         float       normalAwayLimit = 0.95f;   // the game's own limit is 0
         bool        ambientOcclusion = true;
@@ -137,6 +145,9 @@ namespace ngvr
         bool        screenSpaceReflections = false;
         bool        clearZPrepass = true;  // uncleared, the right eye redraws the left eye's z-prepass list
         bool        sunShadowsOnce = true;
+        bool        steadySunShadows = true;
+        int         sunTexelSteps = 16;
+        bool        sunCascadesByDistance = true;   // the game picks a cascade by depth along the view, so a turn moved its boundary
         bool        rightEyeLights = false;
         bool        perEyeTemporal = true;
         bool        firstPersonHistory = false;
@@ -150,6 +161,7 @@ namespace ngvr
         float       foveatedInner = 0.6f;
         float       foveatedOuter = 2.0f;
         bool        foveatedForward = false;
+        bool        foveatedKeepsDetail = false;
         int         foveatedStages = 15;
         bool        borrowAoNormals = false;
         int         borrowColourTarget = 4; // render target 4 holds the lit world before image-space in 1.11.240
@@ -356,7 +368,7 @@ namespace ngvr
         bool        meleeEnabled = true;
         bool        meleeNoNativeHit = true;
         bool        meleeTrigger = false;
-        std::string meleeTriggerWeapons = "fallout4.esm|0fa2f6";   // the Ripper, whose trigger still goes to the game for its rev
+        std::string meleeTriggerWeapons = "fallout4.esm|0fa2f6,fallout4.esm|225767";   // the Ripper, and WeaponTypeRipper: their trigger is the rev
         bool        meleeTriggerPowerAttack = false;
         float       meleePowerAttackTrigger = 0.5f;
         std::string meleePowerAttackEvent = "meleeattackPowerStart";
@@ -396,6 +408,7 @@ namespace ngvr
         float       meleeShoveActionPoints = 0;
         float       meleeHapticSeconds = 0.08f, meleeHapticStrength = 1.0f;
         bool        meleeImpactAtContact = true;
+        bool        meleePastCapsule = true;
         bool        meleeLimbAtContact = false;
         bool        stab = false;
         std::string stabWeapons = "fallout4.esm|0913ca,fallout4.esm|062aa3,fallout4.esm|0fdc81,fallout4.esm|033fe0,fallout4.esm|147be4,fallout4.esm|143ab5,"
@@ -560,6 +573,7 @@ namespace ngvr
         bool        reloadHandOnBolt = false;
         bool        reloadBoltGrabAtHandle = false;
         bool        reloadHammerThumbStill = false;
+        std::string reloadThumbStillWeapons;
         bool        reloadHammerFallsOnFire = false;
         float       reloadHammerThumbStillSeconds = 2;
         bool        reloadHammerThumbStroke = true;
@@ -693,8 +707,10 @@ namespace ngvr
         bool        vatsShowHands = false;
         bool        vatsEndAtNoAP = false;
         bool        vatsKeepUpdating = false;
+        bool        vatsMelee = true;
         float       vatsShotAPMult = 0.0f;
         bool        vatsGunPick = false;
+        bool        vatsLookPick = true;
         float       vatsGunPickDegrees = 5.0f;
         float       vatsGunPickRadius = 64.0f;
         float       vatsGunPickEvery = 0.1f;      // 0.1 as FO4VR's fVATSTargetUpdateSec
@@ -745,6 +761,7 @@ namespace ngvr
         float       throwObjectHitSpeed = 2;
         float       throwPastHandsSeconds = 0.3f;
         bool        throwModelFromProjectile = true;
+        bool        throwMendShaders = true;
         float       throwBack[4]{ -8, -30, 25, 40 };
         bool        throwBackLevel = true;
         bool        throwBeforeHolsters = true;
@@ -1056,7 +1073,7 @@ namespace ngvr
         float       twoHandWristSideMost = 180.0f;
         std::string twoHandGrips = "fallout4.esm|01f669:-9.9 -6.0 6.5 -9.9 -1.0 5.0";
         bool        leftHandedSwapsPlaces = true;
-        std::string gunHandPlaces;
+        std::string gunHandPlaces = "fallout4.esm|01f669:0 0 0";
         bool        twoHandGripKeptInReload = true;
         float       twoHandHoldAfterShotSeconds = 2.5f;
         float       gunHoldMost = 0;
@@ -1079,7 +1096,7 @@ namespace ngvr
         bool        placeFlames = false;
         bool        aimFlames = true;
         bool        weaponLightsFollow = true;
-        std::string weaponParticlesLocal = "fallout4.esm|0fa2f6,fallout4.esm|0e942b,fallout4.esm|0fe268,fallout4.esm|221235";
+        std::string weaponParticlesLocal = "fallout4.esm|0fa2f6,fallout4.esm|0e942b,fallout4.esm|0fe268,fallout4.esm|221235,weaponsmith extended 2.esp|08af70";
         bool        logShots = false;
 
         bool        firstPersonPerEye = true;
@@ -1390,6 +1407,7 @@ namespace ngvr
         bool        sitSpeedAnimationOnly = true;
         float       seatGlideUnitsPerSecond = 70.0f;
         bool        headingFollowsHead = true;
+        bool        rideHeadTurnsView = true;
         bool        unwrittenRootKeepsHeading = true;
         bool        headingFromPlayer = true;
         float       headingFromPlayerMax = 10.0f;
@@ -1687,6 +1705,7 @@ namespace ngvr
         bool        markBackBuffer = false;
         bool        fakeHeadset = false;
         float       fakeYawDegrees = 20;
+        float       fakeSwayDegrees = 0;
         float       fakePitchDegrees = 0;
         float       fakePredictErrorDegrees = 0;
         float       fakePaceHz = 0;
@@ -1700,6 +1719,7 @@ namespace ngvr
         std::string fakeInput;
         bool        logCamera = false;
         bool        logCameraAtKeep = false;
+        bool        logSunCascades = false;
         bool        logFirstPersonCull = true;
         bool        logConsole = false;
         bool        logAim = false;

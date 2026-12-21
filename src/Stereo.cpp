@@ -8,6 +8,7 @@
 #include "RE/I/ImageSpaceEffectScalableAmbientObscuranceCS.h"
 #include "RE/I/ImageSpaceManager.h"
 #include "Stereo.h"
+#include "SunGridLogic.h"
 #include "Dlss.h"
 #include "GpuTimer.h"
 #include "PixelTrace.h"
@@ -2590,8 +2591,135 @@ namespace ngvr
                 g_context->CopySubresourceRegion(tex, sub, 0, 0, 0, g_sunMap.copy, sub, nullptr);
             }
         }
+        // the fit (0x142250a00) floors each cascade's camera to texels from the world's origin, then updates it here
+        REL::THook<void(void*, void*)>* g_cascadeCameraHook = nullptr;
+        void* g_fitLight = nullptr;
+        double g_fitCentre[3]{};
+        // each eye and the scope's render fit their own cascades unless shared, so each keeps a grid and hold
+        struct SunFits
+        {
+            sungrid::Grid grids[8];
+            double        fine[8]{};
+            int           loggedTexel[8]{};   // the game sets each cascade's texel in whole steps, so a change of shadow detail shows here
+            double        loggedFine[8]{};
+        };
+        SunFits g_sunFits[3];
+        int     g_fitSlot = 0;
+        float g_fitFacing[3]{};
+        RE::NiFrustum g_fitFrustum{};
+        // minwindef.h makes near and far into nothing, and the cascade fit reaches the frustum's depth
+#pragma push_macro("near")
+#pragma push_macro("far")
+#undef near
+#undef far
+        // picked by distance, a cascade holds the ball out to its split, its blend and the other eye
+        double CascadeReach(const std::uint8_t* a_light, std::uint32_t a_i)
+        {
+            // an orthographic camera's light shaders keep the depth pick (the shader's guard), so its fit stays the game's
+            if (!GetSettings().sunCascadesByDistance || shaderpatch::CascadePicksByDistance() == 0 || g_fitFrustum.ortho) return 0;
+            static RE::Setting* const s_blend = RE::GetINISetting("fBlendSplitDirShadow:Display");
+            const double blend = s_blend && s_blend->GetType() == RE::Setting::SETTING_TYPE::kFloat ? std::max(0.0f, s_blend->GetFloat()) : 0.0;
+            constexpr double kOtherEye = 64;   // with bSunShadowsOnce the right eye (4.5 over) and the scope's camera (35 to 50 out) read these maps
+            // splitDistances: the fit (0x142250a00) writes one a cascade before their cameras update (sunfit.c), commonlibf4's BSShadowDirectionalLight at 0x250
+            const float split = *reinterpret_cast<const float*>(a_light + 0x250 + a_i * 4);
+            return split > 0 ? split + blend + kOtherEye : 0;
+        }
+        // the game's texels are whole units, so a small turn can halve a cascade's detail
+        double FineCascade(std::uint8_t* a_cascade, RE::NiCamera& a_camera, std::uint32_t a_i, const double a_axes[3][3], double a_reach)
+        {
+            auto* const rect = reinterpret_cast<std::int32_t*>(a_cascade + 0xD0);   // the fit writes it at 0x14225266c, the cascade draw reads it at 0x14224f680
+            auto& texel = *reinterpret_cast<float*>(a_cascade + 0xC8);
+            auto& f = a_camera.viewFrustum;
+            auto& port = a_camera.port;
+            const int steps = GetSettings().sunTexelSteps;
+            const double across = rect[1] - rect[0], up = rect[2] - rect[3];
+            // the map's side from a share the game's fit used, unless it capped that share at the whole map
+            const double wideShare = port.right - port.left, highShare = port.top - port.bottom;
+            const double byWidth = wideShare > 0 && wideShare < 0.9999f ? across / wideShare : 0.0, byHeight = highShare > 0 && highShare < 0.9999f ? up / highShare : 0.0;
+            const double side = byWidth > 0 && byHeight > 0 ? std::min(byWidth, byHeight) : std::max(byWidth, byHeight);
+            static RE::Setting* const s_resolution = RE::GetINISetting("iShadowMapResolution:Display");
+            const double prefs = s_resolution && s_resolution->GetType() == RE::Setting::SETTING_TYPE::kInt ? s_resolution->GetInt() : 0.0;
+            // a ball fit needs the map's side even where the game's shares were capped and give none
+            const auto s = std::round(side > 0 || a_reach <= 0 ? side : prefs);
+            sungrid::Span x{ f.left, f.right }, y{ f.bottom, f.top };
+            if (a_reach > 0) {
+                const double camera[3]{ a_camera.local.translate.x, a_camera.local.translate.y, a_camera.local.translate.z };
+                const auto ball = sungrid::BallAbout(a_axes, camera, g_fitCentre, a_reach);
+                // a light shader still picking by depth needs the game's own view kept as well
+                const bool both = shaderpatch::CascadePicksByDepth() > 0;
+                x = both ? sungrid::Hull(x, ball.x) : ball.x;
+                y = both ? sungrid::Hull(y, ball.y) : ball.y;
+                // the light camera sits about 15000 up the sun's path, so a long shadow distance's ball reaches behind it
+                if (ball.depth.lo < f.near) f.near = static_cast<float>(std::max(ball.depth.lo, std::min<double>(f.near, 1.0)));
+                f.far = static_cast<float>(std::max<double>(f.far, ball.depth.hi));
+            }
+            const auto fit = sungrid::Refit(x, y, s, rect[3], a_reach > 0 && steps <= 0 ? 16 : steps, g_sunFits[g_fitSlot].fine[a_i]);
+            if (!(texel > 0) || !(fit.texel > 0)) {
+                // without a grid the cascade still holds the ball, or the distance pick finds near points outside it
+                if (a_reach > 0) { f.left = static_cast<float>(x.lo); f.right = static_cast<float>(x.hi); f.bottom = static_cast<float>(y.lo); f.top = static_cast<float>(y.hi); }
+                return g_sunFits[g_fitSlot].fine[a_i] = 0;
+            }
+            float at[3]{ a_camera.local.translate.x, a_camera.local.translate.y, a_camera.local.translate.z };
+            sungrid::Snap(a_axes, fit.texel, at);
+            a_camera.local.translate = { at[0], at[1], at[2] };
+            f.left = static_cast<float>(fit.x.lo); f.right = static_cast<float>(fit.x.hi);
+            f.bottom = static_cast<float>(fit.y.lo); f.top = static_cast<float>(fit.y.hi);
+            rect[1] = fit.wide; rect[2] = rect[3] + fit.high;
+            port.left = 0; port.right = static_cast<float>(fit.wide / s); port.top = static_cast<float>(rect[2] / s); port.bottom = static_cast<float>(rect[3] / s);
+            texel = static_cast<float>(fit.texel);
+            return g_sunFits[g_fitSlot].fine[a_i] = fit.texel;
+        }
+        void HookedCascadeCamera(void* a_camera, void* a_data)
+        {
+            auto* const light = static_cast<std::uint8_t*>(g_fitLight);
+            const auto count = light ? std::min<std::uint32_t>(*reinterpret_cast<std::uint32_t*>(light + 0x190), 8) : 0;
+            auto* const cascades = light ? *reinterpret_cast<std::uint8_t**>(light + 0x198) : nullptr;
+            for (std::uint32_t i = 0; cascades && i < count; ++i) {
+                auto* const c = cascades + i * 0xF0;
+                if (*reinterpret_cast<void* const*>(c + 0x40) != a_camera) continue;
+                auto& camera = *static_cast<RE::NiCamera*>(a_camera);
+                auto& local = camera.local;
+                double axes[3][3];
+                for (int r = 0; r < 3; ++r)
+                    for (int k = 0; k < 3; ++k) axes[r][k] = local.rotate.entry[r][k];
+                const RE::NiFrustum games = camera.viewFrustum;
+                const double from[3]{ local.translate.x, local.translate.y, local.translate.z };
+                const auto eye = sungrid::BallAbout(axes, from, g_fitCentre, 0);
+                const double reach = CascadeReach(light, i);
+                const double fine = FineCascade(c, camera, i, axes, reach);
+                auto& fits = g_sunFits[g_fitSlot];
+                if (const int texel = *reinterpret_cast<const int*>(c + 0xCC); GetSettings().logSunCascades && (texel != fits.loggedTexel[i] || fine != fits.loggedFine[i])) {
+                    const auto& e = g_fitFrustum;
+                    const auto& now = camera.viewFrustum;
+                    REX::INFO("stereo: sun cascade {} of render {} texel {} (was {}; n units, or 1/-n), NGVR's {:.4f} (was {:.4f}; 0 = the game's), its view {:.0f} to {:.0f} across, {:.0f} to {:.0f} up, "
+                              "{:.0f} to {:.0f} deep, now {:.0f} to {:.0f}, {:.0f} to {:.0f}, {:.0f} to {:.0f}; the eye in it at {:.0f} {:.0f} {:.0f}, the reach {:.0f} (0 = by depth); "
+                              "the eye facing {:.3f} {:.3f} {:.3f}, its frustum l {:.3f} r {:.3f} t {:.3f} b {:.3f} ([Debug] bLogSunCascades)",
+                        i, g_fitSlot, texel, fits.loggedTexel[i], fine, fits.loggedFine[i], games.left, games.right, games.bottom, games.top, games.near, games.far, now.left, now.right, now.bottom, now.top,
+                        now.near, now.far, eye.x.lo, eye.y.lo, eye.depth.lo, reach, g_fitFacing[0], g_fitFacing[1], g_fitFacing[2], e.left, e.right, e.top, e.bottom);
+                    fits.loggedTexel[i] = texel;
+                    fits.loggedFine[i] = fine;
+                }
+                if (!GetSettings().steadySunShadows) break;
+                float at[3]{ local.translate.x, local.translate.y, local.translate.z };
+                sungrid::Turn(fits.grids[i], axes, g_fitCentre, fine > 0 ? fine : sungrid::TexelOf(*reinterpret_cast<const int*>(c + 0xCC)), at);
+                local.translate = { at[0], at[1], at[2] };
+                break;
+            }
+            (*g_cascadeCameraHook)(a_camera, a_data);
+        }
+#pragma pop_macro("far")
+#pragma pop_macro("near")
         std::uint64_t HookedSunFit(void* a_light, void* a_camera, std::uint64_t a_3, std::uint64_t a_4)
         {
+            g_fitLight = a_camera && (GetSettings().steadySunShadows || GetSettings().sunTexelSteps > 0 || GetSettings().logSunCascades || GetSettings().sunCascadesByDistance) ? a_light : nullptr;
+            if (g_fitLight) {
+                g_fitSlot = std::clamp(g_eyeIndex, 0, 2);
+                g_fitFrustum = static_cast<RE::NiCamera*>(a_camera)->viewFrustum;
+                const auto& p = static_cast<RE::NiCamera*>(a_camera)->world.translate;
+                g_fitCentre[0] = p.x; g_fitCentre[1] = p.y; g_fitCentre[2] = p.z;
+                const auto& r = static_cast<RE::NiCamera*>(a_camera)->world.rotate;
+                for (int k = 0; k < 3; ++k) g_fitFacing[k] = r.entry[k][0];
+            }
             if (GetSettings().traceCull && !g_skipSunShadows) culltrace::Note(culltrace::kSunFit, static_cast<RE::NiCamera*>(a_camera));
             return g_skipSunShadows ? 0 : (*g_sunFitHook)(a_light, a_camera, a_3, a_4);
         }
@@ -2621,6 +2749,10 @@ namespace ngvr
             static REL::THook<void(void*, void*)> cull0{ "sun shadow cull, jobs", REL::Offset{ 0x21f326c }, 0, &HookedSunCull<0> };
             static REL::THook<void(void*, void*)> cull1{ "sun shadow cull, no jobs", REL::Offset{ 0x21f5d08 }, 0, &HookedSunCull<1> };
             static REL::THook<void(void*, int, int, int)> depth{ "cascade depth bind", REL::Offset{ 0x224f5e2 }, 0, &HookedCascadeDepth };
+            static REL::THook<void(void*, void*)> camera{ "cascade camera update", REL::Offset{ 0x225278e }, 0, &HookedCascadeCamera };
+            g_cascadeCameraHook = &camera;
+            camera.Init();
+            if (!camera.Enable()) REX::ERROR("stereo: the sun's shadow grid isn't held: its camera's update couldn't be hooked");
             g_sunFitHook = &fit; g_sunDrawHook = &draw; g_sunCullHook[0] = &cull0; g_sunCullHook[1] = &cull1; g_cascadeDepthHook = &depth;
             fit.Init(); draw.Init(); cull0.Init(); cull1.Init(); depth.Init();
             const bool ok = fit.Enable() && draw.Enable() && cull0.Enable() && cull1.Enable() && depth.Enable();
@@ -3971,6 +4103,39 @@ namespace ngvr
             return true;
         }
 
+
+        // a still takes 0.6 s to write, so flicker between frames needs pictures kept in memory
+        void CaptureBurst()
+        {
+            struct Kept { ID3D11Texture2D* eyes[2]{}; ID3D11Texture2D* ao = nullptr; float at = 0; };
+            static std::vector<Kept> s_kept;
+            static bool s_done = false;
+            const auto& s = GetSettings();
+            const float t = DebugSecondsSinceLoad();
+            if (s_done || t < s.burstAtSeconds || !g_eyeValid[0] || !g_eyeValid[1]) return;
+            if (s.burstGapSeconds > 0 && !s_kept.empty() && s_kept.size() % 3 == 0 && t < s_kept.back().at + s.burstGapSeconds) return;
+            ID3D11Texture2D* ao = nullptr;
+            ID3D11UnorderedAccessView* uav = nullptr;
+            AoTarget(ao, uav);
+            const auto keep = [](ID3D11Texture2D* a_from) -> ID3D11Texture2D* {
+                auto* const to = a_from ? CloneLike(a_from, 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ) : nullptr;
+                if (to) g_context->CopyResource(to, a_from);
+                return to;
+            };
+            s_kept.push_back({ { keep(Shown(0)), keep(Shown(1)) }, keep(ao), t });
+            if (static_cast<int>(s_kept.size()) < s.burstFrames) return;
+            s_done = true;
+            std::string times;
+            for (std::size_t i = 0; i < s_kept.size(); ++i) {
+                times += std::format(" {:.4f}", s_kept[i].at);
+                for (int eye = 0; eye < 2; ++eye)
+                    if (auto* const e = s_kept[i].eyes[eye]) { DumpBmp(e, DumpDir() / std::format("burst{:02}-{}.bmp", i, eye == 0 ? "left" : "right")); e->Release(); }
+                if (s_kept[i].ao) { DumpBmp(s_kept[i].ao, DumpDir() / std::format("burst{:02}-ao.bmp", i)); s_kept[i].ao->Release(); }
+            }
+            REX::INFO("burst: {} frames, at{} s", s_kept.size(), times);
+            s_kept.clear();
+        }
+
         HRESULT __stdcall HookedPresent(IDXGISwapChain* a_sc, UINT a_sync, UINT a_flags)
         {
             if (gputimer::PassTracing()) gputimer::PassMark("present hook");
@@ -4142,6 +4307,7 @@ namespace ngvr
                     }
                 }
             }
+            if (GetSettings().burstFrames > 0) CaptureBurst();
             if (const auto& ds = GetSettings(); ds.dumpEverySeconds > 0 && ds.dumpAfterSeconds > 0) {
                 static int s_flip = 0;
                 const float t = DebugSecondsSinceLoad();
@@ -4646,7 +4812,12 @@ namespace ngvr
         {
             if (!g_stereoFrame || (g_eyeIndex != 0 && g_eyeIndex != 1)) return;
             if (a_kind == foveate::kGBuffer && g_eyeIndex == 0 && onepass::Drawing()) foveate::EnterSideBySide(foveate::kGBuffer, MainDepthTexture());
-            else foveate::Enter(g_eyeIndex, static_cast<foveate::Stage>(a_kind), MainDepthTexture());
+            else {
+                constexpr int kAlbedo = 22;
+                auto* const rd = RE::BSGraphics::GetRendererData();
+                foveate::Enter(g_eyeIndex, static_cast<foveate::Stage>(a_kind), MainDepthTexture(),
+                    rd ? reinterpret_cast<ID3D11ShaderResourceView*>(rd->renderTargets[kAlbedo].srView) : nullptr);
+            }
         }
         REL::THook<StageFn>* g_gBufferHook = nullptr;
         // waiting here lets the eye's setup and culls run while the GPU finishes the frame before
@@ -5215,6 +5386,27 @@ namespace ngvr
             a_uav = ok ? reinterpret_cast<ID3D11UnorderedAccessView*>(rd->renderTargets[slot].uaView) : nullptr;
         }
 
+        // the corner this frame draws; g_dynFrame.drawn is cleared as a frame starts, so mid-frame it reads 0
+        void DrawnNow(ID3D11Texture2D* a_depth, float& a_w, float& a_h)
+        {
+            auto* const rtm = RE::BSGraphics::RenderTargetManager::GetSingleton();
+            if (!a_depth || !rtm || !rtm->IsDynamicResolutionCurrentlyActivated()) return;
+            D3D11_TEXTURE2D_DESC d{};
+            a_depth->GetDesc(&d);
+            const float w = static_cast<float>(d.Width) * rtm->GetDynamicWidthRatio(), h = static_cast<float>(d.Height) * rtm->GetDynamicHeightRatio();
+            D3D11_VIEWPORT vp{};
+            UINT n = 1;
+            g_context->RSGetViewports(&n, &vp);
+            const bool bound = n == 1 && std::abs(vp.Width - w) < 1.01f && std::abs(vp.Height - h) < 1.01f;
+            a_w = bound ? vp.Width : w;
+            a_h = bound ? vp.Height : h;
+            static int s_n = 0;
+            static float s_last = 0;
+            if (a_h != s_last && s_n++ < (GetSettings().rtProbe > 0 ? 40 : 1))
+                REX::INFO("ray probe: {:.2f}x{:.2f} of {}x{} drawn, by {}; the ratio's share {:.2f}x{:.2f}", a_w, a_h, d.Width, d.Height, bound ? "the viewport" : "the ratio", w, h);
+            s_last = a_h;
+        }
+
         void HookedSaoRender(void* a_self, void* a_2, void* a_3)
         {
             const bool rtAo = rayprobe::AoOn();
@@ -5226,8 +5418,7 @@ namespace ngvr
                 const char* const e = camera ? CameraEntry(camera, true) : nullptr;
                 rayprobe::EyeInput in;
                 in.depth = MainDepthTexture();
-                in.drawnW = g_dynFrame.drawn[g_eyeIndex][0];   // the eye's last frame, as NoteEyeDrawn runs after its render
-                in.drawnH = g_dynFrame.drawn[g_eyeIndex][1];
+                DrawnNow(in.depth, in.drawnW, in.drawnH);
                 in.viewProj = e ? reinterpret_cast<const float*>(e + 0xD0) : nullptr;
                 in.eyePos = e ? reinterpret_cast<const float*>(e + 0x210) : nullptr;
                 in.depthInverted = GetSettings().dlssDepthInverted;

@@ -87,14 +87,14 @@ namespace ngvr::rayprobe
     static_assert(sizeof(Constants) == 32 * 4);
 
     // the eye's position less the boxes' anchor, kept small so the rays keep their precision
-    inline bool Fill(Constants& a_c, const float* a_viewProj, const float* a_eyePos, const float* a_anchor, std::uint32_t a_w, std::uint32_t a_h, bool a_inverted, bool a_count)
+    inline bool Fill(Constants& a_c, const float* a_viewProj, const float* a_eyePos, const float* a_anchor, float a_w, float a_h, bool a_inverted, bool a_count)
     {
         borrow::Mat4 inv{};
         if (!a_viewProj || !a_eyePos || !borrow::Invert(borrow::FromFloats(a_viewProj), inv)) return false;
         for (int i = 0; i < 16; ++i) a_c.clipToRel[i] = static_cast<float>(inv[i]);
         for (int i = 0; i < 3; ++i) a_c.eyeFromAnchor[i] = static_cast<float>(static_cast<double>(a_eyePos[i]) - a_anchor[i]);
-        a_c.info[0] = static_cast<float>(a_w);
-        a_c.info[1] = static_cast<float>(a_h);
+        a_c.info[0] = a_w;
+        a_c.info[1] = a_h;
         a_c.info[2] = a_inverted ? 1.0f : 0.0f;
         a_c.info[3] = a_count ? 1.0f : 0.0f;
         const double l[3]{ 0.35, 0.25, 0.9 };
@@ -117,6 +117,38 @@ namespace ngvr::rayprobe
         a_c.mode[3] = a_distance;
     }
 
+    // inward and of unit length; points are the world less the eye, as row vectors
+    struct SidePlanes
+    {
+        std::array<std::array<float, 4>, 4> plane{};
+
+        bool Any(const float* a_at, float a_radius) const   // a ball at least partly in view
+        {
+            for (const auto& p : plane)
+                if (p[0] * a_at[0] + p[1] * a_at[1] + p[2] * a_at[2] + p[3] < -a_radius) return false;
+            return true;
+        }
+        bool Whole(const float* a_at, float a_radius) const   // all of it
+        {
+            for (const auto& p : plane)
+                if (p[0] * a_at[0] + p[1] * a_at[1] + p[2] * a_at[2] + p[3] < a_radius) return false;
+            return true;
+        }
+    };
+    inline SidePlanes PlanesOf(const float* a_viewProj)
+    {
+        SidePlanes out;
+        for (int i = 0; i < 4; ++i) {
+            const int column = i / 2;
+            const float sign = i % 2 ? -1.0f : 1.0f;
+            auto& p = out.plane[i];
+            for (int k = 0; k < 4; ++k) p[k] = a_viewProj[k * 4 + 3] + sign * a_viewProj[k * 4 + column];
+            const float n = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+            for (auto& v : p) v = n > 0 ? v / n : 0;
+        }
+        return out;
+    }
+
     // the resolve's constants in RayProbe.cpp's kResolveHlsl order
     struct ResolveConstants
     {
@@ -125,8 +157,10 @@ namespace ngvr::rayprobe
         float move[4]{};         // this eye less last frame's, and 1 when last frame's result can be used
         float size[4]{};         // the drawn width and height, and the half size
         float params[4]{};       // strength, the history's share, 1 for depth 1 near, and the raw: 0 this frame's, 1 last frame's, -1 none
+        float was[4]{};          // last frame's size, as size has this one's
+        float more[4]{};         // how unlike in distance a neighbour may be to lend its shade, 0 for none
     };
-    static_assert(sizeof(ResolveConstants) == 44 * 4);
+    static_assert(sizeof(ResolveConstants) == 52 * 4);
 
     // the resolve's history read: this frame's clip point to last frame's clip x/w and y/w, false behind last frame's eye
     inline bool Reproject(const float* a_clipToRel, const float* a_relToPast, const double* a_move, double a_x, double a_y, double a_depth, double& a_pastX, double& a_pastY)
@@ -146,11 +180,11 @@ namespace ngvr::rayprobe
         return true;
     }
 
-    // last frame's half-size texel: half the drawn size, since an odd height has half a row more than the grid
-    inline std::array<int, 2> PastTexel(double a_pastX, double a_pastY, std::uint32_t a_drawnW, std::uint32_t a_drawnH)
+    // where in last frame's half-size history a point was, whole at a texel's own pixel; the sizes are last frame's
+    inline std::array<double, 2> PastSpot(double a_pastX, double a_pastY, double a_drawnW, double a_drawnH)
     {
         const double u = a_pastX * 0.5 + 0.5, v = a_pastY * -0.5 + 0.5;
-        return { static_cast<int>(std::floor(u * a_drawnW * 0.5)), static_cast<int>(std::floor(v * a_drawnH * 0.5)) };
+        return { u * a_drawnW * 0.5 - 0.25, v * a_drawnH * 0.5 - 0.25 };
     }
 
     // what the shader does with one pixel's depth: the world point, less the anchor

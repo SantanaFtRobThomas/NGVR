@@ -21,6 +21,8 @@ namespace ngvr::softbody
     bool HeldByFurniture(RE::Actor* a_actor);
 
     bool Solid(RE::Actor* a_actor);
+    // limb bodies a ray can meet, solid or following the animation
+    bool HasLimbs(RE::Actor* a_actor);
 
     // read from the pose the graph hands the ragdoll driver, as the bones themselves follow the ragdoll's bodies
     bool AnimatedBone(RE::Actor* a_actor, std::string_view a_bone, math::Vec3& a_at, math::Mat3& a_turn, float a_newerThan = 0.25f);

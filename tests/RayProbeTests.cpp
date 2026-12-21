@@ -101,9 +101,73 @@ namespace
         // standing still, each half-size texel's own pixel comes back to it at the odd height, the bottom row too
         for (const int row : { 0, 600, 1167, 1168 }) {
             const double y = 1 - (row * 2 + 0.5) / 2337 * 2, x = (535 * 2 + 0.5) / 2144 * 2 - 1;
-            const auto at = PastTexel(x, y, 2144, 2337);
-            CHECK(at[0] == 535 && at[1] == row);
+            const auto at = PastSpot(x, y, 2144, 2337);
+            CHECK(std::abs(at[0] - 535) < 1e-6 && std::abs(at[1] - row) < 1e-6);
         }
+        // dynamic DLSS drew last frame at 0.95 a side and this one at 0.9
+        {
+            const double u = (400 * 2 + 0.5) / 1930, v = (500 * 2 + 0.5) / 2104;
+            const auto at = PastSpot(u * 2 - 1, 1 - v * 2, 2037, 2221);
+            CHECK(std::abs((at[0] * 2 + 0.5) / 2037 - u) < 1e-9 && std::abs((at[1] * 2 + 0.5) / 2221 - v) < 1e-9);
+        }
+        // the whole target taken for a picture 0.95 of it: a wall comes out past the rays' lift of 2.6
+        {
+            Constants right, wrong;
+            CHECK(Fill(right, past, eyeF, eyeF, 2037, 2221, false, false));
+            CHECK(Fill(wrong, past, eyeF, eyeF, 2144, 2337, false, false));
+            const double spot[3]{ 150, 400, 60 };
+            double x, y, d;
+            Project(past, spot, x, y, d);
+            const double px = (x * 0.5 + 0.5) * 2037 - 0.5, py = (0.5 - y * 0.5) * 2221 - 0.5;
+            const auto a = PixelToAnchored(right, px, py, d), b = PixelToAnchored(wrong, px, py, d);
+            const auto off = [&](const auto& a_p) { return std::sqrt((a_p[0] - spot[0]) * (a_p[0] - spot[0]) + (a_p[1] - spot[1]) * (a_p[1] - spot[1]) + (a_p[2] - spot[2]) * (a_p[2] - spot[2])); };
+            CHECK(off(a) < 0.05);
+            CHECK(off(b) > 10);
+        }
+        // the view creeps a tenth of a texel a frame, so after 40 frames the shade sits four texels over
+        std::array<double, 64> held{}, nearest{};
+        held[40] = nearest[40] = 1;
+        for (int frame = 0; frame < 40; ++frame) {
+            std::array<double, 64> a{}, b{};
+            for (int h = 0; h < 63; ++h) {
+                const double u = (h * 2 + 0.5 + 0.2) / 128;   // where pixel 2h was, a fifth of a pixel along
+                const double spot = PastSpot(u * 2 - 1, 0, 128, 128)[0];
+                const int low = static_cast<int>(std::floor(spot));
+                a[h] = held[low] * (1 - (spot - low)) + held[std::min(low + 1, 63)] * (spot - low);
+                b[h] = nearest[static_cast<int>(std::floor(spot + 0.5))];
+            }
+            held = a;
+            nearest = b;
+        }
+        const auto middle = [](const auto& a_row) {
+            double at = 0, sum = 0;
+            for (std::size_t i = 0; i < a_row.size(); ++i) { at += a_row[i] * static_cast<double>(i); sum += a_row[i]; }
+            return at / sum;
+        };
+        CHECK(std::abs(middle(held) - 36) < 0.01);
+        CHECK(middle(nearest) == 40);   // the nearest texel alone never moves: the shade sticks to the screen
+    }
+
+    void Planes()
+    {
+        float m[16];
+        Turned(0, m);
+        const auto planes = PlanesOf(m);
+        // straight ahead is +y here; walk right until the picture's edge, then past it
+        const float ahead[3]{ 0, 500, 0 }, behind[3]{ 0, -500, 0 };
+        CHECK(planes.Any(ahead, 0) && planes.Whole(ahead, 10));
+        CHECK(!planes.Any(behind, 10));
+        float edge = 0;
+        for (float x = 0; x < 5000; x += 1) {
+            const double rel[3]{ x, 500, 0 };
+            double cx, cy, d;
+            Project(m, rel, cx, cy, d);
+            if (cx > 1) { edge = x; break; }
+        }
+        CHECK(edge > 50);
+        const float in[3]{ edge - 5, 500, 0 }, out[3]{ edge + 60, 500, 0 };
+        CHECK(planes.Any(in, 0) && !planes.Whole(in, 50));
+        CHECK(!planes.Any(out, 0) && planes.Any(out, 100) && !planes.Whole(out, 1));
     }
 
     void Boxes()
@@ -144,6 +208,7 @@ int main()
     Boxes();
     Ao();
     History();
+    Planes();
     std::printf("RayProbeTests passed\n");
     return 0;
 }

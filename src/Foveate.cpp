@@ -4,11 +4,17 @@
 #include "Headset.h"
 #include "MathLogic.h"
 #include "NvapiVrs.h"
+#include "SavedDraw.h"
+#include "ShaderCompile.h"
+#include "ShaderPatchLogic.h"
 #include "SubmitQueue.h"
 
 #include <d3d11.h>
 #include <algorithm>
 #include <cmath>
+#include <mutex>
+#include <shared_mutex>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -39,7 +45,22 @@ namespace ngvr::foveate
         IDxvkExtContextNgvr* g_ext = nullptr;
         constexpr int kBoth = 2;
         constexpr int kSteps = 64;   // 64ths of a side put the axis within 8 pixels of its place at an eye 2100 wide
-        struct EyeImage { ID3D11Texture2D* tex = nullptr; IUnknown* view = nullptr; int kind = 0; UINT w = 0, h = 0; int drawnX = kSteps, drawnY = kSteps; };
+        struct EyeImage
+        {
+            ID3D11Texture2D* tex = nullptr;
+            IUnknown* view = nullptr;
+            int kind = 0;
+            UINT w = 0, h = 0;
+            int drawnX = kSteps, drawnY = kSteps;
+            // the same rates with this frame's detailed tiles at full rate ([Stereo] bFoveatedKeepsDetail)
+            ID3D11Texture2D* fine = nullptr;
+            IUnknown* fineView = nullptr;
+            ID3D11Texture2D* made = nullptr;
+            ID3D11UnorderedAccessView* madeUav = nullptr;
+            ID3D11ShaderResourceView* ratesSrv = nullptr;
+            bool fineTried = false;
+            int fineCount = 0;
+        };
         // one image per kind, size and drawn part: dynamic resolution draws only the target's top left, moving the axis
         std::vector<EyeImage> g_images;
         constexpr std::size_t kMaxImages = 96;
@@ -49,6 +70,8 @@ namespace ngvr::foveate
         bool g_on = false;
         bool g_paused = false;
         int g_set = -1;
+        bool g_setFine = false;
+        int g_fineAt = -1;   // the image whose detail was found last, by the lights of the eye being drawn
 
         math::ImagePoint Axis(int a_eye)
         {
@@ -70,12 +93,18 @@ namespace ngvr::foveate
             using OmFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*, ID3D11DepthStencilView*);
             using OmUavFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*, ID3D11DepthStencilView*, UINT, UINT,
                 ID3D11UnorderedAccessView* const*, const UINT*);
+            using PsFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11PixelShader*, ID3D11ClassInstance* const*, UINT);
 
             CreateViewFn g_createView = nullptr;
             SetViewFn g_setView = nullptr;
             SetRatesFn g_setRates = nullptr;
             OmFn g_omOld = nullptr;
             OmUavFn g_omUavOld = nullptr;
+            PsFn g_psOld = nullptr;
+
+            // written as the game makes shaders, on any thread; a freed one's address may come back as another's
+            std::shared_mutex g_cutoutLock;
+            std::unordered_set<ID3D11PixelShader*> g_cutouts;
 
             // the render thread's side: the image NGVR wants, and the pass the bound targets make
             IUnknown* g_wantView = nullptr;
@@ -83,6 +112,7 @@ namespace ngvr::foveate
             PassSize g_pass;
             IUnknown* g_queuedView = nullptr;
             bool g_queuedOn = false;
+            bool g_cutoutBound = false;
             int g_logged = 0;
 
             // the side that runs the context's calls, which differs from the render thread under [Game] iSubmitThread
@@ -190,12 +220,13 @@ namespace ngvr::foveate
 
             void Queue()
             {
-                const bool on = g_wantView && PassTakesImage(g_pass, g_wantW, g_wantH);
+                const bool on = g_wantView && !g_cutoutBound && PassTakesImage(g_pass, g_wantW, g_wantH);
                 if (g_wantView == g_queuedView && on == g_queuedOn) return;
                 g_queuedView = g_wantView;
                 g_queuedOn = on;
                 if (g_wantView && g_logged++ < 24)
-                    REX::INFO("foveate: NVAPI rates {} for a {}x{} pass ({} layers), the image's {}x{}", on ? "on" : "off", g_pass.w, g_pass.h, g_pass.layers, g_wantW, g_wantH);
+                    REX::INFO("foveate: NVAPI rates {} for a {}x{} pass ({} layers){}, the image's {}x{}", on ? "on" : "off", g_pass.w, g_pass.h, g_pass.layers,
+                        g_cutoutBound ? " with a cut-out shader" : "", g_wantW, g_wantH);
                 if (g_wantView) g_wantView->AddRef();   // held till the queued call runs: the image cache may let the view go first
                 submitq::Run([view = g_wantView, on] {
                     Apply(view, on);
@@ -203,12 +234,24 @@ namespace ngvr::foveate
                 });
             }
 
-            void Want(const EyeImage* a_im)
+            bool CutsOut(ID3D11PixelShader* a_ps)
             {
-                g_wantView = a_im ? a_im->view : nullptr;
-                g_wantW = a_im ? a_im->w : 0;
-                g_wantH = a_im ? a_im->h : 0;
-                if (g_wantView) g_pass = MeasureBound();
+                std::shared_lock l(g_cutoutLock);
+                return a_ps && g_cutouts.contains(a_ps);
+            }
+
+            void Want(IUnknown* a_view, UINT a_w, UINT a_h)
+            {
+                g_wantView = a_view;
+                g_wantW = a_w;
+                g_wantH = a_h;
+                if (g_wantView) {
+                    g_pass = MeasureBound();
+                    ID3D11PixelShader* ps = nullptr;
+                    g_ctx->PSGetShader(&ps, nullptr, nullptr);
+                    g_cutoutBound = CutsOut(ps);
+                    if (ps) ps->Release();
+                }
                 Queue();
             }
 
@@ -229,7 +272,16 @@ namespace ngvr::foveate
                 Queue();
             }
 
-            // slots 33 and 34 in d3d11.h's ID3D11DeviceContextVtbl and SubmitQueue.cpp's table
+            // a shader that discards decides for a whole coarse pixel, which breaks thin grass into blocks
+            void STDMETHODCALLTYPE HookedPs(ID3D11DeviceContext* a_ctx, ID3D11PixelShader* a_ps, ID3D11ClassInstance* const* a_classes, UINT a_n)
+            {
+                g_psOld(a_ctx, a_ps, a_classes, a_n);
+                if (a_ctx != g_ctx || !g_wantView) return;
+                g_cutoutBound = CutsOut(a_ps);
+                Queue();
+            }
+
+            // slots 9, 33 and 34 in d3d11.h's ID3D11DeviceContextVtbl and SubmitQueue.cpp's table
             bool HookTargets()
             {
                 auto** vtable = *reinterpret_cast<void***>(g_ctx);
@@ -240,14 +292,18 @@ namespace ngvr::foveate
                 vtable[33] = reinterpret_cast<void*>(&HookedOm);
                 vtable[34] = reinterpret_cast<void*>(&HookedOmUav);
                 VirtualProtect(&vtable[33], 2 * sizeof(void*), protect, &protect);
+                if (!VirtualProtect(&vtable[9], sizeof(void*), PAGE_READWRITE, &protect)) return false;
+                g_psOld = reinterpret_cast<PsFn>(vtable[9]);
+                vtable[9] = reinterpret_cast<void*>(&HookedPs);
+                VirtualProtect(&vtable[9], sizeof(void*), protect, &protect);
                 return true;
             }
         }
 
-        bool NvView(EyeImage& a_im)
+        bool NvView(ID3D11Texture2D* a_tex, IUnknown** a_view)
         {
             nvapi::RateViewDesc desc{ nvapi::Version<nvapi::RateViewDesc>(1), DXGI_FORMAT_R8_UINT, nvapi::kTexture2D, 0, 0, 0 };
-            return nv::g_createView(g_device, a_im.tex, &desc, &a_im.view) == nvapi::kOk && a_im.view;
+            return nv::g_createView(g_device, a_tex, &desc, a_view) == nvapi::kOk && *a_view;
         }
 
         // in kBoth the right eye's rates start half way, as single pass moves its viewport by an eye's width
@@ -290,7 +346,7 @@ namespace ngvr::foveate
             D3D11_SUBRESOURCE_DATA init{ rates.data(), tw, 0 };
             constexpr const char* kNames[3]{ "the left eye", "the right eye", "both eyes side by side" };
             if (FAILED(g_device->CreateTexture2D(&d, &init, &im.tex))) { REX::WARN("foveate: {}'s {}x{} rate image FAILED", kNames[a_eye], tw, th); return false; }
-            if (g_backend == Backend::kNvapi && !NvView(im)) {
+            if (g_backend == Backend::kNvapi && !NvView(im.tex, &im.view)) {
                 REX::WARN("foveate: NVAPI made no shading-rate view of {}'s {}x{} rate image", kNames[a_eye], tw, th);
                 im.tex->Release();
                 im.tex = nullptr;
@@ -332,10 +388,10 @@ namespace ngvr::foveate
         }
 
         // queued so it keeps the context's order under [Game] iSubmitThread: the extension call bypasses the context's calls
-        void Set(const EyeImage* a_im)
+        void Set(const EyeImage* a_im, bool a_fine = false)
         {
-            if (g_backend == Backend::kNvapi) return nv::Want(a_im);
-            auto* tex = a_im ? a_im->tex : nullptr;
+            if (g_backend == Backend::kNvapi) return nv::Want(a_im ? a_fine ? a_im->fineView : a_im->view : nullptr, a_im ? a_im->w : 0, a_im ? a_im->h : 0);
+            auto* tex = a_im ? a_fine ? a_im->fine : a_im->tex : nullptr;
             if (tex) tex->AddRef();   // held till the queued call runs: the image cache may let the texture go first
             submitq::Run([ext = g_ext, tex, w = a_im ? a_im->w : 0, h = a_im ? a_im->h : 0] {
                 ext->SetShadingRateImage(tex, w, h);
@@ -371,9 +427,136 @@ namespace ngvr::foveate
         return true;
     }
 
+    void NotePixelShader(ID3D11PixelShader* a_shader, const void* a_code, std::size_t a_size)
+    {
+        if (!a_shader || !GetSettings().foveatedShading || g_backend == Backend::kDxvk) return;
+        const bool cuts = shaderpatch::Discards(static_cast<const std::uint8_t*>(a_code), a_size);
+        std::unique_lock l(nv::g_cutoutLock);
+        if (cuts) nv::g_cutouts.insert(a_shader);
+        else nv::g_cutouts.erase(a_shader);
+    }
+
     namespace
     {
-        void EnterImage(int a_image, Stage a_stage, ID3D11Texture2D* a_mainDepth)
+        void LetGo(EyeImage& a_im)
+        {
+            d3d::Drop(a_im.ratesSrv);
+            d3d::Drop(a_im.madeUav);
+            d3d::Drop(a_im.made);
+            d3d::Drop(a_im.fineView);
+            d3d::Drop(a_im.fine);
+            d3d::Drop(a_im.view);
+            d3d::Drop(a_im.tex);
+        }
+
+        constexpr const char kDetailHlsl[] = R"(
+Texture2D<float4> Albedo : register(t0);
+Texture2D<uint> Rates : register(t1);
+RWTexture2D<uint> Out : register(u0);
+[numthreads(8, 8, 1)]
+void CSDetail(uint3 tile : SV_DispatchThreadID)
+{
+    uint rate = Rates[tile.xy];
+    if (rate != 0) {
+        uint found = 0;
+        // a coarse draw writes one colour to each 2x2, so quads that differ inside are cut-outs and edges
+        [loop] for (uint q = 0; q < 64 && found < 4; ++q) {
+            uint2 at = tile.xy * 16 + uint2(q & 7, q >> 3) * 2;
+            float3 a = Albedo[at].rgb, b = Albedo[at + uint2(1, 0)].rgb, c = Albedo[at + uint2(0, 1)].rgb, d = Albedo[at + uint2(1, 1)].rgb;
+            float3 spread = sqrt(max(max(a, b), max(c, d))) - sqrt(min(min(a, b), min(c, d)));
+            if (max(spread.r, max(spread.g, spread.b)) > 0.04) ++found;
+        }
+        if (found >= 4) rate = 0;
+    }
+    Out[tile.xy] = rate;
+}
+)";
+        ID3D11ComputeShader* g_detailCs = nullptr;
+
+        bool MakeDetail(EyeImage& a_im)
+        {
+            if (std::exchange(a_im.fineTried, true)) return a_im.fine != nullptr;
+            static const bool s_shader = [] {
+                HMODULE const lib = LoadLibraryW(L"d3dcompiler_47.dll");
+                const auto compile = lib ? reinterpret_cast<shader::D3DCompileFn>(GetProcAddress(lib, "D3DCompile")) : nullptr;
+                auto* const cs = compile ? shader::Compile(compile, kDetailHlsl, "ngvr_foveate", "CSDetail", "cs_5_0", "foveate") : nullptr;
+                const bool ok = cs && SUCCEEDED(g_device->CreateComputeShader(cs->GetBufferPointer(), cs->GetBufferSize(), nullptr, &g_detailCs));
+                if (cs) cs->Release();
+                return ok;
+            }();
+            D3D11_TEXTURE2D_DESC d{};
+            a_im.tex->GetDesc(&d);
+            D3D11_TEXTURE2D_DESC made = d;
+            made.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
+            made.MiscFlags = 0;
+            ID3D11Texture2D* fine = nullptr;
+            const bool ok = s_shader && SUCCEEDED(g_device->CreateTexture2D(&d, nullptr, &fine)) && SUCCEEDED(g_device->CreateTexture2D(&made, nullptr, &a_im.made)) &&
+                            SUCCEEDED(g_device->CreateUnorderedAccessView(a_im.made, nullptr, &a_im.madeUav)) &&
+                            SUCCEEDED(g_device->CreateShaderResourceView(a_im.tex, nullptr, &a_im.ratesSrv)) && (g_backend != Backend::kNvapi || NvView(fine, &a_im.fineView));
+            if (ok) a_im.fine = fine;
+            else if (fine) fine->Release();
+            REX::INFO("foveate: the {}x{} image's detailed tiles at full rate for the lights and the composite ([Stereo] bFoveatedKeepsDetail): {}", d.Width, d.Height, ok ? "ready" : "FAILED, left coarse");
+            return ok;
+        }
+
+        // only under [Debug] bTraceGpu: a read back waits for the GPU
+        void LogDetail(EyeImage& a_im)
+        {
+            if (!GetSettings().traceGpu || a_im.fineCount++ % 900 != 899) return;
+            D3D11_TEXTURE2D_DESC d{};
+            a_im.fine->GetDesc(&d);
+            d.Usage = D3D11_USAGE_STAGING;
+            d.BindFlags = 0;
+            d.MiscFlags = 0;
+            d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            ID3D11Texture2D* staging = nullptr;
+            if (FAILED(g_device->CreateTexture2D(&d, nullptr, &staging))) return;
+            g_ctx->CopyResource(staging, a_im.fine);
+            D3D11_MAPPED_SUBRESOURCE m{};
+            if (SUCCEEDED(g_ctx->Map(staging, 0, D3D11_MAP_READ, 0, &m))) {
+                UINT full = 0;
+                for (UINT y = 0; y < d.Height; ++y)
+                    for (UINT x = 0; x < d.Width; ++x) full += static_cast<const std::uint8_t*>(m.pData)[y * m.RowPitch + x] == kRate1x1;
+                g_ctx->Unmap(staging, 0);
+                REX::INFO("foveate: image {} has {:.1f}% of its tiles at full rate for the lights, detail and middle together", a_im.kind, 100.0 * full / (d.Width * d.Height));
+            }
+            staging->Release();
+        }
+
+        bool FindDetail(EyeImage& a_im, ID3D11ShaderResourceView* a_albedo)
+        {
+            if (!a_albedo || !GetSettings().foveatedKeepsDetail || !MakeDetail(a_im)) return false;
+            // the albedo may still be bound to draw to, which would leave it unreadable
+            ID3D11RenderTargetView* rtv[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT]{};
+            ID3D11DepthStencilView* dsv = nullptr;
+            g_ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, rtv, &dsv);
+            g_ctx->OMSetRenderTargets(0, nullptr, nullptr);
+            ID3D11ComputeShader* cs = nullptr;
+            ID3D11ShaderResourceView* srv[2]{};
+            ID3D11UnorderedAccessView* uav = nullptr;
+            g_ctx->CSGetShader(&cs, nullptr, nullptr);
+            g_ctx->CSGetShaderResources(0, 2, srv);
+            g_ctx->CSGetUnorderedAccessViews(0, 1, &uav);
+            ID3D11ShaderResourceView* const in[2]{ a_albedo, a_im.ratesSrv };
+            g_ctx->CSSetShaderResources(0, 2, in);
+            g_ctx->CSSetUnorderedAccessViews(0, 1, &a_im.madeUav, nullptr);
+            g_ctx->CSSetShader(g_detailCs, nullptr, 0);
+            g_ctx->Dispatch((Tiles(a_im.w) + 7) / 8, (Tiles(a_im.h) + 7) / 8, 1);
+            g_ctx->CSSetUnorderedAccessViews(0, 1, &uav, nullptr);
+            g_ctx->CSSetShaderResources(0, 2, srv);
+            g_ctx->CSSetShader(cs, nullptr, 0);
+            g_ctx->CopyResource(a_im.fine, a_im.made);
+            g_ctx->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, rtv, dsv);
+            for (auto*& v : rtv) d3d::Drop(v);
+            for (auto*& v : srv) d3d::Drop(v);
+            d3d::Drop(dsv);
+            d3d::Drop(uav);
+            d3d::Drop(cs);
+            LogDetail(a_im);
+            return true;
+        }
+
+        void EnterImage(int a_image, Stage a_stage, ID3D11Texture2D* a_mainDepth, ID3D11ShaderResourceView* a_albedo = nullptr)
         {
             // forward-stage effects showed their meshes' lines when foveated, so bFoveatedForward=0 keeps full rate
             const int stages = GetSettings().foveatedStages & (GetSettings().foveatedForward ? ~0 : ~static_cast<int>(kForward));
@@ -392,11 +575,9 @@ namespace ngvr::foveate
                     if (g_on) Set(nullptr);
                     g_on = false;
                     g_set = -1;
-                    for (auto& im : g_images) {
-                        if (im.view) im.view->Release();
-                        if (im.tex) im.tex->Release();
-                    }
+                    for (auto& im : g_images) LetGo(im);
                     g_images.clear();
+                    g_fineAt = -1;
                 }
                 EyeImage im;
                 Make(im, a_image, w, d.Height, g_drawnX, g_drawnY);   // kept when it fails too (no texture), so it isn't tried again
@@ -404,17 +585,21 @@ namespace ngvr::foveate
                 at = static_cast<int>(g_images.size()) - 1;
             }
             if (!g_images[at].tex) return;
-            Set(&g_images[at]);
+            if (a_stage == kGBuffer) g_fineAt = -1;
+            const bool reads = a_stage == kLights || a_stage == kComposite;   // the passes that light what the G-buffer holds
+            if (reads && g_fineAt != at) g_fineAt = FindDetail(g_images[at], a_albedo) ? at : -1;
+            g_setFine = reads && g_fineAt == at;
+            Set(&g_images[at], g_setFine);
             g_on = true;
             g_paused = false;
             g_set = at;
         }
     }
 
-    void Enter(int a_eye, Stage a_stage, ID3D11Texture2D* a_mainDepth)
+    void Enter(int a_eye, Stage a_stage, ID3D11Texture2D* a_mainDepth, ID3D11ShaderResourceView* a_albedo)
     {
         if (a_eye != 0 && a_eye != 1) return;
-        EnterImage(a_eye, a_stage, a_mainDepth);
+        EnterImage(a_eye, a_stage, a_mainDepth, a_albedo);
     }
 
     void EnterSideBySide(Stage a_stage, ID3D11Texture2D* a_mainDepth) { EnterImage(kBoth, a_stage, a_mainDepth); }
@@ -448,7 +633,7 @@ namespace ngvr::foveate
         g_paused = false;
         if (g_set < 0 || g_set >= static_cast<int>(g_images.size())) return;
         if (const auto& im = g_images[g_set]; im.tex) {
-            Set(&im);
+            Set(&im, g_setFine);
             g_on = true;
         }
     }

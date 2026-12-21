@@ -1,6 +1,9 @@
 #include "ShaderPatchLogic.h"
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <vector>
 
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while (0)
@@ -45,6 +48,25 @@ namespace
         return out;
     }
     std::uint32_t FlagsToken(const std::vector<std::uint8_t>& a_blob) { return detail::Read32(a_blob.data() + 52); }
+
+    // the light shader's pick in small: depth remapped, view position rebuilt from rows r3 to r6, splits tested
+    std::vector<std::uint32_t> PickProgram(bool a_foreign, bool a_tests)
+    {
+        std::vector<std::uint32_t> t{ 104u | (2u << 24), 8 };
+        t.insert(t.end(), { 50u | (9u << 24), 0x00100042, 2, 0x0010000a, 1, 0x00004001, 0x3f8147ae, 0x00004001, 0xbc23d70a });
+        for (std::uint32_t row = 0; row < 4; ++row)
+            t.insert(t.end(), { 17u | (7u << 24), 0x00100002 | (0x10u << (row < 3 ? row : 2)), row < 3 ? 1u : 0u, 0x00100e46, 3 + row, 0x00100e46, 2 });
+        t.insert(t.end(), { 14u | (7u << 24), 0x00100072, 1, 0x00100246, 1, 0x0010002a, 0 });
+        if (a_foreign) t.insert(t.end(), { 56u | (7u << 24), 0x00100082, 1, 0x0010002a, 2, 0x00004001, 0x42c80000 });
+        if (a_tests) {
+            t.insert(t.end(), { 49u | (8u << 24), 0x00100012, 6, 0x0010002a, 2, 0x0020801a, 2, 10 });
+            t.insert(t.end(), { 0u | (9u << 24), 0x00100012, 7, 0x0010002a, 2, 0x8020800a, 0x41, 2, 10 });
+        }
+        t.insert(t.end(), { 54u | (5u << 24), 0x00100042, 2, 0x00004001, 0 });
+        t.insert(t.end(), { 56u | (7u << 24), 0x00100012, 0, 0x0010002a, 2, 0x00004001, 0x40000000 });
+        t.push_back(kRet);
+        return t;
+    }
 }
 
 int main()
@@ -106,6 +128,18 @@ int main()
         blob[48] = 0xff;   // more tokens than fit
         CHECK(!ClearForcedEarlyDepth(blob.data(), blob.size()));
     }
+    {
+        auto cuts = Blob(Program(kGlobalFlagsPlain, true));
+        CHECK(Discards(cuts.data(), cuts.size()));
+        const auto solid = Blob(Program(kGlobalFlagsPlain, false));
+        CHECK(!Discards(solid.data(), solid.size()));
+        // a constant table's own words must not read as a discard
+        const auto table = Blob({ kGlobalFlagsPlain, 53u, 6, kDiscard, 0x00100000, 0, kDiscard, kRet });
+        CHECK(!Discards(table.data(), table.size()));
+        CHECK(!Discards(nullptr, 0) && !Discards(cuts.data(), 16));
+        cuts[52 + 3] = 0;
+        CHECK(!Discards(cuts.data(), cuts.size()));
+    }
     // tokens copied from the game's G-buffer shaders, Shaders011.fxp blobs 2607 and 2605; the encode comes 78 tokens on
     {
         const std::vector<std::uint32_t> clamp{ 0x07000033, 0x00100042, 0, 0x0010000a, 0, 0x00004001, 0 };
@@ -155,6 +189,62 @@ int main()
         auto damaged = Blob(program(true, 3, true));
         damaged[52 + 3] = 0x7f;
         CHECK(LoosenNormalClamp(damaged.data(), damaged.size(), 0.95f) == 0);
+    }
+    {
+        auto blob = Blob(PickProgram(false, true));
+        const auto before = blob;
+        CHECK(PickCascadeByDistance(blob) == 1);
+        constexpr std::size_t kProgram = 44, kAfterDiv = 48, kAdded = 62;
+        CHECK(blob.size() == before.size() + kAdded * 4);
+        CHECK(detail::Read32(blob.data() + 24) == blob.size());
+        CHECK(detail::Read32(blob.data() + 40) == detail::Read32(before.data() + 40) + kAdded * 4);
+        CHECK(detail::Read32(blob.data() + kProgram + 4) == detail::Read32(before.data() + kProgram + 4) + kAdded);
+        CHECK(detail::Read32(blob.data() + kProgram + 12) == 9);   // one more temp, r8, for the working
+        CHECK(std::memcmp(blob.data() + kProgram + 16, before.data() + kProgram + 16, (kAfterDiv - 4) * 4) == 0);
+        const auto word = [&](std::size_t a_at) { return detail::Read32(blob.data() + kProgram + a_at * 4); };
+        CHECK(word(kAfterDiv) == (16u | (7u << 24)) && word(kAfterDiv + 2) == 8 && word(kAfterDiv + 4) == 1);   // dp3 r8.x, r1.xyz, r1.xyz
+        CHECK(word(kAfterDiv + 20) == (14u | (8u << 24)) && word(kAfterDiv + 25) == 6);                         // div r8.y, -r6.w, r6.z
+        CHECK(word(kAfterDiv + 36) == (50u | (10u << 24)) && word(kAfterDiv + 37) == 0x00100042 && word(kAfterDiv + 38) == 8);   // mad r8.z
+        CHECK(word(kAfterDiv + 46) == (57u | (7u << 24)) && word(kAfterDiv + 47) == 0x00100082 && word(kAfterDiv + 50) == 6);    // ne r8.w, r6.z, 0
+        CHECK(word(kAfterDiv + 53) == (55u | (9u << 24)) && word(kAfterDiv + 54) == 0x00100042 && word(kAfterDiv + 55) == 2);    // movc r2.z
+        CHECK(word(kAfterDiv + 56) == 0x0010003a && word(kAfterDiv + 58) == 0x0010002a && word(kAfterDiv + 60) == 0x0010002a && word(kAfterDiv + 61) == 2);
+        CHECK(std::memcmp(blob.data() + kProgram + (kAfterDiv + kAdded) * 4, before.data() + kProgram + kAfterDiv * 4, before.size() - kProgram - kAfterDiv * 4) == 0);
+        const auto sum = Checksum(blob.data(), blob.size());
+        CHECK(std::memcmp(sum.data(), blob.data() + 4, 16) == 0);
+        auto again = blob;
+        CHECK(PickCascadeByDistance(again) == 0 && again == blob);   // its own working reads the depth first, so a second pass finds no pick
+        auto plain = Blob(PickProgram(false, false));
+        const auto plainBefore = plain;
+        CHECK(PickCascadeByDistance(plain) == 0 && plain == plainBefore);
+        auto foreign = Blob(PickProgram(true, true));
+        const auto foreignBefore = foreign;
+        CHECK(PickCascadeByDistance(foreign) == -1 && foreign == foreignBefore);
+        auto vertex = Blob(PickProgram(false, true), 1);
+        CHECK(PickCascadeByDistance(vertex) == 0);
+        auto cut = Blob(PickProgram(false, true));
+        cut.resize(cut.size() - 8);
+        CHECK(PickCascadeByDistance(cut) == 0);
+    }
+    // a folder of the game's pixel shaders, one .dxbc each, with each changed one written beside it as .patched
+    if (const char* dir = std::getenv("NGVR_SHADER_BLOBS")) {
+        int changed = 0, left = 0, other = 0;
+        for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+            if (entry.path().extension() != ".dxbc") continue;
+            std::ifstream in(entry.path(), std::ios::binary);
+            std::vector<std::uint8_t> blob((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            const int result = PickCascadeByDistance(blob);
+            if (result == 1) {
+                ++changed;
+                std::ofstream out(entry.path().string() + ".patched", std::ios::binary);
+                out.write(reinterpret_cast<const char*>(blob.data()), static_cast<std::streamsize>(blob.size()));
+            } else if (result < 0) {
+                ++left;
+                std::printf("left by depth: %s\n", entry.path().filename().string().c_str());
+            } else {
+                ++other;
+            }
+        }
+        std::printf("game shaders: %d changed, %d left by depth, %d that pick no cascade\n", changed, left, other);
     }
     std::printf("shader patch tests passed\n");
     return 0;

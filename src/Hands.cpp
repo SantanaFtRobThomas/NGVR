@@ -3048,8 +3048,8 @@ namespace ngvr::hands
             if (gunHand) {
                 static Xform s_thumb[3]{};
                 static bool  s_thumbKept = false;
-                const bool afterFire = held && s.reloadHammerThumbStill && reload::HammerFireThumbHeld();
-                const bool still = held && s.reloadHammerThumbStill && (reload::HammerDownByHand() || afterFire);
+                const bool afterFire = held && reload::HammerFireThumbHeld();
+                const bool still = afterFire || (held && s.reloadHammerThumbStill && reload::HammerDownByHand());
                 static Xform s_atShot[3]{};
                 static float s_animMost = 0, s_drawnMost = 0;
                 static bool  s_watching = false, s_byFireOnly = false;

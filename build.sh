@@ -14,8 +14,9 @@ if [ ! -f "$B/build.ninja" ]; then
   cmake -G Ninja -S . -B "$B" -DCMAKE_TOOLCHAIN_FILE=cmake/msvc-wine-x64.cmake -DCMAKE_BUILD_TYPE=$CFG
 fi
 cmake --build "$B"
-(cd "$B" && ctest --output-on-failure)
+(cd "$B" && ctest -j8 --output-on-failure)  # side by side: one at a time, each starts Wine from cold (6 s a test)
 if [ "$INSTALL" = 1 ]; then
+  [ -d "$GAME/Data" ] || { echo "no game at '$GAME': set NGVR_GAME to the Fallout 4 folder" >&2; exit 1; }
   if pgrep -f '^Z:.*Fallout4\.exe' >/dev/null; then echo "game is running: not installing" >&2; exit 1; fi
   install -m644 "$B/NGVR.dll" "$GAME/Data/F4SE/Plugins/NGVR.dll"
   [ -f "$B/NGVR.pdb" ] && install -m644 "$B/NGVR.pdb" "$GAME/Data/F4SE/Plugins/NGVR.pdb"

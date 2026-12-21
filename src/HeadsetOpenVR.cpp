@@ -909,10 +909,24 @@ namespace ngvr
                 f.hand[0].trigger = (st.fakeLeftButtons & kTrigger) ? 1.0f : 0.0f;
                 f.hand[1].trigger = (st.fakeRightButtons & kTrigger) ? 1.0f : 0.0f;
                 ApplyFakeInput(f);
+                if (st.fakeSwayDegrees != 0.0f && f.head.valid) Sway(f.head);
                 HoldHeadWhenOff(f);
                 return f;
             }
 
+            // a worn head never holds still, and sFakeInput only steps
+            static void Sway(Pose& a_head)
+            {
+                const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                const float turn = static_cast<float>(std::sin(t * 6.283185307 / 4.0)) * GetSettings().fakeSwayDegrees;
+                const float a = turn * 3.14159265f / 180.0f, c = std::cos(a), s = std::sin(a);
+                for (int j = 0; j < 3; ++j) {
+                    const float x = a_head.rot[0][j], z = a_head.rot[2][j];
+                    a_head.rot[0][j] = c * x + s * z;
+                    a_head.rot[2][j] = c * z - s * x;
+                }
+                a_head.pos[0] -= 0.02f * turn;
+            }
 
             Pose HeadPose()
             {

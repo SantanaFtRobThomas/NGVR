@@ -34,4 +34,9 @@ namespace ngvr::vats
     bool CritTakes();
     // any thread
     bool CritArmed();
+
+    // main thread: an armed critical, spent by the blow about to be set up
+    bool TakeCritForBlow();
+    // main thread, after the game made a blow with a_weapon: its AP, and its share of the critical meter
+    void BlowLanded(const RE::BGSObjectInstance& a_weapon, RE::Actor* a_target);
 }

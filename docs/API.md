@@ -30,7 +30,7 @@ NGVR's logs; the gun calls are for those two. Data a patch shares between them i
 
 The lists a patch may add to (`src/ApiLogic.h` kListKeys):
 
-- [Reload] sMagazineWithoutPlug, sBreechWeapons, sHammerWeapons, sSingleWeapons, sBoltFedWeapons, sCellWeapons, sCovers, sWellMouths,
+- [Reload] sMagazineWithoutPlug, sBreechWeapons, sHammerWeapons, sThumbStillWeapons, sSingleWeapons, sBoltFedWeapons, sCellWeapons, sCovers, sWellMouths,
   sCapacities, sMagazineWays, sGateNearGun, sGateShifts, sNearEnoughWeapons, sCrankWeapons, sAmmoModelWeapons, sGameCountWeapons,
   sGraphEvents, sNoExtraRoundAmmo
 - [Scope] sEyepieces

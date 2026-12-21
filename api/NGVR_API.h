@@ -62,7 +62,7 @@ extern "C" {
         const char*   ngvrVersion;   // NGVR's own version, "0.1.0"
 
         // Adds entries to one of NGVR.ini's lists of guns, as that setting's comment describes them, comma-separated: [Reload]
-        // sBreechWeapons, sHammerWeapons, sSingleWeapons, sBoltFedWeapons, sCellWeapons, sCovers, sWellMouths, sCapacities,
+        // sBreechWeapons, sHammerWeapons, sThumbStillWeapons, sSingleWeapons, sBoltFedWeapons, sCellWeapons, sCovers, sWellMouths, sCapacities,
         // sMagazineWays, sMagazineWithoutPlug, sGateNearGun, sGateShifts, sNearEnoughWeapons, sCrankWeapons, sAmmoModelWeapons,
         // sGameCountWeapons, sGraphEvents, sNoExtraRoundAmmo; [Scope] sEyepieces; [Hands] sTwoHandGrips; [Melee] sStabWeapons;
         // [Game] sWeaponKeywords; and, from 29 November 2026 (935cc17), [Quick] sAmmoItems (the aid items that switch the gun's ammo on the

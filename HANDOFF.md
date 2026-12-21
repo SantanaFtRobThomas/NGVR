@@ -11787,3 +11787,282 @@ every comment and keep what was learned in docs; commit the pending work first (
   +1.07 (`bAoLate=0`) and +1.09 (`bAoLate=1`).
 - Untested: a frame with a left AO pass but no right one (handled at Present), the AO target resized mid-session, switching
   `bAoLate` mid-session (the wait is built, not exercised), the headset, and the other gaps listed above.
+
+## 19 December: the answered list (playtest-open-2026-12-19) and six weapon NOKs
+
+- **Aboard a Vertibird the head didn't turn the view** (item 14; `[Camera] bRideHeadTurnsView`, on). The game writes the player's heading
+  to the craft's every frame, and `bHeadingFollowsHead` adds the head's turn to that same angle, so it was lost; the stick's turns
+  too. The Vertibird is an actor, so `KeptFurniture` and `IsSeat` never see it: `RidesActor` is a sit state with an occupied furniture
+  ref of type ACHR (45; past logs have chairs 42 and power armor 55). Aboard, the view is the craft's heading plus the head's turn off
+  the play space, the stick turns the play space (`TurnBy`), and the head leaves the player's heading alone.
+  - batch-2340: vbx0 (the installed build) 12 stills alike through head turns of 40, -40, 120 and two stick turns; vbx2 (fixed) turns
+    with each. vbx1 is void: the install hadn't finished.
+  - vbf1, the ride to Red Rocket: craft 181.4 and head 40.0 gave 221.4; 60.2 and -40 gave 20.2; shots left along the drawn gun (112.2
+    against the craft's 72.6); getting off, the view stayed at 107.0.
+  - On the installed build: vbd2 (repo INI) turns with the head and the stick; vbk1 (the key at 0) stays ahead, but for one still of the
+    cabin as the fake head jumped back from 120 to 0, not looked into. The repo INI boards with right A: batch-2345, `BOARD=R`. vbd1 is
+    void, it pressed X and never boarded.
+  - Not run: the headset, other rides (a quest's).
+- **Chainsaw "needs to behave like the ripper"**: `[Melee] sTriggerWeapons` takes the keyword WeaponTypeRipper (fallout4.esm|225767),
+  which it carries. Trigger held 2 s: the game's melee attack state 1, 4, 5 and 5 till let go, as the Ripper's (wmn1). The Buzz Axe has
+  AnimsRipper but only swings (1, 2, 3, 4), so it's not listed.
+- **ShishKa-Bar's flames ahead of the view**: added to `[Hands] sWeaponParticlesLocal`. w19c (not listed) has flames loose in the view
+  through a head turn, wmn1 (listed) on the blade. The Shishkebab looks the same either way. The Power Fist and Gravity Fist show
+  nothing loose either way (f19a listed, f19b not), nor do the Shishkebab (SM) and the lit Laserblade unlisted (ls19).
+  - ls19 is the installed build with nothing overridden: the ShishKa-Bar's flames on the blade, the Chainsaw's trigger state 1, 4, 5.
+  - Open: the LAER's Tesla Baton has arcs loose in the view (f19b). Listed, they move with it but sit up and left of its prongs (f19a),
+    so it's not on the list. Its particles are PCloudShocks002 and PArrayArcs001.
+- **Trench Knife "doesn't seem to interact with the body"**: not reproduced. The user's log has five blows at 1.6 to 10.2 m/s, two raiders
+  killed; its line runs along the blade and its impact data is the Combat Knife's. Asked again (1219-03).
+- **Explosive Throwing Knife's grenade purple**: not reproduced, cause unknown, nothing changed. Green in k19a and k19d (with a trial fix),
+  k19c (without) and k19e (final build, after a throwing knife and a venomous one, as in the user's session). Its textures are in the
+  archives. The trial fix reapplied the texture set of a shape whose shader is named 'Blade'; it found the same texture there already, so
+  it was taken out. In the user's session it was purple at the F10, 5.8 s after it was taken out. What the runs didn't repeat: that
+  session's build (15 December), the weapon test's own built copy, the headset, and the hour of play before it. Asked again (1219-04).
+- **Boxing Glove, Knuckles on one hand only**: the game's tree has one copy of each (gl19, kk19), under the right hand's Weapon node. Asked
+  whether NGVR should draw a mirrored one on the other hand.
+- Item 10, the latch on the Gatling Laser and the Baseball Launcher: nothing changed, queued as the user asked (1219-05, 1219-06).
+- `build.sh` runs the tests with `-j8`: one at a time, with nothing compiled first, each started Wine from cold (6 s a test).
+
+## 19 December, evening: the answered list (playtest-open-2026-12-19b) and the traced AO session
+
+- **Melee VATS picked the wrong person** (item 22; `[VATS] bLookPickUnarmed`, on, NGVR-dev.ini). With no barrel to point there was no pick at
+  all, so the game's own first target stayed. Now the head's line picks. The first try was undone every 0.4 s (vmB, 27 times; the 10 mm too,
+  x19vg): the VATS menu's state function (ID 2224771, +0x796) picks the target nearest its own stored camera line each frame and writes it
+  over NGVR's. `HookedGameAim` skips that call while NGVR has a pick. x19vt: one pick, kept. Not run: the head turned well away from the body
+  (a fake head turn at 1 s is recentred away; give it later, as 8:Hy18,0).
+- **HP and AP bars back in a conversation** (Swanson, 22:01). x19swh: the AP bar came back as AP dropped, the HP bar as health did: the HUD's own
+  advance sets their alpha again after `HideListedIn`. `handhud::KeepFaded` runs after the HUD's advance too; x19sh2: no bar in any still.
+- **Left-handed, the blow's buzz was on the right hand** (item 13): the pulse went to the role's side, not the hand's. By reading only: the fake
+  headset has no haptics to read back.
+- **Plant shadows flickered at Sanctuary** (21:56 F10s; traced AO off). Reproduced at the F10's place (batch-2357 `bush`): the dark patches at
+  the foot of the bush jumped 57 to 110 in brightness from one 0.1 s still to the next, the leaves in front of them not at all. The game's
+  fit of the sun's cascades (slot 14, 0x142250a00) floors each cascade's camera to whole texels along the light's three directions,
+  measured from the world's origin. With `fSunShadowUpdateTime` and `fSunUpdateThreshold` at 0 (the user's INI since 27 November) the light
+  turns about 2e-5 a frame, and 120000 units from the origin that slides the grid 2.4 units a frame: every thin branch lands in its
+  texels another way each frame. Near the origin it hardly shows. `[Stereo] bSteadySunShadows` (on, NGVR-dev.ini): the camera's update
+  inside the fit (call at 0x14225278e) gets the grid's phase carried on about the player instead (`SunGridLogic.h`, SunGridTests). Mean
+  change of the patches between stills: 5.23 (x19b1, before), 5.85 (x19b4, the fix off), 0.66 (x19b5, on).
+- **Explosive Throwing Knife's grenade purple: found** (this afternoon's "cause unknown"). Not by the throw: the grenade's shape had the
+  game's DefaultTexture_DiffuseMap in place of FragGrenade_d.DDS (x19kn). `[Throw] bMendShaders` (on, NGVR-dev.ini) has the shape load
+  its own texture set again when it holds a default one. x19wt2 before: 28,800 purple pixels; x19kn after: none, seen green.
+- **Trench Knife "doesn't interact with the body": found.** A blow's sweep stopped at the walking person's capsule, 23 to 24 units short of
+  any limb, and counted there (x19m1: layer 8, 'skeleton.nif'). `[Melee] bPastCapsule` (on, NGVR-dev.ini) goes on past the capsule of
+  anyone whose limbs NGVR has as solid. x19m2: the short sweeps count nothing, the one that reaches lands on 'Chest' 4.6 units away.
+- The log's 323 "not a number" holster lines of 21:40 to 22:20 all fall where a controller wasn't tracked. Harmless, nothing changed.
+- **The traced AO's black patches in Diamond City, and the "swimming": found.** The rays took the size the eye was drawn at from
+  `g_dynFrame.drawn`, which is cleared as each frame starts, so at the AO pass it always read 0, the whole target. With `[DLSS] bDynamic`
+  on (the user's INI) the world fills 0.65 to 0.95 of it a side, so every ray started from the wrong pixel's direction. Surfaces facing
+  the player landed behind the scene's own copy of them and shaded themselves black; the patches came and went with the ratio, and the
+  error moves over the walls as the head turns. `[RayTracing] iProbe` 6 at the same spot: dynamic off, the rays and the depth agree to
+  0.04% (median, x19x3); on, they met the picture's surface in 0.7% of the pixels (x19x2).
+  - Now `DrawnNow` takes the frame's own size: the bound viewport when it fits the ratio (it isn't whole: 1823.02x1987.13 at 0.85), else
+    the ratio's share, which no run has needed. The history is read at its own frame's size, so a change of ratio keeps it (before, it was
+    dropped, and with bAoLate that frame had no shade at all).
+  - After (x19x5, dynamic on): 0.04% in both eyes. With the user's INI (x19x4) near-black pixels in the lower picture: 0.1% in every still
+    of both eyes, against 4.7% left and 3.0% right before (x19w6) and none with the AO off (x19w2).
+  - Turning, dynamic on: x19y1 (the ratio back at 1.00 before the stills) and x19y2 (paced at 90 Hz, iDynamicWindow=15, hold 1 s: 0.33 a
+    side through the stills): the near-black share doesn't rise in any still of either eye, during the turn or after it, and the mean
+    brightness stays within 0.4 of 105 at rest. Shimmer from still to still at 0.33 is DLSS's low input, not told apart from the AO's.
+  - At a change of size: the ratio holds while stills are taken, so no still shows the very frame. The nearest is 0.09 s after 0.80 to 0.75
+    (x19y3, still 0), clean in both eyes, as are the 77 after it. The history carried across a change is by the unit test only.
+  - Seen at that spot and not explained: a step of about 6% in the ground's shade along a line, bottom right, in both eyes (x19x4's
+    `eye0-aotarget.bmp`), nearly invisible in the picture. Kept shapes there: 15 to 17 of about 750 to 850, so cheap by the count; not timed.
+  - `iProbe` 6's picture is the signed error now: mid grey on the surface, a tenth darker for each 2% nearer, white where nothing was met.
+  - `[RayTracing] sAskHits` (NGVR-dev.ini) asks the card as well as the CPU: which shapes and triangles 64 AO rays from a pixel meet.
+- **The "swimming", the rest of it.** Three more changes, measured with dynamic DLSS off so only they count (x19p1 before, x19p2 after):
+  the history read between its four texels instead of at the nearest, which stuck to the screen below half a texel a frame; the rays'
+  directions from the R2 sequence with each pixel's own start in place of noise; shapes that stood still kept `[RayTracing]
+  fKeepShapesSeconds` (10) after they leave the view, so a wall just behind the player still shades. Difference from the settled picture
+  after a turn, at 0.0/0.2/0.4/0.8/1.6/3.2 s: 10.02/7.64/5.66/3.68/2.27/1.71 before, 5.95/5.55/4.57/3.12/1.93/1.40 after.
+- **Colt 6520's thumb on the hammer** (left-handed, and right-handed too: x19cl, x19cr): its shot's animation takes the thumb up. The hammer
+  cocks itself, so it isn't one for sHammerWeapons. `[Reload] sThumbStillWeapons` holds the thumb after each shot; the Weaponsmith patch
+  lists the Colt. x19c3 (right), x19c4 (left): the thumb stays on the grip and the hammer still moves. **"The Colt didn't" load: not
+  reproduced**: in both, two rounds from over the shoulder go in (11 to 13). Asked in the weapon test queue (1219-09).
+  x19c5: the same with the key empty, as in the user's INI, so through the patch alone. `NGVR-WeaponMods.dll` installed by hand (the one of
+  10 December is `shots/work/NGVR-WeaponMods.dll.user-20261210-1652`).
+
+## 20 December, evening: the answered list (playtest-open-2026-12-19c)
+
+- **Plants shimmer and swim (2, 7): the traced AO.** The user had switched `[RayTracing] bAmbientOcclusion` off and on (16:37:51, 16:37:59)
+  and it went with it. I first blamed foveated shading, from runs that all had the AO on: wrong. A blade in the wind was somewhere else
+  last frame, so its pixel found no past shade and took its one ray: all dark or all light, another way each frame. `[RayTracing]
+  bAoLend` (on, NGVR-dev.ini): such a pixel takes its neighbours' past shade (docs/RAYTRACING.md, the traced AO's item 9).
+  Found with one eye on the old AO and the other on the new, the same wind for both, both ways round. With the head swaying (x20r4, r5):
+  without it the shaded shrubs changed 30 to 37% more from frame to frame, the tufts 22 to 30%, the grass 8 to 9%, the wall the same.
+  Still head, x20c6, c7: shrubs 31 to 39%. Two runs compared with each other had shown nothing: no two have the same wind, and the AO
+  darkens the plants. That it's all of what the user saw is inferred: list 12-20, item 1. Sanctuary by the road,
+  both ways round (x20c8, c9): 36 to 49% more on the big bush without it, 15 to 18% on the grass, the road and the house the same.
+  Seen there, not touched: the ground in the gaps of a leaf pile reads black, as the
+  ray scene has cut-out shapes whole.
+- **Melee in VATS: swings did nothing (4).** The skipped camera step also skipped `melee::Update`. `[VATS] bMelee` (on): blows land, cost the
+  attack's AP, fill the critical meter and end VATS at 0 AP. The critical: setting the hit's `kCritical` did nothing, as the game decides
+  one only in ID 2236866 (0x140e3a790), from luck, the projectile's flag or the VATS order's `criticalAttack`; NGVR hands it an order
+  with that bit for the one blow (hook in 2236845 at +0x3BD). x20v3, left-handed, Combat Knife: five swings, five blows at 15 AP, the
+  armed one 88 damage against 44 and the meter 100 to 0, VATS over at 0 AP, the next swing outside VATS lands. Right-handed the same (x20v4: 135
+  against 67). In both the player and the dummy were put back between swings: a blow pushes them apart.
+- **Foveated shading, found on the way, not the user's complaint:** it draws cut-out shapes (grass, leaves) in 2x2 blocks, which doubles what
+  is left over between stills on a slow head turn with the wind stopped (grass 2.67 against 1.24 with foveation off, x20p1, x20p2).
+  `[Stereo] bFoveatedKeepsDetail`, **off**, needs the new `tools/dxvk/ngvr-vrs.patch` DLLs (`shots/work/s1112/dxvk-cut`), not
+  installed for the user then (in since the night, next section). With both, grass 1.26 (x20d1) for 0.15 ms of GPU a frame (11.76 against
+  11.61, x20d2, one run). The NVAPI side for Windows has never run.
+- Harness: `[Debug] iBurstFrames`, `fBurstGapSeconds`, `fFakeSwayDegrees`, `iAoOpenEye`, `iAoOldEye`; `batch-2360.sh` `gburst`, `eyepair.py`. The
+  critical control in a fake input is `R1`, not `R128`.
+- Trap: `sgtm` without VATS gives Havok a step near 0 (`[Game] bPhysicsStepPerFrame`), and with the head swaying a townsman's clothes burst
+  into huge triangles (x20m1 to m3, x20y1). VATS itself takes the game's step (`bPhysicsStepGameInVats`). In VATS with the
+  sway nothing burst (x20y4), but that customer wore no loose clothes (the outfit changes each launch), so it isn't proven there.
+  For slowed runs set
+  `Game.bPhysicsStepPerFrame=0`.
+- Waits for the user: which right-hand jobs feel wrong left-handed, and A readying the gun (list 12-20, 5 and 6).
+
+## 20 December, night: the alpha (dist/NGVR-0.1.0-alpha.1.zip)
+
+- **The user asked for a package to give out.** `tools/package.sh` makes `dist/NGVR-VERSION.zip` (for players), `-source.zip` (the GPL's, what goes
+  with it wherever it's given out) and a `.sha256`, from a finished `./build.sh`. It refuses an out-of-date build, a private path or name, NVIDIA's or the
+  game's files, and test notes in what players read. `dist/` isn't tracked. The version is `project(NGVR VERSION)` plus `NGVR_VERSION_LABEL`
+  in `CMakeLists.txt`.
+- **`NGVR.ini` is for players now:** each setting has a plain description and nothing else (no runs, dates, commits or who asked). The history
+  that stood there is in git, the last commit with it 8545f36. The settings menu shows these descriptions. Keep it so.
+- **Its values are the user's play-tested ones**, less what belongs to them: the hand, the height, the world size, the bench and log switches,
+  DLSS, the traced AO, foveation, subtitles, smooth turning, the skipped lock game, their mods' ammo lists and their own button layout. Before this
+  the menu, the quick menu, throwing, holsters and more were off.
+- **A key missing from a player's file falls back to the shipped value**, not `Config.h`'s: `cmake/ShippedIni.cmake` puts `NGVR.ini`'s lines in
+  the DLL (`generated/ShippedIni.h`), `config::Reader` looks there second. `ConfigTests` tests it; run al1bare had an INI of one line.
+- The guide is `docs/GUIDE.md`, credits `docs/THIRD-PARTY.txt`. DLSS's DLLs, F4SE and Address Library aren't in the zip; the guide says where
+  they are. NGVR has never run on Windows, and the guide says so.
+- The holds that ship (`NGVR-Weapons.ini`) are the game folder's, less the `sGrip` lines, which fit the user's own hands.
+- `/d1trimfile` keeps the builder's path out of the DLLs.
+- **The game has the 20 Dec DXVK and `bFoveatedKeepsDetail=1`**, at the user's yes; the old pair is in the game folder's `ngvr-backup-20261220` and
+  `shots/work/s1112/dxvk-user-20261118`. Their installed `NGVR.ini` has the new descriptions too, with every value as it was.
+- Five settings read only at the start joined `kAtLoad` (the menu's "restart" mark): `bRadialBlur`, `sFeaturedKeep`, `sWeaponKeywords`,
+  `bFastOccluderFill`, `bFastEffectClears`. Open: `[Stereo] bUprightParticles`, `bRightEyeLights`, `[RayTracing] bAmbientOcclusion` and
+  `[Hands] bPlaceBeams` change at once going off but need a restart to come on, which the menu doesn't show; their descriptions say it.
+- Runs: al1ship (the package's INIs), al1bare (an INI of one line), al2user (the user's, 2261 values the same before and after the cleaning),
+  al3plain, al4plain (batch-2362, 2363: the package with the weapon mods and the patches out: a 10mm held, fired, emptied, a fresh magazine taken;
+  the scripted hand missed the well both times, the 10mm rolls a magazine each launch, so seating one is not shown).
+
+## 21 December: shadow detail that changed with the head's turn (`[Stereo] iSunTexelSteps`, 16)
+
+- **The user's F10s of 10:39 (Diamond City):** sharp sun shadows facing about 51 to 58 degrees, soft at 43 to 44; "a long time, but the AO
+  makes it more obvious". Dynamic DLSS held at 0.95 through them.
+- **The cause is the game's fit** (slot 14, 0x142250a00, `re/ghidra/out/sunfit.c`): a cascade's texel is the larger light-space side over the
+  map size, rounded up to whole units (or 1/n below one). Cascade 0 there is 2016 units across at 51.3 (texel 1) and 2140 at 43.8 (texel 2),
+  so a turn of 6 to 10 degrees halves its detail. `[Debug] bLogSunCascades` logs each change (dcs1).
+- **NGVR's eye frustum puts it there:** with the game's own (`Stereo.bUseEyeFrustum=0`) cascade 0 was 1405 across and texel 1 at every heading
+  (shg4). Traced AO off (shg3) and three splits (sp3a) changed nothing; a 4096 map (shg2) still stepped, 1/2 to 1.
+- **The fix:** `HookedCascadeCamera` (the camera update at 0x225278e, after the fit has set the frustum, port and rectangle, before the culling
+  planes at 0x1422527b7) refits each cascade with a texel in 16 steps a doubling (`sungrid::Refit`): the frustum rounded out on that grid with two
+  texels spare each side, the camera snapped to it along the light's axes, the rectangle (+0xD0..+0xDC), the port and +0xC8. The texel holds
+  while within two steps of what's needed, and a step down keeps a step spare. NGVR's texel is used whenever it fits, even a little coarser
+  than the game's 1, or the hold is lost at the game's own steps. +0xCC stays the game's. `bSteadySunShadows` turns about the new grid.
+- **Runs (batch-2364, user's INI, eye 2144x2337):** g16q against g00q (`iSunTexelSteps=0`): NGVR 1.09 at 43.8 and 40, 1.00 at 51.3, 0.96 at 55;
+  the stills differ only along shadow edges (a thin wire's shadow on the planks at 43.8 is crisp, washed out at the game's 2), none at 51.3, no
+  shift or missing shadow. dcn1: swung across 49.4, the game's texel flipped five times, NGVR's held at 1.044. dcw1/dcw0: a 3 s walk, no change,
+  the edges keep their shape frame to frame. rpq1: the repo INI the same. dct1 (head swaying 9 degrees each way) found a step down that came
+  back up the next frame (the width and height trading places at a step's edge); the spare step fixed it (dct2: changes 0.3 s or more apart,
+  a step at a time; dcn2: held through all six of the game's flips at 49.4). dct2's 96-frame burst (the log's `burst:` line gives each frame's
+  time since the load) has a change (1.139 to 1.091) at frame 76 or 77: frames 74 to 81 keep the wire shadows' shape, and the crop's
+  frame-to-frame change has no spike through 95 (it alternates about 25 and 18 with the pacing, so compare like with like).
+- **Far from the origin, sun turning** (batch-2358 `bush`, Sanctuary): the game 2, NGVR 1.139. The patches at the bush's foot change 0.77
+  between stills with NGVR's steps, 0.67 with the game's (bsh16, bsh00; 19 Dec: 5.85 unsteadied, 0.66 steadied), and are darker (61 to 66): the
+  sharper twig shadows in the wind. SunGridTests has the same turning sun on a fine grid. Both eyes agree at 43.8 (g16q flip04).
+- **`bSunShadowsOnce=0` ping-ponged** (g16s): each eye fits its own cascades, more than a step apart, and one shared hold flipped 1.242 and
+  1.297 every frame (3627 log lines). Each render (left, right, the scope's) now keeps its own hold, grid and log state (`g_sunFits`):
+  g16t 12 lines, a change per turn per eye; the right eye's cascade is the larger (the game 2 at every heading, NGVR 1.09 to 1.19). g16r, the
+  shared default again after it: 1.09 at 43.8 and 40, 1.00 at 55, 1.04 at 51.3.
+- Play-test item 10 in playtest-open-2026-12-20 asks the user. GPU: the left eye's world (which holds the sun's maps) 3.58, 3.05, 2.98 ms over
+  three 600-frame windows (g16q) against 3.51, 3.03, 2.97 (g00q): within noise, not a timing run. The near cascade now fills the map where the
+  game's 2 used a quarter of it.
+
+## 21 December, evening: the sun's cascade picked by distance (`[Stereo] bSunCascadesByDistance`, on)
+
+- **The user's F10s of 16:23** (Diamond City, the wall above Commonwealth Weaponry, headings 42 to 86): "a shadow that moves with the
+  headset, and the sharp/low-res shadow changes based on head position", after `iSunTexelSteps` (above) had fixed a different, real step.
+- **The cause is the game's pick, not its fit:** the light shaders choose a cascade by the pixel's depth along the view, not its distance.
+  Cascade 0 ends at a view depth of 800 (0x14292968c), cascade 1 at 3000, with fBlendSplitDirShadow (48) between. A wall about 820 to 845
+  away is in cascade 1 straight ahead and in cascade 0 at 20 degrees off the axis (depth = distance x cos), so a turn swapped a soft broad
+  band for a sharp narrow line in a different place. Runs (batch-2365, `cww` = the user's spot and headings): cw1 as installed, cw2
+  `iSunTexelSteps=0` and cw4 traced AO off all switch; cw3 with one split (`iDirShadowSplits=1`) is the same soft band at every heading.
+- **The fix, shaders** (`shaderpatch::PickCascadeByDistance`, ShaderPatchLogic.h): 87 of the game's pixel shaders (81 in Shaders011.fxp)
+  rebuild the view position from the depth and pick against cb2[9]/cb2[10]. After the view position's divide, eight instructions in a
+  new temp replace the depth with that of the point at the same distance on the view axis: projected depth is A + B/z, so it becomes
+  A + (depth - A) z / r, with A = -row.w / row.z from the inverse projection's last row; an orthographic inverse (row.z 0) keeps the
+  game's depth through a `ne`/`movc`. Every later read of the depth before its next write
+  is a split test, the blend or cb2[9].w; any other read leaves the shader alone and is counted "still by depth". The opt-in test
+  (`NGVR_SHADER_BLOBS`, a folder of .dxbc) patched all 81: 81 changed, 0 left by depth, 132 with no pick; fxc disassembles each as the
+  original plus the eight instructions and dcl_temps + 1, the `movc` writing the register and component the split tests read.
+- **The fix, fits** (`CascadeReach`, `sungrid::BallAbout` in Stereo.cpp's `FineCascade`): picked by distance, each cascade must hold the
+  ball about the eye out to its split + the blend + 16 (the other eye with `bSunShadowsOnce`), whichever way the head points. The light
+  view becomes that ball's square (the game's box joined to it if any shader is still by depth), the light depth widened to it, and the
+  texel is constant: cascade 0 0.878 (2 x 864 over the map's free 2042 texels), cascade 1 3.084. The game's own texel still flips 1/2 as
+  the head turns; NGVR's never changes. The splits are read from the light's splitDistances (+0x250, written by the fit before the cameras).
+  If the grid fit fails the frustum still takes the ball's box; the map side falls back to iShadowMapResolution where the game's shares
+  give none; the light's near stays above zero when a long shadow distance's ball reaches behind the light camera (~15000 up-sun).
+- **Runs (batch-2366):** cw5 (the fix, user's INI) against cw1: the 42-degree view warped onto the 77-degree one (a turn about the eye;
+  the warp's pitch and roll fitted on cw3 came out at the fake head's 11 and 3) leaves a bright diagonal line in cw1's difference and
+  none in cw5's (shots/work/s1112/warp.py). Mean difference 42 to 77: cw1 10.7, cw3 (all soft) 9.5, cw5 8.8; both eyes the same.
+  cw6 (`bSunCascadesByDistance=0`) is cw1 again (10.8, the same line). cw9: the head swaying 9 degrees at 58, NGVR's texels held 0.878 and
+  3.084 through ten of the game's flips; a 48-frame burst keeps the band's shape frame to frame. cw8: the repo INI, 87 patched, no line.
+  cw7: three splits, no line either (42 to 77 9.2); with the user's fDirShadowDistance 3000 the game sets cascades 1 and 2 alike
+  (its own boxes match), so both get reach 3064. Whole views (cw1 against cw5, 42 and 77): the ground, hand and planks unchanged,
+  differences only along shadow edges on the buildings, NPCs, grass and text; nothing missing at the edges. Beyond the last split
+  shadows now end on a ball of 3000 about you, where the game's plane at depth 3000 reached further at the view's edges.
+- **Follow-ups (batch-2367, the advisor's gaps):** cw13 `iSunTexelSteps=0` on the new build: the ball fit still runs (16 steps; 0.878,
+  3.084) and the wall holds (42 to 77 9.2). cw10 to cw12 (moved 100 nearer, 100 farther, head 0.3 aside) had the hands in front of the
+  eye: `Hp` came after `LA`/`RA` in the recipe and the hands are placed in the head's axes, so they rose 0.49; batch-2368 puts `Hp`
+  first and repeats them, with `cwh` moving the head forward and back in the room. cw16: three splits with fDirShadowDistance 14000
+  (Prefs restored after): reaches 864, 3064, 14064, NGVR's texels 0.878, 3.084, 14.05 throughout (the game's 1/2, 3/4/5, 14/15), the
+  light's near stayed 150 (the eye 15007 deep), the wall holds (9.1). cw14/cw15 (local map, on/off): the fake R2 opened the pause
+  menu (below).
+- **The boundary is a distance (batch-2368, `Hp` first):** cw21, 100 units nearer along 55: the wall's shadow is the sharp narrow line
+  (cascade 0); cw5 at the user's spot and cw22 100 farther: the soft broad band, at 42 and at 77 alike; cw1 (old) had the band at 42
+  and the line at 77. So at the F10 spot the wall is just past 800 and stays soft; a step nearer makes it sharp. cw23 (head 0.3 aside)
+  can't be warped (the eye moves round the body's axis as it turns, residuals 17 to 19 everywhere), not a shadow change. cw24/cw25
+  (`cwh`, the head 0.6 m forward/back in the room): forward puts the wall in the blend, partly sharpened; back is soft like the spot.
+  A lean or step crossfades it over the blend's 48 units (about 0.7 m), the same at every heading.
+- **Local map not reached:** cw26/cw27 with `Hands.bLeftHanded=0`: the fake R2 opens the pause menu, not the Pip-Boy (the user's
+  INI no longer has sRightB=Pipboy). The orthographic guard is in every patched shader (fxc), unexercised in game; play-test item 11.
+- **Cost (cw17 to cw20, on/off/off/on, `cwt` held at 58.9, user's INI, windows 1 to 5):** world L (holds the sun's maps) 3.00 and 3.04
+  ms on, 2.91 and 2.94 off; the GPU frame 9.05/9.09 on, 8.98/9.05 off: about +0.1 ms, the larger light-space squares drawing more
+  casters (cascade 0 about 1672x976 to 1733x1733 units). The render thread's world L 2.95 on, 3.01 off: no change; 72 fps held.
+  Longer shadow distances (3 splits to 14000, cw16) not timed.
+- **Margin 64 (after the advisor):** with bSunShadowsOnce the scope's render reuses the left eye's maps (`g_skipSunShadows`) but its
+  light shaders measure from the scope's camera, 35 to 50 units out, so the ball's margin went from 16 to 64. An orthographic fit
+  camera (`g_fitFrustum.ortho`) gets no ball, as its shaders keep the depth pick. cw28 (batch-2369): reach 912, NGVR's texel 0.917
+  (3112, 3.084), the wall holds (9.0). cw29: the fake L2 (the user's sLeftB=Pipboy) opens the Pip-Boy on STAT, so the local map is
+  still unreached (its MAP tab needs the page switch); no fit from another render slot appeared.
+- **What the user sees now:** at the F10 spot the wall is just outside the 800 to 848 blend (cw5, cw22; a 0.6 m lean in, cw24,
+  brings it partly in), so it stays soft whichever way the head turns. Within 800 of you shadows are sharp all round,
+  where the game's depth pick reached 800 / cos(angle) at the view's edges (about 1150 at the frustum's corners), so off to the side less
+  is sharp than before, and the soft edge is a ring about you that moves when you walk, not when you turn.
+- `[Debug] sPixelTrace`'s sixth number 2 logs every float of any constant buffer up to 1024 bytes (for cb2's splits); the sun's light draw
+  was not caught at 1301,1039 at heading 42 (lit pixel, no change), so the split values themselves are unread.
+
+## 21 December, night: the weapon test of 19:13 to 19:16 (1219-07 to 13)
+
+The user: "vats and shadows seem OK now". Five OK (Trench Knife, Explosive Throwing Knife, Shrike, Mk.22, AR-51's zoom); two NOK.
+Play log `logs/play/NGVR-20261221-191148.log`.
+
+- **Colt 6520, "pressing x doesn't open the chamber"** (1219-09). It's a revolver (WE2's `Colt6520_Revolver10mm`, model
+  `Weapons\10mmRevolver\10mmRevolver.nif`), but NGVR had no breech for it: the November learn (wrv0) wrote `load FlaregunReceiver:0,
+  FlaregunShell:0`, and in this model those names are also the cylinder, the crane and the ejector. All 7 shapes on WeaponMagazine were
+  taken for the load, so opened and empty it showed nothing (wrv1), and it was left out of the patch. With no breech it was loaded all at
+  once near the gun (`bHandReloadAll`) and the eject button had nothing to open. The parts by their meshes: WeaponMagazineChild1 the
+  cylinder (one piece), Child5 eight bullets, Child4 eight cases, Child3 the moon clip, Child2 the ejector rod and star.
+  - Now a learned `sBreech`'s load may name a node above its shapes (`Reload.cpp`, and magpose's `build.py` to match). The Weaponsmith
+    patch gives the Colt `load WeaponMagazineChild5,WeaponMagazineChild4,WeaponMagazineChild3` with the learned turn and ejector, and
+    `sCapacities` 8, one a chamber, as the other WE2 revolvers (the game says 13).
+  - co21 (batch-2370) proved nothing: X there had an activation target ("it's the game's"), and raising the gun read as a flick.
+    co22 (batch-2371, the user's spot, left-handed): "7 shapes on it, 3 of them the load"; X opened it ("6 live rounds out, back in the
+    inventory"), the cylinder drawn swung out with its chambers empty (flip09); a load from the shoulder went in 5.6 cm from its place,
+    count 8; X shut it; a shot 8 to 7.
+- **Minigun, left-handed: "have the left hand hold it by the rear grip"** (1219-12). The hands swap places only for a gun on both
+  `sTwoHandGrips` and `sGunHandPlaces` (`bLeftHandedSwapsPlaces`), and the Minigun was only on the first. `sGunHandPlaces` now
+  defaults to `fallout4.esm|01f669:0 0 0` (its usual point, so right-handed nothing moves), and the patch gives the same to the four
+  that follow the Minigun's rear handle: the CZ53-V, Avenger, Vindicator and Personal.
+  - mg21l (left): "held at (-9.9 -3.5 5.8) on it ... bLeftHandedSwapsPlaces", the off hand's place round the main grip, three presses
+    taken; the left hand on the rear handle in the stills. mg21r (right): held at the origin, the off hand on the rear handle, three
+    presses taken, as before.
+  - Not run: the Avenger, Vindicator, Personal and CZ53-V themselves; firing with the swapped hold.
+- Retests 1221-01 to 03 in the user's queue.json (513 configs; the copy before is queue.json.before-1210r; shots/work/queue-2026-12-21.json).
+  The fresh list is `shots/work/playtest-open-2026-12-21.md`.

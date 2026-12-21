@@ -6,6 +6,7 @@
 #include "RouteLogic.h"
 #include "SideLogic.h"
 #include "WorkshopLogic.h"
+#include "ShippedIni.h"
 
 #include <algorithm>
 #include <atomic>
@@ -37,13 +38,25 @@ namespace ngvr
             "DLSS.iLogLevel", "DLSS.sFolder", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bLogExplosions", "Debug.bLogInputEvents", "Debug.bLogListener", "Debug.bLogTextInput", "Debug.bMaskDepthBounds", "Debug.bPlantDrawListFault",
             "Debug.bShaderCensus", "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.iSampleRenderThread", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
             "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.iLogHistory", "Debug.sPixelTrace",
-            "Debug.sShaderReplace", "Debug.sSinglePassShader", "Debug.sSkipStage", "Game.bAlwaysActive", "Game.fAutoAimScreenPercent", "Game.bFixQuitMusicCrash", "Game.bFixQuitVatsCrash", "Game.bFixQuitHang", "Game.bFixDrawListHang", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "Game.iVisQueryJobs", "Game.iSubmitThread", "Game.sDxvkCachedResources", "General.bEnabled", "General.iLogLevel", "Grab.bKnockedDown", "Grab.bKnockedStaysDown",
+            "Debug.sShaderReplace", "Debug.sSinglePassShader", "Debug.sSkipStage", "Game.bAlwaysActive", "Game.fAutoAimScreenPercent", "Game.bFixQuitMusicCrash", "Game.bFixQuitVatsCrash", "Game.bFixQuitHang", "Game.bFixDrawListHang", "Game.bFastEffectClears", "Game.bFastOccluderFill", "Game.sWeaponKeywords", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "Game.iVisQueryJobs", "Game.iSubmitThread", "Game.sDxvkCachedResources", "General.bEnabled", "General.iLogLevel", "Grab.bKnockedDown", "Grab.bKnockedStaysDown",
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Hands.bViewRecoilEquipped", "Input.bEnabled", "Input.bKeyboard", "Input.bSendActions", "Laser.bEnabled", "Lockpick.bSkip", "Lockpick.bVR", "Melee.bSoftBody", "Melee.bTouch", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stealth.bSolidWeapon", "Stereo.bAmbientOcclusion", "Stereo.bAoForRain", "Stereo.bAoDepthView", "Stereo.bFoveatedShading", "Stereo.fFoveatedInner", "Stereo.fFoveatedOuter", "Debug.iFoveatedStages", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
-            "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bSinglePass", "Stereo.bWaitForUiJob", "Prompts.bFixAfterAdvance", "Subtitles.iDialogue", "Subtitles.iGeneral", "Stereo.bGuardUiLists", "Debug.bTraceUiLists", "Stereo.bZPrePass", "Stereo.fNormalAwayLimit",
-            "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "Terminal.bSkipHacking", "UI.bBenchQuickExit", "UI.bHideCrosshair", "UI.bMarkersOnOverlay", "UI.bNoMenuBlur", "UI.bNoTestCard", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
+            "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bRadialBlur", "Stereo.bScreenSpaceReflections", "Stereo.bSinglePass", "Stereo.bWaitForUiJob", "Prompts.bFixAfterAdvance", "Subtitles.iDialogue", "Subtitles.iGeneral", "Stereo.bGuardUiLists", "Debug.bTraceUiLists", "Stereo.bZPrePass", "Stereo.fNormalAwayLimit",
+            "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "Terminal.bSkipHacking", "UI.bBenchQuickExit", "UI.bHideCrosshair", "UI.bMarkersOnOverlay", "UI.bNoMenuBlur", "UI.bNoTestCard", "UI.bSkipFeaturedItems", "UI.sFeaturedKeep", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
             "VATS.bFireCrit", "VATS.bFloatChance", "VATS.bGunPart", "VATS.bGunPick", "VATS.bLeaveView", "VATS.bPartsOnOverlay", "VATS.fShotAPMult", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
+
+        const config::Values& Shipped()
+        {
+            static const config::Values s_values = [] {
+                std::string text;
+                for (const auto line : config::kShippedIni) text.append(line).push_back('\n');
+                config::Values v;
+                v.parse(text);
+                return v;
+            }();
+            return s_values;
+        }
 
         bool Named(const config::Record& a_rec, std::string_view a_section, std::string_view a_key)
         {
@@ -212,6 +225,9 @@ namespace ngvr
             s.aoRunsInWet = r.getBool("Stereo", "bAoRunsInWet", s.aoRunsInWet);
             s.sharpen = std::clamp(r.getFloat("Stereo", "fSharpen", s.sharpen), 0.0f, 1.0f);
             s.sunShadowsOnce = r.getBool("Stereo", "bSunShadowsOnce", s.sunShadowsOnce);
+            s.steadySunShadows = r.getBool("Stereo", "bSteadySunShadows", s.steadySunShadows);
+            s.sunTexelSteps = std::clamp(static_cast<int>(r.getInt("Stereo", "iSunTexelSteps", s.sunTexelSteps)), 0, 64);
+            s.sunCascadesByDistance = r.getBool("Stereo", "bSunCascadesByDistance", s.sunCascadesByDistance);
             s.rightEyeLights = r.getBool("Stereo", "bRightEyeLights", s.rightEyeLights);
             s.borrowRightEye = r.getBool("Stereo", "bBorrowRightEye", s.borrowRightEye);
             s.borrowAoDepth = r.getBool("Stereo", "bBorrowAoDepth", s.borrowAoDepth);
@@ -226,6 +242,7 @@ namespace ngvr
             s.foveatedOuter = std::max(s.foveatedInner, r.getFloat("Stereo", "fFoveatedOuter", s.foveatedOuter));
             s.foveatedStages = r.getInt("Debug", "iFoveatedStages", s.foveatedStages);
             s.foveatedForward = r.getBool("Stereo", "bFoveatedForward", s.foveatedForward);
+            s.foveatedKeepsDetail = r.getBool("Stereo", "bFoveatedKeepsDetail", s.foveatedKeepsDetail);
             s.borrowColourTarget = r.getInt("Stereo", "iBorrowColourTarget", s.borrowColourTarget);
             s.borrowFirstPersonDepth = std::clamp(r.getFloat("Stereo", "fBorrowFirstPersonDepth", s.borrowFirstPersonDepth), 0.0f, 0.5f);
             s.borrowFirstPersonNear = std::clamp(r.getFloat("Stereo", "fBorrowFirstPersonNear", s.borrowFirstPersonNear), 0.02f, 10.0f);
@@ -462,6 +479,7 @@ namespace ngvr
             s.meleeHapticSeconds = r.getFloat("Melee", "fHapticSeconds", s.meleeHapticSeconds);
             s.meleeHapticStrength = r.getFloat("Melee", "fHapticStrength", s.meleeHapticStrength);
             s.meleeImpactAtContact = r.getBool("Melee", "bImpactAtContact", s.meleeImpactAtContact);
+            s.meleePastCapsule = r.getBool("Melee", "bPastCapsule", s.meleePastCapsule);
             s.meleeLimbAtContact = r.getBool("Melee", "bLimbAtContact", s.meleeLimbAtContact);
             s.stab = r.getBool("Melee", "bStab", s.stab);
             s.stabWeapons = r.getString("Melee", "sStabWeapons", s.stabWeapons);
@@ -640,6 +658,7 @@ namespace ngvr
             s.reloadHandOnLever = r.getBool("Reload", "bHandOnLever", s.reloadHandOnLever);
             s.reloadHandOnBolt = r.getBool("Reload", "bHandOnBolt", s.reloadHandOnBolt);
             s.reloadBoltGrabAtHandle = r.getBool("Reload", "bBoltGrabAtHandle", s.reloadBoltGrabAtHandle);
+            s.reloadThumbStillWeapons = r.getString("Reload", "sThumbStillWeapons", s.reloadThumbStillWeapons);
             s.reloadHammerThumbStill = r.getBool("Reload", "bHammerThumbStill", s.reloadHammerThumbStill);
             s.reloadHammerFallsOnFire = r.getBool("Reload", "bHammerFallsOnFire", s.reloadHammerFallsOnFire);
             s.reloadHammerThumbStillSeconds = std::clamp(r.getFloat("Reload", "fHammerThumbStillSeconds", s.reloadHammerThumbStillSeconds), 0.0f, 10.0f);
@@ -780,8 +799,10 @@ namespace ngvr
             s.vatsShowHands = r.getBool("VATS", "bShowHands", s.vatsShowHands);
             s.vatsEndAtNoAP = r.getBool("VATS", "bEndAtNoAP", s.vatsEndAtNoAP);
             s.vatsKeepUpdating = r.getBool("VATS", "bKeepUpdating", s.vatsKeepUpdating);
+            s.vatsMelee = r.getBool("VATS", "bMelee", s.vatsMelee);
             s.vatsShotAPMult = std::clamp(r.getFloat("VATS", "fShotAPMult", s.vatsShotAPMult), 0.0f, 10.0f);
             s.vatsGunPick = r.getBool("VATS", "bGunPick", s.vatsGunPick);
+            s.vatsLookPick = r.getBool("VATS", "bLookPickUnarmed", s.vatsLookPick);
             s.vatsGunPickDegrees = std::clamp(r.getFloat("VATS", "fGunPickDegrees", s.vatsGunPickDegrees), 0.0f, 45.0f);
             s.vatsGunPickRadius = std::clamp(r.getFloat("VATS", "fGunPickRadius", s.vatsGunPickRadius), 1.0f, 1000.0f);
             s.vatsGunPickEvery = std::clamp(r.getFloat("VATS", "fGunPickEverySeconds", s.vatsGunPickEvery), 0.0f, 2.0f);
@@ -1316,6 +1337,7 @@ namespace ngvr
             s.throwObjectHitSpeed = std::clamp(r.getFloat("Throw", "fObjectHitMetresPerSecond", s.throwObjectHitSpeed), 0.0f, 40.0f);
             s.throwPastHandsSeconds = std::clamp(r.getFloat("Throw", "fPastHandsSeconds", s.throwPastHandsSeconds), 0.0f, 5.0f);
             s.throwModelFromProjectile = r.getBool("Throw", "bModelFromProjectile", s.throwModelFromProjectile);
+            s.throwMendShaders = r.getBool("Throw", "bMendShaders", s.throwMendShaders);
             floatsInto(r.getString("Throw", "sBack", "-8,-30,25,40"), s.throwBack, 4);
             s.throwBackLevel = r.getBool("Throw", "bBackLevel", s.throwBackLevel);
             s.throwBeforeHolsters = r.getBool("Throw", "bBeforeHolsters", s.throwBeforeHolsters);
@@ -1582,6 +1604,7 @@ namespace ngvr
             s.sitSpeedAnimationOnly = r.getBool("Camera", "bSitSpeedAnimationOnly", s.sitSpeedAnimationOnly);
             s.seatGlideUnitsPerSecond = std::max(1.0f, r.getFloat("Camera", "fSeatGlideUnitsPerSecond", s.seatGlideUnitsPerSecond));
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
+            s.rideHeadTurnsView = r.getBool("Camera", "bRideHeadTurnsView", s.rideHeadTurnsView);
             s.unwrittenRootKeepsHeading = r.getBool("Camera", "bUnwrittenRootKeepsHeading", s.unwrittenRootKeepsHeading);
             s.headingFromPlayer = r.getBool("Camera", "bHeadingFromPlayer", s.headingFromPlayer);
             s.headingFromPlayerMax = std::clamp(r.getFloat("Camera", "fHeadingFromPlayerMaxDegrees", s.headingFromPlayerMax), 0.0f, 180.0f);
@@ -1993,6 +2016,7 @@ namespace ngvr
             s.markBackBuffer = r.getBool("Debug", "bMarkBackBuffer", s.markBackBuffer);
             s.fakeHeadset = r.getBool("Debug", "bFakeHeadset", s.fakeHeadset);
             s.fakeYawDegrees = r.getFloat("Debug", "fFakeYawDegrees", s.fakeYawDegrees);
+            s.fakeSwayDegrees = r.getFloat("Debug", "fFakeSwayDegrees", s.fakeSwayDegrees);
             s.fakePaceHz = std::clamp(r.getFloat("Debug", "fFakePaceHz", s.fakePaceHz), 0.0f, 240.0f);
             s.fakePaceAfterGpuMs = std::clamp(r.getFloat("Debug", "fFakePaceAfterGpuMs", s.fakePaceAfterGpuMs), 0.0f, 20.0f);
             s.fakePaceSleep = r.getBool("Debug", "bFakePaceSleep", s.fakePaceSleep);
@@ -2010,6 +2034,7 @@ namespace ngvr
             s.fakePlayerMarker = r.getString("Debug", "sFakePlayerMarker", s.fakePlayerMarker);
             s.logCamera = r.getBool("Debug", "bLogCamera", s.logCamera);
             s.logCameraAtKeep = r.getBool("Debug", "bLogCameraAtKeep", s.logCameraAtKeep);
+            s.logSunCascades = r.getBool("Debug", "bLogSunCascades", s.logSunCascades);
             s.logFirstPersonCull = r.getBool("Debug", "bLogFirstPersonCull", s.logFirstPersonCull);
             s.logConsole = r.getBool("Debug", "bLogConsole", s.logConsole);
             s.logAim = r.getBool("Debug", "bLogAim", s.logAim);
@@ -2024,6 +2049,11 @@ namespace ngvr
             s.skipActionEvents = r.getBool("Debug", "bSkipActionEvents", s.skipActionEvents);
             s.dryPressesAfter = r.getFloat("Debug", "fDryPressesAfterSeconds", s.dryPressesAfter);
             s.dumpEverySeconds = r.getFloat("Debug", "fDumpEverySeconds", s.dumpEverySeconds);
+            s.burstFrames = r.getInt("Debug", "iBurstFrames", s.burstFrames);
+            s.burstAtSeconds = r.getFloat("Debug", "fBurstAtSeconds", s.burstAtSeconds);
+            s.burstGapSeconds = r.getFloat("Debug", "fBurstGapSeconds", s.burstGapSeconds);
+            s.aoOpenEye = r.getInt("Debug", "iAoOpenEye", s.aoOpenEye);
+            s.aoOldEye = r.getInt("Debug", "iAoOldEye", s.aoOldEye);
             s.dynamicResTest = std::clamp(r.getFloat("Debug", "fDynamicResTest", s.dynamicResTest), 0.0f, 1.0f);
             s.dynamicResTestMode = std::clamp(r.getInt("Debug", "iDynamicResTestMode", s.dynamicResTestMode), 1, 3);
             s.dynamicResViewport = r.getBool("Debug", "bDynamicResViewport", s.dynamicResViewport);
@@ -2131,7 +2161,10 @@ namespace ngvr
             s.rtAoDistance = std::clamp(r.getFloat("RayTracing", "fAoDistance", s.rtAoDistance), 200.0f, 100000.0f);
             s.rtAoStrength = std::clamp(r.getFloat("RayTracing", "fAoStrength", s.rtAoStrength), 0.0f, 1.0f);
             s.rtAoHistory = std::clamp(r.getFloat("RayTracing", "fAoHistory", s.rtAoHistory), 0.0f, 0.98f);
+            s.rtAskHits = r.getString("RayTracing", "sAskHits", s.rtAskHits);
+            s.rtKeepShapes = std::clamp(r.getFloat("RayTracing", "fKeepShapesSeconds", s.rtKeepShapes), 0.0f, 600.0f);
             s.rtAoLate = r.getBool("RayTracing", "bAoLate", s.rtAoLate);
+            s.rtAoLend = r.getBool("RayTracing", "bAoLend", s.rtAoLend);
             s.perEyeTemporal = r.getBool("Stereo", "bPerEyeTemporal", s.perEyeTemporal);
             s.firstPersonHistory = r.getBool("Stereo", "bFirstPersonHistory", s.firstPersonHistory);
             s.startupCommands = r.getString("Debug", "sStartupCommands", s.startupCommands);
@@ -2219,7 +2252,7 @@ namespace ngvr
             std::string text((std::istreambuf_iterator<char>(in)), {});
             values.parse(text);
         }
-        config::Reader reader(values);
+        config::Reader reader(values, &Shipped());
         return std::clamp(reader.getInt("Debug", "iLogHistory", Settings{}.logHistory), 0, 20);
     }
 
@@ -2239,7 +2272,7 @@ namespace ngvr
         }
         for (const auto& p : values.problems) REX::WARN("config: {}", p);
 
-        config::Reader reader(values);
+        config::Reader reader(values, &Shipped());
         Settings settings = Read(reader);
         auto records = reader.records();
         for (const auto& rec : records) {
@@ -2282,7 +2315,7 @@ namespace ngvr
     void RereadSettings()
     {
         std::scoped_lock l(g_settingsMutex);
-        config::Reader reader(g_values);
+        config::Reader reader(g_values, &Shipped());
         Settings settings = Read(reader);
         Publish(std::move(settings), reader.records());
         REX::INFO("config: read again with what compatibility patches gave ([Patches])");
@@ -2307,7 +2340,7 @@ namespace ngvr
         const std::string was = known->valueText;
         config::Values values = g_values;
         values.set(a_section, a_key, std::string(config::trim(a_value)));
-        config::Reader reader(values);
+        config::Reader reader(values, &Shipped());
         Settings settings = Read(reader);
         auto records = reader.records();
         const auto rec = std::find_if(records.begin(), records.end(), [&](const config::Record& r) { return Named(r, a_section, a_key); });
@@ -2423,7 +2456,7 @@ namespace ngvr
             if (unknown) REX::INFO("config: the file changed in {} line(s) that aren't settings; nothing applied ([General] bWatchFile)", unknown);
             return;
         }
-        config::Reader reader(values);
+        config::Reader reader(values, &Shipped());
         Settings settings = Read(reader);
         auto records = reader.records();
         bool refused = false;
@@ -2436,7 +2469,7 @@ namespace ngvr
             refused = true;
         }
         if (refused) {
-            config::Reader again(values);
+            config::Reader again(values, &Shipped());
             settings = Read(again);
             records = again.records();
         }

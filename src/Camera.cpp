@@ -126,6 +126,16 @@ namespace ngvr
             }
         }
 
+        math::PlayAnchor  g_anchor;
+        // aboard a vertibird; written on the update's thread before PlaceCamera, which the render thread runs too
+        std::atomic<bool> g_rideOn{ false };
+        // a vertibird rewrites the player's heading every frame, so aboard the play space turns instead
+        void TurnBy(RE::PlayerCharacter* a_player, float a_step)
+        {
+            if (g_rideOn) g_anchor.yaw = math::WrapPi(g_anchor.yaw - a_step);
+            else a_player->data.angle.z = math::WrapPi(a_player->data.angle.z + a_step);
+        }
+
         bool g_snapArmed = true;
         void SnapTurn(const Frame& a_frame)
         {
@@ -139,9 +149,7 @@ namespace ngvr
             auto* player = RE::PlayerCharacter::GetSingleton();
             if (!player) return;
             // the engine's heading is clockwise from north; stick right turns right
-            player->data.angle.z += math::Rad(static_cast<float>(s.snapTurnDegrees)) * (x > 0 ? 1.0f : -1.0f);
-            while (player->data.angle.z > math::kPi) player->data.angle.z -= 2 * math::kPi;
-            while (player->data.angle.z < -math::kPi) player->data.angle.z += 2 * math::kPi;
+            TurnBy(player, math::Rad(static_cast<float>(s.snapTurnDegrees)) * (x > 0 ? 1.0f : -1.0f));
             REX::DEBUG("camera: snap turn {} to heading {:.1f}", x > 0 ? "right" : "left", math::Deg(player->data.angle.z));
         }
 
@@ -160,10 +168,9 @@ namespace ngvr
             if (step == 0.0f) return;
             auto* const player = RE::PlayerCharacter::GetSingleton();
             if (!player) return;
-            player->data.angle.z = math::WrapPi(player->data.angle.z + step);
+            TurnBy(player, step);
         }
 
-        math::PlayAnchor  g_anchor;
         bool              g_anchorSet = false;
         std::atomic<bool> g_recentre{ false };
         std::atomic<bool> g_recentreWhenWorn{ false };   // the one asked for may wait for the headset to be worn: a load's, not yours
@@ -286,6 +293,15 @@ namespace ngvr
                 if (stop && *stop == 0 && id != 0 && keywords->HasKeywordID(static_cast<RE::TESFormID>(id))) return true;
             }
             return false;
+        }
+        // a vertibird is an actor, not furniture, so KeptFurniture and IsSeat never see it
+        bool RidesActor(RE::PlayerCharacter* a_player)
+        {
+            const auto state = a_player->DoGetSitSleepState();
+            if (state == RE::SIT_SLEEP_STATE::kNormal || state >= RE::SIT_SLEEP_STATE::kWantToSleep) return false;
+            auto* const middle = a_player->currentProcess ? a_player->currentProcess->middleHigh : nullptr;
+            const auto mount = middle ? middle->occupiedFurniture.get() : RE::NiPointer<RE::TESObjectREFR>{};
+            return mount && mount->GetFormType() == RE::ENUM_FORM_ID::kACHR;
         }
         // a vertibird's seat carries the player off: past this from where it sat them, the view's let go
         constexpr float kFurnitureRideUnits = 50.0f;
@@ -834,6 +850,25 @@ namespace ngvr
             return state != RE::CameraState::kFirstPerson && math::CameraStateListed(s.firstPersonStates, static_cast<int>(state));
         }
 
+        void UpdateRide(const RE::PlayerCamera* a_cam, const Frame& a_frame)
+        {
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            const bool first = a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson;
+            const bool on = GetSettings().rideHeadTurnsView && player && first && !g_looksOn && !g_seatOn && !g_termOn && !g_heldOn && RidesActor(player);
+            const bool was = g_rideOn.exchange(on);
+            if (!on && !was) return;
+            static auto s_logAt = std::chrono::steady_clock::time_point{};
+            const auto now = std::chrono::steady_clock::now();
+            if (on == was && now < s_logAt) return;
+            s_logAt = now + std::chrono::seconds(5);
+            math::Mat3 hmd;
+            std::memcpy(hmd.m, a_frame.head.rot, sizeof hmd.m);
+            const float heading = player ? player->data.angle.z : 0.0f;
+            const float look = a_frame.head.valid ? math::WrapPi(math::TrackingYaw(hmd) - g_anchor.yaw) : 0.0f;
+            REX::INFO("camera: {} ([Camera] bRideHeadTurnsView): the game has the player at heading {:.1f}, the head {:.1f} degrees off it, the view at {:.1f}",
+                on == was ? "aboard" : on ? "getting aboard" : "off the ride", math::Deg(heading), math::Deg(look), math::Deg(math::WrapPi(heading + look)));
+        }
+
         void ApplyHeadset(RE::PlayerCamera* a_cam)
         {
             ++g_cameraUpdates;
@@ -931,6 +966,7 @@ namespace ngvr
                 }
             }
             const Frame frame = GetLatestFrame();
+            UpdateRide(a_cam, frame);
             // in adjust mode or a laser-worked menu the stick isn't the player's; it must come back before a snap
             if (hands::Adjusting()) g_turnLast = {};
             else if (panel::StickHand() >= 0) { g_turnLast = {}; g_snapArmed = false; }
@@ -988,7 +1024,7 @@ namespace ngvr
                 }
             }
             // draw and reload animations turn the root off the player; past the cap only the excess turns the view
-            if (s.headingFromPlayer && !keptFromVats && !g_termOn && !g_looksOn && !g_heldOn && !g_seatOn) {
+            if (s.headingFromPlayer && !keptFromVats && !g_termOn && !g_looksOn && !g_heldOn && !g_seatOn && !g_rideOn) {
                 auto* const player = RE::PlayerCharacter::GetSingleton();
                 if (player && a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson) {
                     const float off = math::WrapPi(gameHeading - player->data.angle.z);
@@ -1008,7 +1044,7 @@ namespace ngvr
                 }
             }
             // an unwritten root holds NGVR's own turn, head included; taken as the game's, it adds the head's turn again
-            if (s.unwrittenRootKeepsHeading && !g_termOn && !g_looksOn && !g_heldOn && !g_seatOn) {
+            if (s.unwrittenRootKeepsHeading && !g_termOn && !g_looksOn && !g_heldOn && !g_seatOn && !g_rideOn) {
                 bool unwritten;
                 { std::scoped_lock l(g_rootWroteMutex); unwritten = g_rootWroteSet && std::memcmp(&g_rootWrote, &root->local.rotate, sizeof g_rootWrote) == 0; }
                 static int s_kept = 0, s_moved = 0, s_updates = 0;
@@ -1028,6 +1064,8 @@ namespace ngvr
                     s_kept = 0; s_moved = 0; s_updates = 0; s_most = 0; s_since = now;
                 }
             }
+            // aboard, the root can still hold the head's turn from the last update, so the player's own heading is read
+            if (auto* const player = RE::PlayerCharacter::GetSingleton(); player && g_rideOn) gameHeading = player->data.angle.z;
             PlaceCamera(a_cam, frame, g_looksOn ? g_looks.heading : g_seatOn ? g_seat.heading : g_termOn ? g_term.view.heading : g_heldOn ? g_held.heading : gameHeading, true);
             if (s.logCamera && (g_termRestoring || g_termLogUpdates > 0)) {
                 if (g_termLogUpdates > 0) --g_termLogUpdates;
@@ -1058,7 +1096,7 @@ namespace ngvr
             const bool kept = g_termOn || g_looksOn;
             const HeldPlace& keptView = g_looksOn ? g_looks : g_term.view;
             const bool seated = g_seatOn && !kept;
-            if (s.headingFollowsHead && player && firstPerson && !panel::HoldsPlayer() && !kept && !seated) {
+            if (s.headingFollowsHead && player && firstPerson && !panel::HoldsPlayer() && !kept && !seated && !g_rideOn) {
                 const float headYaw = math::TrackingYaw(hmd);
                 const float delta = math::WrapPi(headYaw - anchor.yaw);
                 anchor.yaw = headYaw;
@@ -1252,7 +1290,7 @@ namespace ngvr
                 REX::INFO("camera: the camera's update returned early ({}): {} so far, {} updates; the hands' work {}",
                     a_cam && !a_cam->enabled ? "the camera's disabled" : "its target didn't resolve", skipped, g_frames, run ? "run here" : "not run");
             if (!run) return;
-            // as AfterUpdate, but no melee: a hand hit in VATS takes no AP, so it'd be a free slow-time hit
+            // the parts of AfterUpdate that work in VATS; a blow there takes AP as a shot does
             physics::Update();
             physics::KeepCasingsFromShots();
             if (treeguard::BeginEdit(s.treeEditsBetweenRenders)) {
@@ -1261,6 +1299,7 @@ namespace ngvr
                 reload::Update();
             }
             treeguard::EndEdit();
+            if (s.vatsMelee) melee::Update();
             softbody::Update();
             questmarkers::Update();
             stealth::Update();

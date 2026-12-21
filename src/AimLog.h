@@ -13,4 +13,7 @@ namespace ngvr::aimlog
         std::string_view a_how);
 
     void OnGameData();
+
+    // any thread: one VATS hit's share of the critical meter, with [VATS] bFireFillsCrit
+    void CritCharge(RE::TESObjectREFR* a_what);
 }

@@ -44,6 +44,21 @@ int main()
     CHECK(!recs[5].fromFile && recs[5].defaultText == "2.5");
 
     {
+        Values shipped, mine;
+        shipped.parse("[A]\nbOn=1\nfSize=2.50\nsNone=\niBad=x\nbTyped=1\n");
+        mine.parse("[A]\nbTyped=maybe\n");
+        Reader s(mine, &shipped);
+        CHECK(s.getBool("A", "bOn", false));
+        CHECK(s.getFloat("A", "fSize", 1.0f) == 2.5f);
+        CHECK(s.getString("A", "sNone", "?").empty());
+        CHECK(s.getInt("A", "iBad", 4) == 4);
+        CHECK(s.getBool("A", "bTyped", false));
+        CHECK(s.getInt("A", "iElsewhere", 7) == 7);
+        CHECK(!s.records()[0].fromFile && s.records()[0].defaultText == "1" && s.records()[0].valueText == "1");
+        CHECK(s.records()[4].parseError && s.records()[4].valueText == "1");
+    }
+
+    {
         const std::string file = "; NGVR\r\n[Hands]\r\n; the arms\r\nbFrikArms = 0  ; FRIK's\r\nfArm=0.15\r\n\r\n; next\r\n[Body]\r\nfLean=50\r\n";
         const auto a = WithValue(file, "hands", "BFRIKARMS", "1");
         CHECK(a && *a == "; NGVR\r\n[Hands]\r\n; the arms\r\nbFrikArms = 1  ; FRIK's\r\nfArm=0.15\r\n\r\n; next\r\n[Body]\r\nfLean=50\r\n");
