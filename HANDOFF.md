@@ -12188,3 +12188,7 @@ Play log `logs/play/NGVR-20261221-191148.log`.
   GUIDE.md). Pushed to github.com/SantanaFtRobThomas/NGVR, main and the tag. Before it, every reachable blob in the history was
   scanned (decompiler output, shader disassembly, keys, the user's email): nothing; only binary a tracked .pyc, now removed.
   re/ is ignored whole; tools/magpose stays uncommitted.
+- 22 December: XDI is a prerequisite now, at the user's word ("just make it a prerequisite"): README's "What you need" (Nexus mod
+  27216, the file for 1.11.240) and an install step. Every test since 7 November ran with XDI, and `[UI] sInputMenus=DialogueMenu`
+  was added for it; the game's own dialogue wheel isn't tested since. The zips were remade with the new GUIDE.md (DLLs unchanged);
+  the tag stays on e193d21, whose README hasn't the line.

@@ -13,6 +13,8 @@ Windows reports are very welcome. Other headsets and AMD or Intel cards are unte
   right-click `Fallout4.exe`, then Properties, then Details.
 - F4SE, the Fallout 4 Script Extender, for 1.11.240 (0.7.9): https://f4se.silverlock.org links to the download.
 - Address Library for F4SE Plugins, the file for 1.11.240: https://www.nexusmods.com/fallout4/mods/47327
+- Extended Dialogue Interface (XDI), the file for 1.11.240: https://www.nexusmods.com/fallout4/mods/27216. NGVR's conversations
+  are made for its list of lines; the game's own dialogue wheel isn't tested.
 - SteamVR, and a headset it can use with two tracked controllers. The buttons below are named as on a Quest.
 
 ## Install
@@ -23,10 +25,12 @@ NGVR comes as `NGVR-<version>.zip` from the Releases page of https://github.com/
    1280 x 720. The headset's picture has its own size, so this only affects the window on your monitor.
 2. Install F4SE: put `f4se_loader.exe` and `f4se_1_11_240.dll` in the Fallout 4 folder, beside `Fallout4.exe`.
 3. Install Address Library. You should end up with `Data\F4SE\Plugins\version-1-11-240-0.bin`.
-4. Open NGVR's `Game folder` and copy **everything in it** into the Fallout 4 folder. You should then have:
+4. Install XDI, with a mod manager or by copying its `Data` folder over the game's. You should end up with `Data\F4SE\Plugins\XDI.dll`,
+   and `XDI.esm` ticked in the game's list of mods.
+5. Open NGVR's `Game folder` and copy **everything in it** into the Fallout 4 folder. You should then have:
    - `openvr_api.dll` beside `Fallout4.exe`
    - `NGVR.dll`, `NGVR.ini` and `NGVR-Weapons.ini` in `Data\F4SE\Plugins`
-5. Only if you use these mods, copy the matching folder from `Optional` as well: *Patch for Weaponsmith Extended 2*, *Patch for Loads of
+6. Only if you use these mods, copy the matching folder from `Optional` as well: *Patch for Weaponsmith Extended 2*, *Patch for Loads of
    Ammo*.
 
 With a mod manager, remember that `openvr_api.dll` has to be beside `Fallout4.exe`, not in `Data`. Copy that one by hand.
