@@ -1570,6 +1570,8 @@ namespace ngvr
             s.gunPaletteModLaserAlongGun = r.getBool("GunPalette", "bModLaserAlongGun", s.gunPaletteModLaserAlongGun);
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
             s.closeMenus = r.getString("UI", "sCloseMenus", s.closeMenus);
+            s.liveWorldMenus = r.getString("UI", "sLiveWorldMenus", s.liveWorldMenus);
+            s.skipPipboyBoot = r.getBool("UI", "bSkipPipboyBoot", s.skipPipboyBoot);
             s.panelOnlyForInput = r.getBool("UI", "bPanelOnlyForInput", s.panelOnlyForInput);
             s.inputMenus = r.getString("UI", "sInputMenus", s.inputMenus);
             s.hiddenHints = r.getString("Prompts", "sHiddenHints", s.hiddenHints);
@@ -1596,6 +1598,10 @@ namespace ngvr
             s.hideInFurniture = r.getString("Camera", "sHideInFurniture", s.hideInFurniture);
             s.seatMovesView = r.getBool("Camera", "bSeatMovesView", s.seatMovesView);
             s.seatKeywords = r.getString("Camera", "sSeatKeywords", s.seatKeywords);
+            s.furnitureFollowKeywords = r.getString("Camera", "sFurnitureFollowKeywords", s.furnitureFollowKeywords);
+            s.skipFurnitureKeywords = r.getString("Camera", "sSkipFurnitureKeywords", s.skipFurnitureKeywords);
+            s.skipFurnitureSpeed = std::clamp(r.getFloat("Camera", "fSkipFurnitureSpeed", s.skipFurnitureSpeed), 1.0f, 100.0f);
+            s.skipFurnitureFade = std::clamp(r.getFloat("Camera", "fSkipFurnitureFadeSeconds", s.skipFurnitureFade), 0.0f, 2.0f);
             s.seatTurnsView = r.getBool("Camera", "bSeatTurnsView", s.seatTurnsView);
             s.fadeIntoSitting = r.getBool("Camera", "bFadeIntoSitting", s.fadeIntoSitting);
             s.sitFadeSeconds = std::clamp(r.getFloat("Camera", "fSitFadeSeconds", s.sitFadeSeconds), 0.05f, 2.0f);
@@ -1788,6 +1794,8 @@ namespace ngvr
             s.promptsNvvrGlyphs = r.getBool("Prompts", "bNvvrGlyphs", s.promptsNvvrGlyphs);
             s.promptsFixAfterAdvance = r.getBool("Prompts", "bFixAfterAdvance", s.promptsFixAfterAdvance);
             s.promptsTutorialGlyphs = r.getBool("Prompts", "bTutorialGlyphs", s.promptsTutorialGlyphs);
+            s.promptsTutorialWords = r.getBool("Prompts", "bTutorialWords", s.promptsTutorialWords);
+            s.promptsTutorialHideUnmapped = r.getBool("Prompts", "bTutorialHideUnmapped", s.promptsTutorialHideUnmapped);
             s.promptsFallUiKeys = r.getBool("Prompts", "bFallUiKeys", s.promptsFallUiKeys);
             s.promptsFallUiHideBox = r.getBool("Prompts", "bFallUiHideBox", s.promptsFallUiHideBox);
             s.promptsNvvrGlyphSize = std::clamp(r.getFloat("Prompts", "fNvvrGlyphSize", s.promptsNvvrGlyphSize), 0.3f, 4.0f);
@@ -2165,6 +2173,8 @@ namespace ngvr
             s.rtKeepShapes = std::clamp(r.getFloat("RayTracing", "fKeepShapesSeconds", s.rtKeepShapes), 0.0f, 600.0f);
             s.rtAoLate = r.getBool("RayTracing", "bAoLate", s.rtAoLate);
             s.rtAoLend = r.getBool("RayTracing", "bAoLend", s.rtAoLend);
+            s.rtAoFilterPasses = std::clamp(r.getInt("RayTracing", "iAoFilterPasses", s.rtAoFilterPasses), 0, 3);
+            s.rtAoSkipsFirstPerson = r.getBool("RayTracing", "bAoSkipsFirstPerson", s.rtAoSkipsFirstPerson);
             s.perEyeTemporal = r.getBool("Stereo", "bPerEyeTemporal", s.perEyeTemporal);
             s.firstPersonHistory = r.getBool("Stereo", "bFirstPersonHistory", s.firstPersonHistory);
             s.startupCommands = r.getString("Debug", "sStartupCommands", s.startupCommands);

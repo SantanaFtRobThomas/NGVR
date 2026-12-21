@@ -175,6 +175,31 @@ namespace ngvr::panel
             for (int i = 0; i < 3; ++i) if (rgb[i]) colour[i] = std::clamp(rgb[i]->GetFloat(), 0.0f, 1.0f);
             return colour;
         }
+        // a frozen menu shows the world as one flat picture; counts drop too, as its close finds the flags off
+        void LiveWorld(RE::UI* a_ui, RE::IMenu* a_menu, const std::string& a_name, std::set<std::string>& a_live, std::set<std::string>& a_said)
+        {
+            const bool frozen = a_menu->menuFlags.any(RE::UI_MENU_FLAGS::kFreezeFrameBackground, RE::UI_MENU_FLAGS::kFreezeFramePause);
+            if (!frozen) return;
+            if (!ui::NameInList(GetSettings().liveWorldMenus, a_name)) {
+                if (a_said.insert(a_name).second)
+                    REX::INFO("panel: '{}' freezes the world behind it into one picture (flags {:#x}); [UI] sLiveWorldMenus would keep it drawn", a_name,
+                        static_cast<std::uint32_t>(a_menu->menuFlags.underlying()));
+                return;
+            }
+            if (!a_live.insert(a_name).second) return;
+            const auto before = a_menu->menuFlags.underlying();
+            if (a_menu->menuFlags.all(RE::UI_MENU_FLAGS::kFreezeFrameBackground) && a_ui->freezeFrameMenuBG > 0) {
+                a_menu->menuFlags.reset(RE::UI_MENU_FLAGS::kFreezeFrameBackground);
+                --a_ui->freezeFrameMenuBG;
+            }
+            if (a_menu->menuFlags.all(RE::UI_MENU_FLAGS::kFreezeFramePause) && a_ui->freezeFramePause > 0) {
+                a_menu->menuFlags.reset(RE::UI_MENU_FLAGS::kFreezeFramePause);
+                --a_ui->freezeFramePause;
+            }
+            REX::INFO("panel: '{}' opened: its flags {:#x} now {:#x}, the world drawn behind it (the UI's freeze counts now {} and {}) ([UI] sLiveWorldMenus)", a_name,
+                static_cast<std::uint32_t>(before), static_cast<std::uint32_t>(a_menu->menuFlags.underlying()), a_ui->freezeFrameMenuBG, a_ui->freezeFramePause);
+        }
+
         void LookOnUiThread()
         {
             const auto& s = GetSettings();
@@ -183,18 +208,22 @@ namespace ngvr::panel
             static std::set<std::string> s_closing;
             auto* game = RE::UI::GetSingleton();
             if (!game) return;
+            static std::set<std::string> s_live, s_frozenSaid;
             std::set<std::string> up;
             for (const auto& m : menus::Stack(game)) {
                 if (!m) continue;
                 const std::string name(m->menuName.c_str());
-                if (!ui::NameInList(s.closeMenus, name)) continue;
                 up.insert(name);
+                LiveWorld(game, m.get(), name, s_live, s_frozenSaid);
+                const bool boot = s.skipPipboyBoot && name == "PipboyOpeningSequenceMenu";
+                if (!boot && !ui::NameInList(s.closeMenus, name)) continue;
                 if (s_closing.insert(name).second) {
                     const bool queued = QueueMenuMessage(name.c_str(), static_cast<int>(RE::UI_MESSAGE_TYPE::kHide));
-                    REX::INFO("panel: '{}' opened: closed ([UI] sCloseMenus){}", name, queued ? "" : ", but there's no message queue");
+                    REX::INFO("panel: '{}' opened: closed ({}){}", name, boot ? "[UI] bSkipPipboyBoot" : "[UI] sCloseMenus", queued ? "" : ", but there's no message queue");
                 }
             }
             std::erase_if(s_closing, [&](const std::string& a_name) { return !up.contains(a_name); });
+            std::erase_if(s_live, [&](const std::string& a_name) { return !up.contains(a_name); });
         }
         const float* ScreenTint()
         {
@@ -793,7 +822,7 @@ namespace ngvr::panel
     {
         const auto& s = GetSettings();
         // looked at on the UI thread once a frame, one look in flight at a time
-        if (s.powerArmorColour || !s.closeMenus.empty() || s.laserPipboyArmorLaserOnly) {
+        if (s.powerArmorColour || !s.closeMenus.empty() || s.laserPipboyArmorLaserOnly || !s.liveWorldMenus.empty() || s.skipPipboyBoot) {
             static std::atomic<bool> s_asked{ false };
             if (!s_asked.exchange(true)) {
                 if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([] { LookOnUiThread(); s_asked = false; });

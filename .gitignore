@@ -1,4 +1,5 @@
 # Derived from Bethesda's executable: never publish.
+re/
 re/text.asm
 re/strings.txt
 re/strings-utf16.txt

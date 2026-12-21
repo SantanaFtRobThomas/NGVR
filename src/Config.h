@@ -22,7 +22,7 @@ namespace ngvr
         bool        latePoseWait = false;
         bool        lateHandoff = false;
         bool        waitAtGBuffer = false;
-        bool        waitWhenLate = false;
+        bool        waitWhenLate = true;
         float       waitLateShare = 0.01f;
         float       waitFirstProbeSeconds = 5.0f;
         float       waitMaxProbeSeconds = 60.0f;
@@ -136,6 +136,8 @@ namespace ngvr
         std::string rtAskHits;
         bool        rtAoLate = true;   // [RayTracing] bAoLate
         bool        rtAoLend = true;   // [RayTracing] bAoLend
+        int         rtAoFilterPasses = 2;   // [RayTracing] iAoFilterPasses
+        bool        rtAoSkipsFirstPerson = true;   // [RayTracing] bAoSkipsFirstPerson
         bool        zPrePass = false;
         float       normalAwayLimit = 0.95f;   // the game's own limit is 0
         bool        ambientOcclusion = true;
@@ -1210,6 +1212,8 @@ namespace ngvr
         std::string hiddenHints;
         std::string noBackdropMenus = "DialogueMenu";
         std::string closeMenus;
+        std::string liveWorldMenus = "SPECIALMenu";
+        bool        skipPipboyBoot = true;
         std::string wholePictureMenus = "LevelUpMenu,PlayBinkMenu";
         bool        noMenuBlur = true;
         bool        benchQuickExit = true;
@@ -1399,6 +1403,10 @@ namespace ngvr
         std::string hideInFurniture = "AnimObjects\\pipboyPlugAnimObject.nif";
         bool        seatMovesView = true;
         std::string seatKeywords = "FurnitureClassRelaxation,AnimFurnChairSitAnims";
+        std::string furnitureFollowKeywords = "AnimFurnCryoPodPrewarFurniture,AnimFurnCryoPodFurniture";
+        std::string skipFurnitureKeywords = "AnimFurnNPCPipboyGroundTake";   // [Camera] sSkipFurnitureKeywords
+        float       skipFurnitureSpeed = 20.0f;                               // [Camera] fSkipFurnitureSpeed
+        float       skipFurnitureFade = 0.3f;                                 // [Camera] fSkipFurnitureFadeSeconds
         bool        seatTurnsView = true;
         bool        fadeIntoSitting = false;
         float       sitFadeSeconds = 0.3f;
@@ -1574,6 +1582,8 @@ namespace ngvr
         int         subtitlesDialogue = -1;
         int         subtitlesGeneral = -1;
         bool        promptsTutorialGlyphs = true;
+        bool        promptsTutorialWords = true;           // [Prompts] bTutorialWords
+        bool        promptsTutorialHideUnmapped = true;    // [Prompts] bTutorialHideUnmapped
         bool        promptsFallUiHideBox = true;
         bool        promptsFallUiKeys = true;
         bool        subtitlesLog = false;

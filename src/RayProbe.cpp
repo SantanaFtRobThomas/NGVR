@@ -29,11 +29,22 @@ namespace ngvr::rayprobe
         using d3d::Drop;
 
         const char* kCopyHlsl = R"(
-cbuffer Size : register(b0) { uint4 size; };
+cbuffer Size : register(b0) { uint4 size; };   // z: the first person left out; w: the depth inverted
 Texture2D<float> src : register(t0);
+Texture2D<float> first : register(t1);   // the depth right after the first person's group: 1 (0 inverted) where it didn't draw
 RWTexture2D<float> dst : register(u0);
 [numthreads(8, 8, 1)]
-void CSCopy(uint3 id : SV_DispatchThreadID) { if (all(id.xy < size.xy)) dst[id.xy] = src.Load(int3(id.xy, 0)); }
+void CSCopy(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= size.xy)) return;
+    float d = src.Load(int3(id.xy, 0));
+    if (size.z != 0) {
+        // the first person reads as sky, as [Stereo] iAoFirstPerson makes it for the game's AO
+        const float f = first.Load(int3(id.xy, 0));
+        if (f > 0 && f < 1 && (size.w != 0 ? f >= d : f <= d)) d = size.w != 0 ? 0 : 1;
+    }
+    dst[id.xy] = d;
+}
 )";
         const char* kShowHlsl = R"(
 Texture2D<float> result : register(t0);
@@ -54,13 +65,14 @@ cbuffer Resolve : register(b0)
     float4 size;
     float4 params;
     float4 was;   // last frame's size, as size has this one's
-    float4 more;  // how unlike in distance a neighbour may be to lend its shade, 0 for none
+    float4 more;  // x how unlike in distance a lending neighbour may be, 0 for none; y 1 to write geo
 };
 Texture2D<float> depth : register(t0);
 Texture2D<float> raw : register(t1);
 Texture2D<float2> past : register(t2);
 RWTexture2D<TARGET> target : register(u0);
 RWTexture2D<float2> history : register(u1);
+RWTexture2D<float4> geo : register(u2);   // for [RayTracing] iAoFilterPasses, when more.y is 1
 
 int2 Clamp(int2 a_px) { return clamp(a_px, int2(0, 0), int2(size.xy) - 1); }
 bool Sky(int2 a_px) { const float d = depth.Load(int3(Clamp(a_px), 0)); return params.z > 0 ? d <= 0 : d >= 1; }
@@ -80,6 +92,7 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
     if (Sky(h * 2)) {
         target[h] = (TARGET)1;
         history[h] = float2(1, -1);
+        if (more.y > 0) geo[h] = float4(0, 0, 0, -2);
         return;
     }
     const float3 p = Rel(h * 2);
@@ -162,10 +175,58 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
         // newly in view with no rays yet: open, not kept, but its distance lets next frame's late rays land here
         history[h] = float2(-1, seen);
         target[h] = (TARGET)1;
+        if (more.y > 0) geo[h] = float4(p / 64, -1);
         return;
     }
     history[h] = float2(ao, seen);
     target[h] = (TARGET)lerp(1, ao, params.x);
+    if (more.y > 0) geo[h] = float4(p / 64, ao);
+}
+)";
+
+        // [RayTracing] iAoFilterPasses: the resolved AO smoothed over its own surface's plane, each pass twice as wide
+        const char* kFilterHlsl = R"(
+cbuffer Filter : register(b0)
+{
+    float4 size;     // the traced half
+    float4 params;   // x strength, y step in half pixels, w 1 on the last pass
+};
+Texture2D<float4> src : register(t0);   // xyz the point less the eye over 64, w its shade: -1 no rays yet, -2 sky
+RWTexture2D<float4> dst : register(u0);
+RWTexture2D<TARGET> target : register(u1);
+
+float3 At(int2 a_q) { return src.Load(int3(clamp(a_q, int2(0, 0), int2(size.zw) - 1), 0)).xyz; }
+static const float kTap[5] = { 0.0625, 0.25, 0.375, 0.25, 0.0625 };
+
+[numthreads(8, 8, 1)]
+void CSFilter(uint3 a_id : SV_DispatchThreadID)
+{
+    const int2 h = int2(a_id.xy);
+    if (any(h >= int2(size.zw))) return;
+    float4 c = src.Load(int3(h, 0));
+    if (c.w > -1.5) {
+        // the plane from the nearer neighbour each way, so an edge doesn't bend it
+        const float3 l = c.xyz - At(h - int2(1, 0)), r = At(h + int2(1, 0)) - c.xyz;
+        const float3 u = c.xyz - At(h - int2(0, 1)), d = At(h + int2(0, 1)) - c.xyz;
+        const float3 n = normalize(cross(dot(l, l) < dot(r, r) ? l : r, dot(u, u) < dot(d, d) ? u : d));
+        const float slack = (1 + 0.64 * length(c.xyz)) / 64;
+        const int step = int(params.y);
+        float sum = 0, weight = 0;
+        [unroll] for (int y = -2; y <= 2; ++y)
+            [unroll] for (int x = -2; x <= 2; ++x) {
+                const int2 q = h + int2(x, y) * step;
+                if (any(q < 0) || any(q >= int2(size.zw))) continue;
+                const float4 o = src.Load(int3(q, 0));
+                if (o.w < 0) continue;
+                const float w = kTap[x + 2] * kTap[y + 2] * exp(-abs(dot(o.xyz - c.xyz, n)) / slack);
+                sum += o.w * w;
+                weight += w;
+            }
+        // a point with no rays yet takes its plane's shade
+        if (weight > 1e-4) c.w = sum / weight;
+    }
+    dst[h] = c;
+    if (params.w > 0) target[h] = (TARGET)(c.w < 0 ? 1 : lerp(1, c.w, params.x));
 }
 )";
 
@@ -264,6 +325,12 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
         ID3D11DepthStencilState* g_depthOff = nullptr;
         ID3D11ComputeShader*     g_resolveCs[2]{};   // the game's AO target as one channel, or as four
         ID3D11Buffer*            g_resolveCb = nullptr;
+        ID3D11ComputeShader*     g_filterCs[2]{};   // as g_resolveCs
+        ID3D11Buffer*            g_filterCb = nullptr;
+        ID3D11Texture2D*           g_filter[2]{};   // the passes' ping-pong, shared by the eyes
+        ID3D11ShaderResourceView*  g_filterSrv[2]{};
+        ID3D11UnorderedAccessView* g_filterUav[2]{};
+        UINT                       g_filterW = 0, g_filterH = 0;
         bool                     g_shaders11 = false;
         bool                     g_aoOff = false;     // bAmbientOcclusion found it can't run, so the game's AO setting applies
         std::uint32_t            g_aoFrame = 0;
@@ -304,6 +371,7 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
         float     g_lateAnchor[3]{};
         bool      g_lateHave0 = false;   // the left eye's rays are waiting
         bool      g_leftRan = false;     // this frame's left AO pass came, so its reads were set
+        bool      g_saidFirst = false;   // the first person's place in the AO logged once
         UINT64    g_lateWait = 0;        // the signal D3D12 gives after the last rays
         int       g_lateParity = 0;      // the raws those rays wrote
         bool      g_lateTraced[2]{};
@@ -425,12 +493,18 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
                 auto* const r = shader::Compile(compile, source.c_str(), "ngvr_rayprobe_resolve", "CSResolve", "cs_5_0", "ray probe");
                 ok = r && SUCCEEDED(a_dev->CreateComputeShader(r->GetBufferPointer(), r->GetBufferSize(), nullptr, &g_resolveCs[i]));
                 if (r) r->Release();
+                const std::string filter = std::string(i == 0 ? "#define TARGET float\n" : "#define TARGET float4\n") + kFilterHlsl;
+                auto* const f = ok ? shader::Compile(compile, filter.c_str(), "ngvr_rayprobe_filter", "CSFilter", "cs_5_0", "ray probe") : nullptr;
+                ok = f && SUCCEEDED(a_dev->CreateComputeShader(f->GetBufferPointer(), f->GetBufferSize(), nullptr, &g_filterCs[i]));
+                if (f) f->Release();
             }
             D3D11_BUFFER_DESC bd{};
             bd.ByteWidth = 16; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
             ok = ok && SUCCEEDED(a_dev->CreateBuffer(&bd, nullptr, &g_copyCb));
             bd.ByteWidth = 256;
             ok = ok && SUCCEEDED(a_dev->CreateBuffer(&bd, nullptr, &g_resolveCb));
+            bd.ByteWidth = 32;
+            ok = ok && SUCCEEDED(a_dev->CreateBuffer(&bd, nullptr, &g_filterCb));
             D3D11_BLEND_DESC bl{};
             auto& rt = bl.RenderTarget[0];
             rt.BlendEnable = TRUE;
@@ -736,15 +810,15 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
         }
 
         // the game's compute bindings are its own cache, so every slot used here goes back as it was
-        void CopyDepth(ID3D11DeviceContext* a_ctx, EyeRes& a_e, UINT a_w, UINT a_h)
+        void CopyDepth(ID3D11DeviceContext* a_ctx, EyeRes& a_e, UINT a_w, UINT a_h, ID3D11ShaderResourceView* a_first, bool a_inverted)
         {
             ID3D11ComputeShader* cs = nullptr;
             ID3D11Buffer* cb = nullptr;
-            ID3D11ShaderResourceView* srv = nullptr;
+            ID3D11ShaderResourceView* srv[2]{};
             ID3D11UnorderedAccessView* uav = nullptr;
             a_ctx->CSGetShader(&cs, nullptr, nullptr);
             a_ctx->CSGetConstantBuffers(0, 1, &cb);
-            a_ctx->CSGetShaderResources(0, 1, &srv);
+            a_ctx->CSGetShaderResources(0, 2, srv);
             a_ctx->CSGetUnorderedAccessViews(0, 1, &uav);
             // a depth still bound for drawing would void the read
             ID3D11RenderTargetView* rtv[8]{};
@@ -753,25 +827,27 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             if (dsv) a_ctx->OMSetRenderTargets(8, rtv, nullptr);
             D3D11_MAPPED_SUBRESOURCE m{};
             if (SUCCEEDED(a_ctx->Map(g_copyCb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-                const UINT size[4]{ a_w, a_h, 0, 0 };
+                const UINT size[4]{ a_w, a_h, a_first ? 1u : 0u, a_inverted ? 1u : 0u };
                 std::memcpy(m.pData, size, sizeof size);
                 a_ctx->Unmap(g_copyCb, 0);
             }
             a_ctx->CSSetShader(g_copyCs, nullptr, 0);
             a_ctx->CSSetConstantBuffers(0, 1, &g_copyCb);
-            a_ctx->CSSetShaderResources(0, 1, &a_e.gameSrv);
+            ID3D11ShaderResourceView* const reads[2]{ a_e.gameSrv, a_first };
+            a_ctx->CSSetShaderResources(0, 2, reads);
             a_ctx->CSSetUnorderedAccessViews(0, 1, &a_e.depthUav, nullptr);
             a_ctx->Dispatch((a_w + 7) / 8, (a_h + 7) / 8, 1);
             ID3D11UnorderedAccessView* noUav = nullptr;
-            ID3D11ShaderResourceView* noSrv = nullptr;
+            ID3D11ShaderResourceView* const noSrv[2]{};
             a_ctx->CSSetUnorderedAccessViews(0, 1, &noUav, nullptr);
-            a_ctx->CSSetShaderResources(0, 1, &noSrv);
+            a_ctx->CSSetShaderResources(0, 2, noSrv);
             if (dsv) a_ctx->OMSetRenderTargets(8, rtv, dsv);
             a_ctx->CSSetShader(cs, nullptr, 0);
             a_ctx->CSSetConstantBuffers(0, 1, &cb);
-            a_ctx->CSSetShaderResources(0, 1, &srv);
+            a_ctx->CSSetShaderResources(0, 2, srv);
             a_ctx->CSSetUnorderedAccessViews(0, 1, &uav, nullptr);
-            Drop(cs); Drop(cb); Drop(srv); Drop(uav); Drop(dsv);
+            Drop(cs); Drop(cb); Drop(uav); Drop(dsv);
+            for (auto*& r : srv) Drop(r);
             for (auto*& r : rtv) Drop(r);
         }
 
@@ -993,6 +1069,54 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
         // both eyes' rays at once need both eyes' AO passes
         bool Late() { return GetSettings().rtAoLate && !GetSettings().aoLeftEyeOnly; }
 
+        bool FilterTextures(UINT a_w, UINT a_h)
+        {
+            if (g_filter[0] && g_filterW >= a_w && g_filterH >= a_h) return true;
+            for (int i = 0; i < 2; ++i) { Drop(g_filterSrv[i]); Drop(g_filterUav[i]); Drop(g_filter[i]); }
+            g_filterW = g_filterH = 0;
+            D3D11_TEXTURE2D_DESC td{};
+            td.Width = a_w; td.Height = a_h; td.MipLevels = td.ArraySize = 1;
+            td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT; td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT;
+            td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+            for (int i = 0; i < 2; ++i)
+                if (!Ok(g_dev11->CreateTexture2D(&td, nullptr, &g_filter[i]), "the AO filter's texture") ||
+                    !Ok(g_dev11->CreateShaderResourceView(g_filter[i], nullptr, &g_filterSrv[i]), "the AO filter's view") ||
+                    !Ok(g_dev11->CreateUnorderedAccessView(g_filter[i], nullptr, &g_filterUav[i]), "the AO filter's write view"))
+                    return false;
+            g_filterW = a_w;
+            g_filterH = a_h;
+            REX::INFO("ray probe: the AO's filter at {}x{}, {} passes ([RayTracing] iAoFilterPasses)", a_w, a_h, GetSettings().rtAoFilterPasses);
+            return true;
+        }
+
+        // after the resolve, which wrote the points to g_filter[1]; the history keeps the unfiltered shade
+        void Filter(ID3D11DeviceContext* a_ctx, EyeRes& a_e, const ResolveConstants& a_rc, UINT a_halfW, UINT a_halfH, bool a_one)
+        {
+            const int passes = GetSettings().rtAoFilterPasses;
+            if (passes <= 0 || a_rc.more[1] <= 0.0f) return;
+            FilterConstants fc{};
+            std::memcpy(fc.size, a_rc.size, sizeof fc.size);
+            a_ctx->CSSetShader(g_filterCs[a_one ? 0 : 1], nullptr, 0);
+            a_ctx->CSSetConstantBuffers(0, 1, &g_filterCb);
+            ID3D11UnorderedAccessView* const noUav[2]{};
+            ID3D11ShaderResourceView* const noSrv = nullptr;
+            for (int i = 0; i < passes; ++i) {
+                fc.params[0] = a_rc.params[0];
+                fc.params[1] = static_cast<float>(1 << i);
+                fc.params[3] = i == passes - 1 ? 1.0f : 0.0f;
+                D3D11_MAPPED_SUBRESOURCE m{};
+                if (FAILED(a_ctx->Map(g_filterCb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) break;
+                std::memcpy(m.pData, &fc, sizeof fc);
+                a_ctx->Unmap(g_filterCb, 0);
+                a_ctx->CSSetShaderResources(0, 1, &g_filterSrv[(i & 1) ^ 1]);
+                ID3D11UnorderedAccessView* const writes[2]{ g_filterUav[i & 1], a_e.targetUav };
+                a_ctx->CSSetUnorderedAccessViews(0, 2, writes, nullptr);
+                a_ctx->Dispatch((a_halfW + 7) / 8, (a_halfH + 7) / 8, 1);
+                a_ctx->CSSetUnorderedAccessViews(0, 2, noUav, nullptr);
+                a_ctx->CSSetShaderResources(0, 1, &noSrv);
+            }
+        }
+
         // the game's compute bindings are its own cache, so every slot used here goes back as it was
         void Resolve(ID3D11DeviceContext* a_ctx, int a_eye)
         {
@@ -1031,6 +1155,8 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             rc.was[2] = static_cast<float>(e.pastHalfW);
             rc.was[3] = static_cast<float>(e.pastHalfH);
             rc.more[0] = GetSettings().rtAoLend && GetSettings().aoOldEye != a_eye ? 0.25f * GetSettings().rtAoRadius : 0.0f;
+            const bool filter = GetSettings().rtAoFilterPasses > 0 && g_filterCs[0] && g_filterCb && FilterTextures(e.aoW, e.aoH);
+            rc.more[1] = filter ? 1.0f : 0.0f;
             rc.params[0] = GetSettings().aoOpenEye == a_eye ? 0.0f : GetSettings().rtAoStrength;
             rc.params[1] = GetSettings().rtAoHistory;
             rc.params[2] = e.inverted ? 1.0f : 0.0f;
@@ -1043,11 +1169,11 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             ID3D11ComputeShader* cs = nullptr;
             ID3D11Buffer* cb = nullptr;
             ID3D11ShaderResourceView* srv[3]{};
-            ID3D11UnorderedAccessView* uav[2]{};
+            ID3D11UnorderedAccessView* uav[3]{};
             a_ctx->CSGetShader(&cs, nullptr, nullptr);
             a_ctx->CSGetConstantBuffers(0, 1, &cb);
             a_ctx->CSGetShaderResources(0, 3, srv);
-            a_ctx->CSGetUnorderedAccessViews(0, 2, uav);
+            a_ctx->CSGetUnorderedAccessViews(0, 3, uav);
             D3D11_UNORDERED_ACCESS_VIEW_DESC td{};
             e.targetUav->GetDesc(&td);
             const bool one = td.Format == DXGI_FORMAT_R8_UNORM || td.Format == DXGI_FORMAT_R16_FLOAT || td.Format == DXGI_FORMAT_R16_UNORM || td.Format == DXGI_FORMAT_R32_FLOAT;
@@ -1055,17 +1181,18 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             a_ctx->CSSetConstantBuffers(0, 1, &g_resolveCb);
             ID3D11ShaderResourceView* const reads[3]{ e.depthSrv, e.aoRawSrv[e.rawRead], e.histSrv[e.histAt] };
             a_ctx->CSSetShaderResources(0, 3, reads);
-            ID3D11UnorderedAccessView* const writes[2]{ e.targetUav, e.histUav[e.histAt ^ 1] };
-            a_ctx->CSSetUnorderedAccessViews(0, 2, writes, nullptr);
+            ID3D11UnorderedAccessView* const writes[3]{ e.targetUav, e.histUav[e.histAt ^ 1], filter ? g_filterUav[1] : nullptr };
+            a_ctx->CSSetUnorderedAccessViews(0, 3, writes, nullptr);
             a_ctx->Dispatch((halfW + 7) / 8, (halfH + 7) / 8, 1);
-            ID3D11UnorderedAccessView* const noUav[2]{};
+            ID3D11UnorderedAccessView* const noUav[3]{};
             ID3D11ShaderResourceView* const noSrv[3]{};
-            a_ctx->CSSetUnorderedAccessViews(0, 2, noUav, nullptr);
+            a_ctx->CSSetUnorderedAccessViews(0, 3, noUav, nullptr);
             a_ctx->CSSetShaderResources(0, 3, noSrv);
+            Filter(a_ctx, e, rc, halfW, halfH, one);
             a_ctx->CSSetShader(cs, nullptr, 0);
             a_ctx->CSSetConstantBuffers(0, 1, &cb);
             a_ctx->CSSetShaderResources(0, 3, srv);
-            a_ctx->CSSetUnorderedAccessViews(0, 2, uav, nullptr);
+            a_ctx->CSSetUnorderedAccessViews(0, 3, uav, nullptr);
             Drop(cs); Drop(cb);
             for (auto*& r : srv) Drop(r);
             for (auto*& r : uav) Drop(r);
@@ -1175,7 +1302,12 @@ void CSResolve(uint3 a_id : SV_DispatchThreadID)
             }
             e.rawReady = false;   // its raw would be from before the history's frame
         }
-        CopyDepth(a_ctx, e, w, h);
+        CopyDepth(a_ctx, e, w, h, level >= kAo ? a_in.firstPerson : nullptr, a_in.depthInverted);
+        if (level >= kAo && !g_saidFirst) {
+            g_saidFirst = true;
+            REX::INFO("ray probe: the first person {} ([RayTracing] bAoSkipsFirstPerson, [Stereo] iAoFirstPerson)",
+                a_in.firstPerson ? "left out of the AO's rays and read as open" : "in the AO's rays, as no depth of it alone was kept");
+        }
 
         if (level >= kFenceTrip) {
             submitq::Direct direct("ray probe");   // [Game] iSubmitThread: the fence calls reach DXVK past the context's

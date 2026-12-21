@@ -43,6 +43,19 @@ namespace ngvr::prompts
         }
     }
 
+    // the font's d-pad: W V T U (w v t u) each way, s the cross ([_Dpad_None]); others by PadOfGlyph
+    inline std::uint32_t PadBitsOfGlyph(char a_c)
+    {
+        switch (a_c) {
+        case 'W': case 'w': return input::PadBitOf("dpadup");
+        case 'V': case 'v': return input::PadBitOf("dpaddown");
+        case 'T': case 't': return input::PadBitOf("dpadleft");
+        case 'U': case 'u': return input::PadBitOf("dpadright");
+        case 's': return input::PadBitOf("dpadup") | input::PadBitOf("dpaddown") | input::PadBitOf("dpadleft") | input::PadBitOf("dpadright");
+        default: return input::PadBitOf(PadOfGlyph(a_c));
+        }
+    }
+
     // the font has no glyph for the grips, so they get 0
     inline char GlyphOfControl(Control a_c)
     {
@@ -324,9 +337,13 @@ namespace ngvr::prompts
         return m;
     }
 
+    // the font has no grips, so a tutorial's grip is one of these, drawn only as a picture
+    inline constexpr char kRightGripMark = '\x1e', kLeftGripMark = '\x1f';
     inline glyphs::Glyph ImageOfGlyph(char a_glyph)
     {
         switch (a_glyph) {
+        case kRightGripMark: return glyphs::Glyph::RGrip;
+        case kLeftGripMark: return glyphs::Glyph::LGrip;
         case 'A': return glyphs::Glyph::A;
         case 'B': return glyphs::Glyph::B;
         case 'C': return glyphs::Glyph::X;
@@ -606,5 +623,244 @@ namespace ngvr::prompts
     inline char Wanted(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6], int a_laserHand = 1, const bool* a_moved = nullptr)
     {
         return WantedMark(a_shown, a_map, a_keys, DefaultMarks(Kind::Touch), a_laserHand, a_moved).glyph;
+    }
+
+    // a tutorial's words, each button one \x01, no spaces, lower case: the shown text and its record compare alike
+    inline std::string TutorialKey(std::string_view a_html)
+    {
+        const auto lower = Lower(a_html);
+        std::string out;
+        bool glyphs = false;
+        for (std::size_t i = 0; i < lower.size();) {
+            const char c = lower[i];
+            if (c == '<') {
+                const auto end = lower.find('>', i);
+                if (end == std::string::npos) break;
+                const std::string_view tag(lower.data() + i, end - i);
+                if (tag.starts_with("<font")) glyphs = tag.find("controller_buttons") != std::string_view::npos;
+                else if (tag.starts_with("</font")) glyphs = false;
+                i = end + 1;
+                continue;
+            }
+            if (glyphs) {
+                if (out.empty() || out.back() != '\x01') out += '\x01';
+                ++i;
+                continue;
+            }
+            if (c == '&') {
+                static constexpr std::pair<std::string_view, char> kEntities[]{ { "&apos;", '\'' }, { "&quot;", '"' }, { "&amp;", '&' }, { "&lt;", '<' },
+                    { "&gt;", '>' }, { "&nbsp;", ' ' } };
+                bool found = false;
+                for (const auto& [name, ch] : kEntities)
+                    if (lower.compare(i, name.size(), name) == 0) {
+                        if (ch != ' ') out += ch;
+                        i += name.size();
+                        found = true;
+                        break;
+                    }
+                if (found) continue;
+            }
+            // a keyboard's buttons stay as "[e]" in the text
+            if (c == '[') {
+                const auto end = lower.find(']', i);
+                if (end != std::string::npos && end - i <= 4 && end > i + 1) {
+                    if (out.empty() || out.back() != '\x01') out += '\x01';
+                    i = end + 1;
+                    continue;
+                }
+            }
+            if (c != ' ' && c != '\t' && c != '\r' && c != '\n') out += c;
+            ++i;
+        }
+        return out;
+    }
+
+    // a message record's text as TutorialKey has the shown one: each [Token] one \x01
+    inline std::string RecordKey(std::string_view a_text)
+    {
+        std::string out;
+        for (std::size_t i = 0; i < a_text.size();) {
+            const char c = a_text[i];
+            if (c == '[') {
+                const auto end = a_text.find(']', i);
+                if (end != std::string_view::npos) {
+                    if (out.empty() || out.back() != '\x01') out += '\x01';
+                    i = end + 1;
+                    continue;
+                }
+            }
+            if (c != ' ' && c != '\t' && c != '\r' && c != '\n') out += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+            ++i;
+        }
+        return out;
+    }
+
+    // glyph letters of VR controls, as GlyphOfControl gives them; carried through the swap as kControlMark plus the index
+    inline constexpr std::string_view kControlGlyphs = "ABCDNIMHO";
+    inline constexpr char kControlMark = '\x10';
+    inline char ControlOfMark(char a_c)
+    {
+        const int i = a_c - kControlMark;
+        return i >= 0 && i < static_cast<int>(kControlGlyphs.size()) ? kControlGlyphs[i] : 0;
+    }
+
+    // our words in the shown text's fonts: "[X]" the pad's glyph X, swapped as any other; "{X}" a control's own
+    inline std::string TutorialHtml(std::string_view a_shown, std::string_view a_text)
+    {
+        const auto lower = Lower(a_shown);
+        std::string prefix, words, glyph;
+        for (std::size_t at = 0;;) {
+            const auto tag = lower.find("<font", at);
+            if (tag == std::string::npos) break;
+            const auto end = lower.find('>', tag);
+            if (end == std::string::npos) break;
+            if (prefix.empty() && words.empty() && glyph.empty()) prefix = std::string(a_shown.substr(0, tag));
+            const bool isGlyph = lower.substr(tag, end - tag).find("controller_buttons") != std::string::npos;
+            auto& slot = isGlyph ? glyph : words;
+            if (slot.empty()) slot = std::string(a_shown.substr(tag, end + 1 - tag));
+            at = end + 1;
+        }
+        if (words.empty()) words = "<FONT FACE=\"$MAIN_Font\" SIZE=\"19\" COLOR=\"#FFFFFF\">";
+        if (glyph.empty()) glyph = "<FONT FACE=\"$Controller_Buttons_Inverted\" SIZE=\"26\" COLOR=\"#FFFFFF\">";
+        if (prefix.empty()) prefix = "<TEXTFORMAT LEADING=\"1\"><P ALIGN=\"LEFT\">";
+        std::string out = prefix, run;
+        const auto flush = [&] {
+            if (run.empty()) return;
+            out += words;
+            out += run;
+            out += "</FONT>";
+            run.clear();
+        };
+        for (std::size_t i = 0; i < a_text.size(); ++i) {
+            const char c = a_text[i];
+            if ((c == '[' || c == '{') && i + 2 < a_text.size() && a_text[i + 2] == (c == '[' ? ']' : '}')) {
+                const auto at = kControlGlyphs.find(a_text[i + 1]);
+                flush();
+                out += glyph;
+                out += c == '[' || at == std::string_view::npos ? a_text[i + 1] : static_cast<char>(kControlMark + at);
+                out += "</FONT>";
+                i += 2;
+                continue;
+            }
+            switch (c) {
+            case '&': run += "&amp;"; break;
+            case '<': run += "&lt;"; break;
+            case '>': run += "&gt;"; break;
+            case '\'': run += "&apos;"; break;
+            default: run += c;
+            }
+        }
+        flush();
+        out += "</P></TEXTFORMAT>";
+        return out;
+    }
+
+    // what the tutorials' rewrites ask of the settings; Prompts.cpp fills it
+    struct TutorialFlags
+    {
+        bool aimUnmapped = false;     // no control has the pad's LT in play, so nothing aims or blocks by button
+        bool raiseToBlock = false;    // [Melee] bEnabled and bRaiseToBlock
+        bool powerByTrigger = false;  // [Melee] bEnabled and bTriggerPowerAttack, without bTriggerSwings
+        bool gunBash = false;         // [Melee] bEnabled and bGunBash
+        bool throwByHand = false;     // [Throw] bEnabled
+        bool reloadByHand = false;    // [Reload] bEnabled
+        char eject = 0;               // the glyph of [Reload] sEject's control, 0 for none
+        bool vatsFire = false;        // [VATS] bFire
+        bool vatsCrit = false;        // bFire, bFireCrit and bFireFillsCrit
+        char critGlyph = 0, critGlyph2 = 0;   // the lower buttons that spend the meter
+        bool vatsNearFace = false;    // [Input] fVatsNearHeadMetres over 0 with a control set to VATS
+        char pipboyEnter = 0, pipboyExit = 0;   // the play control with Pipboy, the menu layout's B: one pad B to the game
+        bool musketCrank = false;     // [Reload] bEnabled with the Laser Musket on sCrankWeapons
+    };
+
+    // a control slot's glyph on the hand it's on (Config's controlHand), 0 for a grip
+    inline char GlyphOfSlot(int a_slot, int a_hand)
+    {
+        switch (a_slot) {
+        case 0: case 1: return a_hand == 1 ? 'N' : 'I';
+        case 4: case 6: return a_hand == 1 ? 'A' : 'C';
+        case 5: case 7: return a_hand == 1 ? 'B' : 'D';
+        case 8: case 9: return a_hand == 1 ? 'M' : 'H';
+        case 10: case 11: return 'O';
+        default: return 0;
+        }
+    }
+
+    // the game's tutorials (Fallout4.esm) that NGVR words its own way
+    inline constexpr std::uint32_t kTutorialForms[]{ 0x1A54A0, 0x1A6604, 0x1E05BC, 0x1A54A2, 0x1A660B, 0x1B0651, 0x1FDE75, 0x056986, 0x1E05BD,
+        0x0AB6AB, 0x1E05D2, 0x1E04CB, 0x1E04CE, 0x1E04CA, 0x206148, 0x044A61, 0x01E5C0, 0x1AFD73 };
+
+    // nullopt keeps the game's words, "" hides the tutorial
+    inline std::optional<std::string> TutorialWords(std::uint32_t a_form, const TutorialFlags& a_f)
+    {
+        const std::string eject = a_f.eject ? std::format("{{{}}}", a_f.eject) : std::string("the eject button");
+        const std::string reload = std::format("press {} to drop the magazine, then reach over your shoulder with your other hand and grip to take a "
+                                               "fresh one, and bring it to the gun.", eject);
+        const std::string crit = a_f.critGlyph2 ? std::format("{{{}}} or {{{}}}", a_f.critGlyph, a_f.critGlyph2) : std::format("{{{}}}", a_f.critGlyph);
+        switch (a_form) {
+        case 0x1A54A0:   // the record TutorialBlockMessage, "Press [SecondaryAttack] to block."
+            if (a_f.raiseToBlock) return "Hold your weapon across your face to block.";
+            break;
+        case 0x1A6604:   // the record TutorialIronSights
+            if (a_f.aimUnmapped) return "Raise your gun to your eye and look down its sights to aim.";
+            break;
+        case 0x1E05BC:   // the record TutorialIronSightsNoGun
+            if (a_f.aimUnmapped) return "With a gun equipped, raise it to your eye and look down its sights to aim.";
+            break;
+        case 0x1A54A2:   // the record TutorialPowerAttackMessage, "Press [Melee] to power attack."
+            if (a_f.powerByTrigger) return "Hold your weapon hand's trigger as you swing to power attack.";
+            break;
+        case 0x1A660B:   // the record TutorialWeaponBashMessage
+            if (a_f.gunBash) return "To hit with a gun, swing it like a club.";
+            break;
+        case 0x1B0651:   // the record TutorialGrenades01
+            if (a_f.throwByHand)
+                return "Equip grenades or mines in the Pip-Boy, then grip over your shoulder with your gun hand to take one. Pull a grenade's pin "
+                       "with your other hand, swing and let go.";
+            break;
+        case 0x1FDE75:   // the record TutorialGrenadesReminder
+            if (a_f.throwByHand)
+                return "Grip over your shoulder with your gun hand to take a grenade or mine. Pull a grenade's pin with your other hand, swing and "
+                       "let go.";
+            break;
+        case 0x056986:   // the record TutorialReloadMessage
+            if (a_f.reloadByHand) return "To reload a gun with a magazine, " + reload;
+            break;
+        case 0x1E05BD:   // the record TutorialReloadNoGunMessage
+            if (a_f.reloadByHand) return "While wielding a gun with a magazine, " + reload;
+            break;
+        case 0x0AB6AB:   // the record TutorialEnterVATSMessage, "Press [VATS] to target enemies in V.A.T.S."
+            if (a_f.vatsNearFace) return "Press [G] with that hand near your face to target enemies in V.A.T.S.";
+            break;
+        case 0x1E05D2:   // the record TutorialEnterVATSMessageNoGun
+            if (a_f.vatsNearFace) return "Approach an enemy and press [G] with that hand near your face to use V.A.T.S.";
+            break;
+        case 0x1E04CB:   // the record TutorialVATS01, marking targets with [Pick]
+            if (a_f.vatsFire) return "In V.A.T.S. time almost stops. Aim your gun by hand and pull the trigger to fire. Each shot costs Action Points.";
+            break;
+        case 0x1E04CE:   // the record TutorialVATS02, switching targets and executing the queue
+            if (a_f.vatsFire) return "";
+            break;
+        case 0x1E04CA:   // the record TutorialVATS04, the Crit meter with [Jump]
+            if (a_f.vatsCrit && a_f.critGlyph)
+                return std::format("Hits in V.A.T.S. fill your Crit meter. Once it's full, press {} to make your next shot a critical.", crit);
+            if (a_f.vatsFire) return "";
+            break;
+        case 0x044A61:   // the record TutorialExitPipboyMessage, "Press [Cancel] to exit the Pip-Boy. To enter, press [Pipboy]."
+            if (a_f.pipboyEnter && a_f.pipboyExit) return std::format("Press {{{}}} to exit the Pip-Boy. To enter, press {{{}}}.", a_f.pipboyExit, a_f.pipboyEnter);
+            break;
+        case 0x01E5C0:   // the record TutorialPipboyMessage, shown in play or in the Pip-Boy, whose routes differ
+            if (a_f.pipboyEnter) return std::format("Press {{{}}} to bring up the Pip-Boy.", a_f.pipboyEnter);
+            break;
+        case 0x1AFD73:   // the record TutorialLaserMusket01, "charged by pressing [ReadyWeapon] repeatedly"
+            if (a_f.musketCrank)
+                return "Charge a Laser Musket by turning its crank: take it with your other hand's grip and turn it. Each whole turn charges "
+                       "one shot, and more charges do more damage.";
+            break;
+        case 0x206148:   // the record TutorialVanityCam: no third-person view to turn in VR, and bHoldToEnter gives Back to the workshop
+            return "";
+        default: break;
+        }
+        return std::nullopt;
     }
 }

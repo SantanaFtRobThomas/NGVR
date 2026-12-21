@@ -240,6 +240,25 @@ namespace ngvr
         std::chrono::steady_clock::time_point g_termRestoreAt{};
         int               g_termLogUpdates = 0;
 
+        // a list's names are editor ids or hexadecimal form ids
+        bool HasListedKeyword(const RE::BGSKeywordForm* a_keywords, const std::string& a_list)
+        {
+            for (std::size_t at = 0; at <= a_list.size();) {
+                auto end = a_list.find(',', at);
+                if (end == std::string::npos) end = a_list.size();
+                std::string name = a_list.substr(at, end - at);
+                at = end + 1;
+                name.erase(0, name.find_first_not_of(" \t"));
+                name.erase(name.find_last_not_of(" \t") + 1);
+                if (name.empty()) continue;
+                if (a_keywords->HasKeywordString(name)) return true;
+                char* stop = nullptr;
+                const auto id = std::strtoul(name.c_str(), &stop, 16);
+                if (stop && *stop == 0 && id != 0 && a_keywords->HasKeywordID(static_cast<RE::TESFormID>(id))) return true;
+            }
+            return false;
+        }
+
         // power armor keyword 0x3430B as ArmorSpeed reads it; bench type is set for every bench, none for chairs or beds
         int KeptFurniture(RE::PlayerCharacter* a_player)
         {
@@ -255,7 +274,10 @@ namespace ngvr
             if (type != RE::WorkbenchData::Type::kNone) return 2;
             constexpr RE::TESFormID kFurnitureTypePowerArmor = 0x3430B;
             auto* const keywords = base->As<RE::BGSKeywordForm>();
-            return keywords && keywords->HasKeywordID(kFurnitureTypePowerArmor) ? 0 : 3;
+            if (!keywords) return 3;
+            // [Camera] sFurnitureFollowKeywords: the cryo pod turns the player to face out, and the kept view faced its back wall
+            if (keywords->HasKeywordID(kFurnitureTypePowerArmor) || HasListedKeyword(keywords, GetSettings().furnitureFollowKeywords)) return 0;
+            return 3;
         }
         int g_termKind = 1;
 
@@ -278,21 +300,7 @@ namespace ngvr
             const auto furniture = middle ? middle->occupiedFurniture.get() : RE::NiPointer<RE::TESObjectREFR>{};
             auto* const base = furniture ? furniture->GetObjectReference() : nullptr;
             auto* const keywords = base ? base->As<RE::BGSKeywordForm>() : nullptr;
-            if (!keywords) return false;
-            for (std::size_t at = 0; at <= s.seatKeywords.size();) {
-                auto end = s.seatKeywords.find(',', at);
-                if (end == std::string::npos) end = s.seatKeywords.size();
-                std::string name = s.seatKeywords.substr(at, end - at);
-                at = end + 1;
-                name.erase(0, name.find_first_not_of(" \t"));
-                name.erase(name.find_last_not_of(" \t") + 1);
-                if (name.empty()) continue;
-                if (keywords->HasKeywordString(name)) return true;
-                char* stop = nullptr;
-                const auto id = std::strtoul(name.c_str(), &stop, 16);
-                if (stop && *stop == 0 && id != 0 && keywords->HasKeywordID(static_cast<RE::TESFormID>(id))) return true;
-            }
-            return false;
+            return keywords && HasListedKeyword(keywords, s.seatKeywords);
         }
         // a vertibird is an actor, not furniture, so KeptFurniture and IsSeat never see it
         bool RidesActor(RE::PlayerCharacter* a_player)
@@ -1486,6 +1494,7 @@ namespace ngvr
     Frame GetLatestFrame() { std::scoped_lock l(g_poseMutex); return g_frame; }
     float DeathGrey() { return g_deathGrey.load(); }
     float SeatFadeAlpha() { return g_seatFade.load(); }
+    bool FurnitureHasListedKeyword(const RE::BGSKeywordForm* a_keywords, const std::string& a_list) { return a_keywords && HasListedKeyword(a_keywords, a_list); }
     bool SeatWayInBlack() { return g_seatWayInBlack.load(); }
 
     bool HeadsetRootOffPlayer(float a_out[3])

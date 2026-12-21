@@ -158,9 +158,17 @@ namespace ngvr::rayprobe
         float size[4]{};         // the drawn width and height, and the half size
         float params[4]{};       // strength, the history's share, 1 for depth 1 near, and the raw: 0 this frame's, 1 last frame's, -1 none
         float was[4]{};          // last frame's size, as size has this one's
-        float more[4]{};         // how unlike in distance a neighbour may be to lend its shade, 0 for none
+        float more[4]{};         // how unlike in distance a lending neighbour may be (0 none), and 1 to write the filter's points
     };
     static_assert(sizeof(ResolveConstants) == 52 * 4);
+
+    // the filter's constants in RayProbe.cpp's kFilterHlsl order
+    struct FilterConstants
+    {
+        float size[4]{};     // the drawn size, then the traced half
+        float params[4]{};   // strength, the step in half pixels, unused, 1 on the last pass
+    };
+    static_assert(sizeof(FilterConstants) == 8 * 4);
 
     // the resolve's history read: this frame's clip point to last frame's clip x/w and y/w, false behind last frame's eye
     inline bool Reproject(const float* a_clipToRel, const float* a_relToPast, const double* a_move, double a_x, double a_y, double a_depth, double& a_pastX, double& a_pastY)

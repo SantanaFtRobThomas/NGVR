@@ -278,6 +278,36 @@ names the shapes and triangles that 64 AO rays from a pixel meet, as the card an
    no AO at all with it: shrubs about +10% and +7% (x20r1, r3), tufts and grass too noisy to say. A 23 degrees a second sway left no trails to see (x20c5). Cost: none measurable, 11.56 and 11.62 ms of GPU a frame with
    it, 11.59 and 11.67 without (x20n1, n2, k1, k2).
 
+10. `[RayTracing] iAoFilterPasses` (2): after the resolve, passes over the AO picture, each a 5x5 twice as wide as the last (1, 2,
+    then 4 half pixels apart), weighing a neighbour by its distance from this point's plane (the plane from the nearer depth
+    neighbour each way). The history keeps the unfiltered shade, so the filter doesn't feed on itself. The user's F10s of
+    21 December (20:42, the prewar house, dark) showed grain on the closet's doors and walls: the 3x3 by distance from the eye
+    hardly smoothed a wall seen at a slant, whose neighbours are at unlike distances. In the same place, 6 frames in a row
+    (aob0, 2, 3, the head swaying half a degree, measured):
+
+    | Passes | AO grain, wall / door / closet | AO change a frame, whole picture |
+    |---|---|---|
+    | 0 | 4.6 / 5.1 / 18.0 | 3.7 |
+    | 2 | 2.2 / 0.9 / 17.1 | 1.4 |
+    | 3 | 1.8 / 0.6 / 16.9 | 0.8 |
+
+    (grain: the RMS of the picture less a 7x7 box blur, in 8-bit steps.) The shade under the closet's shelves and round its boxes
+    stays with 2; 3 starts a light halo along the doors' edges. The finished eye can't be compared across these runs: each caught the
+    sway at another point. With the head still (aoz0 against aos2, the same view: frame 0 differs by 0.66 of 255), the finished left
+    eye's change a frame halved with 2 passes: wall 0.19 to 0.09, door 0.16 to 0.08, closet 0.17 to 0.08; the AO's mean in each place
+    the same to 0.4 (measured).
+
+    Cost, the whole frame's GPU time in the test cell (aot, 600 frames a window, runs in turn, measured): the first filter, which
+    rebuilt each point from depth in every pass, 10.7 to 11.9 ms (tf0a, tf0b against tf2a, tf2b). It now reads the points the
+    resolve writes beside the history (R16G16B16A16, the point less the eye over 64 and the shade): 10.88 (tf0c) against 11.30
+    and 11.35 (tf2c, tf2d), about 0.45 ms for 2 passes and both eyes. The same view with the head still (aos3 against aos2):
+    grain 2.0 / 0.9 / 16.8 against 2.0 / 1.0 / 16.9, the finished eye's change a frame 0.09 / 0.08 / 0.08 in both.
+11. `[RayTracing] bAoSkipsFirstPerson` (on): with `[Stereo] iAoFirstPerson=1`, the depth copy reads the first person as sky, as
+    that setting makes it for the game's AO: no rays start from the arms and weapon, and they read open. Without it, a moving arm
+    reads last frame's rays where the wall behind it was, and its edges show dark streaks (the 20:42 F10s). `iAoFirstPerson`
+    needs `bZPrePass=0`; with the z-prepass (the default, and the user's) there's no depth of the first person alone, so the
+    arms stay in, and the log says "the first person in the AO's rays".
+
 The pictures (`eye0-aotarget.bmp` in a dump) show more than the game's AO: contact shading under benches, inside the dome, along the
 stair treads (measured). On average darker: the target's mean 0.91 against the game's 0.96 at Diamond City (measured). One bug found on
 the way: the drawn height 2337 is odd, so the history was read up to a row off and smeared downward; fixed. A 10-unit radius met

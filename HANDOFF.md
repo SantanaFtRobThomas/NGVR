@@ -12078,3 +12078,113 @@ Play log `logs/play/NGVR-20261221-191148.log`.
     caches have the same mesh files as the 30 November cache.
 - Retests 1221-01 to 03 in the user's queue.json (513 configs; the copy before is queue.json.before-1210r; shots/work/queue-2026-12-21.json).
   The fresh list is `shots/work/playtest-open-2026-12-21.md`.
+
+## 21 December, late: the 20:40 to 20:58 F10s (the intro)
+
+- **The registration form shown as one flat picture** (F10 20:45:07). SPECIALMenu carries the game's freeze flags
+  (kFreezeFrameBackground, kFreezeFramePause), so the world stopped and the panel showed the frozen frame. `[UI] sLiveWorldMenus`
+  (default `SPECIALMenu`) clears those flags once an open and lowers the UI's freeze counts, as Book.cpp and Lockpick.cpp do; any
+  other frozen menu logs "freezes the world behind it into one picture" once. spl1 (batch-2378, `cgf "Game.ShowSPECIALMenu"`):
+  "flags 0x84d84e9 now 0x84d84c9 ... freeze counts now 0 and 0", world renders went on (3087 to 3687 in 600 frames), the stills show
+  the form on the panel over the test cell in 3D. Not run: closing the form (play-test item).
+- **The prewar cryo pod faced its back wall** (F10 20:50:41). `[Camera] bKeepPlaceInFurniture` kept the view where the player stood
+  before the game's walk (heading -0.5) while the game sat them facing out (180). `[Camera] sFurnitureFollowKeywords` (default
+  `AnimFurnCryoPodPrewarFurniture,AnimFurnCryoPodFurniture`) makes such furniture kind 0, so a pending `bKeepBeforeWalk` lets go
+  ("the walk was to furniture not kept") and the view is the game's. pod1 (batch-2378, `coc PrewarVault111`, activate CA2A8): kind 0,
+  the player turned to 179.7, the stills look out across the corridor at the pod opposite. The second pod (2522D) was already the
+  game's ("not back after a second").
+- **The Pip-Boy's 16 s blank panel** (F10 20:58:43). That's PipboyOpeningSequenceMenu, the boot animation, opened natively at the end
+  of the pickup furniture's animation (no script names `ShowPipboyBootSequence` but Game.pex). `[UI] bSkipPipboyBoot` (on) closes it
+  as it opens. pbb1 (`cgf "Game.ShowPipboyBootSequence"`), pik1 and pik2 (batch-2380/2382, `coc Vault111Cryo`, activate 75039,
+  the real pickup): "opened: closed", PipboyMenu open in the same frame on STAT; pik2: right B shut it at 30 s, left B opened it at
+  34 s, right B shut it at 38 s. Not changed: the pickup's own 13 s animation before it (the view is kept meanwhile); the furniture
+  lets go about 5 s after the Pip-Boy opens.
+- **Traced AO grainy in the dark** (F10s 20:42:48, 20:42:49). `[RayTracing] iAoFilterPasses` (2) and `bAoSkipsFirstPerson` (on, but
+  only with `iAoFirstPerson=1`, which needs `bZPrePass=0`; the user's INI has the z-prepass, so their arms stay in): see
+  docs/RAYTRACING.md items 10 and 11 (aob0/2/3, aos2, aoz0, batch-2380/2381). The first filter cost 1.2 ms a frame; the resolve now
+  writes the points it reads (aos3, tf0c/tf2c/tf2d): 0.45 ms, the same picture.
+- **Hack on Codsworth in the intro** (F10 20:46:25). The game's own rollover showed HACK (instance1766, not hidden). Only
+  RoboticsExpert01 (4D889) has a HACK activation in any loaded plugin; its conditions are all on the target (within activate
+  distance, not `perkRoboticsExpertImmune`, not a teammate, ActorTypeRobot, alive). The postwar Codsworth (NPC 179FF) has
+  `perkRoboticsExpertImmune`; the prewar one (MQ101PrewarCodsworth AA763, ref AA764) has no keywords. So the user's new character
+  owned Robotics Expert. Nothing in any plugin gives it to the player; the session loaded another character's save at 20:40:36, quit
+  to the main menu at 20:41:27 and began a new game at 20:41:34 in the same process. cds1/cdp1 (the postwar Codsworth, with and
+  without the perk): Talk only. cdw0/cdw1 (batch-2383, the prewar Codsworth AA764 brought ahead): Talk only without the perk, HACK
+  on the game's rollover with `player.addperk 4D889`. Nothing changed in NGVR; play-test item 13 asks for a new game after a fresh
+  start.
+- Released as `dist/NGVR-0.1.0-alpha.2.zip` (CMakeLists' label bumped; alpha.1's zips kept).
+
+## 21 December, late: the tutorials ("press LT to block")
+- No control has the pad's LT (SecondaryAttack) in either INI, so the glyph swap had nothing to show and left the game's LT. The
+  same holds for Back (TogglePOV) and the d-pad (the favourites keys) in play.
+- `[Prompts] bTutorialWords` (on): the HUD tutorial's text is matched to its record by its words, glyph runs and `[Token]`s alike
+  (`TutorialKey`, `RecordKey`; the records' own text is read at the first tutorial, so any language matches), and 17 Fallout4.esm
+  tutorials get NGVR's words by the switches (`kTutorialForms`, `TutorialWords` in PromptsLogic.h): block (bRaiseToBlock), aim x2
+  (no control has LT), power attack (bTriggerPowerAttack), gun bash (bGunBash), grenades x2 ([Throw] bEnabled), reload x2 ([Reload]
+  bEnabled, the eject button's own glyph), V.A.T.S. x2 (fVatsNearHeadMetres), VATS01 and the Crit meter (bFire; VATS02 hidden), and
+  the vanity camera (hidden), and the Pip-Boy's two (044A61, 01E5C0: the game writes [Cancel] and [Pipboy] as one pad B, while the
+  user closes with the menu layout's right B and opens with left B). `{X}` in NGVR's words is a control's own glyph, carried past
+  the swap as `kControlMark`.
+- `[Prompts] bTutorialHideUnmapped` (on): in play, a tutorial naming a pad button that no control presses is hidden, the box with it
+  (`visible` false while its text is ours, restored after). From the records: hold-up x3, the favourites keys x5, the camera.
+- The 40-line tutorial log was spent on the HUD's placeholder ("Messages and tutorials appear here"); now each text logs once and only
+  if it has a glyph, a rewrite or a hide.
+- `ngvr.help FORMID` ([Debug] command lists) shows a message as Message.ShowAsHelpMessage does: HelpMessageManager (0x1431f0ac8)
+  and its show (0x14104be30: message, event, duration, interval, max times, context, priority), flat 1.11.240 only.
+- tut1 (batch-2384, the user's INI): block, reload and crit in NGVR's words, the reload's eject glyph X for the left hand, sprint's
+  glyph swapped; the reload's five lines fit the box. The camera tutorial wasn't hidden there (bHoldToEnter gives Back to the off
+  hand's B), so it's in the table now.
+- tut2 (the repo's INI, right-handed): eject A, the Crit meter's X; tuh1: the hidden camera and hold-up tutorials leave no box (green
+  in the box's place 8 to 10% shown, 0% hidden, the next one shown again); tub2: "Press B to exit the Pip-Boy. To enter, press Y."
+  for the user's controls.
+- Grips: the font has no grip, so a control on a grip left the pad's RB. A tutorial's grip is now `kRightGripMark`/`kLeftGripMark`,
+  drawn as the grip's picture (with [Prompts] bNvvrGlyphs). D-pad glyphs (T U V W, t u v w, s for [_Dpad_None]) weren't buttons to
+  the hide rule (`PadBitsOfGlyph` now), so "Press (cross) to view your favorited items" showed (tum1) and is hidden now (tum2).
+- tum2 (batch-2387): 0AB6AB "Press (RT) with that hand near your face" (the user's VATS trigger, swapped to the right), grenades
+  and the Laser Musket's crank (1AFD73, on sCrankWeapons) in NGVR's words and inside the box (the grenade text shortened after),
+  1A6D92 "favorite items by pressing (left grip)", 1E04CD "Press (Y) to exit V.A.T.S." (the play route's B).
+- The log now has every distinct tutorial with a glyph, and the pad's glyphs left as drawn.
+- Released as `dist/NGVR-0.1.0-alpha.3.zip` (rebuilt after tum2; the earlier alpha.3 of 22:30 was replaced, never handed out).
+- Not checked, shown with the swap's buttons: Pip-Boy tabs and sections (1E563B, 1E563D: the menu layout's triggers, but
+  sHiddenHints hides the Pip-Boy's own trigger hints), exit V.A.T.S. with bFire (1E04CD), hacking (1A6614/5), favouriting in the
+  Pip-Boy (1A6D92, 1F1463), the Syringer and Junk Jet's [ReadyWeapon] (1B064F, 249838; bHandReloadAll may load them by hand).
+  Not done: the pause menu's Help topics (Help*, another surface); flag 1 records shown as boxes by Message.Show go to
+  MessageBoxMenu, which FixWorkshopBox fixes only in the workshop (as help messages they take the HUD's line: tub1); whether
+  pacifying works at all without an aim control. The rewrites are English; the matching works in any language.
+
+## 21 December, night: the Pip-Boy pickup skipped, bWaitWhenLate on, and the first public release (v0.0.1alpha)
+
+- "Skip the pipboy animation entirely": `[Camera] sSkipFurnitureKeywords` (AnimFurnNPCPipboyGroundTake, the Vault 111 pickup
+  72E01, ref 75039), `fSkipFurnitureSpeed` 20 and `fSkipFurnitureFadeSeconds` 0.3. ArmorSpeed's UpdateAnimation hook plays the
+  player's animation that many times faster while the player is in such furniture, the view black (FadeAlpha, drawn over the UI
+  too) until PipboyMenu opens or the furniture lets go; 5 s real time at most. Played fast, not cut, so the game's events (the
+  Pip-Boy equipped, its boot screen, the quest stage) all still fire in order.
+- `[VR] bWaitWhenLate` defaults to 1 (code and NGVR.ini), at the user's word; it only acts with bWaitAtGBuffer=1, still 0 by
+  default. Set to 1 in the user's INI too (theirs has bWaitAtGBuffer=1).
+- The user's report: switching `[RayTracing] bAmbientOcclusion` in the menu "does nothing" (alpha.3, Diamond City, iAoFilterPasses
+  2 then 3). The log showed the rays set up and running each time.
+- pik4 (batch-2388 `pick`, REPO=1): into the furniture x20 with the view black at 06.636; the boot screen opened and was closed
+  (bSkipPipboyBoot) at 1.17 s; PipboyMenu at 1.20 s, the view back; out of the furniture at 1.43 s (the game's pace took about
+  13 s, pik2), bKeepPlaceInFurniture put the player back. The Pip-Boy shows on the arm (flip00), R2 closed it at 14 s. With the
+  Pip-Boy open the body's head was 78 units up and the heading crept 221.7 to 214.2 (back to 111 and still once shut).
+- aoq1/aoq2 (batch-2388 `aob`, the user's INI with its iAoFilterPasses=3, the prewar house): traced AO off against on from the
+  start, burst00: the finished eyes' mean 61.5 against 49.1, 36% of pixels darker by more than 12; walls, floor and the hands
+  (iAoFirstPerson is off with bZPrePass=1, so the first person is in the rays) all darker. So the AO reaches the picture when on
+  from the start.
+- pik5 (`pick`, the user's INI, left-handed): the same, the view back at 1.20 s and out of the furniture at 1.44 s; R2 shut the
+  Pip-Boy at 14 s, L2 (Y) opened it at 18 s and R2 shut it at 22 s.
+- aotg1 (batch-2389 `aotg`: AO off at the start, a queue set bAmbientOcclusion=1 in the installed test INI 9 s after the load,
+  bWatchFile applied it at 00:00:02.9): the user's report reproduced. The rays and the resolve ran (1200 AO calls each 8 s, the
+  filter's 3 passes) but the AO picture was all 255 (open) and the finished eyes matched aoq1's (mean difference 0.46). The cause
+  was older than the filter: rayscene::Install, the lighting shader's pass hook that keeps the shapes the rays hit, was only
+  installed when iProbe or bAmbientOcclusion was on at startup, so a switch in the menu traced 48 empty boxes; the composite's
+  hook likewise (here foveation had installed it). Both are now installed at startup always, with InstallBorrowAoDepth; idle,
+  each passes straight through (HookedPasses reads two atomics, BeforeComposite returns at kOff, foveate::Enter at kNone).
+- After the fix (q1221k): aoq3, AO off with the hooks idle, matched aoq1 (mean difference 0.36, run-to-run); aotg2, switched on
+  mid-run, matched aoq2 on from the start (0.42; AO picture mean 166.9 both); pik6 (REPO=1) the pickup as pik4.
+- Released as v0.0.1alpha (the user's tag; CMakeLists now 0.0.1 with the label "alpha", so the DLL says 0.0.1alpha):
+  `dist/NGVR-0.0.1alpha.zip` sha256 835bb79651e0f1f574eddd7e6e9756e3b10ef1252ff98c44f5c439b1c8ada046, `-source.zip`
+  74d7eaf28ae3dd6dd74b514452ab9c1b2e29e176f89bbed6758ba4530128f2b3. docs/GUIDE.md is README.md now (the zip still names it
+  GUIDE.md). Pushed to github.com/SantanaFtRobThomas/NGVR, main and the tag. Before it, every reachable blob in the history was
+  scanned (decompiler output, shader disassembly, keys, the user's email): nothing; only binary a tracked .pyc, now removed.
+  re/ is ignored whole; tools/magpose stays uncommitted.

@@ -354,6 +354,76 @@ int main()
         ApplyMarks(m, "RightA=A");
         CHECK(m[static_cast<int>(Control::RightA)].glyph == 'A' && ImageOf(m[static_cast<int>(Control::RightA)]) == ngvr::glyphs::Glyph::A);
     }
+    {   // a tutorial as the HUD showed it (the 20:42 F10 session) reads as its record does
+        const std::string shown = R"(<TEXTFORMAT INDENT="0" LEFTMARGIN="0" RIGHTMARGIN="0" LEADING="1"><P ALIGN="LEFT"><FONT FACE="$MAIN_Font" SIZE="19" COLOR="#FFFFFF" LETTERSPACING="0.000000" KERNING="1">Use </FONT><FONT FACE="$Controller_Buttons_Inverted" SIZE="26" COLOR="#FFFFFF" LETTERSPACING="0.000000" KERNING="1">K</FONT><FONT FACE="$MAIN_Font" SIZE="19" COLOR="#FFFFFF" LETTERSPACING="0.000000" KERNING="1"> to look around.</FONT></P></TEXTFORMAT>)";
+        CHECK(TutorialKey(shown) == RecordKey("Use [RightStick] to look around."));
+        CHECK(TutorialKey(shown) == "use\x01tolookaround.");
+        CHECK(TutorialKey("Press <FONT FACE=\"$Controller_Buttons_Inverted\">I</FONT> to block. It&apos;s &quot;fine&quot;") == RecordKey("Press [SecondaryAttack] to block. It's \"fine\""));
+        CHECK(TutorialKey("Press [E] to wait") == RecordKey("Press [Activate] to wait"));   // a keyboard's key in brackets
+        CHECK(TutorialKey("Messages and tutorials appear here.") != RecordKey("Press [Activate] to wait"));
+
+        // our words in the shown fonts: a pad glyph to swap, and a control's own carried past the swap
+        const std::string mine = TutorialHtml(shown, "Press [G] near your face, or {C} to crit's");
+        CHECK(mine.find("Use") == std::string::npos && mine.find("crit&apos;s") != std::string::npos);
+        CHECK(mine.starts_with("<TEXTFORMAT INDENT=\"0\" LEFTMARGIN=\"0\" RIGHTMARGIN=\"0\" LEADING=\"1\"><P ALIGN=\"LEFT\"><FONT FACE=\"$MAIN_Font\""));
+        int changed = 0;
+        const auto swapped = SwapGlyphRuns(mine, [](char a_c) -> char {
+            if (const char c = ControlOfMark(a_c)) return c;
+            return a_c == 'G' ? 'I' : 0;   // the left trigger has VATS
+        }, &changed);
+        CHECK(changed == 2);
+        CHECK(TutorialKey(swapped) == "press\x01nearyourface,or\x01tocrit's");
+        CHECK(swapped.find(">I</FONT>") != std::string::npos && swapped.find(">C</FONT>") != std::string::npos);
+        CHECK(swapped.find(kControlMark) == std::string::npos);
+
+        // the rewrites follow the switches; the game's words stay where NGVR does as the game does
+        TutorialFlags f;
+        CHECK(!TutorialWords(0x1A54A0, f) && !TutorialWords(0x056986, f) && !TutorialWords(0x1E04CA, f) && !TutorialWords(0x123456, f));
+        f.raiseToBlock = f.aimUnmapped = f.reloadByHand = f.vatsFire = f.vatsCrit = true;
+        f.eject = 'A';
+        f.critGlyph = 'C';
+        CHECK(TutorialWords(0x1A54A0, f)->find("across your face") != std::string::npos);
+        CHECK(TutorialWords(0x056986, f)->find("press {A} to drop") != std::string::npos);
+        CHECK(TutorialWords(0x1E04CA, f)->find("press {C} to make") != std::string::npos);
+        CHECK(TutorialWords(0x1E04CE, f)->empty());   // switching targets isn't how bFire's V.A.T.S. works: hidden
+        f.vatsCrit = false;
+        CHECK(TutorialWords(0x1E04CA, f)->empty());
+        f.critGlyph2 = 'A';
+        f.vatsCrit = true;
+        CHECK(TutorialWords(0x1E04CA, f)->find("{C} or {A}") != std::string::npos);
+        CHECK(!TutorialWords(0x044A61, f));
+        f.pipboyEnter = GlyphOfSlot(7, 0);   // the user's: sLeftB=Pipboy, not swapped
+        f.pipboyExit = GlyphOfSlot(5, 1);    // sMenuRightB=B
+        CHECK(*TutorialWords(0x044A61, f) == "Press {B} to exit the Pip-Boy. To enter, press {D}.");
+        CHECK(GlyphOfSlot(4, 0) == 'C' && GlyphOfSlot(0, 1) == 'N' && GlyphOfSlot(2, 1) == 0);
+        CHECK(ImageOfGlyph(kRightGripMark) == ngvr::glyphs::Glyph::RGrip && ImageOfGlyph(kLeftGripMark) == ngvr::glyphs::Glyph::LGrip);
+        CHECK(PadBitsOfGlyph('s') == 0xF && PadBitsOfGlyph('T') == 0x4 && PadBitsOfGlyph('I') == 0x10000 && PadBitsOfGlyph('K') == 0);
+        // every reworded text survives the html round trip, so a second look at the field finds it unchanged
+        for (const auto id : kTutorialForms)
+            if (const auto words = TutorialWords(id, f); words && !words->empty()) {
+                const auto html = TutorialHtml(shown, *words);
+                CHECK(TutorialKey(html) == TutorialKey(TutorialHtml(html, *words)));
+                CHECK(html.find("{") == std::string::npos && html.find("[") == std::string::npos);
+            }
+    }
+    {   // the game's texts of kTutorialForms (Fallout4.esm, English): no two read alike, or one would take the other's words
+        const char* const texts[]{ "Press [SecondaryAttack] to block.", "Hold [SecondaryAttack] to aim your gun.",
+            "With a gun equipped, you can hold [SecondaryAttack] to aim.", "Press [Melee] to power attack.",
+            "To perform melee attacks while wielding a gun, press [Melee].",
+            "To throw grenades or place mines, equip them in the Pip-Boy, then hold and release [Melee].",
+            "Hold and release [Melee] to throw grenades or place mines.", "Press [ReadyWeapon] to reload a gun.",
+            "While wielding a gun, press [ReadyWeapon] to reload.", "Press [VATS] to target enemies in V.A.T.S.",
+            "Approach an enemy and press [VATS] to use V.A.T.S.",
+            "To mark a target for attack, press [Pick]. Guns can target specific limbs with [Leftstick]. Melee weapons cannot target limbs.",
+            "Switch to nearby enemies with [RightStick]. Press [Accept] to execute your attacks.",
+            "Successful V.A.T.S. attacks add to your \"Crit\" meter. Once your Crit meter is filled, press [Jump] while firing to unleash a devastating attack.",
+            "Hold [TogglePOV] and move [Rightstick] up and down to adjust your view.",
+            "Press [Cancel] to exit the Pip-Boy. To enter, press [Pipboy].", "Press [PipBoy] to bring up the Pip-Boy.",
+            "Laser Muskets can be charged by pressing [ReadyWeapon] repeatedly. The more charges, the higher the damage. \n" };
+        static_assert(std::size(texts) == std::size(kTutorialForms));
+        for (std::size_t i = 0; i < std::size(texts); ++i)
+            for (std::size_t j = i + 1; j < std::size(texts); ++j) CHECK(RecordKey(texts[i]) != RecordKey(texts[j]));
+    }
     std::printf("PromptsTests passed\n");
     return 0;
 }

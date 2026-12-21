@@ -6,6 +6,7 @@ struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
 struct ID3D11UnorderedAccessView;
+struct ID3D11ShaderResourceView;
 
 namespace ngvr::rayprobe
 {
@@ -18,6 +19,7 @@ namespace ngvr::rayprobe
         bool             depthInverted = false;
         ID3D11Texture2D*           aoTarget = nullptr;   // the game's half-size AO picture, which the composite reads
         ID3D11UnorderedAccessView* aoUav = nullptr;
+        ID3D11ShaderResourceView*  firstPerson = nullptr;   // the depth right after the first person's group, to leave it out
     };
 
     // [RayTracing] bAmbientOcclusion and nothing yet found that stops it

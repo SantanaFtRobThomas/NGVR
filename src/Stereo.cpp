@@ -5423,8 +5423,12 @@ namespace ngvr
                 in.eyePos = e ? reinterpret_cast<const float*>(e + 0x210) : nullptr;
                 in.depthInverted = GetSettings().dlssDepthInverted;
                 AoTarget(in.aoTarget, in.aoUav);
+                if (GetSettings().aoFirstPerson == 1 && GetSettings().rtAoSkipsFirstPerson) in.firstPerson = aohands::FirstPersonView(in.depth);
                 rayprobe::AtAo(g_device, g_context, g_eyeIndex, in);
-                if (rayprobe::AoTraced(g_eyeIndex)) return;   // the composite's hook writes the target
+                if (rayprobe::AoTraced(g_eyeIndex)) {
+                    if (in.firstPerson) aohands::FirstPersonUsed();
+                    return;   // the composite's hook writes the target
+                }
             }
             // the effect runs only for the rays here, so the scope or a missed eye reads open
             if (rtAo && !GetSettings().ambientOcclusion && g_stereoFrame) {
@@ -6402,11 +6406,13 @@ namespace ngvr
         if (GetSettings().borrowRightEye) InstallBorrow();
         else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
         if (GetSettings().aoOwnHistory) InstallBorrowAoDepth();
+        // hooked even while off, so the settings menu can switch them on: idle hooks pass straight through
         const bool rays = GetSettings().rtProbe > 0 || GetSettings().rtAo;
-        if (rays) InstallBorrowAoDepth();   // [RayTracing] iProbe and bAmbientOcclusion run at the AO's Render
-        if (rays) rayscene::Install();
-        if (rays && (GetSettings().rtAo || GetSettings().rtProbeWait == 3) && !GetSettings().traceStages &&
-            (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 } || !FoveateStageHook<0x21fa031>::Install("composite")))
+        InstallBorrowAoDepth();   // [RayTracing] iProbe and bAmbientOcclusion run at the AO's Render
+        rayscene::Install();
+        const bool composite = GetSettings().traceStages ||
+            (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 } && FoveateStageHook<0x21fa031>::Install("composite"));
+        if (rays && (GetSettings().rtAo || GetSettings().rtProbeWait == 3) && !composite)
             REX::WARN("ray probe: no hook on the composite, so [RayTracing] iProbeWait 3 waits at the eye's end and bAmbientOcclusion turns itself off at the first eye");
         if (GetSettings().aoFirstPerson == 1) InstallAoFirstPerson();
         if (!GetSettings().ambientOcclusion && GetSettings().aoForRain && !GetSettings().screenSpaceReflections) InstallBorrowAoDepth();   // the AO's Render, for wetao::DrawBlank

@@ -517,7 +517,66 @@ namespace ngvr::prompts
         std::map<std::string, std::string> g_tutorialWritten;
         struct TutorialSource { std::string game; std::uint64_t route = 0; };
         std::map<std::string, TutorialSource> g_tutorialSource;
-        int g_tutorialLogs = 0;
+        std::set<std::size_t> g_tutorialLogged;   // each text once: the HUD's placeholder came back so often it filled a count
+        std::map<std::string, std::uint32_t> g_tutorialKeys;
+        bool g_tutorialKeysBuilt = false;
+        // the HUD's tutorial box would stay up empty, so it's hidden while its text is one we hid
+        std::map<std::string, bool> g_tutorialHidden;
+        std::optional<bool> g_tutorialWasVisible;
+
+        // the records' own words, so any language's text finds its form
+        void BuildTutorialKeys()
+        {
+            if (g_tutorialKeysBuilt) return;
+            g_tutorialKeysBuilt = true;
+            int found = 0;
+            for (const auto id : kTutorialForms) {
+                auto* const message = RE::TESForm::GetFormByID<RE::BGSMessage>(id);
+                if (!message) continue;
+                RE::BSString text;
+                message->GetDescription(text, nullptr);
+                const auto key = RecordKey(text.c_str() ? std::string_view(text.c_str()) : std::string_view());
+                if (key.empty()) continue;
+                const auto [at, added] = g_tutorialKeys.emplace(key, id);
+                if (added) ++found;
+                else REX::WARN("prompts: tutorial {:06X} reads as {:06X} does, so only that one is reworded", id, at->second);
+            }
+            REX::INFO("prompts: {} of {} tutorials NGVR words its own way found ([Prompts] bTutorialWords)", found, std::size(kTutorialForms));
+        }
+
+        char LowerButton(int a_hand) { return GlyphOfControl(a_hand == 1 ? Control::RightA : Control::LeftA); }
+
+        TutorialFlags TutorialFlagsNow(const Settings& a_s)
+        {
+            TutorialFlags f;
+            f.aimUnmapped = actions::InPlay() && route::SlotOfPad(input::Route(false), input::PadBitOf(PadOfGlyph('I'))) < 0;
+            f.raiseToBlock = a_s.meleeEnabled && a_s.raiseToBlock;
+            f.powerByTrigger = a_s.meleeEnabled && a_s.meleeTriggerPowerAttack && !a_s.meleeTrigger;
+            f.gunBash = a_s.meleeEnabled && a_s.meleeGunBash;
+            f.throwByHand = a_s.throwEnabled;
+            f.reloadByHand = a_s.reloadEnabled;
+            static constexpr std::pair<std::string_view, Control> kEject[]{ { "RightA", Control::RightA }, { "RightB", Control::RightB },
+                { "LeftA", Control::LeftA }, { "LeftB", Control::LeftB }, { "RightStick", Control::RightStickClick }, { "LeftStick", Control::LeftStickClick } };
+            for (const auto& [name, control] : kEject)
+                if (SameWord(a_s.reloadEjectAt, name)) f.eject = GlyphOfControl(control);
+            f.vatsFire = a_s.vatsFire;
+            f.vatsCrit = a_s.vatsFire && a_s.vatsFireCrit && a_s.vatsFireFillsCrit;
+            const int gun = a_s.gunHand, off = 1 - a_s.gunHand;
+            if (a_s.vatsCritHands == 1) f.critGlyph = LowerButton(gun);
+            else if (a_s.vatsCritHands == 2) f.critGlyph = LowerButton(off);
+            else {
+                f.critGlyph = LowerButton(off);
+                f.critGlyph2 = LowerButton(gun);
+            }
+            for (const auto& use : a_s.map)
+                if (a_s.vatsNearHead > 0 && SameWord(use, "VATS")) f.vatsNearFace = true;
+            f.musketCrank = a_s.reloadEnabled && Lower(a_s.reloadCrankWeapons).find("fallout4.esm|01dacf") != std::string::npos;
+            for (int i = 11; i >= 0; --i) {
+                if (SameWord(a_s.map[i], "Pipboy") || SameWord(a_s.map[i], "B")) f.pipboyEnter = GlyphOfSlot(i, a_s.controlHand[i]);
+                if (a_s.menuLayout && SameWord(a_s.menuMap[i], "B")) f.pipboyExit = GlyphOfSlot(i, a_s.controlHand[i]);
+            }
+            return f;
+        }
 
         // runs with g_tickMutex held
         Mark MarkOfGlyph(char a_pad, const Settings& a_s, const Marks& a_marks, const route::Uses* a_route = nullptr)
@@ -549,12 +608,16 @@ namespace ngvr::prompts
             if (PadOfGlyph(a_c) == "back" && a_s.workshopHoldToEnter)
                 return a_marks[static_cast<int>(a_s.gunHand == 1 ? Control::LeftB : Control::RightB)].glyph;
             const Mark mark = MarkOfGlyph(a_c, a_s, a_marks, a_route);
-            return mark.hide ? 0 : mark.glyph;
+            if (mark.hide) return 0;
+            if (mark.glyph == 0 && g_images && ImageOf(mark) == glyphs::Glyph::RGrip) return kRightGripMark;
+            if (mark.glyph == 0 && g_images && ImageOf(mark) == glyphs::Glyph::LGrip) return kLeftGripMark;
+            return mark.glyph;
         }
 
         void FixTutorialFields(GV& a_obj, const std::string& a_path, int a_depth, const Settings& a_s, int a_off, const route::Uses* a_route = nullptr)
         {
             GV html;
+            const bool hud = a_route == nullptr && a_path.starts_with("TutorialText_mc");
             if (a_obj.GetMember("htmlText", &html) && html.IsString()) {
                 std::string before = html.GetString();
                 auto& mine = g_tutorialWritten[a_path];
@@ -567,6 +630,24 @@ namespace ngvr::prompts
                 }
                 if (before != mine) {
                     source = { before, g_routeSerial };
+                    const std::string game = before;
+                    std::uint32_t form = 0;
+                    bool reworded = false, hide = false;
+                    if (hud && a_s.promptsTutorialWords && Lower(before).find("controller_buttons") != std::string::npos) {
+                        BuildTutorialKeys();
+                        if (const auto at = g_tutorialKeys.find(TutorialKey(before)); at != g_tutorialKeys.end()) {
+                            form = at->second;
+                            if (const auto words = TutorialWords(form, TutorialFlagsNow(a_s))) {
+                                reworded = true;
+                                if (words->empty()) hide = true;
+                                else before = TutorialHtml(before, *words);
+                            }
+                        }
+                    }
+                    // a pad button no control presses here; the play route only, as menus answer other buttons
+                    std::string unmapped, left;
+                    const bool checkUnmapped = hud && a_s.promptsTutorialHideUnmapped && actions::InPlay();
+                    const route::Uses play = checkUnmapped ? input::Route(false) : route::Uses{};
                     int changed = 0;
                     const Marks& marks = CurrentMarks(a_s);
                     const std::function<std::string(char, bool)> image = g_images && a_s.promptsTutorialGlyphs ?
@@ -575,18 +656,39 @@ namespace ngvr::prompts
                         }) : nullptr;
                     // every d-pad glyph becomes the same stick with bTwoModes, so each direction is spelt out in words
                     const std::string from = a_route && a_s.workshopTwoModes ? WithDpadWords(before) : before;
-                    const auto after = SwapGlyphRuns(from, [a_off, &marks, &a_s, a_route](char a_c) {
+                    const auto after = SwapGlyphRuns(from, [a_off, &marks, &a_s, a_route, checkUnmapped, &play, &unmapped, &left](char a_c) -> char {
+                        if (const char control = ControlOfMark(a_c)) return control;
                         if (a_off >= 0)
                             if (const char armor = ArmorActivateGlyph(a_c, a_off, &marks)) return armor;
-                        return TutorialGlyph(a_c, a_s, marks, a_route);
+                        const char glyph = TutorialGlyph(a_c, a_s, marks, a_route);
+                        if (glyph == 0) left += a_c;
+                        if (checkUnmapped && glyph == 0)
+                            if (const auto bits = PadBitsOfGlyph(a_c); bits != 0) {
+                                bool any = false;
+                                for (std::uint32_t bit = 1; bit <= bits && !any; bit <<= 1)
+                                    if ((bits & bit) != 0 && route::SlotOfPad(play, bit) >= 0) any = true;
+                                if (!any) unmapped += a_c;
+                            }
+                        return glyph;
                     }, &changed, image);
-                    if (a_s.logPrompts && g_tutorialLogs < 40) {
-                        ++g_tutorialLogs;
-                        REX::INFO("prompts: tutorial {} {}: {}{}", a_path, changed ? std::format("{} glyph(s) changed", changed) : std::string("left"), before,
-                            changed ? std::format(" -> {}", after) : std::string());
+                    if (!unmapped.empty()) hide = true;
+                    const bool glyphs = Lower(game).find("controller_buttons") != std::string::npos;
+                    if (a_s.logPrompts && (form || glyphs || hide) && g_tutorialLogged.size() < 200 && g_tutorialLogged.insert(std::hash<std::string>{}(game)).second) {
+                        const std::string what = hide ? !unmapped.empty() ? std::format("hidden, as no control has the pad's {} ([Prompts] bTutorialHideUnmapped)", unmapped)
+                                                                          : std::format("hidden, as {:06X} doesn't apply ([Prompts] bTutorialWords)", form)
+                                               : reworded ? std::format("{:06X} in NGVR's words ([Prompts] bTutorialWords), {} glyph(s) changed", form, changed)
+                                               : changed ? std::format("{} glyph(s) changed", changed) : std::string("left");
+                        REX::INFO("prompts: tutorial {} {}{}: {}{}", a_path, what, left.empty() || hide ? std::string() : std::format(", the pad's {} left as drawn", left), game,
+                            changed || reworded ? std::format(" -> {}", after) : std::string());
                     }
-                    if (changed || redo) {
-                        a_obj.SetMember("htmlText", GV(changed ? after.c_str() : before.c_str()));
+                    if (hud) g_tutorialHidden[a_path] = hide;
+                    if (hide) {
+                        a_obj.SetMember("htmlText", GV(""));
+                        ++g_writes;
+                        GV back;
+                        mine = a_obj.GetMember("htmlText", &back) && back.IsString() ? std::string(back.GetString()) : std::string();
+                    } else if (changed || redo || reworded) {
+                        a_obj.SetMember("htmlText", GV(changed || reworded ? after.c_str() : before.c_str()));
                         ++g_writes;
                         GV back;
                         mine = a_obj.GetMember("htmlText", &back) && back.IsString() ? std::string(back.GetString()) : changed ? after : before;
@@ -607,11 +709,20 @@ namespace ngvr::prompts
         void FixTutorial(GV& a_root, const Settings& a_s)
         {
             const bool armor = a_s.powerArmorExitOffHand && RE::PowerArmor::PlayerInPowerArmor();
-            if (!armor && !a_s.promptsTutorialGlyphs) return;
+            if (!armor && !a_s.promptsTutorialGlyphs && !a_s.promptsTutorialWords && !a_s.promptsTutorialHideUnmapped) return;
             GV group, tutorial;
             if (!a_root.GetMember("HUDNotificationsGroup_mc", &group) || !group.IsDisplayObject()) return;
             if (!group.GetMember("TutorialText_mc", &tutorial) || !tutorial.IsDisplayObject()) return;
             FixTutorialFields(tutorial, "TutorialText_mc", 0, a_s, armor ? 1 - a_s.gunHand : -1);
+            const bool hidden = std::ranges::any_of(g_tutorialHidden, [](const auto& a_p) { return a_p.second; });
+            GV visible;
+            if (hidden) {
+                if (!g_tutorialWasVisible) g_tutorialWasVisible = tutorial.GetMember("visible", &visible) && visible.IsBoolean() ? visible.GetBoolean() : true;
+                tutorial.SetMember("visible", GV(false));
+            } else if (g_tutorialWasVisible) {
+                tutorial.SetMember("visible", GV(*g_tutorialWasVisible));
+                g_tutorialWasVisible.reset();
+            }
         }
 
         // the level-up notice's "Hold (B)" is PromptMenu's message; FallUI's has it in PromptMenuPanel_mc.MessageHolder_mc

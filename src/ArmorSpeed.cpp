@@ -3,6 +3,7 @@
 #include "Config.h"
 #include "Camera.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <format>
@@ -32,6 +33,14 @@ namespace ngvr::armorspeed
         Clock::time_point g_animationSince{};
         bool g_animationCapped = false;
 
+        // [Camera] sSkipFurnitureKeywords: the player's animation sped up while in such furniture, the view black
+        std::atomic<float> g_skipSpeed{ 1.0f };
+        std::atomic<bool> g_skipBlack{ false };
+        std::atomic<std::int64_t> g_skipEnd{ 0 };
+        bool g_skipOn = false, g_skipCapped = false;
+        Clock::time_point g_skipSince{};
+        constexpr double kSkipMaxSeconds = 5.0;
+
         std::atomic<float> g_drawSpeed{ 1.0f };
         std::atomic<std::int64_t> g_drawSince{ 0 };
         constexpr double kDrawMaxSeconds = 1.0;
@@ -49,7 +58,7 @@ namespace ngvr::armorspeed
 
         void HookedUpdateAnimation(RE::TESObjectREFR* a_this, float a_delta)
         {
-            const float seat = g_animationSpeed.load(std::memory_order_relaxed);
+            const float seat = g_animationSpeed.load(std::memory_order_relaxed) * g_skipSpeed.load(std::memory_order_relaxed);
             float draw = g_drawSpeed.load(std::memory_order_relaxed);
             if ((seat != 1.0f || draw != 1.0f) && a_this == RE::PlayerCharacter::GetSingleton()) {
                 if (draw != 1.0f && std::chrono::duration<double>(Clock::now().time_since_epoch() - Clock::duration(g_drawSince.load())).count() > kDrawMaxSeconds) {
@@ -75,6 +84,19 @@ namespace ngvr::armorspeed
             REX::W32::VirtualProtect(&vtable[kSlot], sizeof(void*), old, &old);
             REX::INFO("armor speed: the player's animation update hooked ({:#x}) ([Camera] bSitSpeedAnimationOnly, [Hands] fEquipAnimationSpeed)",
                 reinterpret_cast<std::uintptr_t>(g_updateAnimationOld) - REX::FModule::GetExecutingModule().GetBaseAddress());
+        }
+
+        bool InListedFurniture(RE::PlayerCharacter* a_player, const std::string& a_list)
+        {
+            auto* process = a_player ? a_player->currentProcess : nullptr;
+            auto* middle = process ? process->middleHigh : nullptr;
+            if (!middle || a_list.empty()) return false;
+            for (const auto* handle : { &middle->currentFurniture, &middle->occupiedFurniture }) {
+                const auto ref = handle->get();
+                auto* base = ref ? ref->GetObjectReference() : nullptr;
+                if (FurnitureHasListedKeyword(base ? base->As<RE::BGSKeywordForm>() : nullptr, a_list)) return true;
+            }
+            return false;
         }
 
         bool InArmorFurniture(RE::PlayerCharacter* a_player)
@@ -151,7 +173,47 @@ namespace ngvr::armorspeed
     {
         const float seat = SeatFadeAlpha();
         const float armor = ArmorFadeAlpha();
-        return seat > armor ? seat : armor;
+        float skip = 0;
+        if (g_skipBlack.load()) skip = 1;
+        else if (const auto end = g_skipEnd.load(); end != 0 && GetSettings().skipFurnitureFade > 0)
+            skip = static_cast<float>(std::clamp(1.0 - Seconds(Now() - end) / GetSettings().skipFurnitureFade, 0.0, 1.0));
+        return std::max({ seat, armor, skip });
+    }
+
+    void UpdateSkip()
+    {
+        const auto& s = GetSettings();
+        auto* const player = RE::PlayerCharacter::GetSingleton();
+        if (s.skipFurnitureSpeed <= 1.0f && !g_skipOn) return;
+        const bool in = s.skipFurnitureSpeed > 1.0f && InListedFurniture(player, s.skipFurnitureKeywords);
+        if (in && !g_skipOn && !g_skipCapped) {
+            HookUpdateAnimation(player);
+            if (!g_updateAnimationOld) return;
+            g_skipOn = true;
+            g_skipSince = Clock::now();
+            g_skipSpeed = s.skipFurnitureSpeed;
+            g_skipBlack = s.skipFurnitureFade > 0;
+            g_skipEnd = 0;
+            REX::INFO("armor speed: into furniture on sSkipFurnitureKeywords: the player's animation x{:.0f}{} ([Camera] fSkipFurnitureSpeed)", s.skipFurnitureSpeed,
+                g_skipBlack ? ", the view black" : "");
+        } else if (g_skipOn) {
+            const double held = std::chrono::duration<double>(Clock::now() - g_skipSince).count();
+            // the Pip-Boy the pickup opens shows at once; the rest of the furniture plays on behind it
+            auto* const ui = RE::UI::GetSingleton();
+            if (g_skipBlack && ui && ui->GetMenuOpen("PipboyMenu")) {
+                g_skipBlack = false;
+                g_skipEnd = Now();
+                REX::INFO("armor speed: the Pip-Boy opened {:.2f} s into the skipped furniture: the view back", held);
+            }
+            if (!in || held > kSkipMaxSeconds) {
+                g_skipCapped = in;
+                g_skipOn = false;
+                g_skipSpeed = 1.0f;
+                if (g_skipBlack.exchange(false)) g_skipEnd = Now();
+                REX::INFO("armor speed: the skipped furniture's animation back to x1 after {:.2f} s: {}", held, in ? "the time limit" : "out of the furniture");
+            }
+        }
+        if (!in) g_skipCapped = false;
     }
 
     void NoteActivateHeld(bool a_held)
@@ -167,6 +229,7 @@ namespace ngvr::armorspeed
 
     void Update(const RE::PlayerCamera* a_cam)
     {
+        UpdateSkip();
         const float speed = GetSettings().powerArmorTransitionSpeed;
         const float seatSpeed = GetSettings().sitTransitionSpeed;
         const bool seatWayAny = GetSettings().fadeIntoSitting && seatSpeed > 1.0f && SeatWayInBlack();

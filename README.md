@@ -17,6 +17,8 @@ Windows reports are very welcome. Other headsets and AMD or Intel cards are unte
 
 ## Install
 
+NGVR comes as `NGVR-<version>.zip` from the Releases page of https://github.com/SantanaFtRobThomas/NGVR. Unzip it anywhere first.
+
 1. Start the flat game once, so it makes its settings files. In its launcher's Options choose **Windowed Mode** and a small size such as
    1280 x 720. The headset's picture has its own size, so this only affects the window on your monitor.
 2. Install F4SE: put `f4se_loader.exe` and `f4se_1_11_240.dll` in the Fallout 4 folder, beside `Fallout4.exe`.

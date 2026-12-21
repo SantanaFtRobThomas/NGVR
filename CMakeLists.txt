@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
-project(NGVR VERSION 0.1.0 LANGUAGES CXX)
-set(NGVR_VERSION_LABEL "-alpha.1")   # what a release is called after its number, empty for a full one
+project(NGVR VERSION 0.0.1 LANGUAGES CXX)
+set(NGVR_VERSION_LABEL "alpha")   # what a release is called after its number, empty for a full one
 
 if(PROJECT_SOURCE_DIR STREQUAL PROJECT_BINARY_DIR)
   message(FATAL_ERROR "build out of source: build.sh does")

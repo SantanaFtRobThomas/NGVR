@@ -207,6 +207,17 @@ float PSRestore(float4 pos : SV_Position) : SV_Depth
         g_kept = g_ready && a_ctx && a_depth && CopyOf(a_ctx, a_depth, g_firstPerson);
     }
 
+    ID3D11ShaderResourceView* FirstPersonView(ID3D11Texture2D* a_depth)
+    {
+        if (!g_kept || !a_depth || !g_firstPerson.tex) return nullptr;
+        D3D11_TEXTURE2D_DESC d{}, k{};
+        a_depth->GetDesc(&d);
+        g_firstPerson.tex->GetDesc(&k);
+        return d.Width == k.Width && d.Height == k.Height ? g_firstPerson.srv : nullptr;
+    }
+
+    void FirstPersonUsed() { g_kept = false; }
+
     bool Hide(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth)
     {
         g_hidden = false;

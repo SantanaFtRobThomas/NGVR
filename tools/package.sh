@@ -38,7 +38,7 @@ head = ['; NGVR-Weapons.ini - how each weapon, magazine, round and throwable sit
 open(sys.argv[2], 'w', encoding='utf-8').writelines(head + out)
 PY
 cp extern/openvr/bin/win64/openvr_api.dll "$P/Game folder/"
-cp docs/GUIDE.md "$P/"; cp LICENSE "$P/LICENSE.txt"; cp docs/THIRD-PARTY.txt "$P/"
+cp README.md "$P/GUIDE.md"; cp LICENSE "$P/LICENSE.txt"; cp docs/THIRD-PARTY.txt "$P/"
 for m in "Weaponsmith Extended 2:WeaponMods" "Loads of Ammo:LoadsOfAmmo"; do
   D="$O/Patch for ${m%%:*}/Data/F4SE/Plugins"; mkdir -p "$D"; cp "$B/NGVR-${m##*:}.dll" "$D/"
 done
@@ -49,8 +49,8 @@ cp tools/dxvk/dxvk.conf "$D/"
 S="$T/$N-source"; mkdir -p "$S"
 { git ls-files -- CMakeLists.txt LICENSE build.sh NGVR.ini NGVR-dev.ini .gitignore .gitmodules cmake src api patches tests markers docs/API.md docs/UPSTREAM.tsv \
     tools/comments.py tools/devini.py tools/svgshape.py tools/dxvk extern/openxr extern/streamline
-  git ls-files --others --exclude-standard -- cmake src api patches tests markers docs/GUIDE.md docs/THIRD-PARTY.txt tools/package.sh tools/dxvk
-  ls docs/GUIDE.md docs/THIRD-PARTY.txt tools/package.sh tools/dxvk/dxvk.conf; } | sort -u > "$T/list"
+  git ls-files --others --exclude-standard -- cmake src api patches tests markers README.md docs/THIRD-PARTY.txt tools/package.sh tools/dxvk
+  ls README.md docs/THIRD-PARTY.txt tools/package.sh tools/dxvk/dxvk.conf; } | sort -u > "$T/list"
 tar -cf - -T "$T/list" | tar -xf - -C "$S"
 tar -cf - --exclude=.git extern/commonlibf4 extern/openvr/{LICENSE,README.md,headers,lib/win64,bin/win64} | tar -xf - -C "$S"
 sed -i 's#^GAME="${NGVR_GAME:-.*}"$#GAME="${NGVR_GAME:-}"#' "$S/build.sh"

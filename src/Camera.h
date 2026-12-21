@@ -34,6 +34,8 @@ namespace ngvr
     float DeathGrey();
     // safe from any thread
     float SeatFadeAlpha();
+    // a list's names are editor ids or hexadecimal form ids, commas between
+    bool FurnitureHasListedKeyword(const RE::BGSKeywordForm* a_keywords, const std::string& a_list);
     // safe from any thread
     bool SeatWayInBlack();
 }

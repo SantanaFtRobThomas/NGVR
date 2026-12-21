@@ -18,4 +18,8 @@ namespace ngvr::aohands
     ID3D11ShaderResourceView* AoDepth(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, bool a_hideFirst, ID3D11ShaderResourceView* a_borrowed,
                                       bool& a_hidFirst);
     ID3D11Texture2D* AoDepthTexture();
+    // this eye's depth right after the first person's group, kept and not yet used by Hide or AoDepth
+    ID3D11ShaderResourceView* FirstPersonView(ID3D11Texture2D* a_depth);
+    // the traced AO used it: nothing later this eye may
+    void FirstPersonUsed();
 }

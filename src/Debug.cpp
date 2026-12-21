@@ -325,6 +325,20 @@ namespace ngvr
                     continue;
                 }
                 if (cmd == "ngvr.favcross") { quick::OpenFavouritesCross("the console"); continue; }
+                if (constexpr std::string_view help = "ngvr.help "; cmd.starts_with(help)) {
+                    const std::string arg(config::trim(cmd.substr(help.size())));
+                    const auto id = static_cast<std::uint32_t>(std::strtoul(arg.c_str(), nullptr, 16));
+                    auto* const message = RE::TESForm::GetFormByID<RE::BGSMessage>(id);
+                    // the help message manager's show, as Message.ShowAsHelpMessage calls it (flat 1.11.240 only)
+                    using show_t = void(void*, RE::BGSMessage*, const RE::BSFixedString&, float, float, std::int32_t, const RE::BSFixedString&, std::int32_t);
+                    static REL::Relocation<show_t*> show{ REL::Offset{ 0x104be30 } };
+                    static REL::Relocation<void**> manager{ REL::Offset{ 0x31f0ac8 } };
+                    const RE::BSFixedString event(std::format("ngvr{:06X}", id).c_str()), context("");
+                    const bool shown = message && *manager.get();
+                    if (shown) show(*manager.get(), message, event, 6.0f, 1.0f, 1, context, 0);
+                    REX::INFO("debug: help message {:06X}: {}", id, !message ? "no such message" : shown ? "shown" : "no help message manager");
+                    continue;
+                }
                 if (constexpr std::string_view show = "ngvr.showmenu "; cmd.starts_with(show)) {
                     const std::string name(config::trim(cmd.substr(show.size())));
                     const bool queued = QueueMenuMessage(name.c_str(), 1);
