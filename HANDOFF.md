@@ -12073,7 +12073,8 @@ Play log `logs/play/NGVR-20261221-191148.log`.
   - rvx21 stopped at the Ranger Sequoia when the machine restarted (19:45:30, nothing in the journal); rvx22 took the rest.
   - The weapon test's stock build of the Ranger Sequoia has no receiver mod and no model (rvx23, rvx25; rgp2 on 10 December too),
     so its breech is never measured there. `player.additem` gives it its parts (rvx26).
-  - magpose's `build.py` into a scratch cache: the Colt is found as a round gun (FlaregunReceiver:0 and FlaregunShell:0 under the
-    named nodes); the eight breech guns in both caches have the same mesh files as the 30 November cache.
+  - magpose's `build.py` into a scratch cache: the Colt is found as a round gun, its mesh 3 shapes (the bullets, cases and clip
+    under the named nodes, not all 7); its capacity there is the record's 12, not sCapacities' 8. The eight breech guns in both
+    caches have the same mesh files as the 30 November cache.
 - Retests 1221-01 to 03 in the user's queue.json (513 configs; the copy before is queue.json.before-1210r; shots/work/queue-2026-12-21.json).
   The fresh list is `shots/work/playtest-open-2026-12-21.md`.
