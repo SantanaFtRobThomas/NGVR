@@ -388,6 +388,8 @@ namespace
         switch (a_msg->type) {
         case F4SE::MessagingInterface::kPostLoad:
             REX::INFO("message: PostLoad (all plugins loaded)");
+            if (REX::W32::GetModuleHandleW(L"XDI.dll")) REX::INFO("xdi: Extended Dialogue Interface is loaded");
+            else REX::WARN("xdi: Extended Dialogue Interface (XDI.dll) isn't loaded: conversations use the game's own wheel, which NGVR isn't made for; the guide has the link");
             break;
         case F4SE::MessagingInterface::kPostPostLoad:
             ngvr::api::OnPostPostLoad();

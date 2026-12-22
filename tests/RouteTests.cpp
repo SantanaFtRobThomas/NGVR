@@ -321,6 +321,8 @@ int main()
         n.looksNoFace = true;
         const auto u = RouteOf(n);
         CHECK(u[RA].pad == 0 && u[RA].via == Via::None && u[RA].why == Why::LooksNoFace);
+        CHECK(WheelTakesA(true, false, true));
+        CHECK(!WheelTakesA(true, false, false) && !WheelTakesA(true, true, true) && !WheelTakesA(false, false, true));
         CHECK(u[LA].pad == kX && u[RB_].pad == kB);
         CHECK(SlotOfPad(u, kA) == -1);
     }

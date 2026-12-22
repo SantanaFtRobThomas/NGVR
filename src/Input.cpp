@@ -121,6 +121,17 @@ namespace ngvr
             return 0;
         }
 
+        bool XdiLoaded()
+        {
+            static const bool s_loaded = REX::W32::GetModuleHandleW(L"XDI.dll") != nullptr;   // first asked in play, with every plugin loaded
+            return s_loaded;
+        }
+        bool WheelUp()
+        {
+            bool plays = false;
+            return subtitles::InConversation(plays) && !plays;
+        }
+
         // any thread: RouteNow runs on the UI thread for the hints too
         bool ConversationHeld(const Settings& s, bool* a_linePlays = nullptr)
         {
@@ -187,7 +198,8 @@ namespace ngvr
             n.vatsCrit = vats::CritTakes();
             n.vatsCritHands = s.vatsCritHands;
             n.lockTurnHand = lockpick::Active() ? lockpick::LockHand() : -1;
-            n.conversationNoA = ConversationHeld(s);
+            // the game's own wheel has its bottom choice on A, and a pick can't start the conversation over
+            n.conversationNoA = ConversationHeld(s) && !route::WheelTakesA(s.wheelPicksWithA, XdiLoaded(), WheelUp());
             n.armorExit = s.powerArmorExitOffHand && actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();
             n.offPicks = actions::InPlay() && hands::PickFound() && hands::PickHand() == 1 - s.gunHand;
             n.onActivateIdle = n.offPicks;

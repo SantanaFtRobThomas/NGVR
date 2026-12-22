@@ -1668,6 +1668,7 @@ namespace ngvr
         bool        sticksSwap = false;
         bool        flickScrollsLoot = false;
         bool        flickSkipsLine = false;
+        bool        wheelPicksWithA = true;
         float       conversationGrace = 0.5f;
         std::string turnStickUp = "y", turnStickDown = "rs";
         float       flickThreshold = 0.7f;

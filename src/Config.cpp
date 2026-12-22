@@ -1964,6 +1964,7 @@ namespace ngvr
             s.turnStickDown = config::lower(r.getString("Input", "sTurnStickDown", s.turnStickDown));
             s.flickScrollsLoot = r.getBool("Input", "bFlickScrollsLoot", s.flickScrollsLoot);
             s.flickSkipsLine = r.getBool("Input", "bFlickSkipsLine", s.flickSkipsLine);
+            s.wheelPicksWithA = r.getBool("Input", "bWheelPicksWithA", s.wheelPicksWithA);
             s.conversationGrace = std::clamp(r.getFloat("Input", "fConversationGraceSeconds", s.conversationGrace), 0.0f, 5.0f);
             s.flickThreshold = std::clamp(r.getFloat("Input", "fFlickThreshold", s.flickThreshold), 0.2f, 1.0f);
             s.sendActions = r.getBool("Input", "bSendActions", s.sendActions);

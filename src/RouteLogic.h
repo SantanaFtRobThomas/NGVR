@@ -148,6 +148,9 @@ namespace ngvr::route
         std::array<int, 12> menuKeys{};
     };
 
+    // the laser picks from XDI's list, so only the game's own wheel needs A, while its replies are up
+    inline constexpr bool WheelTakesA(bool a_wanted, bool a_xdi, bool a_repliesUp) { return a_wanted && !a_xdi && a_repliesUp; }
+
     inline Uses RouteOf(const Now& a_n)
     {
         Uses u;

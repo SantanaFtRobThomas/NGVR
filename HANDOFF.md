@@ -12253,3 +12253,14 @@ Play log `logs/play/NGVR-20261221-191148.log`.
   game's own AO (rtrain2); the teal wall 43.8, 48.9, 52.3. The rays cost the same. On one wall point 1 of 64 rays met something, was all (rtrain3).
 - Open: other cut-outs still go in whole (tree trunks and branches, rubble, torn roofs); add their paths if they show. Not tried on
   Windows or in a headset. Released as v0.0.5alpha.
+
+## 22 December: the game's own dialogue wheel, without XDI
+
+- NGVR_3.log: the tester has no XDI (all four wheel icons hidden, then D, C, B shown again; the same here with XDI moved out). The
+  wheel's bottom reply never showed: `bFlickSkipsLine` keeps A from the game in a conversation, and bTrueHints hides what nothing presses.
+- `[Input] bWheelPicksWithA` (1): without XDI.dll, A goes through while the replies are up (the game's choice count above 0) and still
+  does nothing during a line. The log says at PostLoad whether XDI is loaded ("xdi:"), a warning if not.
+- Fake headset, Codsworth, batch-2395: without XDI all four replies show, A picks the bottom one (wheelb1) and so does the laser
+  (wheelb2); with XDI its list is as before and A does nothing (wheelb3). noxdi.sh moves XDI out and back. B by button and laser worked
+  before this too (xdipick3, xdipick4). X and Y weren't pressed. Not tried on Windows or in a headset.
+- Added to v0.0.5alpha at the user's word: the tag moved and the zips replaced. A 0.0.5alpha log with no "xdi:" line is the first upload's.
