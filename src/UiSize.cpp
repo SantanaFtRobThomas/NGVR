@@ -141,12 +141,20 @@ namespace ngvr::uisize
         {
             ScalePipboyScreen();
             const auto& s = GetSettings();
-            if (s.uiWidth <= 0) { (*g_startHook)(a_renderer, a_window, a_screen, a_out); return; }
             int screen[8];
             std::memcpy(screen, a_screen, sizeof screen);
+            auto& fullByte = reinterpret_cast<char*>(screen)[0x14];
+            if (fullByte && s.windowNotFullScreen && screen[0] > 0) {
+                constexpr int kWidth = 1280;
+                const int w = std::min(screen[0], kWidth);
+                REX::INFO("ui size: bFull Screen=1 at {}x{}: the game started in a window {} wide ([UI] bWindowNotFullScreen)", screen[0], screen[1], w);
+                screen[1] = static_cast<int>(static_cast<long long>(w) * screen[1] / screen[0]);
+                screen[0] = w;
+                fullByte = 0;
+            }
             const int winW = screen[0], winH = screen[1];
-            const bool fullScreen = reinterpret_cast<const char*>(screen)[0x14] != 0;
-            if (fullScreen) REX::WARN("ui size: bFull Screen=1 ties the game to the display's size, so [UI] iUiWidth is ignored");
+            const bool fullScreen = fullByte != 0;
+            if (fullScreen) REX::WARN("ui size: bFull Screen=1 ties the game to the display's size, so [UI] iUiWidth is ignored; menus wider than the eye's picture aren't drawn");
             std::uint32_t eyeW = 0, eyeH = 0;
             EyeOutputSize(eyeW, eyeH);
             const auto game = fullScreen ? ui::GameSize{} : ui::GameSizeFor(s.uiWidth, winW, winH, static_cast<int>(eyeW), static_cast<int>(eyeH));
@@ -179,15 +187,11 @@ namespace ngvr::uisize
 
     bool Install()
     {
-        // the renderer's start hook also serves [Pipboy] fScreenScale, so either setting needs it
-        const bool uiSize = GetSettings().uiWidth > 0;
-        if (!uiSize) REX::INFO("ui size: [UI] iUiWidth=0, the game works at the window's size");
-        if (!uiSize && GetSettings().pipboyScreenScale == 1.0f) return false;
         // the renderer start's only call site, checked to still be so before anything changes
         const auto site = REL::ID{ 2228907 }.address() + 0xC6D;
         const auto start = REL::ID{ 2276814 }.address();
         if (!callsite::Is(site, start)) { REX::ERROR("ui size: the renderer's start isn't where it was expected; [UI] iUiWidth and [Pipboy] fScreenScale are ignored"); return false; }
-        if (uiSize) {
+        {
             bool ok = HookImport("CreateWindowExA", reinterpret_cast<void*>(&HookedCreateWindowExA), g_createWindow);
             ok = HookImport("GetClientRect", reinterpret_cast<void*>(&HookedGetClientRect), g_getClientRect) && ok;
             ok = HookImport("GetWindowRect", reinterpret_cast<void*>(&HookedGetWindowRect), g_getWindowRect) && ok;

@@ -42,7 +42,7 @@ namespace ngvr
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Hands.bViewRecoilEquipped", "Input.bEnabled", "Input.bKeyboard", "Input.bSendActions", "Laser.bEnabled", "Lockpick.bSkip", "Lockpick.bVR", "Melee.bSoftBody", "Melee.bTouch", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stealth.bSolidWeapon", "Stereo.bAmbientOcclusion", "Stereo.bAoForRain", "Stereo.bAoDepthView", "Stereo.bFoveatedShading", "Stereo.fFoveatedInner", "Stereo.fFoveatedOuter", "Debug.iFoveatedStages", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bRadialBlur", "Stereo.bScreenSpaceReflections", "Stereo.bSinglePass", "Stereo.bWaitForUiJob", "Prompts.bFixAfterAdvance", "Subtitles.iDialogue", "Subtitles.iGeneral", "Stereo.bGuardUiLists", "Debug.bTraceUiLists", "Stereo.bZPrePass", "Stereo.fNormalAwayLimit",
-            "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "Terminal.bSkipHacking", "UI.bBenchQuickExit", "UI.bHideCrosshair", "UI.bMarkersOnOverlay", "UI.bNoMenuBlur", "UI.bNoTestCard", "UI.bSkipFeaturedItems", "UI.sFeaturedKeep", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
+            "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "Terminal.bSkipHacking", "UI.bBenchQuickExit", "UI.bHideCrosshair", "UI.bMarkersOnOverlay", "UI.bNoMenuBlur", "UI.bNoTestCard", "UI.bSkipFeaturedItems", "UI.sFeaturedKeep", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.bWindowNotFullScreen", "UI.iUiWidth",
             "VATS.bFireCrit", "VATS.bFloatChance", "VATS.bGunPart", "VATS.bGunPick", "VATS.bLeaveView", "VATS.bPartsOnOverlay", "VATS.fShotAPMult", "VR.bDxgiFactory1", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
 
@@ -1683,6 +1683,7 @@ namespace ngvr
             s.menuOnly = r.getBool("UI", "bMenuOnly", s.menuOnly);
             s.menuLayer = r.getInt("UI", "iMenuLayer", s.menuLayer);
             s.uiWidth = r.getInt("UI", "iUiWidth", s.uiWidth);
+            s.windowNotFullScreen = r.getBool("UI", "bWindowNotFullScreen", s.windowNotFullScreen);
             s.uiMips = r.getBool("UI", "bUiMips", s.uiMips);
             s.uiMipBias = r.getFloat("UI", "fUiMipBias", s.uiMipBias);
             s.pipboyMode = config::lower(r.getString("Pipboy", "sMode", s.pipboyMode));   // as the menu's list compares it

@@ -12229,3 +12229,15 @@ Play log `logs/play/NGVR-20261221-191148.log`.
   asks for Game.ForceFirstPerson, up to 5 times 2 s apart. tpo1 (0): a save made in third person stays there after its load; tpfix1 (1):
   first person 0.5 s after the controls come back, one try. tpbench1: a weapons bench entered and left as before, nothing asked for (it passes state 8
   with a sit state). Not tried in a headset. Released as v0.0.3alpha.
+
+## 22 December: an empty frame instead of the pause menu (the Windows tester, v0.0.2alpha)
+
+- The game in full screen at 2560x1440, the eye 2510x2667: a UI layer wider or taller than the eye's depth target isn't drawn at all, so
+  every menu and the HUD were missing and only NGVR's frame and laser showed. The Pip-Boy has its own target. FallUI makes no difference.
+- `[UI] bWindowNotFullScreen` (1, read at the start): bFull Screen=1 becomes a window up to 1280 wide of the same shape; the prefs file isn't
+  written. GameSizeFor also brings a window bigger than the eye down to it, with iUiWidth=0 too; before, that was left alone.
+- Fake headset, repo INI, eye 1307x1307, `L32` opens the menu (batch-2390 pm): pausefs1 and pausenffs1 (full screen, with and without
+  FallUI) an empty frame and no HUD; pmb1 and pausenfw1 (window 1280x720) fine; with the fix pausefix1 (full screen) and pausefix2
+  (window 2560x1440) fine. fsprefs.sh and nofallui.sh (shots/work/s1112) swap the prefs and FallUI's files and put them back.
+- Not tried on Windows or in a headset. With bWindowNotFullScreen=0 in full screen the menus are still missing; the log warns.
+- README: optional mods (FallUI, See-Through Scopes) and a troubleshooting row.

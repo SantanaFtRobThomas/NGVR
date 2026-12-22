@@ -1379,6 +1379,7 @@ namespace ngvr
         bool        menuOnly = true;
         int         menuLayer = 18;
         int         uiWidth = 2560;
+        bool        windowNotFullScreen = true;
         bool        uiMips = true;
         float       uiMipBias = -0.5f;
 

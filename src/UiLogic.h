@@ -16,12 +16,15 @@ namespace ngvr::ui
 {
     struct Rect { float x = 0, y = 0, w = 0, h = 0; };   // pixels, from the image's top left
 
-    // capped at the eye's size as UI layers share its depth target; multiples of 8 so 1/8-size targets come exact
+    // a layer larger than the eye's depth target isn't drawn at all; multiples of 8 so 1/8-size targets come exact
     struct GameSize { int w = 0, h = 0; };
     inline GameSize GameSizeFor(int a_wanted, int a_winW, int a_winH, int a_eyeW, int a_eyeH)
     {
-        if (a_wanted <= a_winW || a_winW <= 0 || a_winH <= 0) return {};
-        int w = a_eyeW > 0 ? std::min(a_wanted, a_eyeW) : a_wanted;
+        if (a_winW <= 0 || a_winH <= 0) return {};
+        const bool tooBig = (a_eyeW > 0 && a_winW > a_eyeW) || (a_eyeH > 0 && a_winH > a_eyeH);
+        if (a_wanted <= a_winW && !tooBig) return {};
+        const int wanted = std::max(a_wanted, a_winW);
+        int w = a_eyeW > 0 ? std::min(wanted, a_eyeW) : wanted;
         int h = static_cast<int>(static_cast<long long>(w) * a_winH / a_winW);
         if (a_eyeH > 0 && h > a_eyeH) {
             h = a_eyeH;
@@ -30,7 +33,7 @@ namespace ngvr::ui
         w &= ~7;
         h = (h + 4) & ~7;
         if (a_eyeH > 0 && h > a_eyeH) h -= 8;
-        if (w <= a_winW) return {};
+        if (w <= a_winW && !tooBig) return {};
         return { w, h };
     }
 

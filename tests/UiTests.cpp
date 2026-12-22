@@ -319,7 +319,12 @@ int main()
         CHECK(a.w == 2560 && a.h == 1440);
         CHECK(ui::GameSizeFor(0, 1280, 720, 2144, 2337).w == 0);
         CHECK(ui::GameSizeFor(1280, 1280, 720, 2144, 2337).w == 0);
-        CHECK(ui::GameSizeFor(2560, 1280, 720, 1024, 1024).w == 0);
+        a = ui::GameSizeFor(2560, 1280, 720, 1024, 1024);   // a window wider than the eye: menus that wide would be missing
+        CHECK(a.w == 1024 && a.h == 576);
+        a = ui::GameSizeFor(2560, 3840, 2160, 2510, 2667);
+        CHECK(a.w == 2504 && a.h == 1408);
+        a = ui::GameSizeFor(0, 2560, 1440, 2510, 2667);
+        CHECK(a.w == 2504 && a.h == 1408);
         a = ui::GameSizeFor(2560, 1280, 720, 2000, 800);
         CHECK(a.w == 1416 && a.h == 800);
         a = ui::GameSizeFor(2560, 1280, 720, 2144, 1205);
