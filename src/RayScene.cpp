@@ -207,10 +207,36 @@ namespace ngvr::rayscene
         std::atomic<bool>          g_capture{ false };
         std::uint32_t              g_taken = 0;
 
+        // a vine's sheet is mostly holes, and whole it blacks out the wall behind; render thread only
+        bool LeftOut(const RE::BSGeometry* a_geom)
+        {
+            const auto* const alpha = a_geom->GetAlphaProperty();
+            if (!alpha || !alpha->GetAlphaTesting()) return false;
+            const auto& parts = GetSettings().rtAoLeaveOut;
+            const auto* const lighting = netimmerse_cast<RE::BSLightingShaderProperty*>(a_geom->properties[1].get());
+            const auto* const material = lighting ? static_cast<const RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
+            const auto* const diffuse = material ? material->diffuseTexture.get() : nullptr;
+            const char* const name = diffuse ? diffuse->name.c_str() : nullptr;
+            if (!name || !*name) return false;
+            struct Known { RE::BSFixedString name; bool out; };   // holds the name, so its address isn't used again
+            static std::unordered_map<const char*, Known> s_known;
+            static std::string s_parts;
+            if (s_parts != parts || s_known.size() > 4000) {
+                s_known.clear();
+                s_parts = parts;
+            }
+            auto it = s_known.find(name);
+            if (it == s_known.end()) {
+                it = s_known.emplace(name, Known{ diffuse->name, PathHasAny(name, parts) }).first;
+                if (!GetSettings().rtAskHits.empty()) REX::INFO("ray scene: cut-out '{}' {} ([RayTracing] sAoLeaveOut)", name, it->second.out ? "left out" : "goes in whole");
+            }
+            return it->second.out;
+        }
+
         void Keep(RE::BSShaderProperty* a_property, RE::BSGeometry* a_geom)
         {
             if (a_property->flags.any(Flag::kSkinned, Flag::kDecal, Flag::kDynamicDecal, Flag::kTreeAnim) || a_geom->skinInstance) return;
-            // alpha-tested shapes go in whole for now: most are hard surfaces, and tree leaves were left out above
+            // alpha-tested shapes go in whole: most are hard surfaces, tree leaves were left out above, and LeftOut drops the plants
             if (const auto* const alpha = a_geom->GetAlphaProperty(); alpha && alpha->GetAlphaBlending()) return;
             const auto i = g_shapeCount.fetch_add(1, std::memory_order_relaxed);
             if (i < kMax) std::atomic_ref<RE::BSGeometry*>(g_shapes[i]).store(a_geom, std::memory_order_release);
@@ -814,6 +840,7 @@ namespace ngvr::rayscene
                 ++g_win.notUsable;
                 continue;
             }
+            if (LeftOut(g)) continue;
             if (a_reach > 0) {
                 const auto& wb = g->worldBound;
                 const float dx = wb.center.x - a_origin[0], dy = wb.center.y - a_origin[1], dz = wb.center.z - a_origin[2];

@@ -136,6 +136,7 @@ namespace ngvr
         float       rtKeepShapes = 10.0f;
         std::string rtAskHits;
         bool        rtAoLate = true;   // [RayTracing] bAoLate
+        std::string rtAoLeaveOut = "Landscape\\Plants,FallenLeaves,Vine";   // [RayTracing] sAoLeaveOut
         bool        rtAoLend = true;   // [RayTracing] bAoLend
         int         rtAoFilterPasses = 2;   // [RayTracing] iAoFilterPasses
         bool        rtAoSkipsFirstPerson = true;   // [RayTracing] bAoSkipsFirstPerson

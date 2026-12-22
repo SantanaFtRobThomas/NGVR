@@ -12241,3 +12241,15 @@ Play log `logs/play/NGVR-20261221-191148.log`.
   (window 2560x1440) fine. fsprefs.sh and nofallui.sh (shots/work/s1112) swap the prefs and FallUI's files and put them back.
 - Not tried on Windows or in a headset. With bWindowNotFullScreen=0 in full screen the menus are still missing; the log warns.
 - README: optional mods (FallUI, See-Through Scopes) and a troubleshooting row. Released as v0.0.4alpha.
+
+## 22 December: black patches on walls with traced AO in rain (the Windows tester, v0.0.4alpha)
+
+- NGVR_4.log: `[RayTracing] bAmbientOcclusion` on, RTX 4080 SUPER, no errors; their picture: a black patch on a teal Sanctuary wall round its
+  vines. The ray scene holds cut-out shapes whole, so a vine's sheet covers the wall: 63 and 64 of 64 rays from the wall met it.
+  Not the wet composite: the shade is there dry too, but AO only darkens ambient light, and rain has little else (inferred).
+- `[RayTracing] sAoLeaveOut` (Landscape\Plants,FallenLeaves,Vine): alpha-tested shapes whose diffuse texture's path has one of these stay
+  out of the scene. With `sAskHits` set the log lists every cut-out texture and whether it went in.
+- Sanctuary in rain, repo INI (batch-2394 wet): the yellow wall's mean 28.9 before (rtrain1), 52.8 after (rtrain4), 56.2 with the
+  game's own AO (rtrain2); the teal wall 43.8, 48.9, 52.3. The rays cost the same. On one wall point 1 of 64 rays met something, was all (rtrain3).
+- Open: other cut-outs still go in whole (tree trunks and branches, rubble, torn roofs); add their paths if they show. Not tried on
+  Windows or in a headset. Released as v0.0.5alpha.

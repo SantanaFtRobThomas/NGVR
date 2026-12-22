@@ -18,6 +18,11 @@ int main()
     expect(std::isinf(HalfToFloat(0x7c00)), "infinity");
     expect(std::isnan(HalfToFloat(0x7e00)), "nan");
     expect(HalfToFloat(0x3555) > 0.333f && HalfToFloat(0x3555) < 0.3334f, "a third");
+    const char* const vines = "Textures\\Landscape\\Plants\\Vines01_d.dds";
+    expect(PathHasAny(vines, "Landscape\\Plants,FallenLeaves,Vine"), "the wall's vines");
+    expect(PathHasAny(vines, "roof, landscape/plants"), "the other slash, any case, a space");
+    expect(!PathHasAny("Textures\\Architecture\\Buildings\\RoofingAlphas01_d.DDS", "Landscape\\Plants,FallenLeaves,Vine"), "a roof stays");
+    expect(!PathHasAny(vines, "") && !PathHasAny(vines, " , ") && !PathHasAny("", "Vine"), "nothing listed, nothing named");
     std::printf("%s\n", fails ? "RaySceneTests failed" : "RaySceneTests passed");
     return fails ? 1 : 0;
 }
