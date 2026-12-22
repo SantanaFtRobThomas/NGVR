@@ -1612,6 +1612,7 @@ namespace ngvr
             s.seatGlideUnitsPerSecond = std::max(1.0f, r.getFloat("Camera", "fSeatGlideUnitsPerSecond", s.seatGlideUnitsPerSecond));
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
             s.rideHeadTurnsView = r.getBool("Camera", "bRideHeadTurnsView", s.rideHeadTurnsView);
+            s.firstPersonOnFoot = r.getBool("Camera", "bFirstPersonOnFoot", s.firstPersonOnFoot);
             s.unwrittenRootKeepsHeading = r.getBool("Camera", "bUnwrittenRootKeepsHeading", s.unwrittenRootKeepsHeading);
             s.headingFromPlayer = r.getBool("Camera", "bHeadingFromPlayer", s.headingFromPlayer);
             s.headingFromPlayerMax = std::clamp(r.getFloat("Camera", "fHeadingFromPlayerMaxDegrees", s.headingFromPlayerMax), 0.0f, 180.0f);

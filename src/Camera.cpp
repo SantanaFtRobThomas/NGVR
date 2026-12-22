@@ -846,6 +846,32 @@ namespace ngvr
             }
         }
 
+        // a save made in third person loads that way: the view held, the hands hidden, the player walking off
+        void BackToFirstPerson(const RE::PlayerCamera* a_cam, RE::PlayerCharacter* a_player)
+        {
+            static std::chrono::steady_clock::time_point s_since{}, s_next{};
+            static int s_tries = 0;
+            const auto now = std::chrono::steady_clock::now();
+            static const RE::BSFixedString& loading = Forever<RE::BSFixedString>("LoadingMenu");
+            auto* const ui = RE::UI::GetSingleton();
+            auto* const controls = RE::PlayerControls::GetSingleton();
+            const bool third = a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::k3rdPerson;
+            if (!third) {
+                if (s_tries) REX::INFO("camera: out of third person after {} tries ([Camera] bFirstPersonOnFoot)", s_tries);
+                s_tries = 0;
+            }
+            const bool stuck = third && GetSettings().firstPersonOnFoot && !g_looksOn && !g_seatOn && !g_termOn && !armorspeed::Active() && controls && !controls->blockPlayerInput
+                && ui && !menus::IsOpen(ui, loading) && static_cast<int>(a_player->DoGetSitSleepState()) == 0 && !a_player->IsDead(true);
+            if (!stuck) { s_since = {}; return; }
+            if (s_since == std::chrono::steady_clock::time_point{}) s_since = now;
+            // scripts and benches pass through third person in well under this
+            if (now - s_since < std::chrono::milliseconds(500) || now < s_next || s_tries >= 5) return;
+            s_next = now + std::chrono::seconds(2);
+            ++s_tries;
+            if (auto* const task = F4SE::GetTaskInterface()) task->AddTask([] { RE::Console::ExecuteCommand("cgf \"Game.ForceFirstPerson\""); });
+            REX::INFO("camera: third person on foot: first person asked for, try {} ([Camera] bFirstPersonOnFoot)", s_tries);
+        }
+
         bool HeldOverPlayer(const RE::PlayerCamera* a_cam)
         {
             const auto& s = GetSettings();
@@ -927,6 +953,7 @@ namespace ngvr
                 HideInFurniture(player);
                 UpdateSeat(a_cam, player);
                 LooksPlace(a_cam, player);
+                BackToFirstPerson(a_cam, player);
             }
             {
                 // the view's held over the player, but the game shows the body outside first person, so it's hidden

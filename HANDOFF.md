@@ -12219,3 +12219,13 @@ Play log `logs/play/NGVR-20261221-191148.log`.
   In DXVK's source both factory calls are the same function.
 - Released as v0.0.2alpha at the user's word. The user's reference INI (shots/work) was brought up to their installed one first:
   AO on, iAoFilterPasses 2, fDynamicModelBelow 0.435 are their own changes.
+
+## 22 December: a save made in third person (the Windows tester, v0.0.2alpha)
+
+- "Loaded into 3D, but couldn't move or see my arms": 0.0.2 shows the world on a real Windows PC (Quest 3 at 120 Hz, 67 to 83 fps). The save
+  was loaded in camera state 8 (third person), which sFirstPersonStates holds: view still, hands and body hidden, while the player
+  walked, jumped, sneaked and fired. Not the intermittent walking fault: those sessions were all in first person.
+- `[Camera] bFirstPersonOnFoot` (1): after 0.5 s in third person with the controls let through, no seat, no LooksMenu and no load, NGVR
+  asks for Game.ForceFirstPerson, up to 5 times 2 s apart. tpo1 (0): a save made in third person stays there after its load; tpfix1 (1):
+  first person 0.5 s after the controls come back, one try. tpbench1: a weapons bench entered and left as before, nothing asked for (it passes state 8
+  with a sit state). Not tried in a headset. Released as v0.0.3alpha.

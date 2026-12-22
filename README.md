@@ -3,10 +3,10 @@
 NGVR turns the normal, flat version of Fallout 4 into a VR game: a picture for each eye, your hands in the world, guns you aim and reload
 by hand, holsters, melee, and menus you point at.
 
-**This is an alpha.** Expect faults, and keep a copy of your saves. It has been tested on one computer only, with an NVIDIA RTX 5060 Ti and
-a Quest 2: mostly on Linux (Proton) through ALVR and SteamVR. **Windows has only had a few short runs**, in a virtual machine with Meta
-Quest Link and SteamVR: the world, the hands, walking, DLSS and foveated shading worked there, but the game ran slowly, and it isn't known
-whether that was the virtual machine. Windows reports are very welcome. Other headsets and AMD or Intel cards are untested.
+**This is an alpha.** Expect faults, and keep a copy of your saves. Most testing has been on one computer: Linux (Proton), an NVIDIA
+RTX 5060 Ti, and a Quest 2 through ALVR and SteamVR. **Windows has only had a few short runs**, with a Quest 2 and a Quest 3 through Meta
+Quest Link and SteamVR: the world shows in the headset, and walking, DLSS and foveated shading have worked, but most of the mod is untried
+there. Windows reports are very welcome. Other headsets and AMD or Intel cards are untested.
 
 ## What you need
 
@@ -177,6 +177,7 @@ move it, A saves, B cancels. NGVR keeps it in `NGVR-Weapons.ini`.
 |---|---|
 | The game stays flat | Start SteamVR first, and start with `f4se_loader.exe`. Check that `openvr_api.dll` is beside `Fallout4.exe` |
 | On Windows, the headset stays empty while the game runs | Update to 0.0.2alpha or newer. If `d3d11.dll` and `dxgi.dll` from the Linux option are beside `Fallout4.exe`, delete them and `dxvk.conf` |
+| You have no hands, and the view stays put while your character walks | The save was made in third person. Update to 0.0.3alpha or newer, or switch to first person in the flat game and save again |
 | There's no `NGVR.log` | NGVR didn't load: check the game's version, F4SE and Address Library |
 | You're too tall, too short or facing the wrong way | Recentre, then use the *Calibrate* page |
 | The picture stutters | The *Performance* page, DLSS, or a lower resolution in SteamVR |

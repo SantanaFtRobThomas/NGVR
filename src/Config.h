@@ -1417,6 +1417,7 @@ namespace ngvr
         float       seatGlideUnitsPerSecond = 70.0f;
         bool        headingFollowsHead = true;
         bool        rideHeadTurnsView = true;
+        bool        firstPersonOnFoot = true;
         bool        unwrittenRootKeepsHeading = true;
         bool        headingFromPlayer = true;
         float       headingFromPlayerMax = 10.0f;
