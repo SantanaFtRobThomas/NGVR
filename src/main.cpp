@@ -12,6 +12,7 @@
 #include "Throw.h"
 #include "Vats.h"
 #include "ShaderPatch.h"
+#include "DxgiFactory.h"
 #include "Dlss.h"
 #include "ConfigLogic.h"
 #include "Debug.h"
@@ -504,6 +505,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     // before the renderer exists, so the eye size is known when the render targets are made
     ngvr::InitHeadset();
     ngvr::dlss::Init();   // before the game's D3D calls, as Streamline asks
+    ngvr::dxgifactory::Install();
     ngvr::shaderpatch::Install();
     ngvr::hands::InstallPrefsGuard();   // before anything changes a game setting
     ngvr::uisize::Install();

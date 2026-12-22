@@ -12197,3 +12197,25 @@ Play log `logs/play/NGVR-20261221-191148.log`.
   Before, only the Proton files were in the guide. Zips remade again (DLLs unchanged).
 - The user asked for v0.0.1alpha on the latest commit: the tag moved from e193d21 to the commit holding this line, force-pushed by
   name. The zips' source matches it (HANDOFF isn't in them).
+
+## 22 December: Windows works (v0.0.2alpha)
+
+- A Windows tester's log: every Submit failed, 101 once and then 106 (SharedTexturesNotSupported), the headset empty. Reproduced in a
+  Windows 11 VM (RTX 5060 Ti passed through, Quest Link): 7200 of 7200 with Windows' own D3D11. SteamVR's client log: "Failed to create
+  sync texture. Ensure application was built using DXGI 1.1 or later". Fallout4.exe imports only CreateDXGIFactory (DXGI 1.0).
+- Fix: src/DxgiFactory.cpp, `[VR] bDxgiFactory1` (1, read at the start): the game's import answered by CreateDXGIFactory1. After it: one
+  101 at the start, then no failures; the world and the hands' UI seen in the headset.
+- With NGVR's DXVK on Windows every Submit failed with 105 (before the fix; not run again since). Those files are for Proton only; the log
+  warns when a device answers DXVK's interop interface outside Wine. Submit errors are named in the log now.
+- DLSS on Windows: slInit 0, about 1.24 ms an eye. Streamline can't start from a virtiofs share (weakly_canonical); `[DLSS] sFolder` takes
+  a full path, so its DLLs were put on C:. Foveated shading there through NVAPI: 28% full rate, 72% 2x2 read back in both eyes.
+- Open: slow in the VM (20 to 40 fps, 19 to 36 ms of GPU a frame), the game on a virtiofs share; not measured on a real Windows PC.
+- Open: walking and firing dead after some `coc` starts, on Linux (22 Dec 00:33, 00:35) and in the VM's run C; the next start was fine.
+  src/ControlsLog.cpp logs the game's control locks (forced on, by the layers), PlayerControls::blockPlayerInput and the walking stick's
+  furthest push, as given and as handed on ("controls:" lines). blockPlayerInput holds from the load to about the end of the fade; `coc`
+  forces every control on. No failing start has been caught with that logging.
+- Before the release, under Proton with NGVR's DXVK and the fake headset: rel2u (the user's INI, DLSS and foveation on) and rel2r (the
+  repo's INI) loaded the test cell and drew both eyes; no submit or copy failures. Real SteamVR on Linux wasn't run with this build.
+  In DXVK's source both factory calls are the same function.
+- Released as v0.0.2alpha at the user's word. The user's reference INI (shots/work) was brought up to their installed one first:
+  AO on, iAoFilterPasses 2, fDynamicModelBelow 0.435 are their own changes.

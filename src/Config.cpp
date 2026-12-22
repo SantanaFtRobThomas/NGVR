@@ -43,7 +43,7 @@ namespace ngvr
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stealth.bSolidWeapon", "Stereo.bAmbientOcclusion", "Stereo.bAoForRain", "Stereo.bAoDepthView", "Stereo.bFoveatedShading", "Stereo.fFoveatedInner", "Stereo.fFoveatedOuter", "Debug.iFoveatedStages", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bRadialBlur", "Stereo.bScreenSpaceReflections", "Stereo.bSinglePass", "Stereo.bWaitForUiJob", "Prompts.bFixAfterAdvance", "Subtitles.iDialogue", "Subtitles.iGeneral", "Stereo.bGuardUiLists", "Debug.bTraceUiLists", "Stereo.bZPrePass", "Stereo.fNormalAwayLimit",
             "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "Terminal.bSkipHacking", "UI.bBenchQuickExit", "UI.bHideCrosshair", "UI.bMarkersOnOverlay", "UI.bNoMenuBlur", "UI.bNoTestCard", "UI.bSkipFeaturedItems", "UI.sFeaturedKeep", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
-            "VATS.bFireCrit", "VATS.bFloatChance", "VATS.bGunPart", "VATS.bGunPick", "VATS.bLeaveView", "VATS.bPartsOnOverlay", "VATS.fShotAPMult", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
+            "VATS.bFireCrit", "VATS.bFloatChance", "VATS.bGunPart", "VATS.bGunPick", "VATS.bLeaveView", "VATS.bPartsOnOverlay", "VATS.fShotAPMult", "VR.bDxgiFactory1", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
 
         const config::Values& Shipped()
@@ -162,6 +162,7 @@ namespace ngvr
             s.latePoseWait = r.getBool("VR", "bLatePoseWait", s.latePoseWait);
             s.lateHandoff = r.getBool("VR", "bLateHandoff", s.lateHandoff);
             s.waitAtGBuffer = r.getBool("VR", "bWaitAtGBuffer", s.waitAtGBuffer);
+            s.dxgiFactory1 = r.getBool("VR", "bDxgiFactory1", s.dxgiFactory1);
             s.waitWhenLate = r.getBool("VR", "bWaitWhenLate", s.waitWhenLate);
             s.waitLateShare = std::clamp(r.getFloat("VR", "fWaitLateShare", s.waitLateShare), 0.0f, 0.5f);
             s.waitFirstProbeSeconds = std::clamp(r.getFloat("VR", "fWaitFirstProbeSeconds", s.waitFirstProbeSeconds), 0.5f, 600.0f);

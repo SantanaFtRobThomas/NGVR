@@ -27,6 +27,17 @@
 
 namespace ngvr
 {
+    static const char* SubmitErrorName(vr::EVRCompositorError a_error)
+    {
+        switch (a_error) {
+        case vr::VRCompositorError_DoNotHaveFocus: return "no focus yet, normal at the start";
+        case vr::VRCompositorError_TextureIsOnWrongDevice: return "the game is on another graphics card than SteamVR";
+        case vr::VRCompositorError_TextureUsesUnsupportedFormat: return "unsupported format; DXVK's files beside Fallout4.exe on Windows give this";
+        case vr::VRCompositorError_SharedTexturesNotSupported: return "shared textures not supported; [VR] bDxgiFactory1=0 on Windows gives this";
+        default: return "see EVRCompositorError in openvr.h";
+        }
+    }
+
     namespace headset
     {
         namespace
@@ -537,7 +548,7 @@ namespace ngvr
                 }
                 if (predicted) CheckSubmittedPose(submitPose);   // with [VR] bSubmitPredictedPose=0 too, as the control
                 if ((e1 != vr::VRCompositorError_None || e2 != vr::VRCompositorError_None) && m_submitErrors++ < 5)
-                    REX::WARN("openvr: Submit errors {} {}", static_cast<int>(e1), static_cast<int>(e2));
+                    REX::WARN("openvr: Submit errors {} {} ({})", static_cast<int>(e1), static_cast<int>(e2), SubmitErrorName(e1 != vr::VRCompositorError_None ? e1 : e2));
                 return e1 == vr::VRCompositorError_None && e2 == vr::VRCompositorError_None;
             }
 

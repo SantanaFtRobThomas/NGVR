@@ -55,6 +55,7 @@ namespace ngvr
         std::uint32_t g_packet = 1;
         XINPUT_GAMEPAD g_lastPad{};
         std::atomic<float> g_lastMoveX{ 0 }, g_lastMoveY{ 0 };
+        std::atomic<float> g_moveRaw{ 0 }, g_movePad{ 0 };
         std::atomic<bool> g_stickTaken[2]{};
         std::atomic<std::uint64_t> g_polls{ 0 };
         std::atomic<bool> g_hammerGunGrip{ false };
@@ -903,6 +904,8 @@ namespace ngvr
             // the game's move mode takes the stick as it is, and a menu's step isn't a way through the world
             if ((moveX != 0 || moveY != 0) && !workshop::Adjusting() && !laserSticks) TurnMoveStick(a_f, moveX, moveY);
             pad.sThumbLX = ToAxis(moveX); pad.sThumbLY = ToAxis(moveY);
+            g_moveRaw = std::max(g_moveRaw.load(), std::hypot(move.x, move.y));
+            g_movePad = std::max(g_movePad.load(), std::hypot(moveX, moveY));
             g_lastMoveX = moveX;
             g_lastMoveY = moveY;
             // the left stick goes to Workshop.cpp, not the game, whose own move mode step is 10 units a frame
@@ -1251,6 +1254,7 @@ namespace ngvr
         return { std::clamp(a_f.hand[hand].stickX, -1.0f, 1.0f), std::clamp(a_f.hand[hand].stickY, -1.0f, 1.0f) };
     }
 
+    input::MovePeak input::TakeMovePeak() { return { g_moveRaw.exchange(0), g_movePad.exchange(0) }; }
     input::Axes input::LastMove() { return { g_lastMoveX.load(), g_lastMoveY.load() }; }
 
     input::Axes input::StickWith(const Frame& a_f, StickRole a_role)

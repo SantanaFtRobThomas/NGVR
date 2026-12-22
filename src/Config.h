@@ -19,6 +19,7 @@ namespace ngvr
         bool        watchFile = true;
         bool        vrEnabled = true;
         std::string backend = "openvr";
+        bool        dxgiFactory1 = true;
         bool        latePoseWait = false;
         bool        lateHandoff = false;
         bool        waitAtGBuffer = false;

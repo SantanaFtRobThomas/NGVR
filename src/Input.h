@@ -14,6 +14,9 @@ namespace ngvr
         bool HammerHasGunGrip();
         // after the dead zone and the head's turn, -1..1; any thread
         Axes LastMove();
+        // furthest push since the last call, so a stick lost on the way to the game shows
+        struct MovePeak { float raw, pad; };
+        MovePeak TakeMovePeak();
         // main thread; for the button hints
         route::Uses Route(bool a_mouse);
         // main thread; for the workshop tutorial box's glyphs, as Route(false) would be with no box

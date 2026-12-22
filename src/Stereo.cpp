@@ -9,6 +9,8 @@
 #include "RE/I/ImageSpaceManager.h"
 #include "Stereo.h"
 #include "SunGridLogic.h"
+#include "ControlsLog.h"
+#include "DxgiFactory.h"
 #include "Dlss.h"
 #include "GpuTimer.h"
 #include "PixelTrace.h"
@@ -4520,6 +4522,7 @@ namespace ngvr
             SampleHavokStep();
             where::PollKey();
             weapontest::PollKeys();
+            controlslog::OnPresent(g_frames % 600 == 0);
             if (g_frames == 1 || g_frames % 600 == 0) {
                 const auto p = GetLatestPose();
                 if (auto* player = RE::PlayerCharacter::GetSingleton(); player && player->parentCell) {
@@ -6365,6 +6368,7 @@ namespace ngvr
         sc->GetDesc(&desc);
         REX::INFO("stereo: Present hooked on swap chain {:p} ({}x{} format {} buffers {} windowed {}); device {:p}", static_cast<void*>(sc),
             desc.BufferDesc.Width, desc.BufferDesc.Height, static_cast<int>(desc.BufferDesc.Format), desc.BufferCount, desc.Windowed, static_cast<void*>(g_device));
+        dxgifactory::LogDevice(g_device);
         // vtable slot 8 is IsActive, per RE/I/ImageSpaceEffect.h (1 Render, 2 Dispatch, 3 Setup)
         static REL::THookVFT<bool(RE::ImageSpaceEffectTemporalAA*)> taaHook{ "ImageSpaceEffectTemporalAA::IsActive", REL::Offset{ RE::VTABLE::ImageSpaceEffectTemporalAA[0].offset() }, 8, &HookedTaaIsActive };
         g_taaActiveHook = &taaHook;

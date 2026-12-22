@@ -248,7 +248,7 @@ namespace ngvr::dlss
         std::error_code ec;
         for (const auto* f : { L"sl.interposer.dll", L"sl.common.dll", L"sl.dlss.dll", L"nvngx_dlss.dll" }) {
             if (!std::filesystem::is_regular_file(folder / f, ec)) {
-                REX::WARN("dlss: no {} in {}: DLSS stays off (tools/get_streamline.sh installs them)", std::filesystem::path{ f }.string(), folder.string());
+                REX::WARN("dlss: no {} in {}: DLSS stays off (the guide's DLSS section says how to add them)", std::filesystem::path{ f }.string(), folder.string());
                 return;
             }
         }

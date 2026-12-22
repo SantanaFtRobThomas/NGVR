@@ -3,9 +3,10 @@
 NGVR turns the normal, flat version of Fallout 4 into a VR game: a picture for each eye, your hands in the world, guns you aim and reload
 by hand, holsters, melee, and menus you point at.
 
-**This is an alpha.** Expect faults, and keep a copy of your saves. It has been tested on one computer only: Linux (Proton), an NVIDIA RTX
-5060 Ti, and a Quest 2 through ALVR and SteamVR. **Nobody has run it on Windows yet.** It should load there like any other F4SE plugin, so
-Windows reports are very welcome. Other headsets and AMD or Intel cards are untested too.
+**This is an alpha.** Expect faults, and keep a copy of your saves. It has been tested on one computer only, with an NVIDIA RTX 5060 Ti and
+a Quest 2: mostly on Linux (Proton) through ALVR and SteamVR. **Windows has only had a few short runs**, in a virtual machine with Meta
+Quest Link and SteamVR: the world, the hands, walking, DLSS and foveated shading worked there, but the game ran slowly, and it isn't known
+whether that was the virtual machine. Windows reports are very welcome. Other headsets and AMD or Intel cards are untested.
 
 ## What you need
 
@@ -81,10 +82,9 @@ with variable-rate shading, and it's off by default. To turn it on, set `bFoveat
 `[Stereo]` in `NGVR.ini`, plus the step for your system:
 
 - **Windows:** nothing more to install. NGVR uses NVIDIA's own driver for it, so it needs an NVIDIA card (GeForce GTX 16 or RTX 20
-  series or newer). This hasn't been tried on Windows yet: after a start, `NGVR.log` says `foveate: NVIDIA's NVAPI found` when it's
-  working, or why it's off. Reports are very welcome.
+  series or newer). After a start, `NGVR.log` says `foveate: NVIDIA's NVAPI found` when it's working, or why it's off.
 - **Linux (Proton):** copy `d3d11.dll`, `dxgi.dll` and `dxvk.conf` from *Optional/Linux (Proton) foveated shading* beside
-  `Fallout4.exe`. These files are for Proton only; don't use them on Windows.
+  `Fallout4.exe`. These files are for Proton only: on Windows they leave the headset empty.
 
 ## First start
 
@@ -176,6 +176,7 @@ move it, A saves, B cancels. NGVR keeps it in `NGVR-Weapons.ini`.
 | What happens | What to try |
 |---|---|
 | The game stays flat | Start SteamVR first, and start with `f4se_loader.exe`. Check that `openvr_api.dll` is beside `Fallout4.exe` |
+| On Windows, the headset stays empty while the game runs | Update to 0.0.2alpha or newer. If `d3d11.dll` and `dxgi.dll` from the Linux option are beside `Fallout4.exe`, delete them and `dxvk.conf` |
 | There's no `NGVR.log` | NGVR didn't load: check the game's version, F4SE and Address Library |
 | You're too tall, too short or facing the wrong way | Recentre, then use the *Calibrate* page |
 | The picture stutters | The *Performance* page, DLSS, or a lower resolution in SteamVR |
