@@ -12240,4 +12240,4 @@ Play log `logs/play/NGVR-20261221-191148.log`.
   FallUI) an empty frame and no HUD; pmb1 and pausenfw1 (window 1280x720) fine; with the fix pausefix1 (full screen) and pausefix2
   (window 2560x1440) fine. fsprefs.sh and nofallui.sh (shots/work/s1112) swap the prefs and FallUI's files and put them back.
 - Not tried on Windows or in a headset. With bWindowNotFullScreen=0 in full screen the menus are still missing; the log warns.
-- README: optional mods (FallUI, See-Through Scopes) and a troubleshooting row.
+- README: optional mods (FallUI, See-Through Scopes) and a troubleshooting row. Released as v0.0.4alpha.

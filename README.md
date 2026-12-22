@@ -183,7 +183,7 @@ move it, A saves, B cancels. NGVR keeps it in `NGVR-Weapons.ini`.
 | The game stays flat | Start SteamVR first, and start with `f4se_loader.exe`. Check that `openvr_api.dll` is beside `Fallout4.exe` |
 | On Windows, the headset stays empty while the game runs | Update to 0.0.2alpha or newer. If `d3d11.dll` and `dxgi.dll` from the Linux option are beside `Fallout4.exe`, delete them and `dxvk.conf` |
 | You have no hands, and the view stays put while your character walks | The save was made in third person. Update to 0.0.3alpha or newer, or switch to first person in the flat game and save again |
-| Menus open as an empty frame, and the HUD is missing | The game is in full screen, or its window is bigger than the eye's picture. Update to a version after 0.0.3alpha, or choose **Windowed Mode** at 1280 x 720 in the game's launcher |
+| Menus open as an empty frame, and the HUD is missing | The game is in full screen, or its window is bigger than the eye's picture. Update to 0.0.4alpha or newer, or choose **Windowed Mode** at 1280 x 720 in the game's launcher |
 | There's no `NGVR.log` | NGVR didn't load: check the game's version, F4SE and Address Library |
 | You're too tall, too short or facing the wrong way | Recentre, then use the *Calibrate* page |
 | The picture stutters | The *Performance* page, DLSS, or a lower resolution in SteamVR |
